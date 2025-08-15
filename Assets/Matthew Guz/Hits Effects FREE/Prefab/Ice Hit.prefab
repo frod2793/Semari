@@ -19619,7 +19619,7 @@ GameObject:
   - component: {fileID: 2740321307519119334}
   - component: {fileID: 8284512999690546177}
   m_Layer: 0
-  m_Name: 'Ice Hit '
+  m_Name: Ice Hit
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
