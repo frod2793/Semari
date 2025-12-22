@@ -1,11 +1,17 @@
 using UnityEngine;
 using Fusion;
+using Unity.Cinemachine;
 
 public class PlayerSpawner : NetworkBehaviour
 {
     [SerializeField] private NetworkPrefabRef m_playerPrefab;
     [Networked] public bool GameStarted { get; set; }
 
+    [SerializeField] private CinemachineCamera cinemachine;
+    
+    
+    
+    
     public event System.Action OnGameStartedEvent;
 
     private void Start()

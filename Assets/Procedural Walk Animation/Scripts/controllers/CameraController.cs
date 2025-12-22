@@ -11,32 +11,19 @@ public class CameraController : MonoBehaviour
     private const float MIN_FOLLOW_Y_OFFSET = 2f;
     private const float MAX_FOLLOW_Y_OFFSET = 12f;
 
-    [SerializeField] private CinemachineCamera cinemachineCamera;
+    [SerializeField] private CinemachineVirtualCamera cinemachineVirtualCamera;
 
-    private CinemachineFollow cinemachineFollow;
+    private CinemachineTransposer cinemachineTransposer;
     private Vector3 targetFollowOffset;
 
     private void Start()
     {
-        // Cinemachine 3.x uses separate components or flattened structure. 
-        // Assuming CinemachineFollow is attached or accessible.
-        cinemachineFollow = cinemachineCamera.GetComponent<CinemachineFollow>();
-        if (cinemachineFollow == null)
-        {
-             // Fallback: Try finding it in children or on the same object if not found directly
-             cinemachineFollow = cinemachineCamera.GetComponentInChildren<CinemachineFollow>();
-        }
-        
-        if (cinemachineFollow != null)
-        {
-            targetFollowOffset = cinemachineFollow.FollowOffset;
-        }
+        cinemachineTransposer = cinemachineVirtualCamera.GetCinemachineComponent<CinemachineTransposer>();
+        targetFollowOffset = cinemachineTransposer.m_FollowOffset;
     }
 
     private void Update()
     {
-        if (cinemachineFollow == null) return;
-
         HandleMovement();
         HandleRotation();
         HandleZoom();
@@ -70,8 +57,8 @@ public class CameraController : MonoBehaviour
         targetFollowOffset.y = Mathf.Clamp(targetFollowOffset.y, MIN_FOLLOW_Y_OFFSET, MAX_FOLLOW_Y_OFFSET);
 
         float zoomSpeed = 5f;
-        cinemachineFollow.FollowOffset =
-            Vector3.Lerp(cinemachineFollow.FollowOffset, targetFollowOffset, Time.deltaTime * zoomSpeed);
+        cinemachineTransposer.m_FollowOffset =
+            Vector3.Lerp(cinemachineTransposer.m_FollowOffset, targetFollowOffset, Time.deltaTime * zoomSpeed);
     }
 
 }

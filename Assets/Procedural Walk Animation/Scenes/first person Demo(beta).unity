@@ -919,45 +919,45 @@ PrefabInstance:
       propertyPath: CameraCollisionFilter.m_Bits
       value: 513
       objectReference: {fileID: 0}
-    - target: {fileID: 5466774708368868951, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 2910567195655318839, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: CameraDistance
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5466774708368868951, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 2910567195655318839, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: ShoulderOffset.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5466774708368868951, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 2910567195655318839, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: AvoidObstacles.CollisionFilter.m_Bits
-      value: 1
+      value: 513
       objectReference: {fileID: 0}
-    - target: {fileID: 8506959756895070823, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
-      propertyPath: Target.LookAtTarget
-      value: 
-      objectReference: {fileID: 807640807}
-    - target: {fileID: 8506959756895070823, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
-      propertyPath: Target.TrackingTarget
-      value: 
-      objectReference: {fileID: 807640807}
-    - target: {fileID: 8506959756895070823, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
-      propertyPath: Lens.PhysicalProperties.SensorSize.x
-      value: 2.3206866
-      objectReference: {fileID: 0}
-    - target: {fileID: 9186427459862732304, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 4140407007685784248, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: CameraDistance
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 9186427459862732304, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 4140407007685784248, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: ShoulderOffset.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 9186427459862732304, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 4140407007685784248, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: CameraCollisionFilter.m_Bits
       value: 513
       objectReference: {fileID: 0}
+    - target: {fileID: 8972843650746439160, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+      propertyPath: Target.LookAtTarget
+      value: 
+      objectReference: {fileID: 807640807}
+    - target: {fileID: 8972843650746439160, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+      propertyPath: Target.TrackingTarget
+      value: 
+      objectReference: {fileID: 807640807}
+    - target: {fileID: 8972843650746439160, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+      propertyPath: Lens.PhysicalProperties.SensorSize.x
+      value: 2.3206866
+      objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 2070925441746177913, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
-    - {fileID: 9186427459862732304, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - {fileID: 4140407007685784248, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -5659,7 +5659,7 @@ MonoBehaviour:
   GroundedRadius: 0.28
   GroundLayers:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 512
   CinemachineCameraTarget: {fileID: 807640806}
   TopClamp: 70
   BottomClamp: -30
@@ -5971,7 +5971,7 @@ MonoBehaviour:
   velocityClamp: 4
   layerMask:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 512
   legArcPathY:
     serializedVersion: 2
     m_Curve:

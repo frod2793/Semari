@@ -19,7 +19,7 @@ public class TestSceneAutoSetup : EditorWindow
         GameObject netSys = new GameObject("[NetworkSystem]");
         var netManager = netSys.AddComponent<NetworkManager>();
         var spawner = netSys.AddComponent<PlayerSpawner>();
-        var poller = netSys.AddComponent<LocalInputPoller>();
+
 
         // 3. UI System
         GameObject uiObj = new GameObject("[GameUI]");
@@ -152,7 +152,7 @@ public class TestSceneAutoSetup : EditorWindow
         playerObj.name = "PlayerCharacter";
         playerObj.AddComponent<NetworkObject>();
         playerObj.AddComponent<NetworkTransform>();
-        playerObj.AddComponent<PlayerController>();
+
         string playerPath = "Assets/Prefabs/PlayerCharacter.prefab";
         var playerPrefab = PrefabUtility.SaveAsPrefabAsset(playerObj, playerPath);
         DestroyImmediate(playerObj);

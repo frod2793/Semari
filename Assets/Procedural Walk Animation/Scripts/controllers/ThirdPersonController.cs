@@ -1,10 +1,9 @@
 ﻿using UnityEngine;
+using UnityEngine.InputSystem;
 #if ENABLE_INPUT_SYSTEM
+
 using UnityEngine.InputSystem;
 #endif
-
-using Fusion;
-using Unity.Cinemachine;
 
 /* Note: animations are called via the controller for both the character and capsule using animator null checks
  */
@@ -12,10 +11,11 @@ using Unity.Cinemachine;
 namespace StarterAssets
 {
     [RequireComponent(typeof(CharacterController))]
-#if ENABLE_INPUT_SYSTEM 
+#if ENABLE_INPUT_SYSTEM
+
     [RequireComponent(typeof(PlayerInput))]
 #endif
-    public class ThirdPersonController : NetworkBehaviour
+    public class ThirdPersonController : MonoBehaviour
     {
         [Header("Player")]
         [Tooltip("Move speed of the character in m/s")]
@@ -101,7 +101,8 @@ namespace StarterAssets
         private int _animIDFreeFall;
         private int _animIDMotionSpeed;
 
-#if ENABLE_INPUT_SYSTEM 
+#if ENABLE_INPUT_SYSTEM
+
         private PlayerInput _playerInput;
 #endif
         private Animator _animator;
@@ -117,7 +118,8 @@ namespace StarterAssets
         {
             get
             {
-#if ENABLE_INPUT_SYSTEM 
+#if ENABLE_INPUT_SYSTEM
+
                 return _playerInput.currentControlScheme == "KeyboardMouse";
 #else
 				return false;
@@ -142,11 +144,11 @@ namespace StarterAssets
             _hasAnimator = TryGetComponent(out _animator);
             _controller = GetComponent<CharacterController>();
             _input = GetComponent<StarterAssetsInputs>();
-#if ENABLE_INPUT_SYSTEM 
+#if ENABLE_INPUT_SYSTEM
+
             _playerInput = GetComponent<PlayerInput>();
-#else
-			Debug.LogError( "Starter Assets package is missing dependencies. Please use Tools/Starter Assets/Reinstall Dependencies to fix it");
 #endif
+
 
             AssignAnimationIDs();
 
@@ -155,73 +157,18 @@ namespace StarterAssets
             _fallTimeoutDelta = FallTimeout;
         }
 
-        public override void Spawned()
-        {
-            if (Object.HasInputAuthority)
-            {
-                Debug.Log("Local Player Spawned - Taking Control");
-                
-                // Register Local Input to NetworkManager
-                NetworkManager.Instance.LocalInput = _input;
-                
-                // 로컬 플레이어를 위한 카메라 설정
-                // Unity.Cinemachine (Cinemachine 3.x)를 사용하므로 'CinemachineCamera' 컴포넌트를 찾습니다.
-                // 기존 'CinemachineVirtualCamera'는 2.x 버전의 이름입니다.
-                
-                var vcam = FindFirstObjectByType<CinemachineCamera>(); // 3.x New Component Name
-                if (vcam != null)
-                {
-                    Debug.Log($"[ThirdPersonController] Found VCam (CinemaChineCamera): {vcam.name}. Assigning Follow/LookAt.");
-                    vcam.Follow = CinemachineCameraTarget.transform;
-                    vcam.LookAt = CinemachineCameraTarget.transform;
-                }
-                else
-                {
-                    Debug.LogWarning("[ThirdPersonController] CinemachineCamera (3.x) not found in scene!");
-                }
-            }
-            else
-            {
-                // Disable CameraTarget or AudioListener for remote players if necessary
-            }
-        }
-
-        // Fusion FixedUpdateNetwork: Physics and Movement Logic
-        public override void FixedUpdateNetwork()
-        {
-            // GetInput checks if we have inputs provided by Fusion (Client Prediction)
-            if (GetInput(out NetworkInputData data))
-            {
-                // Map NetworkInputData back to local helper variables or use directly
-                // To keep minimal changes, we can update the `_input` fields or pass data to Move directly.
-                // However, `_input` is MonoBehaviour type, overwriting it might be tricky visually but logic-wise ok.
-                // Let's modify the methods to accept data or update state.
-                
-                // Update local input state from network data (for shared logic)
-                _input.move = data.move;
-                _input.jump = data.jump;
-                _input.sprint = data.sprint;
-
-                Move();
-                JumpAndGravity();
-                GroundedCheck();
-            }
-        }
-
-        // Visual / Camera logic remains in Update/LateUpdate for smoothness
         private void Update()
         {
-             // Only for visual things that don't affect physics
-             _hasAnimator = TryGetComponent(out _animator);
+            _hasAnimator = TryGetComponent(out _animator);
+
+            JumpAndGravity();
+            GroundedCheck();
+            Move();
         }
 
         private void LateUpdate()
         {
-            // Only update camera if we are the local player (Input Authority)
-            if (Object != null && Object.HasInputAuthority)
-            {
-                CameraRotation();
-            }
+            CameraRotation();
         }
 
         private void AssignAnimationIDs()
@@ -446,7 +393,5 @@ namespace StarterAssets
                 AudioSource.PlayClipAtPoint(LandingAudioClip, transform.TransformPoint(_controller.center), FootstepAudioVolume);
             }
         }
-
-
     }
 }
