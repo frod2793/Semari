@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Fusion;
+using Fusion.Sockets;
+using Cysharp.Threading.Tasks;
+
+public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
+{
+    // 싱글톤 패턴
+    public static NetworkManager Instance { get; private set; }
+
+    public NetworkRunner Runner => m_runner;
+    private NetworkRunner m_runner;
+
+    // 플레이어 닉네임
+    public string LocalNickname { get; set; } = "Player";
+
+    // 결합도 감소를 위한 이벤트
+    public event Action<NetworkRunner, PlayerRef> OnPlayerJoinedEvent;
+    public event Action<NetworkRunner, PlayerRef> OnPlayerLeftEvent;
+    
+    // 로비 및 세션 이벤트
+    public event Action OnJoinedSessionEvent;
+    public event Action<List<SessionInfo>> OnSessionListUpdatedEvent;
+
+    // 캐시
+    private List<SessionInfo> m_sessions = new List<SessionInfo>();
+
+    #region Unity Lifecycle
+    private void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
+    }
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>
+    /// 기본 포톤 로비에 연결합니다.
+    /// </summary>
+    public async UniTask JoinLobbyAsync()
+    {
+        await InitializeRunnerAsync();
+
+        try 
+        {
+            await m_runner.JoinSessionLobby(SessionLobby.ClientServer);
+            Debug.Log("[NetworkManager] Joined Lobby");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[NetworkManager] Failed to join lobby: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 특정 세션을 생성하거나 참가합니다.
+    /// </summary>
+    public async UniTask StartGameAsync(GameMode mode, string sessionName = "TestRoom", Dictionary<string, SessionProperty> sessionProperties = null)
+    {
+        await InitializeRunnerAsync();
+
+        // 깨끗한 Runner 오브젝트에서 SceneManager를 가져옵니다
+        var sceneManager = GetSceneManager();
+        // 초기화가 잘 되었다면 예비 확인이 필요 없지만, 안전을 위해 둡니다
+        if (sceneManager == null) 
+        {
+            Debug.LogWarning("[NetworkManager] SceneManager missing on Runner object, adding one.");
+            sceneManager = m_runner.gameObject.AddComponent<NetworkSceneManagerDefault>();
+        }
+
+        try
+        {
+            // StartGameArgs 설정
+            // 참고: 개발 테스트 중 현재 씬을 다시 로드하지 않도록 'Scene'을 생략합니다
+            var args = new StartGameArgs()
+            {
+                GameMode = mode,
+                SessionName = sessionName,
+                SessionProperties = sessionProperties,
+                SceneManager = sceneManager
+            };
+
+            var result = await m_runner.StartGame(args);
+            
+            if (result.Ok)
+            {
+                Debug.Log($"[NetworkManager] Started Game in mode: {mode}, Session: {sessionName}");
+            }
+            else
+            {
+                Debug.LogError($"[NetworkManager] Failed to start game: {result.ShutdownReason}, Message: {result.ErrorMessage}");
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[NetworkManager] Failed to start game (Exception): {e.Message}\n{e.StackTrace}");
+        }
+    }
+
+    /// <summary>
+    /// 캐시된 목록에서 무작위 세션에 참가하거나 새 세션을 생성합니다.
+    /// </summary>
+    public async UniTaskVoid JoinRandomSession()
+    {
+        if (m_sessions.Count == 0)
+        {
+            Debug.Log("[NetworkManager] No sessions found to join. Creating a new one.");
+            // 무작위 4자리 방 이름 생성
+            string randomRoomName = $"RandomRoom_{UnityEngine.Random.Range(1000, 9999)}";
+            StartGameAsync(GameMode.Host, randomRoomName).Forget();
+            return;
+        }
+
+        var randomSession = m_sessions[UnityEngine.Random.Range(0, m_sessions.Count)];
+        Debug.Log($"[NetworkManager] Joining Random Session: {randomSession.Name}");
+        
+        await StartGameAsync(GameMode.Client, randomSession.Name);
+    }
+
+    #endregion
+
+    #region Internal Helpers
+
+    /// <summary>
+    /// 모든 연결 시도에 대해 새로운 상태를 보장하기 위해 NetworkRunner를 다시 초기화합니다.
+    /// </summary>
+    private async UniTask InitializeRunnerAsync()
+    {
+        if (m_runner != null)
+        {
+            // 실행 중이면 정상 종료
+            if (m_runner.IsRunning)
+            {
+                Debug.Log("[NetworkManager] Runner is running. Shutting down...");
+                await m_runner.Shutdown();
+            }
+
+            // 특정 Runner 게임 오브젝트 파괴
+            if (m_runner.gameObject != null)
+            {
+                Destroy(m_runner.gameObject);
+            }
+            m_runner = null;
+
+            // Unity 정리를 기다립니다 (네트워크 초기화에 중요)
+            await UniTask.Delay(500);
+        }
+
+        // Runner를 위한 전용 자식 게임 오브젝트 생성
+        var runnerGO = new GameObject("NetworkRunner");
+        runnerGO.transform.SetParent(transform); // 계층 구조를 더 깔끔하게 유지
+        
+        // 새 게임 오브젝트에 컴포넌트 추가
+        m_runner = runnerGO.AddComponent<NetworkRunner>();
+        m_runner.ProvideInput = true;
+        m_runner.AddCallbacks(this);
+
+        // 새 게임 오브젝트에 SceneManager 추가
+        var sceneManager = runnerGO.AddComponent<NetworkSceneManagerDefault>();
+        
+        Debug.Log("[NetworkManager] Initialized new NetworkRunner on specific GameObject.");
+    }
+    
+    // Runner 오브젝트에서 SceneManager를 가져오는 도우미
+    private NetworkSceneManagerDefault GetSceneManager()
+    {
+        if (m_runner != null)
+        {
+            return m_runner.GetComponent<NetworkSceneManagerDefault>();
+        }
+        return null;
+    }
+
+    #endregion
+
+    #region INetworkRunnerCallbacks
+
+    public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) 
+    {
+        Debug.Log($"[NetworkManager] Player Joined: {player}");
+        OnPlayerJoinedEvent?.Invoke(runner, player);
+
+        if (player == runner.LocalPlayer)
+        {
+            OnJoinedSessionEvent?.Invoke();
+        }
+    }
+
+    public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) 
+    {
+        Debug.Log($"[NetworkManager] Player Left: {player}");
+        OnPlayerLeftEvent?.Invoke(runner, player);
+    }
+
+    public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) 
+    {
+        m_sessions.Clear();
+        m_sessions = sessionList;
+        Debug.Log($"[NetworkManager] Session List Updated: {sessionList.Count} sessions");
+        OnSessionListUpdatedEvent?.Invoke(sessionList);
+    }
+
+    public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) 
+    {
+        Debug.Log($"[NetworkManager] Shutdown: {shutdownReason}");
+    }
+
+    public void OnConnectedToServer(NetworkRunner runner) 
+    {
+        Debug.Log("[NetworkManager] Connected to Server.");
+    }
+
+    public void OnInput(NetworkRunner runner, NetworkInput input) 
+    {
+        // 로컬 플레이어의 입력을 수집하여 서버(및 예측 실행)로 전송
+        if (LocalInput != null)
+        {
+            var data = new NetworkInputData();
+            data.move = LocalInput.move;
+            data.jump = LocalInput.jump;
+            data.sprint = LocalInput.sprint;
+            // look은 보통 클라이언트 로컬 카메라 회전에 쓰이고, 
+            // 캐릭터 회전 자체는 move 벡터를 기반으로 하거나 별도로 동기화합니다.
+            // 여기서는 이동에 필요한 데이터만 보냅니다.
+            
+            input.Set(data);
+            
+            // 점프 같은 트리거 입력은 소비 후 초기화하는 것이 좋을 수 있으나,
+            // StarterAssetsInputs는 프레임 등을 고려해야 하므로 그대로 둡니다.
+            // (Fusion이 알아서 틱마다 폴링함)
+        }
+    }
+
+    // 로컬 플레이어의 입력을 참조하기 위한 변수
+    public StarterAssets.StarterAssetsInputs LocalInput { get; set; }
+
+    public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
+    public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
+    
+    // ... (rest of callbacks)
+    public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
+    public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
+    public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
+    public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
+    public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
+    public async void OnSceneLoadDone(NetworkRunner runner) 
+    {
+        Debug.Log($"[NetworkManager] OnSceneLoadDone Called. Runner.IsServer: {runner.IsServer}, Scene: {SceneManager.GetActiveScene().name}, BuildIndex: {SceneManager.GetActiveScene().buildIndex}");
+        
+        if (runner.IsServer)
+        {
+            // 재시도를 통해 Spawner 찾기 시도
+            PlayerSpawner spawner = null;
+            for(int i=0; i<10; i++)
+            {
+                spawner = FindFirstObjectByType<PlayerSpawner>();
+                if (spawner != null) 
+                {
+                    Debug.Log($"[NetworkManager] Found PlayerSpawner on attempt {i+1}!");
+                    break;
+                }
+                Debug.Log($"[NetworkManager] Attempt {i+1}: PlayerSpawner not found. Waiting...");
+                await UniTask.Delay(100);
+            }
+
+            if (spawner != null)
+            {
+                Debug.Log("[NetworkManager] Calling SpawnAllPlayers...");
+                spawner.SpawnAllPlayers();
+            }
+            else
+            {
+                Debug.LogError("[NetworkManager] CRITICAL: PlayerSpawner not found in the loaded scene after 10 retries!");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 연결된 모든 피어에 대해 게임 씬을 로드합니다 (호스트 전용).
+    /// </summary>
+    public void LoadGameScene(int sceneIndex)
+    {
+        if (m_runner != null && m_runner.IsServer)
+        {
+            Debug.Log($"[NetworkManager] Requesting LoadScene for Index: {sceneIndex}. Current Scene: {SceneManager.GetActiveScene().name}");
+            m_runner.LoadScene(SceneRef.FromIndex(sceneIndex));
+        }
+        else
+        {
+            Debug.LogError("[NetworkManager] LoadGameScene Failed! Runner is null or not server.");
+        }
+    }
+    
+    public void OnSceneLoadStart(NetworkRunner runner) 
+    {
+        Debug.Log("[NetworkManager] Scene Load Started...");
+    }
+    public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
+    public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
+    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ArraySegment<byte> data) { }
+    public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
+    
+    #endregion
+}
