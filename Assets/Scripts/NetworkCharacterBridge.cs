@@ -25,15 +25,31 @@ public class NetworkCharacterBridge : NetworkBehaviour
                 Debug.Log($"[NetworkCharacterBridge] LocalInput registered for {Object.InputAuthority}");
             }
 
-            // 시네머신 카메라 연결
-            var virtualCamera = FindObjectOfType<CinemachineVirtualCamera>();
-            if (virtualCamera != null)
+            // 시네머신 카메라 연결 (Unity.Cinemachine 대응)
+            var cinemachineCamera = FindFirstObjectByType<CinemachineCamera>();
+            if (cinemachineCamera != null)
             {
                 var controller = GetComponent<ThirdPersonController>();
                 if (controller != null && controller.CinemachineCameraTarget != null)
                 {
-                    virtualCamera.Follow = controller.CinemachineCameraTarget.transform;
-                    Debug.Log($"[NetworkCharacterBridge] Cinemachine Follow Target set to {controller.CinemachineCameraTarget.name}");
+                    cinemachineCamera.Follow = controller.CinemachineCameraTarget.transform;
+                    cinemachineCamera.LookAt = controller.CinemachineCameraTarget.transform;
+                    Debug.Log($"[NetworkCharacterBridge] Cinemachine Follow/LookAt Target set to {controller.CinemachineCameraTarget.name}");
+                }
+            }
+            else
+            {
+                // 하위 호환성을 위해 VirtualCamera도 체크
+                var vcam = FindFirstObjectByType<CinemachineVirtualCamera>();
+                if (vcam != null)
+                {
+                    var controller = GetComponent<ThirdPersonController>();
+                    if (controller != null && controller.CinemachineCameraTarget != null)
+                    {
+                        vcam.Follow = controller.CinemachineCameraTarget.transform;
+                        vcam.LookAt = controller.CinemachineCameraTarget.transform;
+                        Debug.Log($"[NetworkCharacterBridge] CinemachineVirtualCamera Follow/LookAt Target set to {controller.CinemachineCameraTarget.name}");
+                    }
                 }
             }
 
