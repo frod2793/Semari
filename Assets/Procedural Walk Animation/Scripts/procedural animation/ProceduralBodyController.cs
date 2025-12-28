@@ -1,11 +1,11 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
-
+using Fusion;
 
 namespace Lolopupka
 {
-public class ProceduralBodyController : MonoBehaviour
+public class ProceduralBodyController : NetworkBehaviour
 {
     [SerializeField] private proceduralAnimation proceduralAnimation;
     [SerializeField] private Vector3 bodyOffset;
@@ -44,6 +44,12 @@ public class ProceduralBodyController : MonoBehaviour
         nbLegs = legTargets.Length;
     }
 
+    public override void Spawned()
+    {
+        lastBodyUp = transform.up;
+        layerMask = proceduralAnimation.GetLayerMask();
+    }
+
     void LateUpdate()
     {
         HandleBodyPosition();
@@ -56,6 +62,7 @@ public class ProceduralBodyController : MonoBehaviour
 
     private void HandleBodyRotationRaycasts()
     {
+        float dt = Time.deltaTime;
         //calculate averege normals based on surface under legs
 
         RaycastHit hit;
@@ -71,11 +78,11 @@ public class ProceduralBodyController : MonoBehaviour
             averegeNormal += hit.normal;
         }
 
-        Vector3 newUp = Vector3.MoveTowards(lastBodyUp.normalized, averegeNormal.normalized, Time.deltaTime * bodyRotationSpeed);
+        Vector3 newUp = Vector3.MoveTowards(lastBodyUp.normalized, averegeNormal.normalized, dt * bodyRotationSpeed);
 
         var targetRotation = BodyRotation(transform.forward, newUp);
 
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, bodyRotationSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, bodyRotationSpeed * dt);
 
         lastBodyUp = transform.up;
     }
@@ -89,6 +96,7 @@ public class ProceduralBodyController : MonoBehaviour
 
     private void HandleBodyPosition()
     {
+        float dt = Time.deltaTime;
         RaycastHit hit;
 
         if(Physics.SphereCast(transform.position + Vector3.up * racastOffset, sphereCastRadius, - Vector3.up, out hit, raycastRange, layerMask))
@@ -104,7 +112,11 @@ public class ProceduralBodyController : MonoBehaviour
                 Vector3 v = transform.InverseTransformPoint(desiredBodyPos) + bodyOffset;
                 Vector3 v2 = transform.TransformPoint(v);
 
-                transform.position = Vector3.Lerp(transform.position, v2, Time.deltaTime * bodySpeed);
+                // 값의 유효성 체크 후 이동 (NaN 방지)
+                if (!float.IsNaN(v2.x) && !float.IsInfinity(v2.x))
+                {
+                    transform.position = Vector3.Lerp(transform.position, v2, dt * bodySpeed);
+                }
             }
             else
             {
@@ -117,7 +129,11 @@ public class ProceduralBodyController : MonoBehaviour
                 Vector3 v = transform.InverseTransformPoint(desiredBodyPos) + bodyOffset;
                 Vector3 v2 = transform.TransformPoint(v);
 
-                transform.position = Vector3.Lerp(transform.position, v2, Time.deltaTime * bodySpeed);
+                // 값의 유효성 체크 후 이동 (NaN 방지)
+                if (!float.IsNaN(v2.x) && !float.IsInfinity(v2.x))
+                {
+                    transform.position = Vector3.Lerp(transform.position, v2, dt * bodySpeed);
+                }
             }
         }
     }

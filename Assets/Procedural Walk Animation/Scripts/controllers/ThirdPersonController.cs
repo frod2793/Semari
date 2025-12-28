@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 using UnityEngine.InputSystem;
+using Fusion;
 #if ENABLE_INPUT_SYSTEM
-
 using UnityEngine.InputSystem;
 #endif
 
@@ -15,7 +15,7 @@ namespace StarterAssets
 
     [RequireComponent(typeof(PlayerInput))]
 #endif
-    public class ThirdPersonController : MonoBehaviour
+    public class ThirdPersonController : NetworkBehaviour
     {
         [Header("Player")]
         [Tooltip("Move speed of the character in m/s")]
@@ -135,6 +135,15 @@ namespace StarterAssets
             {
                 _mainCamera = GameObject.FindGameObjectWithTag("MainCamera");
             }
+
+            // [Fix] FixedUpdateNetwork가 Start보다 먼저 실행될 수 있으므로 Awake에서 초기화
+            _hasAnimator = TryGetComponent(out _animator);
+            _controller = GetComponent<CharacterController>();
+            _input = GetComponent<StarterAssetsInputs>();
+#if ENABLE_INPUT_SYSTEM
+            _playerInput = GetComponent<PlayerInput>();
+#endif
+            AssignAnimationIDs();
         }
 
         private void Start()
@@ -160,10 +169,22 @@ namespace StarterAssets
         private void Update()
         {
             _hasAnimator = TryGetComponent(out _animator);
+            
+            // 시각적 처리가 필요한 부분만 Update에 남깁니다.
+            // (예: 애니메이션 블렌딩 가속도 등은 시각적 부드러움을 위해 Update에서 계산 가능하지만,
+            // 실제 이동 로직은 FixedUpdateNetwork로 이동합니다.)
+        }
 
-            JumpAndGravity();
-            GroundedCheck();
-            Move();
+        public override void FixedUpdateNetwork()
+        {
+            // 입력 권한자(로컬 플레이어)나 상태 권한자(서버/호스트)만 물리 시뮬레이션을 수행합니다.
+            // 원격 프록시는 NetworkTransform에 의해 위치가 동기화됩니다.
+            if (Object.HasInputAuthority || Object.HasStateAuthority)
+            {
+                JumpAndGravity();
+                GroundedCheck();
+                Move();
+            }
         }
 
         private void LateUpdate()
@@ -218,6 +239,8 @@ namespace StarterAssets
 
         private void Move()
         {
+            if (_input == null) return;
+
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
 
@@ -229,6 +252,10 @@ namespace StarterAssets
 
             // a reference to the players current horizontal velocity
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
+
+            // [Safety Fix] 네트워크 보정(Snap)으로 인한 비정상 속도 튀는 현상 방지
+            float maxSafeSpeed = SprintSpeed * 1.5f;
+            if (currentHorizontalSpeed > maxSafeSpeed) currentHorizontalSpeed = maxSafeSpeed;
 
             float speedOffset = 0.1f;
             float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
@@ -250,7 +277,19 @@ namespace StarterAssets
                 _speed = targetSpeed;
             }
 
-            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, Time.deltaTime * SpeedChangeRate);
+            // [Modification] 입력이 전혀 없을 경우 속도를 즉시 0으로 고정하여 미끄러짐 방지
+            if (_input.move == Vector2.zero)
+            {
+                _speed = 0f;
+            }
+
+            // [Safety Fix] NaN 체크
+            if (float.IsNaN(_speed) || float.IsInfinity(_speed)) _speed = 0f;
+
+            // FixedUpdateNetwork에서 호출되므로 Runner.DeltaTime을 사용합니다.
+            float dt = Runner.DeltaTime;
+
+            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, dt * SpeedChangeRate);
             if (_animationBlend < 0.01f) _animationBlend = 0f;
 
             // normalise input direction
@@ -272,9 +311,21 @@ namespace StarterAssets
 
             Vector3 targetDirection = Quaternion.Euler(0.0f, _targetRotation, 0.0f) * Vector3.forward;
 
+            // [Modification] 입력 방향이 없을 경우 수평 이동 벡터를 제외합니다.
+            Vector3 horizontalMovement = (_input.move != Vector2.zero) ? targetDirection.normalized * (_speed * dt) : Vector3.zero;
+
+            // [Safety Fix] 최종 이동 벡터 유효성 검사
+            Vector3 movement = horizontalMovement + new Vector3(0.0f, _verticalVelocity, 0.0f) * dt;
+
+            if (float.IsNaN(movement.x) || float.IsInfinity(movement.x) ||
+                float.IsNaN(movement.y) || float.IsInfinity(movement.y) ||
+                float.IsNaN(movement.z) || float.IsInfinity(movement.z))
+            {
+                movement = Vector3.zero;
+            }
+
             // move the player
-            _controller.Move(targetDirection.normalized * (_speed * Time.deltaTime) +
-                             new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime);
+            _controller.Move(movement);
 
             // update animator if using character
             if (_hasAnimator)
@@ -286,6 +337,8 @@ namespace StarterAssets
 
         private void JumpAndGravity()
         {
+            float dt = Runner.DeltaTime;
+
             if (Grounded)
             {
                 // reset the fall timeout timer
@@ -320,7 +373,7 @@ namespace StarterAssets
                 // jump timeout
                 if (_jumpTimeoutDelta >= 0.0f)
                 {
-                    _jumpTimeoutDelta -= Time.deltaTime;
+                    _jumpTimeoutDelta -= dt;
                 }
             }
             else
@@ -331,7 +384,7 @@ namespace StarterAssets
                 // fall timeout
                 if (_fallTimeoutDelta >= 0.0f)
                 {
-                    _fallTimeoutDelta -= Time.deltaTime;
+                    _fallTimeoutDelta -= dt;
                 }
                 else
                 {
@@ -349,8 +402,11 @@ namespace StarterAssets
             // apply gravity over time if under terminal (multiply by delta time twice to linearly speed up over time)
             if (_verticalVelocity < _terminalVelocity)
             {
-                _verticalVelocity += Gravity * Time.deltaTime;
+                _verticalVelocity += Gravity * dt;
             }
+
+            // [Safety Fix] 수직 속도 NaN 체크
+            if (float.IsNaN(_verticalVelocity) || float.IsInfinity(_verticalVelocity)) _verticalVelocity = 0f;
         }
 
         private static float ClampAngle(float lfAngle, float lfMin, float lfMax)

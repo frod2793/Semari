@@ -1,12 +1,11 @@
-using System.Collections;
-using System.Collections.Generic;
 using System;
+using System.Collections;
 using UnityEngine;
-
+using Fusion;
 
 namespace Lolopupka
 {
-public class proceduralAnimation : MonoBehaviour
+public class proceduralAnimation : NetworkBehaviour
 {
     [Tooltip("Step distance is used to calculate step height. When character makes a short step there is no need to rase foot all the way up so if the current step distance is less then this step distance value step height will be lover then usual.")]
     [SerializeField] private float stepDistance = 1f;
@@ -97,14 +96,51 @@ public class proceduralAnimation : MonoBehaviour
             defaultLegPositions[i] = legIktargets[i].localPosition;
         }
 
+        lastBodyPos = transform.position;
+
+        if (layerMask == 0)
+        {
+            Debug.LogWarning($"<b>[proceduralAnimation]</b> {gameObject.name}의 LayerMask가 'Nothing'으로 설정되어 있습니다. 지면 감지를 위해 LayerMask를 설정해주세요!");
+        }
+
         //to make sure timings are in synch
         StartCoroutine(UpdateTimings(refreshTimingRate));
     }
 
+    public override void Spawned()
+    {
+        lastBodyPos = transform.position;
+        for (int i = 0; i < nbLegs; ++i)
+        {
+            lastLegPositions[i] = legIktargets[i].position;
+        }
+    }
+
     private void Update()
     {   
-        velocity = (transform.position - lastBodyPos) / Time.deltaTime;
-        velocity = Vector3.MoveTowards(lastVelocity, velocity, Time.deltaTime * 45f);
+        // 시각적 애니메이션은 프레임 레이트에 맞춰 부드럽게 돌아가야 하므로 Time.deltaTime을 사용합니다.
+        float dt = Time.deltaTime;
+
+        // 0 나누기 방지 및 비정상 속도 계산 차단
+        if (dt > 0.0001f)
+        {
+            Vector3 calculatedVelocity = (transform.position - lastBodyPos) / dt;
+            
+            // NaN 또는 Infinity 체크 (에디터 크래시 방지)
+            if (float.IsNaN(calculatedVelocity.x) || float.IsInfinity(calculatedVelocity.x))
+            {
+                calculatedVelocity = Vector3.zero;
+            }
+
+            // 속도 급변 시 클램핑 (순간적인 튀는 현상 방지)
+            if (calculatedVelocity.magnitude > velocityClamp * 2f)
+            {
+                calculatedVelocity = calculatedVelocity.normalized * velocityClamp * 2f;
+            }
+
+            velocity = Vector3.MoveTowards(lastVelocity, calculatedVelocity, dt * 45f);
+        }
+
         clampDevider = 1 / Remap(velocity.magnitude, 0, velocityClamp, 1, 2);
 
         lastVelocity = velocity;
@@ -124,7 +160,7 @@ public class proceduralAnimation : MonoBehaviour
         for (int i = 0; i < nbLegs; ++i)
         {
             //move legs when everytime footTimings reache limit
-            footTimings[i] += Time.deltaTime * cycleSpeed * cycleSpeedMultiplyer;
+            footTimings[i] += dt * cycleSpeed * cycleSpeedMultiplyer;
 
             if(footTimings[i] >= cycleLimit) 
             {

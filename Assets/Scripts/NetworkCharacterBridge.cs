@@ -9,6 +9,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
 {
     private StarterAssetsInputs m_input;
 
+    // 네트워크를 통해 동기화될 데이터 (원격 플레이어도 이동 애니메이션을 위해 필요함)
+    [Networked] public Vector2 NetworkedMove { get; set; }
+    [Networked] public NetworkBool NetworkedJump { get; set; }
+    [Networked] public NetworkBool NetworkedSprint { get; set; }
+
     private void Awake()
     {
         m_input = GetComponent<StarterAssetsInputs>();
@@ -67,12 +72,18 @@ public class NetworkCharacterBridge : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
-        // 네트워크 입력을 가져와서 캐릭터 컨트롤러에 적용
         if (GetInput(out NetworkInputData data))
         {
-            m_input.move = data.move;
-            m_input.jump = data.jump;
-            m_input.sprint = data.sprint;
+            // 입력 권한자가 Fusion 입력을 업데이트하고, 이를 네트워크 프로퍼티에도 저장
+            NetworkedMove = data.move;
+            NetworkedJump = data.jump;
+            NetworkedSprint = data.sprint;
         }
+
+        // 모든 클라이언트(권한자, 서버, 원격 프록시)에서 동기화된 데이터를 로컬 입력 컴포넌트에 주입
+        // 이를 통해 ThirdPersonController (FixedUpdateNetwork)가 이 값을 참조하여 이동을 처리함
+        m_input.move = NetworkedMove;
+        m_input.jump = NetworkedJump;
+        m_input.sprint = NetworkedSprint;
     }
 }
