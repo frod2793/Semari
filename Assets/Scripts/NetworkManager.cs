@@ -230,15 +230,25 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
             data.move = LocalInput.move;
             data.jump = LocalInput.jump;
             data.sprint = LocalInput.sprint;
-            // look은 보통 클라이언트 로컬 카메라 회전에 쓰이고, 
-            // 캐릭터 회전 자체는 move 벡터를 기반으로 하거나 별도로 동기화합니다.
-            // 여기서는 이동에 필요한 데이터만 보냅니다.
+
+            // [Feature] 카메라 회전값(Yaw) 전송
+            if (Camera.main != null)
+            {
+                data.yaw = Camera.main.transform.eulerAngles.y;
+            }
+
+            // [Feature] Client-Side Authority: 내 위치 전송
+            if (LocalInput != null)
+            {
+                data.clientPos = LocalInput.transform.position;
+            }
             
+            if (data.move != Vector2.zero || data.jump)
+            {
+                Debug.Log($"[NetworkManager] OnInput: Sending Move={data.move}, Jump={data.jump}, Yaw={data.yaw} to Runner.");
+            }
+
             input.Set(data);
-            
-            // 점프 같은 트리거 입력은 소비 후 초기화하는 것이 좋을 수 있으나,
-            // StarterAssetsInputs는 프레임 등을 고려해야 하므로 그대로 둡니다.
-            // (Fusion이 알아서 틱마다 폴링함)
         }
     }
 

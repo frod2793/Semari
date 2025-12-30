@@ -4643,6 +4643,8 @@ GameObject:
   - component: {fileID: 4159001787613303337}
   - component: {fileID: 496018011943255415}
   - component: {fileID: 5063235601074040369}
+  - component: {fileID: 2876111180285121415}
+  - component: {fileID: 5067930542173353337}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -4745,17 +4747,20 @@ MonoBehaviour:
   Gravity: -15
   JumpTimeout: 0.5
   FallTimeout: 0.15
-  Grounded: 1
+  _Grounded: 0
   GroundedOffset: -0.14
   GroundedRadius: 0.28
   GroundLayers:
     serializedVersion: 2
     m_Bits: 0
-  CinemachineCameraTarget: {fileID: 811412168594775830}
-  TopClamp: 70
-  BottomClamp: -30
-  CameraAngleOverride: 0
-  LockCameraPosition: 0
+  _Speed: 0
+  _AnimationBlend: 0
+  _VerticalVelocity: 0
+  _MotionSpeed: 0
+  _IsJumping:
+    _value: 0
+  _IsFreeFalling:
+    _value: 0
 --- !u!114 &3281569820507094194
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4787,11 +4792,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a7ef09d2f5cb5d449fdbc2d0a683496, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
+  m_inputActionAsset: {fileID: -944628639613478452, guid: 4419d82f33d36e848b3ed5af4c8da37e, type: 3}
+  EnableClientAuthority: 0
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedJump:
     _value: 0
   _NetworkedSprint:
     _value: 0
+  _UseClientAuth:
+    _value: 0
+  _NetworkedYaw: 0
 --- !u!114 &496018011943255415
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4812,6 +4822,8 @@ MonoBehaviour:
   - {fileID: 5593767334563412413}
   - {fileID: 4159001787613303337}
   - {fileID: 5063235601074040369}
+  - {fileID: 2876111180285121415}
+  - {fileID: 5067930542173353337}
   - {fileID: 8329257247611769769}
   - {fileID: 5126712354031719092}
   ForceRemoteRenderTimeframe: 0
@@ -4832,6 +4844,36 @@ MonoBehaviour:
   SyncParent: 0
   _autoAOIOverride: 1
   DisableSharedModeInterpolation: 0
+--- !u!114 &2876111180285121415
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3144247793517395154}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90f35afcc1a04904f8ef1dc2d24f1511, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StarterAssets.NetworkCameraHandler
+  CinemachineCameraTarget: {fileID: 0}
+  TopClamp: 70
+  BottomClamp: -30
+  CameraAngleOverride: 0
+  LockCameraPosition: 0
+--- !u!114 &5067930542173353337
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3144247793517395154}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b663e5c8f4b2b924bb9e92ed4bc6f825, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StarterAssets.NetworkCharacterAnimation
+  _animator: {fileID: 1381995948384190689}
 --- !u!1 &3303414182313939552
 GameObject:
   m_ObjectHideFlags: 0

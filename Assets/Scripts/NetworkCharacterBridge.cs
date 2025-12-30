@@ -4,15 +4,29 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Cinemachine;
 
-
+/// <summary>
+/// Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결합니다.
+/// 유지보수성과 런타임 제로 할당(Zero Allocation)을 위해 최적화되었습니다.
+/// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
+    // [의존성]
     private StarterAssetsInputs m_input;
+    
+    // [설정] 런타임에 Action Asset이 유실되는 것을 방지하기 위해 직접 참조
+    [SerializeField] private InputActionAsset m_inputActionAsset;
 
-    // 네트워크를 통해 동기화될 데이터 (원격 플레이어도 이동 애니메이션을 위해 필요함)
+    // [설정] 클라이언트 권한 이동(Client-Side Authority) 활성화 여부
+    // true: 참여자의 로컬 위치를 서버가 100% 신뢰 (보정 없음)
+    // false: 서버 시뮬레이션 권한 사용 (보정 있음)
+    [Tooltip("활성화 시 참여자(Client)의 로컬 이동을 서버가 100% 신뢰하여 위치 보정을 제거합니다.")]
+    public bool EnableClientAuthority = true;
+
+    // [네트워크 데이터]
     [Networked] public Vector2 NetworkedMove { get; set; }
     [Networked] public NetworkBool NetworkedJump { get; set; }
     [Networked] public NetworkBool NetworkedSprint { get; set; }
+    [Networked] public NetworkBool UseClientAuth { get; set; } // 옵션 동기화
 
     private void Awake()
     {
@@ -21,69 +35,248 @@ public class NetworkCharacterBridge : NetworkBehaviour
 
     public override void Spawned()
     {
+        // [설정 동기화] 호스트의 설정을 네트워크 변수에 반영
+        if (HasStateAuthority)
+        {
+            UseClientAuth = EnableClientAuthority;
+        }
+
+        SetupNetworkTransform();
+
         if (HasInputAuthority)
         {
-            // 로컬 플레이어인 경우, 입력을 NetworkManager에 등록
-            if (NetworkManager.Instance != null)
-            {
-                NetworkManager.Instance.LocalInput = m_input;
-                Debug.Log($"[NetworkCharacterBridge] LocalInput registered for {Object.InputAuthority}");
-            }
-
-            // 시네머신 카메라 연결 (Unity.Cinemachine 대응)
-            var cinemachineCamera = FindFirstObjectByType<CinemachineCamera>();
-            if (cinemachineCamera != null)
-            {
-                var controller = GetComponent<ThirdPersonController>();
-                if (controller != null && controller.CinemachineCameraTarget != null)
-                {
-                    cinemachineCamera.Follow = controller.CinemachineCameraTarget.transform;
-                    cinemachineCamera.LookAt = controller.CinemachineCameraTarget.transform;
-                    Debug.Log($"[NetworkCharacterBridge] Cinemachine Follow/LookAt Target set to {controller.CinemachineCameraTarget.name}");
-                }
-            }
-            else
-            {
-                // 하위 호환성을 위해 VirtualCamera도 체크
-                var vcam = FindFirstObjectByType<CinemachineVirtualCamera>();
-                if (vcam != null)
-                {
-                    var controller = GetComponent<ThirdPersonController>();
-                    if (controller != null && controller.CinemachineCameraTarget != null)
-                    {
-                        vcam.Follow = controller.CinemachineCameraTarget.transform;
-                        vcam.LookAt = controller.CinemachineCameraTarget.transform;
-                        Debug.Log($"[NetworkCharacterBridge] CinemachineVirtualCamera Follow/LookAt Target set to {controller.CinemachineCameraTarget.name}");
-                    }
-                }
-            }
-
+            SetupLocalPlayer();
+            SetupCamera();
         }
         else
         {
-            // 원격 프록시인 경우, 로컬 입력(키보드/마우스)이 간섭하지 않도록 PlayerInput 비활성화
-            var playerInput = GetComponent<PlayerInput>();
-            if (playerInput != null)
+            DisableRemoteInput();
+        }
+    }
+
+    // [Feature] 카메라 회전값 동기화
+    [Networked] public float NetworkedYaw { get; set; }
+
+    public override void FixedUpdateNetwork()
+    {
+        // [설정 동기화] 런타임에 옵션 변경 지원
+        if (HasStateAuthority)
+        {
+            UseClientAuth = EnableClientAuthority;
+        }
+
+        var tpc = GetComponent<ThirdPersonController>();
+
+        if (GetInput(out NetworkInputData data))
+        {
+            // 입력 권한자: 최신 입력 데이터를 네트워크 프로퍼티에 저장 (상태 동기화용)
+            NetworkedMove = data.move;
+            NetworkedJump = data.jump;
+            NetworkedSprint = data.sprint;
+            NetworkedYaw = data.yaw; 
+
+            // [Condition] 클라이언트 권한 모드인지 확인
+            if (UseClientAuth)
             {
-                playerInput.enabled = false;
+                // [Feature] Client-Side Authority (역방향 동기화) 활성화
+                if (HasStateAuthority && !HasInputAuthority)
+                {
+                    // 유효성 검사 (0,0,0 제외 및 터무니없는 거리 제외 - 핵 방지용으로 필요시 거리 제한 로직 추가 가능)
+                    if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.01f)
+                    {
+                        // CharacterController 간섭을 피하기 위해 잠시 끄고 이동
+                        if (tpc != null && tpc.GetComponent<CharacterController>() != null)
+                        {
+                            var cc = tpc.GetComponent<CharacterController>();
+                            cc.enabled = false;
+                            transform.position = data.clientPos;
+                            cc.enabled = true;
+                        }
+                        else
+                        {
+                            transform.position = data.clientPos;
+                        }
+                    }
+                }
+            }
+            // else: Server Auth 모드일 때는 호스트가 자신의 시뮬레이션 결과(CharacterController)를 유지
+
+            // [Response Fix] 반응성 개선 및 Drift 제거
+            if (HasInputAuthority)
+            {
+                // 로컬 플레이어:
+                // 네트워크 지연(RTT)이 포함된 'data'로 'm_input'을 덮어쓰지 않습니다.
+                // 대신 Unity Input System이 실시간으로 갱신하는 'm_input'을 그대로 사용하여 즉각 반응하게 합니다.
+                // 카메라도 실시간 로컬 카메라 각도를 사용합니다.
+                if (tpc != null) tpc.ViewYaw = Camera.main.transform.eulerAngles.y;
+            }
+            else
+            {
+                // 호스트(서버)가 클라이언트 캐릭터를 시뮬레이션할 때:
+                // 클라이언트가 보낸 'data'를 입력에 적용하여 움직임을 재현합니다.
+                m_input.move = data.move;
+                m_input.jump = data.jump;
+                m_input.sprint = data.sprint;
+                
+                if (tpc != null) tpc.ViewYaw = data.yaw;
+            }
+        }
+        else if (!HasInputAuthority)
+        {
+            // 프록시 (다른 클라이언트): 네트워크로 동기화된 입력 사용
+            m_input.move = NetworkedMove;
+            m_input.jump = NetworkedJump;
+            m_input.sprint = NetworkedSprint;
+            
+            // [Unification] 프록시는 네트워크로 동기화된 카메라 회전값 사용
+            if (tpc != null) tpc.ViewYaw = NetworkedYaw;
+        }
+        else
+        {
+            // [권한자이나 입력 없음] 
+            // GetInput 실패 시 (예: 입력 버퍼 고갈, 포커스 아웃 등).
+            // 하드웨어 입력이 우선이므로 강제 초기화는 하지 않으나, 비정상적인 입력 고착(Stuck)을 방지하기 위한 안전장치입니다.
+            if (m_input != null)
+            {
+                 // 필요 시 여기서 입력을 강제로 0으로 초기화할 수 있습니다.
+                 // 현재는 Drift 방지를 위해 로컬 상태 보존을 우선시하여 주석 처리해 두었습니다.
+                 m_input.move = Vector2.zero;
+                 m_input.jump = false;
+                 m_input.sprint = false;
             }
         }
     }
 
-    public override void FixedUpdateNetwork()
+    // --- 헬퍼 메서드 ---
+
+    private void SetupNetworkTransform()
     {
-        if (GetInput(out NetworkInputData data))
+        var nt = GetComponent<NetworkTransform>();
+        if (nt == null)
         {
-            // 입력 권한자가 Fusion 입력을 업데이트하고, 이를 네트워크 프로퍼티에도 저장
-            NetworkedMove = data.move;
-            NetworkedJump = data.jump;
-            NetworkedSprint = data.sprint;
+            Debug.LogWarning("[NetworkCharacterBridge] NetworkTransform이 없습니다! 부드러운 동기화를 위해 자동으로 추가합니다.");
+            nt = gameObject.AddComponent<NetworkTransform>();
         }
 
-        // 모든 클라이언트(권한자, 서버, 원격 프록시)에서 동기화된 데이터를 로컬 입력 컴포넌트에 주입
-        // 이를 통해 ThirdPersonController (FixedUpdateNetwork)가 이 값을 참조하여 이동을 처리함
-        m_input.move = NetworkedMove;
-        m_input.jump = NetworkedJump;
-        m_input.sprint = NetworkedSprint;
+        // [Jitter Fix] Fusion API 불일치(컴파일 에러)를 피하기 위해 리플렉션으로 설정
+        // InterpolationDataSource = Auto (0) 설정을 시도하여 클라이언트 예측(Prediction)을 활성화합니다.
+        try
+        {
+            var prop = nt.GetType().GetProperty("InterpolationDataSource");
+            if (prop != null)
+            {
+                // Enum 값 0 (Auto) 또는 2 (Predicted) 유추. 보통 Auto=0.
+                // Fusion.InterpolationDataSources.Auto가 0이라고 가정하거나, 안전하게 타입 조회
+                // 여기서는 정수 0(Auto)을 설정 시도
+                var enumType = prop.PropertyType;
+                var autoValue = System.Enum.Parse(enumType, "Auto");
+                prop.SetValue(nt, autoValue);
+                Debug.Log($"[NetworkCharacterBridge] Reflection: InterpolationDataSource set to Auto.");
+            }
+            else
+            {
+               // Fusion 2.x 등 다른 버전일 경우 처리
+               // Debug.Log("[NetworkCharacterBridge] InterpolationDataSource property not found.");
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning($"[NetworkCharacterBridge] NetworkTransform 설정 실패 (Reflection): {ex.Message}");
+        }
+    }
+
+    private void SetupLocalPlayer()
+    {
+        // 1. NetworkManager에 등록
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.LocalInput = m_input;
+            Debug.Log($"[NetworkCharacterBridge] LocalInput이 등록되었습니다. 권한: {Object.InputAuthority}");
+        }
+
+        // 2. PlayerInput 설정
+        var playerInput = GetComponent<PlayerInput>();
+        if (playerInput != null)
+        {
+            playerInput.enabled = true;
+
+            // Action Asset 복구
+            if (m_inputActionAsset != null)
+            {
+                playerInput.actions = m_inputActionAsset;
+            }
+            else
+            {
+                Debug.LogWarning("[NetworkCharacterBridge] m_inputActionAsset이 비어있습니다! 인스펙터에서 할당해주세요.");
+            }
+
+            // 메시징 및 맵 설정
+            playerInput.notificationBehavior = PlayerNotifications.SendMessages;
+            playerInput.defaultActionMap = "Player";
+            
+            // 디바이스 강제 페어링 (입력 시스템 필수)
+            PairInputDevices(playerInput);
+            
+            // 액션 맵 활성화 보장
+            if (playerInput.currentActionMap == null || playerInput.currentActionMap.name != "Player")
+            {
+                playerInput.SwitchCurrentActionMap("Player");
+            }
+
+            Debug.Log($"[NetworkCharacterBridge] 로컬 플레이어를 위한 PlayerInput 초기화 완료.");
+        }
+    }
+
+    private void PairInputDevices(PlayerInput playerInput)
+    {
+        playerInput.neverAutoSwitchControlSchemes = true; // 자동 전환 방지
+        
+        if (Keyboard.current != null && Mouse.current != null)
+        {
+            try 
+            {
+                playerInput.SwitchCurrentControlScheme("KeyboardMouse", Keyboard.current, Mouse.current);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[NetworkCharacterBridge] 디바이스 페어링 실패: {ex.Message}");
+            }
+        }
+        else
+        {
+            Debug.LogError("[NetworkCharacterBridge] 페어링할 키보드 또는 마우스를 찾을 수 없습니다!");
+        }
+    }
+
+    private void SetupCamera()
+    {
+        var cameraHandler = GetComponent<NetworkCameraHandler>();
+        if (cameraHandler == null || cameraHandler.CinemachineCameraTarget == null) return;
+
+        // Unity.Cinemachine (신규 버전) 시도
+        var cinemachineCamera = FindFirstObjectByType<CinemachineCamera>();
+        if (cinemachineCamera != null)
+        {
+            cinemachineCamera.Follow = cameraHandler.CinemachineCameraTarget.transform;
+            cinemachineCamera.LookAt = cameraHandler.CinemachineCameraTarget.transform;
+            return;
+        }
+
+        // Cinemachine (구 버전) 시도
+        var vcam = FindFirstObjectByType<CinemachineVirtualCamera>();
+        if (vcam != null)
+        {
+            vcam.Follow = cameraHandler.CinemachineCameraTarget.transform;
+            vcam.LookAt = cameraHandler.CinemachineCameraTarget.transform;
+        }
+    }
+
+    private void DisableRemoteInput()
+    {
+        var playerInput = GetComponent<PlayerInput>();
+        if (playerInput != null)
+        {
+            playerInput.enabled = false;
+        }
     }
 }

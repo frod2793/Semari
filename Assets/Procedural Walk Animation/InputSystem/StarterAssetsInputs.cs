@@ -25,14 +25,23 @@ namespace StarterAssets
 
 		public void OnMove(InputValue value)
 		{
-			MoveInput(value.Get<Vector2>());
+            Vector2 moveVal = value.Get<Vector2>();
+            // [Diagnostic] 입력 값 변화 확인 (0 포함)
+            Debug.Log($"[StarterAssetsInputs] OnMove Received: {moveVal}");
+            
+			MoveInput(moveVal);
 		}
 
 		public void OnLook(InputValue value)
 		{
 			if(cursorInputForLook)
 			{
-				LookInput(value.Get<Vector2>());
+				Vector2 lookVal = value.Get<Vector2>();
+                if (lookVal.sqrMagnitude > 0)
+                {
+                    // Debug.Log($"[StarterAssetsInputs] OnLook Received: {lookVal}");
+                }
+				LookInput(lookVal);
 			}
 		}
 
@@ -51,11 +60,19 @@ namespace StarterAssets
 		public void MoveInput(Vector2 newMoveDirection)
 		{
 			move = newMoveDirection;
+            if (move.sqrMagnitude > 0)
+            {
+                Debug.Log($"[StarterAssetsInputs] MoveInput Updated: {move}");
+            }
 		} 
 
 		public void LookInput(Vector2 newLookDirection)
 		{
 			look = newLookDirection;
+            if (look.sqrMagnitude > 0)
+            {
+                Debug.Log($"[StarterAssetsInputs] LookInput Updated: {look}");
+            }
 		}
 
 		public void JumpInput(bool newJumpState)

@@ -800,6 +800,7 @@ MonoBehaviour:
     RawGuidValue: 4f6278506903fc14f873eb62985e212d
   _GameStarted: 0
   cinemachine: {fileID: 1043483888}
+  m_allowLateJoin: 1
 --- !u!4 &104652017
 Transform:
   m_ObjectHideFlags: 0
@@ -4725,7 +4726,10 @@ MonoBehaviour:
   Flags: 262145
   NestedObjects: []
   NetworkedBehaviours:
+  - {fileID: 681021463}
   - {fileID: 681021461}
+  - {fileID: 267648705}
+  - {fileID: 443597830}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &681021461
 MonoBehaviour:
@@ -4739,6 +4743,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a7ef09d2f5cb5d449fdbc2d0a683496, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
+  m_inputActionAsset: {fileID: 0}
+  EnableClientAuthority: 1
+  _NetworkedMove: {x: 0, y: 0}
+  _NetworkedJump:
+    _value: 0
+  _NetworkedSprint:
+    _value: 0
+  _UseClientAuth:
+    _value: 0
+  _NetworkedYaw: 0
 --- !u!114 &681021462
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4781,17 +4795,20 @@ MonoBehaviour:
   Gravity: -15
   JumpTimeout: 0.5
   FallTimeout: 0.15
-  Grounded: 1
+  _Grounded: 0
   GroundedOffset: -0.14
   GroundedRadius: 0.28
   GroundLayers:
     serializedVersion: 2
     m_Bits: 0
-  CinemachineCameraTarget: {fileID: 758350166}
-  TopClamp: 70
-  BottomClamp: -30
-  CameraAngleOverride: 0
-  LockCameraPosition: 0
+  _Speed: 0
+  _AnimationBlend: 0
+  _VerticalVelocity: 0
+  _MotionSpeed: 0
+  _IsJumping:
+    _value: 0
+  _IsFreeFalling:
+    _value: 0
 --- !u!114 &681021464
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6969,6 +6986,10 @@ PrefabInstance:
     - target: {fileID: 2070925441746177671, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: m_Name
       value: PlayerFollowCamera
+      objectReference: {fileID: 0}
+    - target: {fileID: 2070925441746177671, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+      propertyPath: m_TagString
+      value: cinemachincamera
       objectReference: {fileID: 0}
     - target: {fileID: 2070925441746177912, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
       propertyPath: m_RootOrder

@@ -5,6 +5,7 @@ using Fusion;
 using UnityEngine.InputSystem;
 #endif
 
+
 /* Note: animations are called via the controller for both the character and capsule using animator null checks
  */
 
@@ -18,101 +19,84 @@ namespace StarterAssets
     public class ThirdPersonController : NetworkBehaviour
     {
         [Header("Player")]
-        [Tooltip("Move speed of the character in m/s")]
+        [Tooltip("캐릭터 이동 속도 (m/s)")]
         public float MoveSpeed = 2.0f;
 
-        [Tooltip("Sprint speed of the character in m/s")]
+        [Tooltip("캐릭터 전력질주 속도 (m/s)")]
         public float SprintSpeed = 5.335f;
 
-        [Tooltip("How fast the character turns to face movement direction")]
+        [Tooltip("이동 방향을 향해 회전하는 속도")]
         [Range(0.0f, 1f)]
         public float RotationSmoothTime = 0.12f;
 
-        [Tooltip("Acceleration and deceleration")]
+        [Tooltip("가속 및 감속 비율")]
         public float SpeedChangeRate = 10.0f;
+
 
         public AudioClip LandingAudioClip;
         public AudioClip[] FootstepAudioClips;
         [Range(0, 1)] public float FootstepAudioVolume = 0.5f;
 
         [Space(10)]
-        [Tooltip("The height the player can jump")]
+        [Tooltip("플레이어가 점프할 수 있는 높이")]
         public float JumpHeight = 1.2f;
 
-        [Tooltip("The character uses its own gravity value. The engine default is -9.81f")]
+        [Tooltip("캐릭터 자체 중력 값. 엔진 기본값은 -9.81f")]
         public float Gravity = -15.0f;
 
         [Space(10)]
-        [Tooltip("Time required to pass before being able to jump again. Set to 0f to instantly jump again")]
+        [Tooltip("다시 점프할 수 있을 때까지 필요한 시간. 0f로 설정하면 즉시 점프 가능")]
         public float JumpTimeout = 0.50f;
 
-        [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
+        [Tooltip("낙하 상태로 진입하기 전 대기 시간. 계단을 내려갈 때 유용함")]
         public float FallTimeout = 0.15f;
 
-        [Header("Player Grounded")]
-        [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
-        public bool Grounded = true;
 
-        [Tooltip("Useful for rough ground")]
+        [Header("Player Grounded")]
+        [Tooltip("캐릭터가 땅에 있는지 여부 (CharacterController의 내장 grounded 체크와 별개)")]
+        [Networked] public bool Grounded { get; set; }
+
+        [Tooltip("거친 지형을 위한 오프셋")]
         public float GroundedOffset = -0.14f;
 
-        [Tooltip("The radius of the grounded check. Should match the radius of the CharacterController")]
+        [Tooltip("접지 체크 반경. CharacterController의 반경과 일치해야 함")]
         public float GroundedRadius = 0.28f;
 
-        [Tooltip("What layers the character uses as ground")]
+        [Tooltip("캐릭터가 땅으로 인식할 레이어")]
         public LayerMask GroundLayers;
 
-        [Header("Cinemachine")]
-        [Tooltip("The follow target set in the Cinemachine Virtual Camera that the camera will follow")]
-        public GameObject CinemachineCameraTarget;
 
-        [Tooltip("How far in degrees can you move the camera up")]
-        public float TopClamp = 70.0f;
 
-        [Tooltip("How far in degrees can you move the camera down")]
-        public float BottomClamp = -30.0f;
-
-        [Tooltip("Additional degress to override the camera. Useful for fine tuning camera position when locked")]
-        public float CameraAngleOverride = 0.0f;
-
-        [Tooltip("For locking the camera position on all axis")]
-        public bool LockCameraPosition = false;
-
-        // cinemachine
-        private float _cinemachineTargetYaw;
-        private float _cinemachineTargetPitch;
 
         // player
-        private float _speed;
-        private float _animationBlend;
-        private float _targetRotation = 0.0f;
-        private float _rotationVelocity;
-        private float _verticalVelocity;
+        // [Fix] 상태 변수 동기화 ([Networked])로 재시뮬레이션 시 상태 복원 보장
+        [Networked] public float Speed { get; set; }
+        [Networked] public float AnimationBlend { get; set; }
+        [Networked] private float _targetRotation { get; set; }
+        [Networked] public float VerticalVelocity { get; set; }
+        [Networked] public float MotionSpeed { get; set; }
+        [Networked] public NetworkBool IsJumping { get; set; }
+        [Networked] public NetworkBool IsFreeFalling { get; set; }
+        
+        // _rotationVelocity는 Mathf.SmoothDampAngle의 ref 파라미터로 사용되므로 일반 필드로 유지
+        private float _rotationVelocity; 
         private float _terminalVelocity = 53.0f;
 
         // timeout deltatime
         private float _jumpTimeoutDelta;
         private float _fallTimeoutDelta;
 
-        // animation IDs
-        private int _animIDSpeed;
-        private int _animIDGrounded;
-        private int _animIDJump;
-        private int _animIDFreeFall;
-        private int _animIDMotionSpeed;
-
 #if ENABLE_INPUT_SYSTEM
-
         private PlayerInput _playerInput;
 #endif
-        private Animator _animator;
+
         private CharacterController _controller;
         private StarterAssetsInputs _input;
-        private GameObject _mainCamera;
+
 
         private const float _threshold = 0.01f;
 
-        private bool _hasAnimator;
+
 
         private bool IsCurrentDeviceMouse
         {
@@ -120,7 +104,7 @@ namespace StarterAssets
             {
 #if ENABLE_INPUT_SYSTEM
 
-                return _playerInput.currentControlScheme == "KeyboardMouse";
+                return _playerInput != null && _playerInput.currentControlScheme == "KeyboardMouse";
 #else
 				return false;
 #endif
@@ -130,56 +114,51 @@ namespace StarterAssets
 
         private void Awake()
         {
-            // get a reference to our main camera
-            if (_mainCamera == null)
-            {
-                _mainCamera = GameObject.FindGameObjectWithTag("MainCamera");
-            }
+
 
             // [Fix] FixedUpdateNetwork가 Start보다 먼저 실행될 수 있으므로 Awake에서 초기화
-            _hasAnimator = TryGetComponent(out _animator);
+
             _controller = GetComponent<CharacterController>();
             _input = GetComponent<StarterAssetsInputs>();
 #if ENABLE_INPUT_SYSTEM
             _playerInput = GetComponent<PlayerInput>();
 #endif
-            AssignAnimationIDs();
         }
+
 
         private void Start()
         {
-            _cinemachineTargetYaw = CinemachineCameraTarget.transform.rotation.eulerAngles.y;
-            
-            _hasAnimator = TryGetComponent(out _animator);
-            _controller = GetComponent<CharacterController>();
-            _input = GetComponent<StarterAssetsInputs>();
-#if ENABLE_INPUT_SYSTEM
 
-            _playerInput = GetComponent<PlayerInput>();
-#endif
-
-
-            AssignAnimationIDs();
 
             // reset our timeouts on start
             _jumpTimeoutDelta = JumpTimeout;
             _fallTimeoutDelta = FallTimeout;
+            
+            Debug.Log($"[ThirdPersonController] Started on {gameObject.name}. HasInputAuth: {Object.HasInputAuthority}");
         }
 
-        private void Update()
+        public override void Spawned()
         {
-            _hasAnimator = TryGetComponent(out _animator);
+            // [Feature] "움직임 로직 통일" 요청 반영
+            // Proxy(참여자)도 호스트와 동일한 CharacterController 기반의 물리/이동 로직을 수행합니다.
+            // NetworkTransform은 위치 오차 보정 역할을 수행합니다.
+            if (_controller != null) 
+            {
+                _controller.enabled = true;
+                // Debug.Log($"[ThirdPersonController] CharacterController Enabled for Simulation (IsProxy={!Object.HasInputAuthority && !Object.HasStateAuthority})");
+            }
             
-            // 시각적 처리가 필요한 부분만 Update에 남깁니다.
-            // (예: 애니메이션 블렌딩 가속도 등은 시각적 부드러움을 위해 Update에서 계산 가능하지만,
-            // 실제 이동 로직은 FixedUpdateNetwork로 이동합니다.)
+            // [Fix] Networked 변수 초기화
+            Grounded = true;
         }
 
         public override void FixedUpdateNetwork()
         {
-            // 입력 권한자(로컬 플레이어)나 상태 권한자(서버/호스트)만 물리 시뮬레이션을 수행합니다.
-            // 원격 프록시는 NetworkTransform에 의해 위치가 동기화됩니다.
-            if (Object.HasInputAuthority || Object.HasStateAuthority)
+            // [Unification] 권한 검사 제거
+            // 모든 클라이언트(Host, Client, Proxy)가 동일한 시뮬레이션 로직을 수행합니다.
+            // Proxy는 NetworkCharacterBridge를 통해 동기화된 입력(NetworkedMove)을 사용하여 Move()를 실행합니다.
+            
+            // if (Object.HasInputAuthority || Object.HasStateAuthority) // 기존 조건 제거
             {
                 JumpAndGravity();
                 GroundedCheck();
@@ -187,19 +166,9 @@ namespace StarterAssets
             }
         }
 
-        private void LateUpdate()
-        {
-            CameraRotation();
-        }
 
-        private void AssignAnimationIDs()
-        {
-            _animIDSpeed = Animator.StringToHash("Speed");
-            _animIDGrounded = Animator.StringToHash("Grounded");
-            _animIDJump = Animator.StringToHash("Jump");
-            _animIDFreeFall = Animator.StringToHash("FreeFall");
-            _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
-        }
+
+
 
         private void GroundedCheck()
         {
@@ -208,38 +177,21 @@ namespace StarterAssets
                 transform.position.z);
             Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
                 QueryTriggerInteraction.Ignore);
-
-            // update animator if using character
-            if (_hasAnimator)
-            {
-                _animator.SetBool(_animIDGrounded, Grounded);
-            }
         }
 
-        private void CameraRotation()
-        {
-            // if there is an input and camera position is not fixed
-            if (_input.look.sqrMagnitude >= _threshold && !LockCameraPosition)
-            {
-                //Don't multiply mouse input by Time.deltaTime;
-                float deltaTimeMultiplier = IsCurrentDeviceMouse ? 1.0f : Time.deltaTime;
 
-                _cinemachineTargetYaw += _input.look.x * deltaTimeMultiplier;
-                _cinemachineTargetPitch += _input.look.y * deltaTimeMultiplier;
-            }
 
-            // clamp our rotations so our values are limited 360 degrees
-            _cinemachineTargetYaw = ClampAngle(_cinemachineTargetYaw, float.MinValue, float.MaxValue);
-            _cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
 
-            // Cinemachine will follow this target
-            CinemachineCameraTarget.transform.rotation = Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride,
-                _cinemachineTargetYaw, 0.0f);
-        }
+        // [Feature] "참여자도 호스트의 조작 방식 사용": 외부(네트워크)에서 카메라 회전값 주입
+        public float ViewYaw { get; set; }
 
         private void Move()
         {
-            if (_input == null) return;
+            if (_input == null || _controller == null)
+            {
+                Debug.LogWarning($"[ThirdPersonController] Move blocked: _input={(_input == null)}, _controller={(_controller == null)}");
+                return;
+            }
 
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
@@ -254,43 +206,45 @@ namespace StarterAssets
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
 
             // [Safety Fix] 네트워크 보정(Snap)으로 인한 비정상 속도 튀는 현상 방지
+            // "호스트와 동일한 로직"을 위해, Client Auth 모드에서도 물리적 최대 속도 제한은 적용합니다.
+            // 이를 통해 비정상적인 가속을 방지하고 호스트와 속도를 맞춥니다.
             float maxSafeSpeed = SprintSpeed * 1.5f;
             if (currentHorizontalSpeed > maxSafeSpeed) currentHorizontalSpeed = maxSafeSpeed;
 
             float speedOffset = 0.1f;
             float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
 
+            // FixedUpdateNetwork에서 호출되므로 Runner.DeltaTime을 사용합니다.
+            // [Fix] 비결정론적 요소(Time.deltaTime) 제거 -> Runner.DeltaTime 사용
+            float dt = Runner.DeltaTime;
+
             // accelerate or decelerate to target speed
-            if (currentHorizontalSpeed < targetSpeed - speedOffset ||
-                currentHorizontalSpeed > targetSpeed + speedOffset)
+            if (currentHorizontalSpeed < targetSpeed - speedOffset || currentHorizontalSpeed > targetSpeed + speedOffset)
             {
                 // creates curved result rather than a linear one giving a more organic speed change
                 // note T in Lerp is clamped, so we don't need to clamp our speed
-                _speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude,
-                    Time.deltaTime * SpeedChangeRate);
+                Speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude, dt * SpeedChangeRate);
 
                 // round speed to 3 decimal places
-                _speed = Mathf.Round(_speed * 1000f) / 1000f;
+                Speed = Mathf.Round(Speed * 1000f) / 1000f;
             }
             else
             {
-                _speed = targetSpeed;
+                Speed = targetSpeed;
             }
-
+            
             // [Modification] 입력이 전혀 없을 경우 속도를 즉시 0으로 고정하여 미끄러짐 방지
             if (_input.move == Vector2.zero)
             {
-                _speed = 0f;
+                Speed = 0f;
             }
 
             // [Safety Fix] NaN 체크
-            if (float.IsNaN(_speed) || float.IsInfinity(_speed)) _speed = 0f;
+            if (float.IsNaN(Speed) || float.IsInfinity(Speed)) Speed = 0f;
 
-            // FixedUpdateNetwork에서 호출되므로 Runner.DeltaTime을 사용합니다.
-            float dt = Runner.DeltaTime;
+            AnimationBlend = Mathf.Lerp(AnimationBlend, targetSpeed, dt * SpeedChangeRate);
+            if (AnimationBlend < 0.01f) AnimationBlend = 0f;
 
-            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, dt * SpeedChangeRate);
-            if (_animationBlend < 0.01f) _animationBlend = 0f;
 
             // normalise input direction
             Vector3 inputDirection = new Vector3(_input.move.x, 0.0f, _input.move.y).normalized;
@@ -299,10 +253,13 @@ namespace StarterAssets
             // if there is a move input rotate player when the player is moving
             if (_input.move != Vector2.zero)
             {
-                _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg +
-                                  _mainCamera.transform.eulerAngles.y;
+                // [Refactor] _mainCamera 대신 주입받은 ViewYaw 사용
+                // 호스트는 로컬 카메라, 클라이언트(Proxy)는 네트워크로 받은 값을 사용
+                _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg + ViewYaw;
+                
+                // [Fix] SmoothDampAngle에도 dt(Runner.DeltaTime) 명시적 전달
                 float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, _targetRotation, ref _rotationVelocity,
-                    RotationSmoothTime);
+                    RotationSmoothTime, float.PositiveInfinity, dt);
 
                 // rotate to face input direction relative to camera position
                 transform.rotation = Quaternion.Euler(0.0f, rotation, 0.0f);
@@ -312,10 +269,10 @@ namespace StarterAssets
             Vector3 targetDirection = Quaternion.Euler(0.0f, _targetRotation, 0.0f) * Vector3.forward;
 
             // [Modification] 입력 방향이 없을 경우 수평 이동 벡터를 제외합니다.
-            Vector3 horizontalMovement = (_input.move != Vector2.zero) ? targetDirection.normalized * (_speed * dt) : Vector3.zero;
+            Vector3 horizontalMovement = (_input.move != Vector2.zero) ? targetDirection.normalized * (Speed * dt) : Vector3.zero;
 
             // [Safety Fix] 최종 이동 벡터 유효성 검사
-            Vector3 movement = horizontalMovement + new Vector3(0.0f, _verticalVelocity, 0.0f) * dt;
+            Vector3 movement = horizontalMovement + new Vector3(0.0f, VerticalVelocity, 0.0f) * dt;
 
             if (float.IsNaN(movement.x) || float.IsInfinity(movement.x) ||
                 float.IsNaN(movement.y) || float.IsInfinity(movement.y) ||
@@ -325,18 +282,21 @@ namespace StarterAssets
             }
 
             // move the player
-            _controller.Move(movement);
-
-            // update animator if using character
-            if (_hasAnimator)
+            if (movement.sqrMagnitude > 0.0001f)
             {
-                _animator.SetFloat(_animIDSpeed, _animationBlend);
-                _animator.SetFloat(_animIDMotionSpeed, inputMagnitude);
+                // Debug.Log($"[ThirdPersonController] Move Called: {movement}. Speed: {_speed}");
             }
+            _controller.Move(movement);
+            
+            // [State Update] Animation을 위한 MotionSpeed 업데이트
+            MotionSpeed = inputMagnitude;
         }
+
 
         private void JumpAndGravity()
         {
+            if (_input == null || Runner == null) return;
+
             float dt = Runner.DeltaTime;
 
             if (Grounded)
@@ -344,30 +304,24 @@ namespace StarterAssets
                 // reset the fall timeout timer
                 _fallTimeoutDelta = FallTimeout;
 
-                // update animator if using character
-                if (_hasAnimator)
-                {
-                    _animator.SetBool(_animIDJump, false);
-                    _animator.SetBool(_animIDFreeFall, false);
-                }
+                // [State Update]
+                IsJumping = false;
+                IsFreeFalling = false;
 
                 // stop our velocity dropping infinitely when grounded
-                if (_verticalVelocity < 0.0f)
+                if (VerticalVelocity < 0.0f)
                 {
-                    _verticalVelocity = -2f;
+                    VerticalVelocity = -2f;
                 }
 
                 // Jump
                 if (_input.jump && _jumpTimeoutDelta <= 0.0f)
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
-                    _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                    VerticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
 
-                    // update animator if using character
-                    if (_hasAnimator)
-                    {
-                        _animator.SetBool(_animIDJump, true);
-                    }
+                    // [State Update]
+                    IsJumping = true;
                 }
 
                 // jump timeout
@@ -388,11 +342,8 @@ namespace StarterAssets
                 }
                 else
                 {
-                    // update animator if using character
-                    if (_hasAnimator)
-                    {
-                        _animator.SetBool(_animIDFreeFall, true);
-                    }
+                    // [State Update]
+                    IsFreeFalling = true;
                 }
 
                 // if we are not grounded, do not jump
@@ -400,28 +351,38 @@ namespace StarterAssets
             }
 
             // apply gravity over time if under terminal (multiply by delta time twice to linearly speed up over time)
-            if (_verticalVelocity < _terminalVelocity)
+            if (VerticalVelocity < _terminalVelocity)
             {
-                _verticalVelocity += Gravity * dt;
+                VerticalVelocity += Gravity * dt;
             }
 
             // [Safety Fix] 수직 속도 NaN 체크
-            if (float.IsNaN(_verticalVelocity) || float.IsInfinity(_verticalVelocity)) _verticalVelocity = 0f;
+            if (float.IsNaN(VerticalVelocity) || float.IsInfinity(VerticalVelocity)) VerticalVelocity = 0f;
         }
 
-        private static float ClampAngle(float lfAngle, float lfMin, float lfMax)
-        {
-            if (lfAngle < -360f) lfAngle += 360f;
-            if (lfAngle > 360f) lfAngle -= 360f;
-            return Mathf.Clamp(lfAngle, lfMin, lfMax);
-        }
+
+
 
         private void OnDrawGizmosSelected()
         {
             Color transparentGreen = new Color(0.0f, 1.0f, 0.0f, 0.35f);
             Color transparentRed = new Color(1.0f, 0.0f, 0.0f, 0.35f);
 
-            if (Grounded) Gizmos.color = transparentGreen;
+            bool isGrounded = true;
+            try
+            {
+                // [Safety] Networked 속성은 Spawned 상태에서만 접근 가능
+                if (Object != null && Object.IsValid)
+                {
+                    isGrounded = Grounded;
+                }
+            }
+            catch
+            {
+                // 에디터 모드 등에서는 기본값 사용
+            }
+
+            if (isGrounded) Gizmos.color = transparentGreen;
             else Gizmos.color = transparentRed;
 
             // when selected, draw a gizmo in the position of, and matching radius of, the grounded collider

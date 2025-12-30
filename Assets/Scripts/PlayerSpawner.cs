@@ -1,6 +1,7 @@
 using UnityEngine;
 using Fusion;
 using Unity.Cinemachine;
+using System.Collections.Generic;
 
 public class PlayerSpawner : NetworkBehaviour
 {
@@ -9,8 +10,11 @@ public class PlayerSpawner : NetworkBehaviour
 
     [SerializeField] private CinemachineCamera cinemachine;
     
-    
-    
+    // [Feature] 중간 참여 허용 여부
+    [SerializeField] private bool m_allowLateJoin = true;
+
+    // [Safety] 중복 스폰 방지 및 관리용 딕셔너리
+    private Dictionary<PlayerRef, NetworkObject> m_spawnedCharacters = new Dictionary<PlayerRef, NetworkObject>();
     
     public event System.Action OnGameStartedEvent;
 
@@ -60,17 +64,27 @@ public class PlayerSpawner : NetworkBehaviour
 
         foreach (var player in Runner.ActivePlayers)
         {
-            Debug.Log($"[PlayerSpawner] Spawning Player ID: {player.PlayerId}");
             SpawnPlayer(player);
         }
     }
 
     private void SpawnPlayer(PlayerRef player)
     {
+        // [Safety] 중복 스폰 방지
+        if (m_spawnedCharacters.ContainsKey(player))
+        {
+            Debug.LogWarning($"[PlayerSpawner] Player {player} already spawned. Skipping.");
+            return;
+        }
+
         if (m_playerPrefab.IsValid)
         {
             Vector3 spawnPosition = new Vector3((player.RawEncoded % Runner.Config.Simulation.PlayerCount) * 3, 1, 0);
             var obj = Runner.Spawn(m_playerPrefab, spawnPosition, Quaternion.identity, player);
+            
+            // 딕셔너리에 등록
+            m_spawnedCharacters.Add(player, obj);
+            
             Debug.Log($"[PlayerSpawner] Runner.Spawn Executed for Player {player.PlayerId}. Object: {obj}");
         }
         else
@@ -79,16 +93,60 @@ public class PlayerSpawner : NetworkBehaviour
         }
     }
     
-    // 필요 시 늦은 입장 처리 지원
     public override void Spawned()
     {
         if (Runner.IsServer)
         {
-             // 이 스포너가 동적으로(또는 씬 오브젝트로) 스폰된 경우, 모든 플레이어가 스폰되었는지 확인합니다.
-             // 하지만 보통은 NetworkManager가 SpawnAllPlayers를 호출하도록 의존합니다.
-             // 만약 게임 상태가 이미 'Started'라면 확인할 필요가 있을까요?
-             // 우선은 간단하게 유지하고 NetworkManager에 의존합니다.
-             Debug.Log("[PlayerSpawner] Spawner Initialized (Spawned).");
+             Debug.Log("[PlayerSpawner] Spawner Initialized (Spawned). Subscribe to NetworkManager Events.");
+             // NetworkManager 이벤트 구독
+             if (NetworkManager.Instance != null)
+             {
+                 NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
+                 NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
+             }
+        }
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        // 이벤트 구독 해제
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
+            NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+        }
+        m_spawnedCharacters.Clear();
+    }
+
+    private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
+    {
+        if (!Runner.IsServer) return;
+
+        Debug.Log($"[PlayerSpawner] OnPlayerJoined Detected: {player}");
+
+        // 게임이 시작되었고(GameStarted), 중간 참여가 허용된 경우 스폰
+        // 또는 아직 게임 시작 전이라도 로비/대기실 로직에 따라 다를 수 있으나, 
+        // 여기서는 NetworkManager에 의해 씬이 로드된 상태이므로 스폰합니다.
+        if (m_allowLateJoin)
+        {
+            SpawnPlayer(player);
+        }
+    }
+
+    private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
+    {
+        if (!Runner.IsServer) return;
+
+        Debug.Log($"[PlayerSpawner] OnPlayerLeft Detected: {player}");
+
+        if (m_spawnedCharacters.TryGetValue(player, out NetworkObject networkObject))
+        {
+            if (networkObject != null)
+            {
+                Runner.Despawn(networkObject);
+                Debug.Log($"[PlayerSpawner] Despawned Character for Player {player}");
+            }
+            m_spawnedCharacters.Remove(player);
         }
     }
 }
