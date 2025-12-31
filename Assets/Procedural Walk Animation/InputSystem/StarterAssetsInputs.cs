@@ -69,10 +69,7 @@ namespace StarterAssets
 		public void LookInput(Vector2 newLookDirection)
 		{
 			look = newLookDirection;
-            if (look.sqrMagnitude > 0)
-            {
-                Debug.Log($"[StarterAssetsInputs] LookInput Updated: {look}");
-            }
+         
 		}
 
 		public void JumpInput(bool newJumpState)

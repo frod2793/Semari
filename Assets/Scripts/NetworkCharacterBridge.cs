@@ -84,8 +84,8 @@ public class NetworkCharacterBridge : NetworkBehaviour
                 // [Feature] Client-Side Authority (역방향 동기화) 활성화
                 if (HasStateAuthority && !HasInputAuthority)
                 {
-                    // 유효성 검사 (0,0,0 제외 및 터무니없는 거리 제외 - 핵 방지용으로 필요시 거리 제한 로직 추가 가능)
-                    if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.01f)
+                    // [Jitter Fix] 스냅 임계값을 0.05f로 상향하여 미세한 지터에 대한 과잉 대응 방지
+                    if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.05f)
                     {
                         // CharacterController 간섭을 피하기 위해 잠시 끄고 이동
                         if (tpc != null && tpc.GetComponent<CharacterController>() != null)
@@ -163,34 +163,50 @@ public class NetworkCharacterBridge : NetworkBehaviour
         var nt = GetComponent<NetworkTransform>();
         if (nt == null)
         {
-            Debug.LogWarning("[NetworkCharacterBridge] NetworkTransform이 없습니다! 부드러운 동기화를 위해 자동으로 추가합니다.");
             nt = gameObject.AddComponent<NetworkTransform>();
         }
 
-        // [Jitter Fix] Fusion API 불일치(컴파일 에러)를 피하기 위해 리플렉션으로 설정
-        // InterpolationDataSource = Auto (0) 설정을 시도하여 클라이언트 예측(Prediction)을 활성화합니다.
+        // [Jitter Fix] 1. InterpolationTarget (시각적 보간 대상) 설정
+        // Fusion 버전에 따라 속성명이 다를 수 있어 리플렉션으로 안전하게 처리합니다.
+        Transform visual = transform.Find("Geometry");
+        if (visual == null) visual = transform.Find("Visuals");
+        if (visual == null && transform.childCount > 0) visual = transform.GetChild(0);
+
+        if (visual != null)
+        {
+            try
+            {
+                // Fusion 1.x: InterpolationTarget, Fusion 2.x: RenderSource 등 시도
+                var targetProp = nt.GetType().GetProperty("InterpolationTarget") ?? nt.GetType().GetProperty("RenderSource");
+                if (targetProp != null)
+                {
+                    targetProp.SetValue(nt, visual);
+                    Debug.Log($"[NetworkCharacterBridge] Reflection: Interpolation Target set to {visual.name} via {targetProp.Name}");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning($"[NetworkCharacterBridge] Interpolation Target 설정 실패: {ex.Message}");
+            }
+        }
+
+        // [Jitter Fix] 2. InterpolationDataSource 설정
         try
         {
             var prop = nt.GetType().GetProperty("InterpolationDataSource");
             if (prop != null)
             {
-                // Enum 값 0 (Auto) 또는 2 (Predicted) 유추. 보통 Auto=0.
-                // Fusion.InterpolationDataSources.Auto가 0이라고 가정하거나, 안전하게 타입 조회
-                // 여기서는 정수 0(Auto)을 설정 시도
                 var enumType = prop.PropertyType;
-                var autoValue = System.Enum.Parse(enumType, "Auto");
-                prop.SetValue(nt, autoValue);
-                Debug.Log($"[NetworkCharacterBridge] Reflection: InterpolationDataSource set to Auto.");
-            }
-            else
-            {
-               // Fusion 2.x 등 다른 버전일 경우 처리
-               // Debug.Log("[NetworkCharacterBridge] InterpolationDataSource property not found.");
+                // 입력 권한자(로컬 플레이어)는 Predicted(2), 그 외는 Auto(0)를 선호합니다.
+                string sourceName = HasInputAuthority ? "Predicted" : "Auto";
+                var value = System.Enum.Parse(enumType, sourceName);
+                prop.SetValue(nt, value);
+                Debug.Log($"[NetworkCharacterBridge] Reflection: InterpolationDataSource set to {sourceName}.");
             }
         }
         catch (System.Exception ex)
         {
-            Debug.LogWarning($"[NetworkCharacterBridge] NetworkTransform 설정 실패 (Reflection): {ex.Message}");
+            Debug.LogWarning($"[NetworkCharacterBridge] NetworkTransform DataSource 설정 실패: {ex.Message}");
         }
     }
 

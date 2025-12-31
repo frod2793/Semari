@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using Fusion;
 #if ENABLE_INPUT_SYSTEM
@@ -150,21 +150,27 @@ namespace StarterAssets
             Grounded = true;
         }
 
+        private NetworkCharacterBridge _bridge;
+
         public override void FixedUpdateNetwork()
         {
-            // [Unification] 권한 검사 제거
-            // 모든 클라이언트(Host, Client, Proxy)가 동일한 시뮬레이션 로직을 수행합니다.
-            // Proxy는 NetworkCharacterBridge를 통해 동기화된 입력(NetworkedMove)을 사용하여 Move()를 실행합니다.
+            if (_bridge == null) _bridge = GetComponent<NetworkCharacterBridge>();
+
+            // [Fix] 참여자 2배 속도 이슈 해결 (권한 중첩 방지)
+            // 1. 내가 입력 권한자(로컬 플레이어)라면 항상 시뮬레이션 수행 (Prediction)
+            // 2. 내가 상태 권한자(호스트)라면:
+            //    - 'Client Authority' 모드가 아닐 때만 시뮬레이션 수행 (Server-Side Simulation)
+            //    - 'Client Authority' 모드라면 시뮬레이션을 건너뜀 (Bridge에서 스냅한 위치 유지)
             
-            // [Fix] 동기화 문제 해결: Proxy는 시뮬레이션하지 않고 NetworkTransform에 의존합니다.
-            // Host(StateAuth)와 Client(InputAuth)만 물리/이동 로직을 직접 수행합니다.
-            if (Object.HasStateAuthority || Object.HasInputAuthority)
+            bool isClientAuth = _bridge != null && _bridge.UseClientAuth;
+            bool shouldSimulate = Object.HasInputAuthority || (Object.HasStateAuthority && !isClientAuth);
+
+            if (shouldSimulate)
             {
                 JumpAndGravity();
                 GroundedCheck();
                 Move();
             }
-
         }
 
 
@@ -215,39 +221,24 @@ namespace StarterAssets
             // [Fix] 비결정론적 요소(Time.deltaTime) 제거 -> Runner.DeltaTime 사용
             float dt = Runner.DeltaTime;
 
-            // [Fix] 로컬-서버 싱크 불일치 해결:
-            // 클라이언트(InputAuthority)에서 독자적으로 속도를 계산(예측)하면 서버와 미세하게 달라져 과속하거나 튀는 현상이 발생합니다.
-            // 따라서 'Speed'와 'AnimationBlend'의 계산(가감속)은 오직 호스트(StateAuthority)만 수행하고,
-            // 클라이언트는 [Networked]로 동기화된 값을 그대로 사용하여 이동합니다.
-            if (Object.HasStateAuthority)
+            // [Fix] 로컬-서버 싱크 문제 해결:
+            // 에셋 원본 로직과 달리, 클라이언트 예측을 위해 입력 권한자도 속도 계산을 수행합니다.
+            // FixedUpdateNetwork의 shouldSimulate 조건으로 실행 여부가 결정됩니다.
+            if (currentHorizontalSpeed < targetSpeed - speedOffset || currentHorizontalSpeed > targetSpeed + speedOffset)
             {
-                // accelerate or decelerate to target speed
-                if (currentHorizontalSpeed < targetSpeed - speedOffset || currentHorizontalSpeed > targetSpeed + speedOffset)
-                {
-                    // creates curved result rather than a linear one giving a more organic speed change
-                    // note T in Lerp is clamped, so we don't need to clamp our speed
-                    Speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude, dt * SpeedChangeRate);
-
-                    // round speed to 3 decimal places
-                    Speed = Mathf.Round(Speed * 1000f) / 1000f;
-                }
-                else
-                {
-                    Speed = targetSpeed;
-                }
-                
-                // [Modification] 입력이 전혀 없을 경우 속도를 즉시 0으로 고정하여 미끄러짐 방지
-                if (_input.move == Vector2.zero)
-                {
-                    Speed = 0f;
-                }
-
-                // [Safety Fix] NaN 체크
-                if (float.IsNaN(Speed) || float.IsInfinity(Speed)) Speed = 0f;
-
-                AnimationBlend = Mathf.Lerp(AnimationBlend, targetSpeed, dt * SpeedChangeRate);
-                if (AnimationBlend < 0.01f) AnimationBlend = 0f;
+                Speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude, dt * SpeedChangeRate);
+                Speed = Mathf.Round(Speed * 1000f) / 1000f;
             }
+            else
+            {
+                Speed = targetSpeed;
+            }
+            
+            if (_input.move == Vector2.zero) Speed = 0f;
+            if (float.IsNaN(Speed) || float.IsInfinity(Speed)) Speed = 0f;
+
+            AnimationBlend = Mathf.Lerp(AnimationBlend, targetSpeed, dt * SpeedChangeRate);
+            if (AnimationBlend < 0.01f) AnimationBlend = 0f;
 
             // normalise input direction
             Vector3 inputDirection = new Vector3(_input.move.x, 0.0f, _input.move.y).normalized;
@@ -392,6 +383,24 @@ namespace StarterAssets
             Gizmos.DrawSphere(
                 new Vector3(transform.position.x, transform.position.y - GroundedOffset, transform.position.z),
                 GroundedRadius);
+        }
+
+        private float _logTimer;
+        
+        private void Update()
+        {
+            // [Debug] 로컬 플레이어 실시간 속도 로그 (0.2초 간격)
+            // 배포 시 제거하거나 조건부 컴파일(#if UNITY_EDITOR) 권장
+            if (Object != null && Object.HasInputAuthority)
+            {
+                _logTimer += Time.deltaTime;
+                if (_logTimer > 0.2f)
+                {
+                    _logTimer = 0f;
+                    var currentVel = _controller != null ? _controller.velocity.magnitude : 0f;
+                    Debug.Log($"<color=cyan>[Player Speed]</color> MoveSpeed(Set): {Speed:F2} | PureVelocity(Real): {currentVel:F2} | KPH: {currentVel * 3.6f:F1}");
+                }
+            }
         }
 
         private void OnFootstep(AnimationEvent animationEvent)
