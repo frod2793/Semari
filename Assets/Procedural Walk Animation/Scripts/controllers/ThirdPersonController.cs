@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using Fusion;
 #if ENABLE_INPUT_SYSTEM
@@ -129,8 +129,6 @@ namespace StarterAssets
         private void Start()
         {
 
-
-            // reset our timeouts on start
             _jumpTimeoutDelta = JumpTimeout;
             _fallTimeoutDelta = FallTimeout;
             
@@ -158,12 +156,15 @@ namespace StarterAssets
             // 모든 클라이언트(Host, Client, Proxy)가 동일한 시뮬레이션 로직을 수행합니다.
             // Proxy는 NetworkCharacterBridge를 통해 동기화된 입력(NetworkedMove)을 사용하여 Move()를 실행합니다.
             
-            // if (Object.HasInputAuthority || Object.HasStateAuthority) // 기존 조건 제거
+            // [Fix] 동기화 문제 해결: Proxy는 시뮬레이션하지 않고 NetworkTransform에 의존합니다.
+            // Host(StateAuth)와 Client(InputAuth)만 물리/이동 로직을 직접 수행합니다.
+            if (Object.HasStateAuthority || Object.HasInputAuthority)
             {
                 JumpAndGravity();
                 GroundedCheck();
                 Move();
             }
+
         }
 
 
@@ -202,14 +203,10 @@ namespace StarterAssets
             // if there is no input, set the target speed to 0
             if (_input.move == Vector2.zero) targetSpeed = 0.0f;
 
-            // a reference to the players current horizontal velocity
-            float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
-
-            // [Safety Fix] 네트워크 보정(Snap)으로 인한 비정상 속도 튀는 현상 방지
-            // "호스트와 동일한 로직"을 위해, Client Auth 모드에서도 물리적 최대 속도 제한은 적용합니다.
-            // 이를 통해 비정상적인 가속을 방지하고 호스트와 속도를 맞춥니다.
-            float maxSafeSpeed = SprintSpeed * 1.5f;
-            if (currentHorizontalSpeed > maxSafeSpeed) currentHorizontalSpeed = maxSafeSpeed;
+            // [Fix] 재시뮬레이션 문제 해결:
+            // CharacterController.velocity는 롤백되지 않으므로, 이를 기반으로 가속하면 속도가 무한히 중첩되어 맵을 탈출하는 버그가 발생합니다.
+            // 반드시 Fusion이 관리하는 [Networked] 변수인 'Speed'를 기준으로 다음 속도를 계산해야 합니다.
+            float currentHorizontalSpeed = Speed;
 
             float speedOffset = 0.1f;
             float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
@@ -218,33 +215,39 @@ namespace StarterAssets
             // [Fix] 비결정론적 요소(Time.deltaTime) 제거 -> Runner.DeltaTime 사용
             float dt = Runner.DeltaTime;
 
-            // accelerate or decelerate to target speed
-            if (currentHorizontalSpeed < targetSpeed - speedOffset || currentHorizontalSpeed > targetSpeed + speedOffset)
+            // [Fix] 로컬-서버 싱크 불일치 해결:
+            // 클라이언트(InputAuthority)에서 독자적으로 속도를 계산(예측)하면 서버와 미세하게 달라져 과속하거나 튀는 현상이 발생합니다.
+            // 따라서 'Speed'와 'AnimationBlend'의 계산(가감속)은 오직 호스트(StateAuthority)만 수행하고,
+            // 클라이언트는 [Networked]로 동기화된 값을 그대로 사용하여 이동합니다.
+            if (Object.HasStateAuthority)
             {
-                // creates curved result rather than a linear one giving a more organic speed change
-                // note T in Lerp is clamped, so we don't need to clamp our speed
-                Speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude, dt * SpeedChangeRate);
+                // accelerate or decelerate to target speed
+                if (currentHorizontalSpeed < targetSpeed - speedOffset || currentHorizontalSpeed > targetSpeed + speedOffset)
+                {
+                    // creates curved result rather than a linear one giving a more organic speed change
+                    // note T in Lerp is clamped, so we don't need to clamp our speed
+                    Speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude, dt * SpeedChangeRate);
 
-                // round speed to 3 decimal places
-                Speed = Mathf.Round(Speed * 1000f) / 1000f;
+                    // round speed to 3 decimal places
+                    Speed = Mathf.Round(Speed * 1000f) / 1000f;
+                }
+                else
+                {
+                    Speed = targetSpeed;
+                }
+                
+                // [Modification] 입력이 전혀 없을 경우 속도를 즉시 0으로 고정하여 미끄러짐 방지
+                if (_input.move == Vector2.zero)
+                {
+                    Speed = 0f;
+                }
+
+                // [Safety Fix] NaN 체크
+                if (float.IsNaN(Speed) || float.IsInfinity(Speed)) Speed = 0f;
+
+                AnimationBlend = Mathf.Lerp(AnimationBlend, targetSpeed, dt * SpeedChangeRate);
+                if (AnimationBlend < 0.01f) AnimationBlend = 0f;
             }
-            else
-            {
-                Speed = targetSpeed;
-            }
-            
-            // [Modification] 입력이 전혀 없을 경우 속도를 즉시 0으로 고정하여 미끄러짐 방지
-            if (_input.move == Vector2.zero)
-            {
-                Speed = 0f;
-            }
-
-            // [Safety Fix] NaN 체크
-            if (float.IsNaN(Speed) || float.IsInfinity(Speed)) Speed = 0f;
-
-            AnimationBlend = Mathf.Lerp(AnimationBlend, targetSpeed, dt * SpeedChangeRate);
-            if (AnimationBlend < 0.01f) AnimationBlend = 0f;
-
 
             // normalise input direction
             Vector3 inputDirection = new Vector3(_input.move.x, 0.0f, _input.move.y).normalized;

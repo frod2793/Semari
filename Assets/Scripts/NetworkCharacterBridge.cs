@@ -10,12 +10,6 @@ using Unity.Cinemachine;
 /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
-    // [의존성]
-    private StarterAssetsInputs m_input;
-    
-    // [설정] 런타임에 Action Asset이 유실되는 것을 방지하기 위해 직접 참조
-    [SerializeField] private InputActionAsset m_inputActionAsset;
-
     // [설정] 클라이언트 권한 이동(Client-Side Authority) 활성화 여부
     // true: 참여자의 로컬 위치를 서버가 100% 신뢰 (보정 없음)
     // false: 서버 시뮬레이션 권한 사용 (보정 있음)
@@ -28,10 +22,16 @@ public class NetworkCharacterBridge : NetworkBehaviour
     [Networked] public NetworkBool NetworkedSprint { get; set; }
     [Networked] public NetworkBool UseClientAuth { get; set; } // 옵션 동기화
 
+    // [Optimization] 캐싱된 컴포넌트 (매 프레임 GetComponent 방지)
+    private ThirdPersonController _tpc;
+    private StarterAssetsInputs _input;
+
     private void Awake()
     {
-        m_input = GetComponent<StarterAssetsInputs>();
+        _tpc = GetComponent<ThirdPersonController>();
+        _input = GetComponent<StarterAssetsInputs>();
     }
+
 
     public override void Spawned()
     {
@@ -65,7 +65,10 @@ public class NetworkCharacterBridge : NetworkBehaviour
             UseClientAuth = EnableClientAuthority;
         }
 
-        var tpc = GetComponent<ThirdPersonController>();
+        // [Optimization] 캐싱된 변수 사용
+        var tpc = _tpc;
+        var input = _input;
+
 
         if (GetInput(out NetworkInputData data))
         {
@@ -114,9 +117,12 @@ public class NetworkCharacterBridge : NetworkBehaviour
             {
                 // 호스트(서버)가 클라이언트 캐릭터를 시뮬레이션할 때:
                 // 클라이언트가 보낸 'data'를 입력에 적용하여 움직임을 재현합니다.
-                m_input.move = data.move;
-                m_input.jump = data.jump;
-                m_input.sprint = data.sprint;
+                if (input != null)
+                {
+                    input.move = data.move;
+                    input.jump = data.jump;
+                    input.sprint = data.sprint;
+                }
                 
                 if (tpc != null) tpc.ViewYaw = data.yaw;
             }
@@ -124,9 +130,12 @@ public class NetworkCharacterBridge : NetworkBehaviour
         else if (!HasInputAuthority)
         {
             // 프록시 (다른 클라이언트): 네트워크로 동기화된 입력 사용
-            m_input.move = NetworkedMove;
-            m_input.jump = NetworkedJump;
-            m_input.sprint = NetworkedSprint;
+            if (input != null)
+            {
+                input.move = NetworkedMove;
+                input.jump = NetworkedJump;
+                input.sprint = NetworkedSprint;
+            }
             
             // [Unification] 프록시는 네트워크로 동기화된 카메라 회전값 사용
             if (tpc != null) tpc.ViewYaw = NetworkedYaw;
@@ -136,13 +145,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
             // [권한자이나 입력 없음] 
             // GetInput 실패 시 (예: 입력 버퍼 고갈, 포커스 아웃 등).
             // 하드웨어 입력이 우선이므로 강제 초기화는 하지 않으나, 비정상적인 입력 고착(Stuck)을 방지하기 위한 안전장치입니다.
-            if (m_input != null)
+            if (input != null)
             {
                  // 필요 시 여기서 입력을 강제로 0으로 초기화할 수 있습니다.
                  // 현재는 Drift 방지를 위해 로컬 상태 보존을 우선시하여 주석 처리해 두었습니다.
-                 m_input.move = Vector2.zero;
-                 m_input.jump = false;
-                 m_input.sprint = false;
+                 input.move = Vector2.zero;
+                 input.jump = false;
+                 input.sprint = false;
             }
         }
     }
@@ -190,7 +199,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
         // 1. NetworkManager에 등록
         if (NetworkManager.Instance != null)
         {
-            NetworkManager.Instance.LocalInput = m_input;
+            NetworkManager.Instance.LocalInput = GetComponent<StarterAssetsInputs>();
             Debug.Log($"[NetworkCharacterBridge] LocalInput이 등록되었습니다. 권한: {Object.InputAuthority}");
         }
 
@@ -200,15 +209,12 @@ public class NetworkCharacterBridge : NetworkBehaviour
         {
             playerInput.enabled = true;
 
-            // Action Asset 복구
-            if (m_inputActionAsset != null)
+            // [Modified] Action Asset 직접 할당 로직 제거 (Inspector 자동 할당 사용)
+            if (playerInput.actions == null)
             {
-                playerInput.actions = m_inputActionAsset;
+                Debug.LogWarning("[NetworkCharacterBridge] PlayerInput에 Actions가 할당되지 않았습니다. 인스펙터에서 확인해주세요.");
             }
-            else
-            {
-                Debug.LogWarning("[NetworkCharacterBridge] m_inputActionAsset이 비어있습니다! 인스펙터에서 할당해주세요.");
-            }
+
 
             // 메시징 및 맵 설정
             playerInput.notificationBehavior = PlayerNotifications.SendMessages;

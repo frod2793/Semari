@@ -4792,8 +4792,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a7ef09d2f5cb5d449fdbc2d0a683496, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
-  m_inputActionAsset: {fileID: -944628639613478452, guid: 4419d82f33d36e848b3ed5af4c8da37e, type: 3}
-  EnableClientAuthority: 0
+  EnableClientAuthority: 1
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedJump:
     _value: 0
