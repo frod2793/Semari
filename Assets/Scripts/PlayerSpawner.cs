@@ -42,7 +42,7 @@ public class PlayerSpawner : NetworkBehaviour
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_StartGame()
     {
-        Debug.Log("[PlayerSpawner] Game Started! (RPC)");
+        Debug.Log("[PlayerSpawner] 게임 시작! (RPC received)");
         OnGameStartedEvent?.Invoke();
         
         // 참고: 스폰은 이제 게임 씬이 완전히 로드된 후 실행되도록
@@ -54,13 +54,13 @@ public class PlayerSpawner : NetworkBehaviour
     {
         if (!Runner.IsServer) 
         {
-            Debug.LogError("[PlayerSpawner] SpawnAllPlayers blocked: Not Server.");
+            Debug.LogError("[PlayerSpawner] 전체 스폰 실패: 서버(호스트)가 아닙니다.");
             return;
         }
 
         int count = 0;
         foreach (var p in Runner.ActivePlayers) count++;
-        Debug.Log($"[PlayerSpawner] SpawnAllPlayers Called. Active Players Count: {count}");
+        Debug.Log($"[PlayerSpawner] 전체 플레이어 스폰 시작. 현재 접속자 수: {count}");
 
         foreach (var player in Runner.ActivePlayers)
         {
@@ -73,7 +73,7 @@ public class PlayerSpawner : NetworkBehaviour
         // [Safety] 중복 스폰 방지
         if (m_spawnedCharacters.ContainsKey(player))
         {
-            Debug.LogWarning($"[PlayerSpawner] Player {player} already spawned. Skipping.");
+            Debug.LogWarning($"[PlayerSpawner] 플레이어 {player}는 이미 스폰되었습니다. 건너뜁니다.");
             return;
         }
 
@@ -85,11 +85,11 @@ public class PlayerSpawner : NetworkBehaviour
             // 딕셔너리에 등록
             m_spawnedCharacters.Add(player, obj);
             
-            Debug.Log($"[PlayerSpawner] Runner.Spawn Executed for Player {player.PlayerId}. Object: {obj}");
+            Debug.Log($"[PlayerSpawner] 플레이어 {player.PlayerId} 캐릭터 스폰 완료. Object: {obj}");
         }
         else
         {
-             Debug.LogError("[PlayerSpawner] Player Prefab is NOT valid! Check Inspector.");
+             Debug.LogError("[PlayerSpawner] 플레이어 프리팹이 유효하지 않습니다! 인스펙터를 확인하세요.");
         }
     }
     
@@ -97,7 +97,7 @@ public class PlayerSpawner : NetworkBehaviour
     {
         if (Runner.IsServer)
         {
-             Debug.Log("[PlayerSpawner] Spawner Initialized (Spawned). Subscribe to NetworkManager Events.");
+             Debug.Log("[PlayerSpawner] 스포너 초기화됨 (Spawned). NetworkManager 이벤트 구독.");
              if (NetworkManager.Instance != null)
              {
                  NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
@@ -122,14 +122,14 @@ public class PlayerSpawner : NetworkBehaviour
     {
         if (m_allowLateJoin || GameStarted)
         {
-            Debug.Log($"[PlayerSpawner] OnPlayerJoined: Spawning character for {player}");
+            Debug.Log($"[PlayerSpawner] OnPlayerJoined: 플레이어 {player} 캐릭터 스폰 시도.");
             SpawnPlayer(player);
         }
     }
 
     private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
-        Debug.Log($"[PlayerSpawner] OnPlayerLeft: Despawning character for {player}");
+        Debug.Log($"[PlayerSpawner] OnPlayerLeft: 플레이어 {player} 캐릭터 디스폰.");
         if (m_spawnedCharacters.TryGetValue(player, out NetworkObject obj))
         {
             if (obj != null) Runner.Despawn(obj);

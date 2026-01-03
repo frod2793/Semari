@@ -264,11 +264,11 @@ public class WaitingRoomUI : MonoBehaviour
                         {
                             displayName = info.Nickname.ToString();
                             foundNickname = true;
-                            // Debug.Log($"[WaitingRoomUI] Resolved Nickname '{displayName}' for Player {player.PlayerId}");
+                            // Debug.Log($"[WaitingRoomUI] 플레이어 {player.PlayerId}의 닉네임 '{displayName}'을(를) 찾았습니다. (Info 객체 확인됨)");
                         }
                         else 
                         {
-                            // Debug.LogWarning($"[WaitingRoomUI] Info found for Player {player.PlayerId} but Nickname is EMPTY.");
+                            // Debug.LogWarning($"[WaitingRoomUI] 플레이어 {player.PlayerId}에 대한 Info 객체는 찾았으나 닉네임이 비어있습니다.");
                         }
                         break;
                     }
@@ -279,7 +279,7 @@ public class WaitingRoomUI : MonoBehaviour
         // Debug fallback
         if (!foundNickname)
         {
-             // Debug.Log($"[WaitingRoomUI] Failed to resolve nickname for Player {player.PlayerId}.");
+             // Debug.Log($"[WaitingRoomUI] 플레이어 {player.PlayerId}의 닉네임을 찾을 수 없습니다.");
         }
 
         textObj.text = displayName;
@@ -306,7 +306,7 @@ public class WaitingRoomUI : MonoBehaviour
         }
         else
         {
-            Debug.LogError("[WaitingRoomUI] NetworkManager Instance를 찾을 수 없습니다!");
+            Debug.LogError("[WaitingRoomUI] NetworkManager 인스턴스를 찾을 수 없습니다!");
         }
     }
 

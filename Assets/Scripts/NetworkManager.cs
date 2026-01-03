@@ -195,7 +195,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) 
     {
-        Debug.Log($"[NetworkManager] Player Joined: {player}");
+        Debug.Log($"[NetworkManager] 플레이어 입장: {player}");
         OnPlayerJoinedEvent?.Invoke(runner, player);
 
         if (player == runner.LocalPlayer)
@@ -210,14 +210,14 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
             {
                 var obj = runner.Spawn(m_playerInfoPrefab, Vector3.zero, Quaternion.identity, player);
                 m_spawnedPlayerInfos.Add(player, obj);
-                Debug.Log($"[NetworkManager] Spawned PlayerInfo for {player}");
+                Debug.Log($"[NetworkManager] 플레이어 정보(PlayerInfo) 생성됨: {player}");
             }
         }
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) 
     {
-        Debug.Log($"[NetworkManager] Player Left: {player}");
+        Debug.Log($"[NetworkManager] 플레이어 퇴장: {player}");
         OnPlayerLeftEvent?.Invoke(runner, player);
 
         // [Feature] Cleanup Player Info
@@ -227,7 +227,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
              {
                  runner.Despawn(obj);
                  m_spawnedPlayerInfos.Remove(player);
-                 Debug.Log($"[NetworkManager] Despawned PlayerInfo for {player}");
+                 Debug.Log($"[NetworkManager] 플레이어 정보(PlayerInfo) 제거됨: {player}");
              }
         }
     }
@@ -236,18 +236,18 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     {
         m_sessions.Clear();
         m_sessions = sessionList;
-        Debug.Log($"[NetworkManager] Session List Updated: {sessionList.Count} sessions");
+        Debug.Log($"[NetworkManager] 세션 목록 갱신됨: {sessionList.Count}개의 세션 발견");
         OnSessionListUpdatedEvent?.Invoke(sessionList);
     }
 
     public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) 
     {
-        Debug.Log($"[NetworkManager] Shutdown: {shutdownReason}");
+        Debug.Log($"[NetworkManager] 네트워크 종료: {shutdownReason}");
     }
 
     public void OnConnectedToServer(NetworkRunner runner) 
     {
-        Debug.Log("[NetworkManager] Connected to Server.");
+        Debug.Log("[NetworkManager] 서버에 연결되었습니다.");
     }
 
     public void OnInput(NetworkRunner runner, NetworkInput input) 
