@@ -2,37 +2,83 @@ using Fusion;
 using StarterAssets;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 using Unity.Cinemachine;
 
 /// <summary>
-/// Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결합니다.
-/// 유지보수성과 런타임 제로 할당(Zero Allocation)을 위해 최적화되었습니다.
+/// Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결하는 브릿지 클래스입니다.
+/// 로컬 플레이어의 입력을 서버로 전송하고, 서버의 상태를 로컬 캐릭터에 반영합니다.
+/// 유지보수성과 런타임 최적화(Zero Allocation)를 고려하여 설계되었습니다.
 /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
-    // [설정] 클라이언트 권한 이동(Client-Side Authority) 활성화 여부
-    // true: 참여자의 로컬 위치를 서버가 100% 신뢰 (보정 없음)
-    // false: 서버 시뮬레이션 권한 사용 (보정 있음)
+    [Header("Authority Settings")]
     [Tooltip("활성화 시 참여자(Client)의 로컬 이동을 서버가 100% 신뢰하여 위치 보정을 제거합니다.")]
+    [FormerlySerializedAs("EnableClientAuthority")]
     public bool EnableClientAuthority = true;
 
     // [네트워크 데이터]
     [Networked] public Vector2 NetworkedMove { get; set; }
     [Networked] public NetworkBool NetworkedJump { get; set; }
     [Networked] public NetworkBool NetworkedSprint { get; set; }
-    [Networked] public NetworkBool UseClientAuth { get; set; } // 옵션 동기화
+    [Networked] public NetworkBool UseClientAuth { get; set; }  // 옵션 동기화
+    [Networked] public float NetworkedYaw { get; set; }         // 카메라 회전값 동기화
 
-    // [Optimization] 캐싱된 컴포넌트 (매 프레임 GetComponent 방지)
-    private ThirdPersonController _tpc;
-    private StarterAssetsInputs _input;
+    // [Feature] 닉네임 동기화
+    [Networked]
+    public NetworkString<_16> Nickname { get; set; }
+
+    // [Optimization] 캐싱된 컴포넌트 (매 프레임 GetComponent 호출 방지)
+    private ThirdPersonController m_tpc;
+    private StarterAssetsInputs m_input;
+    private PlayerNameDisplay m_nameDisplay;
+    private string m_lastNickname;
 
     private void Awake()
     {
-        _tpc = GetComponent<ThirdPersonController>();
-        _input = GetComponent<StarterAssetsInputs>();
+        m_tpc = GetComponent<ThirdPersonController>();
+        m_input = GetComponent<StarterAssetsInputs>();
+        m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
     }
 
+    // [Feature] 닉네임 변경 알림 이벤트
+    public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
 
+    /// <summary>
+    /// 매 프레임(Render) 닉네임 변경 여부를 감지하여 UI를 갱신합니다.
+    /// (Fusion Changed&lt;T&gt; 미지원 환경 대응)
+    /// </summary>
+    public override void Render()
+    {
+        if (m_lastNickname != Nickname.ToString())
+        {
+            m_lastNickname = Nickname.ToString();
+            UpdateNameDisplay();
+            OnNicknameChanged?.Invoke(this);
+        }
+    }
+
+    private void UpdateNameDisplay()
+    {
+        if (m_nameDisplay == null) m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
+        
+        if (m_nameDisplay != null)
+        {
+            m_nameDisplay.SetPlayerName(Nickname.ToString());
+        }
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    private void RPC_SetNickname(string name)
+    {
+        Debug.Log($"[NetworkCharacterBridge] RPC_SetNickname Received on Server: {name} (from {Object.InputAuthority})");
+        Nickname = name;
+    }
+
+    /// <summary>
+    /// 네트워크 오브젝트가 스폰될 때 호출됩니다.
+    /// 로컬 플레이어 설정, 초기 데이터 동기화, UI 연결 등을 수행합니다.
+    /// </summary>
     public override void Spawned()
     {
         // [설정 동기화] 호스트의 설정을 네트워크 변수에 반영
@@ -43,10 +89,34 @@ public class NetworkCharacterBridge : NetworkBehaviour
 
         SetupNetworkTransform();
 
+        // [Feature] 닉네임 UI 자동 연결
+        SetupPlayerNameDisplay();
+        UpdateNameDisplay();
+
         if (HasInputAuthority)
         {
             SetupLocalPlayer();
             SetupCamera();
+
+            // 내 닉네임을 서버에 알림
+            if (NetworkManager.Instance != null)
+            {
+                string myNick = NetworkManager.Instance.LocalNickname;
+                Debug.Log($"[NetworkCharacterBridge] Spawned as InputAuthority. My Nickname is: {myNick}");
+
+                // [Fix] 내가 호스트(StateAuthority)라면 RPC를 보낼 필요 없이 직접 값을 변경합니다.
+                // (RPC가 자기 자신에게는 실행되지 않거나, 불필요한 오버헤드일 수 있음)
+                if (HasStateAuthority)
+                {
+                    Nickname = myNick;
+                    Debug.Log($"[NetworkCharacterBridge] I am Host. Nickname Set Directly: {Nickname}");
+                }
+                else
+                {
+                    RPC_SetNickname(myNick);
+                    Debug.Log($"[NetworkCharacterBridge] Sending RPC_SetNickname to Host: {myNick}");
+                }
+            }
         }
         else
         {
@@ -54,8 +124,28 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
-    // [Feature] 카메라 회전값 동기화
-    [Networked] public float NetworkedYaw { get; set; }
+    /// <summary>
+    /// PlayerNameDisplay 컴포넌트가 없으면 자동으로 추가하고 설정합니다.
+    /// </summary>
+    private void SetupPlayerNameDisplay()
+    {
+        if (m_nameDisplay == null)
+        {
+            var tmp = GetComponentInChildren<TMPro.TMP_Text>();
+            if (tmp != null)
+            {
+                // TMP는 있는데 컴포넌트가 없으면 추가
+                if (tmp.GetComponent<PlayerNameDisplay>() == null)
+                {
+                    m_nameDisplay = tmp.gameObject.AddComponent<PlayerNameDisplay>();
+                }
+                else 
+                {
+                    m_nameDisplay = tmp.GetComponent<PlayerNameDisplay>();
+                }
+            }
+        }
+    }
 
     public override void FixedUpdateNetwork()
     {
@@ -65,94 +155,129 @@ public class NetworkCharacterBridge : NetworkBehaviour
             UseClientAuth = EnableClientAuthority;
         }
 
-        // [Optimization] 캐싱된 변수 사용
-        var tpc = _tpc;
-        var input = _input;
-
-
+        // 입력 데이터 조회
         if (GetInput(out NetworkInputData data))
         {
-            // 입력 권한자: 최신 입력 데이터를 네트워크 프로퍼티에 저장 (상태 동기화용)
-            NetworkedMove = data.move;
-            NetworkedJump = data.jump;
-            NetworkedSprint = data.sprint;
-            NetworkedYaw = data.yaw; 
-
-            // [Condition] 클라이언트 권한 모드인지 확인
-            if (UseClientAuth)
-            {
-                // [Feature] Client-Side Authority (역방향 동기화) 활성화
-                if (HasStateAuthority && !HasInputAuthority)
-                {
-                    // [Jitter Fix] 스냅 임계값을 0.05f로 상향하여 미세한 지터에 대한 과잉 대응 방지
-                    if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.05f)
-                    {
-                        // CharacterController 간섭을 피하기 위해 잠시 끄고 이동
-                        if (tpc != null && tpc.GetComponent<CharacterController>() != null)
-                        {
-                            var cc = tpc.GetComponent<CharacterController>();
-                            cc.enabled = false;
-                            transform.position = data.clientPos;
-                            cc.enabled = true;
-                        }
-                        else
-                        {
-                            transform.position = data.clientPos;
-                        }
-                    }
-                }
-            }
-            // else: Server Auth 모드일 때는 호스트가 자신의 시뮬레이션 결과(CharacterController)를 유지
-
-            // [Response Fix] 반응성 개선 및 Drift 제거
-            if (HasInputAuthority)
-            {
-                // 로컬 플레이어:
-                // 네트워크 지연(RTT)이 포함된 'data'로 'm_input'을 덮어쓰지 않습니다.
-                // 대신 Unity Input System이 실시간으로 갱신하는 'm_input'을 그대로 사용하여 즉각 반응하게 합니다.
-                // 카메라도 실시간 로컬 카메라 각도를 사용합니다.
-                if (tpc != null) tpc.ViewYaw = Camera.main.transform.eulerAngles.y;
-            }
-            else
-            {
-                // 호스트(서버)가 클라이언트 캐릭터를 시뮬레이션할 때:
-                // 클라이언트가 보낸 'data'를 입력에 적용하여 움직임을 재현합니다.
-                if (input != null)
-                {
-                    input.move = data.move;
-                    input.jump = data.jump;
-                    input.sprint = data.sprint;
-                }
-                
-                if (tpc != null) tpc.ViewYaw = data.yaw;
-            }
+            ProcessInputAuthority(data);
         }
         else if (!HasInputAuthority)
         {
             // 프록시 (다른 클라이언트): 네트워크로 동기화된 입력 사용
-            if (input != null)
-            {
-                input.move = NetworkedMove;
-                input.jump = NetworkedJump;
-                input.sprint = NetworkedSprint;
-            }
-            
-            // [Unification] 프록시는 네트워크로 동기화된 카메라 회전값 사용
-            if (tpc != null) tpc.ViewYaw = NetworkedYaw;
+            ApplyRemoteInput();
         }
         else
         {
-            // [권한자이나 입력 없음] 
-            // GetInput 실패 시 (예: 입력 버퍼 고갈, 포커스 아웃 등).
-            // 하드웨어 입력이 우선이므로 강제 초기화는 하지 않으나, 비정상적인 입력 고착(Stuck)을 방지하기 위한 안전장치입니다.
-            if (input != null)
+            // 권한은 있으나 입력이 없는 경우 (예: 포커스 아웃)
+            // 필요한 경우 여기서 입력을 초기화할 수 있습니다.
+            ResetInputIfNecessary();
+        }
+    }
+
+    /// <summary>
+    /// 입력 권한자(Input Authority)의 데이터 처리 및 상태 동기화
+    /// </summary>
+    private void ProcessInputAuthority(NetworkInputData data)
+    {
+        // 최신 입력 데이터를 네트워크 프로퍼티에 저장 (상태 동기화용)
+        NetworkedMove = data.move;
+        NetworkedJump = data.jump;
+        NetworkedSprint = data.sprint;
+        NetworkedYaw = data.yaw;
+
+        // [Condition] 클라이언트 권한 모드인지 확인
+        if (UseClientAuth)
+        {
+            HandleClientAuthority(data);
+        }
+        // else: Server Auth 모드일 때는 호스트가 자신의 시뮬레이션 결과(CharacterController)를 유지
+
+        // [Response Fix] 로컬 플레이어의 반응성 개선 및 Drift 제거
+        if (HasInputAuthority)
+        {
+            ApplyLocalDirectInput();
+        }
+        else
+        {
+            // 호스트(서버)가 클라이언트 캐릭터를 시뮬레이션할 때
+            ApplyDataToLocals(data);
+        }
+    }
+
+    /// <summary>
+    /// 클라이언트 권한 모드(Client-Side Authority)에서 역방향 동기화(클라이언트 위치 -> 서버) 처리
+    /// </summary>
+    private void HandleClientAuthority(NetworkInputData data)
+    {
+        // 호스트가 프록시(클라이언트)의 위치를 수신하여 보정
+        if (HasStateAuthority && !HasInputAuthority)
+        {
+            // [Jitter Fix] 스냅 임계값을 0.05f로 설정하여 미세한 지터에 대한 과잉 대응 방지
+            if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.05f)
             {
-                 // 필요 시 여기서 입력을 강제로 0으로 초기화할 수 있습니다.
-                 // 현재는 Drift 방지를 위해 로컬 상태 보존을 우선시하여 주석 처리해 두었습니다.
-                 input.move = Vector2.zero;
-                 input.jump = false;
-                 input.sprint = false;
+                // CharacterController 간섭을 피하기 위해 잠시 끄고 이동
+                if (m_tpc != null && m_tpc.GetComponent<CharacterController>() != null)
+                {
+                    var cc = m_tpc.GetComponent<CharacterController>();
+                    cc.enabled = false;
+                    transform.position = data.clientPos;
+                    cc.enabled = true;
+                }
+                else
+                {
+                    transform.position = data.clientPos;
+                }
             }
+        }
+    }
+
+    /// <summary>
+    /// 로컬 플레이어: 네트워크 지연 없이 즉각 반응하기 위해 Input System 값을 직접 사용
+    /// </summary>
+    private void ApplyLocalDirectInput()
+    {
+        if (m_tpc != null) m_tpc.ViewYaw = Camera.main.transform.eulerAngles.y;
+    }
+
+    /// <summary>
+    /// 서버(호스트): 클라이언트가 보낸 입력 데이터로 시뮬레이션 수행
+    /// </summary>
+    private void ApplyDataToLocals(NetworkInputData data)
+    {
+        if (m_input != null)
+        {
+            m_input.move = data.move;
+            m_input.jump = data.jump;
+            m_input.sprint = data.sprint;
+        }
+
+        if (m_tpc != null) m_tpc.ViewYaw = data.yaw;
+    }
+
+    /// <summary>
+    /// 프록시(원격 플레이어): 네트워크로 동기화된 입력값 적용
+    /// </summary>
+    private void ApplyRemoteInput()
+    {
+        if (m_input != null)
+        {
+            m_input.move = NetworkedMove;
+            m_input.jump = NetworkedJump;
+            m_input.sprint = NetworkedSprint;
+        }
+
+        // [Unification] 프록시는 네트워크로 동기화된 카메라 회전값 사용
+        if (m_tpc != null) m_tpc.ViewYaw = NetworkedYaw;
+    }
+
+    private void ResetInputIfNecessary()
+    {
+        if (m_input != null)
+        {
+            // 필요 시 여기서 입력을 강제로 0으로 초기화할 수 있습니다.
+            // 현재는 Drift 방지를 위해 로컬 상태 보존을 우선시하여 주석 처리해 두었습니다.
+            // m_input.move = Vector2.zero;
+            // m_input.jump = false;
+            // m_input.sprint = false;
         }
     }
 
@@ -230,7 +355,6 @@ public class NetworkCharacterBridge : NetworkBehaviour
             {
                 Debug.LogWarning("[NetworkCharacterBridge] PlayerInput에 Actions가 할당되지 않았습니다. 인스펙터에서 확인해주세요.");
             }
-
 
             // 메시징 및 맵 설정
             playerInput.notificationBehavior = PlayerNotifications.SendMessages;

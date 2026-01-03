@@ -14,6 +14,10 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     public NetworkRunner Runner => m_runner;
     private NetworkRunner m_runner;
 
+    [Header("Network Prefabs")]
+    [SerializeField] private NetworkPrefabRef m_playerInfoPrefab; // 로비용 플레이어 정보 프리팹
+    private Dictionary<PlayerRef, NetworkObject> m_spawnedPlayerInfos = new Dictionary<PlayerRef, NetworkObject>();
+
     // 플레이어 닉네임
     public string LocalNickname { get; set; } = "Player";
 
@@ -35,6 +39,9 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         {
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            
+            // [Feature] 랜덤 닉네임 할당 (테스트용)
+            LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
         }
         else
         {
@@ -195,12 +202,34 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         {
             OnJoinedSessionEvent?.Invoke();
         }
+
+        // [Feature] Lobby Player Info Spawning (캐릭터 없는 로비에서도 닉네임 표시)
+        if (runner.IsServer && m_playerInfoPrefab.IsValid)
+        {
+            if (!m_spawnedPlayerInfos.ContainsKey(player))
+            {
+                var obj = runner.Spawn(m_playerInfoPrefab, Vector3.zero, Quaternion.identity, player);
+                m_spawnedPlayerInfos.Add(player, obj);
+                Debug.Log($"[NetworkManager] Spawned PlayerInfo for {player}");
+            }
+        }
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) 
     {
         Debug.Log($"[NetworkManager] Player Left: {player}");
         OnPlayerLeftEvent?.Invoke(runner, player);
+
+        // [Feature] Cleanup Player Info
+        if (runner.IsServer)
+        {
+             if (m_spawnedPlayerInfos.TryGetValue(player, out var obj))
+             {
+                 runner.Despawn(obj);
+                 m_spawnedPlayerInfos.Remove(player);
+                 Debug.Log($"[NetworkManager] Despawned PlayerInfo for {player}");
+             }
+        }
     }
 
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) 

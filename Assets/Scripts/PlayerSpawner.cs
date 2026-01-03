@@ -98,7 +98,6 @@ public class PlayerSpawner : NetworkBehaviour
         if (Runner.IsServer)
         {
              Debug.Log("[PlayerSpawner] Spawner Initialized (Spawned). Subscribe to NetworkManager Events.");
-             // NetworkManager 이벤트 구독
              if (NetworkManager.Instance != null)
              {
                  NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
@@ -109,43 +108,31 @@ public class PlayerSpawner : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
-        // 이벤트 구독 해제
-        if (NetworkManager.Instance != null)
+        if (runner.IsServer)
         {
-            NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
-            NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+             if (NetworkManager.Instance != null)
+             {
+                 NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
+                 NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+             }
         }
-        m_spawnedCharacters.Clear();
     }
 
     private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
-        if (!Runner.IsServer) return;
-
-        Debug.Log($"[PlayerSpawner] OnPlayerJoined Detected: {player}");
-
-        // 게임이 시작되었고(GameStarted), 중간 참여가 허용된 경우 스폰
-        // 또는 아직 게임 시작 전이라도 로비/대기실 로직에 따라 다를 수 있으나, 
-        // 여기서는 NetworkManager에 의해 씬이 로드된 상태이므로 스폰합니다.
-        if (m_allowLateJoin)
+        if (m_allowLateJoin || GameStarted)
         {
+            Debug.Log($"[PlayerSpawner] OnPlayerJoined: Spawning character for {player}");
             SpawnPlayer(player);
         }
     }
 
     private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
-        if (!Runner.IsServer) return;
-
-        Debug.Log($"[PlayerSpawner] OnPlayerLeft Detected: {player}");
-
-        if (m_spawnedCharacters.TryGetValue(player, out NetworkObject networkObject))
+        Debug.Log($"[PlayerSpawner] OnPlayerLeft: Despawning character for {player}");
+        if (m_spawnedCharacters.TryGetValue(player, out NetworkObject obj))
         {
-            if (networkObject != null)
-            {
-                Runner.Despawn(networkObject);
-                Debug.Log($"[PlayerSpawner] Despawned Character for Player {player}");
-            }
+            if (obj != null) Runner.Despawn(obj);
             m_spawnedCharacters.Remove(player);
         }
     }

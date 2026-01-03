@@ -1,0 +1,288 @@
+using System.Collections.Generic;
+using Fusion;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.Serialization;
+using UnityEngine.UI;
+
+/// <summary>
+/// 인게임 UI를 관리하는 매니저 클래스입니다.
+/// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
+/// </summary>
+public class InGameUIManager : MonoBehaviour
+{
+    [Header("UI References")]
+    [FormerlySerializedAs("_playerListPanel")]
+    [SerializeField] private GameObject m_playerListPanel;        // 플레이어 목록 전체 패널 (Toggle 대상)
+
+    [FormerlySerializedAs("_playerListContent")]
+    [SerializeField] private Transform m_playerListContent;       // ScrollView의 Content
+
+    [FormerlySerializedAs("_playerListItemPrefab")]
+    [SerializeField] private GameObject m_playerListItemPrefab;   // 플레이어 목록 아이템 프리펩
+
+    [FormerlySerializedAs("_leaveButton")]
+    [SerializeField] private Button m_leaveButton;                // 나가기 버튼
+
+    [FormerlySerializedAs("_toggleListButton")]
+    [SerializeField] private Button m_toggleListButton;           // 패널 열기/닫기 토글 버튼
+
+    // 플레이어 목록 관리를 위한 딕셔너리
+    private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
+
+    private void Start()
+    {
+        // 버튼 델리게이트 연결
+        if (m_leaveButton != null)
+        {
+            m_leaveButton.onClick.AddListener(OnLeaveGameClicked);
+        }
+
+        if (m_toggleListButton != null)
+        {
+            m_toggleListButton.onClick.AddListener(OnToggleListClicked);
+        }
+
+        // 초기 상태: 패널 닫기 (선택 사항)
+        // if (m_playerListPanel != null) m_playerListPanel.SetActive(false);
+
+        // NetworkManager 이벤트 구독
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
+            NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
+
+            // 이미 접속해 있는 플레이어들을 위해 초기화
+            if (NetworkManager.Instance.Runner != null && NetworkManager.Instance.Runner.IsRunning)
+            {
+                foreach (var player in NetworkManager.Instance.Runner.ActivePlayers)
+                {
+                    AddPlayerToList(player);
+                }
+            }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        // 이벤트 구독 해제
+        if (NetworkManager.Instance != null)
+        {
+            NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
+            NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+        }
+
+        if (m_leaveButton != null) m_leaveButton.onClick.RemoveListener(OnLeaveGameClicked);
+        if (m_toggleListButton != null) m_toggleListButton.onClick.RemoveListener(OnToggleListClicked);
+    }
+
+    private void Update()
+    {
+        // 탭 키 입력 감지 (New Input System 직접 체크)
+        // 패널이 열려 있어도 PlayerInput이 비활성화되지만, Keyboard.current는 동작하므로 이를 감지합니다.
+        if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
+        {
+            TogglePlayerList();
+        }
+    }
+
+    private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
+    {
+        AddPlayerToList(player);
+    }
+
+    private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
+    {
+        RemovePlayerFromList(player);
+    }
+
+    private void AddPlayerToList(PlayerRef player)
+    {
+        if (m_playerListEntries.ContainsKey(player)) return;
+
+        if (m_playerListItemPrefab != null && m_playerListContent != null)
+        {
+            GameObject entry = Instantiate(m_playerListItemPrefab, m_playerListContent);
+            m_playerListEntries.Add(player, entry);
+            UpdateEntryText(player, entry);
+        }
+    }
+
+    private void OnEnable()
+    {
+        NetworkCharacterBridge.OnNicknameChanged += OnNicknameChanged;
+    }
+
+    private void OnDisable()
+    {
+        NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
+    }
+
+    private void OnNicknameChanged(NetworkCharacterBridge bridge)
+    {
+        // 최적화: 특정 플레이어의 항목만 갱신할 수도 있지만, 안전하게 전체 갱신 호출
+        RefreshPlayerNames();
+    }
+
+
+
+    /// <summary>
+    /// 목록 아이템의 텍스트(닉네임 등)를 갱신합니다.
+    /// </summary>
+    private void UpdateEntryText(PlayerRef player, GameObject entry)
+    {
+        // 기본값: Player [ID]
+        string displayName = $"Player {player.PlayerId}";
+        
+        // [Feature] 내 닉네임은 로컬 저장소에서 즉시 가져옵니다.
+        if (player == NetworkManager.Instance.Runner.LocalPlayer)
+        {
+            if (NetworkManager.Instance != null && !string.IsNullOrEmpty(NetworkManager.Instance.LocalNickname))
+            {
+                displayName = NetworkManager.Instance.LocalNickname;
+            }
+        }
+        else
+        {
+            // 현재 씬의 캐릭터들 검색 (최적화: 빈번하게 호출되지 않으므로 FindObjectsByType 허용)
+            NetworkCharacterBridge[] characters = FindObjectsByType<NetworkCharacterBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var character in characters)
+            {
+                if (character.Object != null && character.Object.InputAuthority == player)
+                {
+                    // 유효한 닉네임이 있으면 덮어쓰기
+                    if (!string.IsNullOrEmpty(character.Nickname.ToString()))
+                    {
+                        displayName = character.Nickname.ToString();
+                    }
+                    break;
+                }
+            }
+        }
+
+        // 자기 자신 표시 추가
+        if (player == NetworkManager.Instance.Runner.LocalPlayer)
+        {
+            displayName += " (You)";
+        }
+
+        // UI 컴포넌트에 텍스트 적용 (TMP > Legacy Text)
+        var tmpText = entry.GetComponentInChildren<TMP_Text>();
+        if (tmpText != null)
+        {
+            tmpText.text = displayName;
+        }
+        else
+        {
+            var legacyText = entry.GetComponentInChildren<Text>();
+            if (legacyText != null)
+            {
+                legacyText.text = displayName;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 패널이 열릴 때 호출되어 목록 내 모든 플레이어의 닉네임을 최신화합니다.
+    /// </summary>
+    public void RefreshPlayerNames()
+    {
+        foreach (var kvp in m_playerListEntries)
+        {
+            if (kvp.Value != null)
+            {
+                UpdateEntryText(kvp.Key, kvp.Value);
+            }
+        }
+    }
+
+    private void RemovePlayerFromList(PlayerRef player)
+    {
+        if (m_playerListEntries.TryGetValue(player, out GameObject entry))
+        {
+            Destroy(entry);
+            m_playerListEntries.Remove(player);
+        }
+    }
+
+    private void OnLeaveGameClicked()
+    {
+        if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
+        {
+            Debug.Log("[InGameUIManager] 게임 종료 중... (Leaving Game)");
+            NetworkManager.Instance.Runner.Shutdown();
+            SceneManager.LoadScene(0); // 타이틀 화면으로 이동
+        }
+    }
+
+    private void OnToggleListClicked()
+    {
+        TogglePlayerList();
+    }
+
+    private void TogglePlayerList()
+    {
+        if (m_playerListPanel != null)
+        {
+            bool isActive = !m_playerListPanel.activeSelf;
+            m_playerListPanel.SetActive(isActive);
+
+            // [Feature] 패널 열릴 때 닉네임 목록 최신화
+            if (isActive)
+            {
+                RefreshPlayerNames();
+            }
+
+            // 커서 및 입력 제어
+            SetCursorAndInputState(isActive);
+        }
+    }
+
+    /// <summary>
+    /// UI 상태에 따라 커서 및 플레이어 입력을 제어합니다.
+    /// </summary>
+    private void SetCursorAndInputState(bool isOpen)
+    {
+        // 1. 커서 상태 설정
+        if (isOpen)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        else
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        // 2. 플레이어 조작(이동, 회전) 제어
+        if (NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+        {
+            var starterInput = NetworkManager.Instance.LocalInput;
+            var playerInputComponent = starterInput.GetComponent<PlayerInput>();
+
+            if (isOpen)
+            {
+                // UI 열림 -> 입력 차단
+                if (playerInputComponent != null) playerInputComponent.DeactivateInput();
+                
+                // 잔여 입력 초기화 (멈춤)
+                starterInput.move = Vector2.zero;
+                starterInput.look = Vector2.zero;
+                starterInput.jump = false;
+                starterInput.sprint = false;
+                
+                // (Optional) StarterAssetsInputs 내부 편의 변수도 제어
+                starterInput.cursorInputForLook = false; 
+            }
+            else
+            {
+                // UI 닫힘 -> 입력 재개
+                if (playerInputComponent != null) playerInputComponent.ActivateInput();
+                starterInput.cursorInputForLook = true;
+            }
+        }
+    }
+}

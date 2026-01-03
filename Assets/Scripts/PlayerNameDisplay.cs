@@ -1,0 +1,95 @@
+using UnityEngine;
+using UnityEngine.Serialization;
+using TMPro;
+
+/// <summary>
+/// 플레이어 닉네임을 카메라 방향으로 표시하고(Billboard), 거리에 따라 크기를 자동 조절(Auto Scale)하는 컴포넌트입니다.
+/// </summary>
+public class PlayerNameDisplay : MonoBehaviour
+{
+    [Header("UI References")]
+    [FormerlySerializedAs("_nameText")]
+    [SerializeField] private TMP_Text m_nameText;     // 닉네임 표시용 TMP
+
+    [FormerlySerializedAs("_offset")]
+    [SerializeField] private Vector3 m_offset = new Vector3(0, 2.5f, 0); // 머리 위 오프셋
+
+    [Header("Billboard Settings")]
+    [FormerlySerializedAs("_useBillboard")]
+    [SerializeField] private bool m_useBillboard = true;
+
+    [Header("Auto Scale Settings")]
+    [FormerlySerializedAs("_useAutoScale")]
+    [SerializeField] private bool m_useAutoScale = true;
+
+    [FormerlySerializedAs("_baseScale")]
+    [SerializeField] private float m_baseScale = 0.005f;      // 기본 스케일
+
+    [FormerlySerializedAs("_minScale")]
+    [SerializeField] private float m_minScale = 0.002f;       // 최소 스케일
+
+    [FormerlySerializedAs("_maxScale")]
+    [SerializeField] private float m_maxScale = 0.015f;       // 최대 스케일
+
+    [FormerlySerializedAs("_scaleFactor")]
+    [SerializeField] private float m_scaleFactor = 0.1f;      // 거리 대비 스케일 비율
+
+    private Camera m_mainCamera;
+    private Transform m_transform;
+
+    private void Awake()
+    {
+        m_transform = transform;
+        // 컴포넌트가 없으면 자식에서 찾아보기
+        if (m_nameText == null) m_nameText = GetComponentInChildren<TMP_Text>();
+    }
+
+    private void Start()
+    {
+        m_mainCamera = Camera.main;
+    }
+
+    private void LateUpdate()
+    {
+        if (m_mainCamera == null) m_mainCamera = Camera.main;
+        if (m_mainCamera == null) return;
+
+        UpdateBillboard();
+        UpdateScale();
+    }
+
+    /// <summary>
+    /// 외부에서 닉네임 설정 시 호출
+    /// </summary>
+    public void SetPlayerName(string nickName)
+    {
+        if (m_nameText != null)
+        {
+            m_nameText.text = nickName;
+        }
+    }
+
+    private void UpdateBillboard()
+    {
+        if (!m_useBillboard) return;
+
+        // 카메라 방향을 바라보게 회전 (반전시켜서 정면을 보게 함)
+        m_transform.rotation = Quaternion.LookRotation(m_transform.position - m_mainCamera.transform.position);
+    }
+
+    private void UpdateScale()
+    {
+        if (!m_useAutoScale) return;
+
+        float distance = Vector3.Distance(m_transform.position, m_mainCamera.transform.position);
+        
+        // 거리에 따라 스케일 조정 (거리가 멀수록 커지거나 유지되도록)
+        // 화면상 크기를 일정하게 유지하려면: scale = distance * factor
+        float targetScale = distance * m_scaleFactor * m_baseScale;
+        
+        // 최소/최대 제한
+        targetScale = Mathf.Clamp(targetScale, m_minScale, m_maxScale);
+
+        m_transform.localScale = new Vector3(targetScale, targetScale, targetScale);
+    }
+}
