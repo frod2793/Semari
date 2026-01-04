@@ -18,6 +18,7 @@ public class PlayerSpawner : NetworkBehaviour
     
     public event System.Action OnGameStartedEvent;
 
+    #region 유니티 생명주기 (Unity Lifecycle)
     private void Start()
     {
         // 아직 직접 스폰을 위해 OnPlayerJoinedEvent를 자동 구독하지 않음
@@ -28,7 +29,9 @@ public class PlayerSpawner : NetworkBehaviour
         // 간단한 확인: GameStarted가 true가 되면 반응할 수 있음. 
         // 하지만 ChangeDetector나 RPC를 사용하는 것이 더 좋음.
     }
+    #endregion
 
+    #region 게임 로직 (Game Logic)
     // 호스트가 UI를 통해 호출
     public void StartGameRPC()
     {
@@ -92,7 +95,9 @@ public class PlayerSpawner : NetworkBehaviour
              Debug.LogError("[PlayerSpawner] 플레이어 프리팹이 유효하지 않습니다! 인스펙터를 확인하세요.");
         }
     }
-    
+    #endregion
+
+    #region 네트워크 생명주기 (Network Lifecycle)
     public override void Spawned()
     {
         if (Runner.IsServer)
@@ -117,7 +122,9 @@ public class PlayerSpawner : NetworkBehaviour
              }
         }
     }
+    #endregion
 
+    #region 네트워크 이벤트 핸들러 (Network Event Handlers)
     private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         if (m_allowLateJoin || GameStarted)
@@ -136,4 +143,5 @@ public class PlayerSpawner : NetworkBehaviour
             m_spawnedCharacters.Remove(player);
         }
     }
+    #endregion
 }

@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public class InGameUIManager : MonoBehaviour
 {
-    [Header("UI References")]
+    [Header("UI 참조 (UI References)")]
     [FormerlySerializedAs("_playerListPanel")]
     [SerializeField] private GameObject m_playerListPanel;        // 플레이어 목록 전체 패널 (Toggle 대상)
 
@@ -32,6 +32,7 @@ public class InGameUIManager : MonoBehaviour
     // 플레이어 목록 관리를 위한 딕셔너리
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
 
+    #region 유니티 생명주기 (Unity Lifecycle)
     private void Start()
     {
         // 버튼 델리게이트 연결
@@ -88,6 +89,18 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
+    private void OnEnable()
+    {
+        NetworkCharacterBridge.OnNicknameChanged += OnNicknameChanged;
+    }
+
+    private void OnDisable()
+    {
+        NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
+    }
+    #endregion
+
+    #region 네트워크 이벤트 핸들러 (Network Event Handlers)
     private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         AddPlayerToList(player);
@@ -98,6 +111,14 @@ public class InGameUIManager : MonoBehaviour
         RemovePlayerFromList(player);
     }
 
+    private void OnNicknameChanged(NetworkCharacterBridge bridge)
+    {
+        // 최적화: 특정 플레이어의 항목만 갱신할 수도 있지만, 안전하게 전체 갱신 호출
+        RefreshPlayerNames();
+    }
+    #endregion
+
+    #region 목록 관리 (List Management)
     private void AddPlayerToList(PlayerRef player)
     {
         if (m_playerListEntries.ContainsKey(player)) return;
@@ -110,21 +131,9 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
-    private void OnEnable()
-    {
-        NetworkCharacterBridge.OnNicknameChanged += OnNicknameChanged;
-    }
 
-    private void OnDisable()
-    {
-        NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
-    }
 
-    private void OnNicknameChanged(NetworkCharacterBridge bridge)
-    {
-        // 최적화: 특정 플레이어의 항목만 갱신할 수도 있지만, 안전하게 전체 갱신 호출
-        RefreshPlayerNames();
-    }
+
 
 
 
@@ -206,7 +215,9 @@ public class InGameUIManager : MonoBehaviour
             m_playerListEntries.Remove(player);
         }
     }
+    #endregion
 
+    #region UI 액션 및 입력 제어 (UI Actions & Input Control)
     private void OnLeaveGameClicked()
     {
         if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
@@ -285,4 +296,5 @@ public class InGameUIManager : MonoBehaviour
             }
         }
     }
+    #endregion
 }

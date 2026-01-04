@@ -12,7 +12,7 @@ using Unity.Cinemachine;
 /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
-    [Header("Authority Settings")]
+    [Header("권한 설정 (Authority Settings)")]
     [Tooltip("활성화 시 참여자(Client)의 로컬 이동을 서버가 100% 신뢰하여 위치 보정을 제거합니다.")]
     [FormerlySerializedAs("EnableClientAuthority")]
     public bool EnableClientAuthority = true;
@@ -34,13 +34,16 @@ public class NetworkCharacterBridge : NetworkBehaviour
     private PlayerNameDisplay m_nameDisplay;
     private string m_lastNickname;
 
+    #region 유니티 생명주기 (Unity Lifecycle)
     private void Awake()
     {
         m_tpc = GetComponent<ThirdPersonController>();
         m_input = GetComponent<StarterAssetsInputs>();
         m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
     }
+    #endregion
 
+    #region 닉네임 변경 감지 (Nickname Change Detection)
     // [Feature] 닉네임 변경 알림 이벤트
     public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
 
@@ -67,6 +70,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
             m_nameDisplay.SetPlayerName(Nickname.ToString());
         }
     }
+    #endregion
 
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     private void RPC_SetNickname(string name)
@@ -75,6 +79,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
         Nickname = name;
     }
 
+
+
+    #region 네트워크 생명주기 (Network Lifecycle)
     /// <summary>
     /// 네트워크 오브젝트가 스폰될 때 호출됩니다.
     /// 로컬 플레이어 설정, 초기 데이터 동기화, UI 연결 등을 수행합니다.
@@ -123,7 +130,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
             DisableRemoteInput();
         }
     }
+    #endregion
 
+    #region 초기화 헬퍼 (Initialization Helpers)
     /// <summary>
     /// PlayerNameDisplay 컴포넌트가 없으면 자동으로 추가하고 설정합니다.
     /// </summary>
@@ -146,7 +155,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
             }
         }
     }
+    #endregion
 
+    #region 네트워크 업데이트 (Network Update)
     public override void FixedUpdateNetwork()
     {
         // [설정 동기화] 런타임에 옵션 변경 지원
@@ -172,7 +183,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
             ResetInputIfNecessary();
         }
     }
+    #endregion
 
+    #region 입력 처리 (Input Processing)
     /// <summary>
     /// 입력 권한자(Input Authority)의 데이터 처리 및 상태 동기화
     /// </summary>
@@ -280,9 +293,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
             // m_input.sprint = false;
         }
     }
+    #endregion
 
-    // --- 헬퍼 메서드 ---
-
+    #region 헬퍼 메서드 (Helper Methods)
     private void SetupNetworkTransform()
     {
         var nt = GetComponent<NetworkTransform>();
@@ -425,4 +438,5 @@ public class NetworkCharacterBridge : NetworkBehaviour
             playerInput.enabled = false;
         }
     }
+    #endregion
 }

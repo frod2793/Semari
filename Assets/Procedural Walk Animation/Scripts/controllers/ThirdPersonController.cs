@@ -18,7 +18,8 @@ namespace StarterAssets
 #endif
     public class ThirdPersonController : NetworkBehaviour
     {
-        [Header("Player")]
+        #region 설정 필드 (Configuration Fields)
+        [Header("플레이어 (Player)")]
         [Tooltip("캐릭터 이동 속도 (m/s)")]
         public float MoveSpeed = 2.0f;
 
@@ -51,8 +52,7 @@ namespace StarterAssets
         [Tooltip("낙하 상태로 진입하기 전 대기 시간. 계단을 내려갈 때 유용함")]
         public float FallTimeout = 0.15f;
 
-
-        [Header("Player Grounded")]
+        [Header("접지 판정 (Player Grounded)")]
         [Tooltip("캐릭터가 땅에 있는지 여부 (CharacterController의 내장 grounded 체크와 별개)")]
         [Networked] public bool Grounded { get; set; }
 
@@ -95,9 +95,9 @@ namespace StarterAssets
 
 
         private const float _threshold = 0.01f;
+        #endregion
 
-
-
+        #region 속성 및 초기화 (Properties & Initialization)
         private bool IsCurrentDeviceMouse
         {
             get
@@ -134,7 +134,9 @@ namespace StarterAssets
             
             Debug.Log($"[ThirdPersonController] Started on {gameObject.name}. HasInputAuth: {Object.HasInputAuthority}");
         }
+        #endregion
 
+        #region 네트워크 생명주기 (Network Lifecycle)
         public override void Spawned()
         {
             // [Feature] "움직임 로직 통일" 요청 반영
@@ -172,11 +174,9 @@ namespace StarterAssets
                 Move();
             }
         }
+        #endregion
 
-
-
-
-
+        #region 이동 및 물리 로직 (Movement & Physics Logic)
         private void GroundedCheck()
         {
             // set sphere position, with offset
@@ -350,13 +350,11 @@ namespace StarterAssets
                 VerticalVelocity += Gravity * dt;
             }
 
-            // [Safety Fix] 수직 속도 NaN 체크
             if (float.IsNaN(VerticalVelocity) || float.IsInfinity(VerticalVelocity)) VerticalVelocity = 0f;
         }
+        #endregion
 
-
-
-
+        #region 헬퍼 및 디버그 (Helpers & Debug)
         private void OnDrawGizmosSelected()
         {
             Color transparentGreen = new Color(0.0f, 1.0f, 0.0f, 0.35f);
@@ -422,5 +420,6 @@ namespace StarterAssets
                 AudioSource.PlayClipAtPoint(LandingAudioClip, transform.TransformPoint(_controller.center), FootstepAudioVolume);
             }
         }
+        #endregion
     }
 }

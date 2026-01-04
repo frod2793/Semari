@@ -14,7 +14,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     public NetworkRunner Runner => m_runner;
     private NetworkRunner m_runner;
 
-    [Header("Network Prefabs")]
+    [Header("네트워크 프리팹 (Network Prefabs)")]
     [SerializeField] private NetworkPrefabRef m_playerInfoPrefab; // 로비용 플레이어 정보 프리팹
     private Dictionary<PlayerRef, NetworkObject> m_spawnedPlayerInfos = new Dictionary<PlayerRef, NetworkObject>();
 
@@ -28,11 +28,15 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     // 로비 및 세션 이벤트
     public event Action OnJoinedSessionEvent;
     public event Action<List<SessionInfo>> OnSessionListUpdatedEvent;
+    
+    // 연결 실패 및 종료 이벤트 (UI 복귀용)
+    public event Action<NetConnectFailedReason> OnConnectFailedEvent;
+    public event Action<ShutdownReason> OnShutdownEvent;
 
     // 캐시
     private List<SessionInfo> m_sessions = new List<SessionInfo>();
 
-    #region Unity Lifecycle
+    #region 유니티 생명주기 (Unity Lifecycle)
     private void Awake()
     {
         if (Instance == null)
@@ -50,7 +54,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     }
     #endregion
 
-    #region Public Methods
+    #region 공개 메서드 (Public Methods)
 
     /// <summary>
     /// 기본 포톤 로비에 연결합니다.
@@ -137,7 +141,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
 
     #endregion
 
-    #region Internal Helpers
+    #region 내부 헬퍼 (Internal Helpers)
 
     /// <summary>
     /// 모든 연결 시도에 대해 새로운 상태를 보장하기 위해 NetworkRunner를 다시 초기화합니다.
@@ -191,7 +195,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
 
     #endregion
 
-    #region INetworkRunnerCallbacks
+    #region 네트워크 콜백 (INetworkRunnerCallbacks)
 
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) 
     {
@@ -243,6 +247,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) 
     {
         Debug.Log($"[NetworkManager] 네트워크 종료: {shutdownReason}");
+        OnShutdownEvent?.Invoke(shutdownReason);
     }
 
     public void OnConnectedToServer(NetworkRunner runner) 
@@ -289,7 +294,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     
     // ... (rest of callbacks)
     public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
-    public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) { }
+    public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) 
+    { 
+        Debug.LogError($"[NetworkManager] 연결 실패: {reason}");
+        OnConnectFailedEvent?.Invoke(reason);
+    }
     public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
     public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }

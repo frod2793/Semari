@@ -7,18 +7,18 @@ using TMPro;
 /// </summary>
 public class PlayerNameDisplay : MonoBehaviour
 {
-    [Header("UI References")]
+    [Header("UI 참조 (UI References)")]
     [FormerlySerializedAs("_nameText")]
     [SerializeField] private TMP_Text m_nameText;     // 닉네임 표시용 TMP
 
     [FormerlySerializedAs("_offset")]
     [SerializeField] private Vector3 m_offset = new Vector3(0, 2.5f, 0); // 머리 위 오프셋
 
-    [Header("Billboard Settings")]
+    [Header("빌보드 설정 (Billboard Settings)")]
     [FormerlySerializedAs("_useBillboard")]
     [SerializeField] private bool m_useBillboard = true;
 
-    [Header("Auto Scale Settings")]
+    [Header("자동 크기 조절 설정 (Auto Scale Settings)")]
     [FormerlySerializedAs("_useAutoScale")]
     [SerializeField] private bool m_useAutoScale = true;
 
@@ -37,6 +37,7 @@ public class PlayerNameDisplay : MonoBehaviour
     private Camera m_mainCamera;
     private Transform m_transform;
 
+    #region 유니티 생명주기 (Unity Lifecycle)
     private void Awake()
     {
         m_transform = transform;
@@ -48,6 +49,7 @@ public class PlayerNameDisplay : MonoBehaviour
     {
         m_mainCamera = Camera.main;
     }
+    #endregion
 
     private void LateUpdate()
     {
