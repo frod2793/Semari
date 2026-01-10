@@ -6,9 +6,10 @@ using UnityEngine.Serialization;
 using Unity.Cinemachine;
 
 /// <summary>
-/// Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결하는 브릿지 클래스입니다.
+/// [기능]: Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결하는 브릿지 클래스입니다.
 /// 로컬 플레이어의 입력을 서버로 전송하고, 서버의 상태를 로컬 캐릭터에 반영합니다.
 /// 유지보수성과 런타임 최적화(Zero Allocation)를 고려하여 설계되었습니다.
+/// [작성자]: 윤승종
 /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
@@ -35,6 +36,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
     private string m_lastNickname;
 
     #region 유니티 생명주기 (Unity Lifecycle)
+    /// <summary>
+    /// [기능]: 필수 컴포넌트를 초기화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void Awake()
     {
         m_tpc = GetComponent<ThirdPersonController>();
@@ -48,8 +56,12 @@ public class NetworkCharacterBridge : NetworkBehaviour
     public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
 
     /// <summary>
-    /// 매 프레임(Render) 닉네임 변경 여부를 감지하여 UI를 갱신합니다.
+    /// [기능]: 매 프레임(Render) 닉네임 변경 여부를 감지하여 UI를 갱신합니다.
     /// (Fusion Changed&lt;T&gt; 미지원 환경 대응)
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     public override void Render()
     {
@@ -61,6 +73,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: PlayerNameDisplay 컴포넌트에 현재 닉네임을 반영합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void UpdateNameDisplay()
     {
         if (m_nameDisplay == null) m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
@@ -72,6 +91,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
     }
     #endregion
 
+    /// <summary>
+    /// [기능]: 닉네임 설정을 위한 RPC 메서드입니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     private void RPC_SetNickname(string name)
     {
@@ -79,12 +105,14 @@ public class NetworkCharacterBridge : NetworkBehaviour
         Nickname = name;
     }
 
-
-
     #region 네트워크 생명주기 (Network Lifecycle)
     /// <summary>
-    /// 네트워크 오브젝트가 스폰될 때 호출됩니다.
+    /// [기능]: 네트워크 오브젝트가 스폰될 때 호출됩니다.
     /// 로컬 플레이어 설정, 초기 데이터 동기화, UI 연결 등을 수행합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 닉네임 초기화 로직 보완
     /// </summary>
     public override void Spawned()
     {
@@ -158,6 +186,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
     #endregion
 
     #region 네트워크 업데이트 (Network Update)
+    /// <summary>
+    /// [기능]: 고정 프레임마다 호출되어 네트워크 동기화를 처리합니다. (Fusion Tick)
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public override void FixedUpdateNetwork()
     {
         // [설정 동기화] 런타임에 옵션 변경 지원
@@ -187,7 +222,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
 
     #region 입력 처리 (Input Processing)
     /// <summary>
-    /// 입력 권한자(Input Authority)의 데이터 처리 및 상태 동기화
+    /// [기능]: 입력 권한자(Input Authority)의 데이터 처리 및 상태 동기화
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void ProcessInputAuthority(NetworkInputData data)
     {
@@ -217,7 +256,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
     }
 
     /// <summary>
-    /// 클라이언트 권한 모드(Client-Side Authority)에서 역방향 동기화(클라이언트 위치 -> 서버) 처리
+    /// [기능]: 클라이언트 권한 모드(Client-Side Authority)에서 역방향 동기화(클라이언트 위치 -> 서버) 처리
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void HandleClientAuthority(NetworkInputData data)
     {
@@ -244,7 +287,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
     }
 
     /// <summary>
-    /// 로컬 플레이어: 네트워크 지연 없이 즉각 반응하기 위해 Input System 값을 직접 사용
+    /// [기능]: 로컬 플레이어: 네트워크 지연 없이 즉각 반응하기 위해 Input System 값을 직접 사용
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void ApplyLocalDirectInput()
     {
@@ -252,7 +299,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
     }
 
     /// <summary>
-    /// 서버(호스트): 클라이언트가 보낸 입력 데이터로 시뮬레이션 수행
+    /// [기능]: 서버(호스트): 클라이언트가 보낸 입력 데이터로 시뮬레이션 수행
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void ApplyDataToLocals(NetworkInputData data)
     {
@@ -267,7 +318,11 @@ public class NetworkCharacterBridge : NetworkBehaviour
     }
 
     /// <summary>
-    /// 프록시(원격 플레이어): 네트워크로 동기화된 입력값 적용
+    /// [기능]: 프록시(원격 플레이어): 네트워크로 동기화된 입력값 적용
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void ApplyRemoteInput()
     {
@@ -282,6 +337,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         if (m_tpc != null) m_tpc.ViewYaw = NetworkedYaw;
     }
 
+    /// <summary>
+    /// [기능]: 필요 시 입력을 초기화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void ResetInputIfNecessary()
     {
         if (m_input != null)
@@ -296,6 +358,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
     #endregion
 
     #region 헬퍼 메서드 (Helper Methods)
+    /// <summary>
+    /// [기능]: NetworkTransform 컴포넌트를 초기화하고 보간 대상을 설정합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void SetupNetworkTransform()
     {
         var nt = GetComponent<NetworkTransform>();
@@ -348,6 +417,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 로컬 플레이어를 위한 입력 시스템 및 액션 맵을 초기화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void SetupLocalPlayer()
     {
         // 1. NetworkManager에 등록
@@ -386,6 +462,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 키보드/마우스 등 입력 장치를 PlayerInput에 강제 페어링합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void PairInputDevices(PlayerInput playerInput)
     {
         playerInput.neverAutoSwitchControlSchemes = true; // 자동 전환 방지
@@ -407,6 +490,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 시네머신 카메라의 타겟을 현재 캐릭터로 설정합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void SetupCamera()
     {
         var cameraHandler = GetComponent<NetworkCameraHandler>();
@@ -430,6 +520,13 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 원격 플레이어의 입력을 비활성화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void DisableRemoteInput()
     {
         var playerInput = GetComponent<PlayerInput>();

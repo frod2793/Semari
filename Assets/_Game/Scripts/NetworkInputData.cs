@@ -1,6 +1,10 @@
 using Fusion;
 using UnityEngine;
 
+/// <summary>
+/// [기능]: 클라이언트에서 서버로 전송하는 입력 데이터 구조체입니다.
+/// [작성자]: 윤승종
+/// </summary>
 public struct NetworkInputData : INetworkInput
 {
     public Vector3 Direction; // Legacy support for PlayerController

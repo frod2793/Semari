@@ -3,6 +3,10 @@ using Fusion;
 using Unity.Cinemachine;
 using System.Collections.Generic;
 
+/// <summary>
+/// [기능]: 게임 시작 시 플레이어 캐릭터(Avatar)를 스폰하고, 중복 스폰을 방지하는 매니저 클래스입니다.
+/// [작성자]: 윤승종
+/// </summary>
 public class PlayerSpawner : NetworkBehaviour
 {
     [SerializeField] private NetworkPrefabRef m_playerPrefab;

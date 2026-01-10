@@ -6,6 +6,11 @@ using Fusion;
 using Fusion.Sockets;
 using Cysharp.Threading.Tasks;
 
+/// <summary>
+/// [기능]: Fusion NetworkRunner를 관리하고 세션 생성, 참가, 플레이어 이벤트를 처리하는 핵심 매니저입니다.
+/// [작성자]: 윤승종
+/// </summary>
+
 public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
 {
     // 싱글톤 패턴
@@ -37,6 +42,13 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     private List<SessionInfo> m_sessions = new List<SessionInfo>();
 
     #region 유니티 생명주기 (Unity Lifecycle)
+    /// <summary>
+    /// [기능]: 싱글톤 인스턴스를 초기화하고 랜덤 닉네임을 할당합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void Awake()
     {
         if (Instance == null)
@@ -57,7 +69,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     #region 공개 메서드 (Public Methods)
 
     /// <summary>
-    /// 기본 포톤 로비에 연결합니다.
+    /// [기능]: 기본 포톤 로비에 연결합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     public async UniTask JoinLobbyAsync()
     {
@@ -75,7 +91,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     /// <summary>
-    /// 특정 세션을 생성하거나 참가합니다.
+    /// [기능]: 특정 세션을 생성하거나 참가합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화 및 기능 구현
     /// </summary>
     public async UniTask StartGameAsync(GameMode mode, string sessionName = "TestRoom", Dictionary<string, SessionProperty> sessionProperties = null)
     {
@@ -120,7 +140,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     /// <summary>
-    /// 캐시된 목록에서 무작위 세션에 참가하거나 새 세션을 생성합니다.
+    /// [기능]: 캐시된 목록에서 무작위 세션에 참가하거나 새 세션을 생성합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     public async UniTaskVoid JoinRandomSession()
     {
@@ -144,7 +168,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     #region 내부 헬퍼 (Internal Helpers)
 
     /// <summary>
-    /// 모든 연결 시도에 대해 새로운 상태를 보장하기 위해 NetworkRunner를 다시 초기화합니다.
+    /// [기능]: 모든 연결 시도에 대해 새로운 상태를 보장하기 위해 NetworkRunner를 다시 초기화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private async UniTask InitializeRunnerAsync()
     {
@@ -183,7 +211,13 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log("[NetworkManager] Initialized new NetworkRunner on specific GameObject.");
     }
     
-    // Runner 오브젝트에서 SceneManager를 가져오는 도우미
+    /// <summary>
+    /// [기능]: Runner 오브젝트에서 SceneManager 컴포넌트를 가져옵니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private NetworkSceneManagerDefault GetSceneManager()
     {
         if (m_runner != null)
@@ -197,6 +231,13 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
 
     #region 네트워크 콜백 (INetworkRunnerCallbacks)
 
+    /// <summary>
+    /// [기능]: 플레이어 입장 콜백. 이벤트 호출 및 캐릭터(또는 PlayerInfo) 스폰을 수행합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화 및 기능 구현
+    /// </summary>
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) 
     {
         Debug.Log($"[NetworkManager] 플레이어 입장: {player}");
@@ -219,6 +260,13 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
+    /// <summary>
+    /// [기능]: 플레이어 퇴장 콜백. 이벤트 호출 및 관련 객체를 정리합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) 
     {
         Debug.Log($"[NetworkManager] 플레이어 퇴장: {player}");
@@ -236,6 +284,13 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
+    /// <summary>
+    /// [기능]: 세션 목록 갱신 콜백. UI 갱신 이벤트를 호출합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) 
     {
         m_sessions.Clear();
@@ -244,17 +299,38 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         OnSessionListUpdatedEvent?.Invoke(sessionList);
     }
 
+    /// <summary>
+    /// [기능]: 네트워크 종료 콜백.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason) 
     {
         Debug.Log($"[NetworkManager] 네트워크 종료: {shutdownReason}");
         OnShutdownEvent?.Invoke(shutdownReason);
     }
 
+    /// <summary>
+    /// [기능]: 서버 연결 성공 콜백.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnConnectedToServer(NetworkRunner runner) 
     {
         Debug.Log("[NetworkManager] 서버에 연결되었습니다.");
     }
 
+    /// <summary>
+    /// [기능]: 입력 전송 콜백. 로컬 입력(이동, 점프, Yaw, 위치)을 서버로 전송합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnInput(NetworkRunner runner, NetworkInput input) 
     {
         // 로컬 플레이어의 입력을 수집하여 서버(및 예측 실행)로 전송
@@ -294,6 +370,14 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     
     // ... (rest of callbacks)
     public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
+    
+    /// <summary>
+    /// [기능]: 연결 실패 콜백.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) 
     { 
         Debug.LogError($"[NetworkManager] 연결 실패: {reason}");
@@ -302,6 +386,14 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
     public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
+    
+    /// <summary>
+    /// [기능]: 씬 로드 완료 콜백. 서버인 경우 Spawner를 찾아 플레이어를 스폰합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     public async void OnSceneLoadDone(NetworkRunner runner) 
     {
         Debug.Log($"[NetworkManager] OnSceneLoadDone Called. Runner.IsServer: {runner.IsServer}, Scene: {SceneManager.GetActiveScene().name}, BuildIndex: {SceneManager.GetActiveScene().buildIndex}");
@@ -335,7 +427,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     /// <summary>
-    /// 연결된 모든 피어에 대해 게임 씬을 로드합니다 (호스트 전용).
+    /// [기능]: 연결된 모든 피어에 대해 게임 씬을 로드합니다 (호스트 전용).
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     public void LoadGameScene(int sceneIndex)
     {

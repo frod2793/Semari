@@ -8,8 +8,9 @@ using Cysharp.Threading.Tasks;
 using TMPro;
 
 /// <summary>
-/// 로비(타이틀 화면) UI를 관리하는 클래스입니다.
+/// [기능]: 로비(타이틀 화면) UI를 관리하는 클래스입니다.
 /// 매칭, 호스트 방 생성, 방 목록 조회 기능을 제공하며, 로딩 화면 및 닉네임 설정을 처리합니다.
+/// [작성자]: 윤승종
 /// </summary>
 public class LobbyIUManager : MonoBehaviour
 {

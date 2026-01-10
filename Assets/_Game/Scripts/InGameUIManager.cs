@@ -8,8 +8,9 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// 인게임 UI를 관리하는 매니저 클래스입니다.
+/// [기능]: 인게임 UI를 관리하는 매니저 클래스입니다.
 /// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
+/// [작성자]: 윤승종
 /// </summary>
 public class InGameUIManager : MonoBehaviour
 {
@@ -33,6 +34,13 @@ public class InGameUIManager : MonoBehaviour
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
 
     #region 유니티 생명주기 (Unity Lifecycle)
+    /// <summary>
+    /// [기능]: 초기화 및 이벤트 구독을 수행합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void Start()
     {
         // 버튼 델리게이트 연결
@@ -66,6 +74,13 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 객체 파괴 시 이벤트 구독을 해제합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void OnDestroy()
     {
         // 이벤트 구독 해제
@@ -79,6 +94,13 @@ public class InGameUIManager : MonoBehaviour
         if (m_toggleListButton != null) m_toggleListButton.onClick.RemoveListener(OnToggleListClicked);
     }
 
+    /// <summary>
+    /// [기능]: 매 프레임 입력(Tab 키)을 감지합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void Update()
     {
         // 탭 키 입력 감지 (New Input System 직접 체크)
@@ -89,11 +111,25 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 활성화 시 닉네임 변경 이벤트를 구독합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void OnEnable()
     {
         NetworkCharacterBridge.OnNicknameChanged += OnNicknameChanged;
     }
 
+    /// <summary>
+    /// [기능]: 비활성화 시 닉네임 변경 이벤트를 구독 해제합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void OnDisable()
     {
         NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
@@ -101,16 +137,37 @@ public class InGameUIManager : MonoBehaviour
     #endregion
 
     #region 네트워크 이벤트 핸들러 (Network Event Handlers)
+    /// <summary>
+    /// [기능]: 플레이어 입장 시 목록에 추가합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화 및 기능 구현
+    /// </summary>
     private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         AddPlayerToList(player);
     }
 
+    /// <summary>
+    /// [기능]: 플레이어 퇴장 시 목록에서 제거합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화 및 기능 구현
+    /// </summary>
     private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
         RemovePlayerFromList(player);
     }
 
+    /// <summary>
+    /// [기능]: 닉네임 변경 시 목록 UI를 갱신합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 이벤트 핸들러 연결
+    /// </summary>
     private void OnNicknameChanged(NetworkCharacterBridge bridge)
     {
         // 최적화: 특정 플레이어의 항목만 갱신할 수도 있지만, 안전하게 전체 갱신 호출
@@ -119,6 +176,13 @@ public class InGameUIManager : MonoBehaviour
     #endregion
 
     #region 목록 관리 (List Management)
+    /// <summary>
+    /// [기능]: UI 목록에 플레이어 항목을 추가합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void AddPlayerToList(PlayerRef player)
     {
         if (m_playerListEntries.ContainsKey(player)) return;
@@ -131,14 +195,12 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
-
-
-
-
-
-
     /// <summary>
-    /// 목록 아이템의 텍스트(닉네임 등)를 갱신합니다.
+    /// [기능]: 목록 아이템의 텍스트(닉네임 등)를 갱신합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 로컬/원격 플레이어 닉네임 표시 로직 통합
     /// </summary>
     private void UpdateEntryText(PlayerRef player, GameObject entry)
     {
@@ -194,7 +256,11 @@ public class InGameUIManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 패널이 열릴 때 호출되어 목록 내 모든 플레이어의 닉네임을 최신화합니다.
+    /// [기능]: 패널이 열릴 때 호출되어 목록 내 모든 플레이어의 닉네임을 최신화합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     public void RefreshPlayerNames()
     {
@@ -207,6 +273,13 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: UI 목록에서 플레이어 항목을 제거합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void RemovePlayerFromList(PlayerRef player)
     {
         if (m_playerListEntries.TryGetValue(player, out GameObject entry))
@@ -218,6 +291,13 @@ public class InGameUIManager : MonoBehaviour
     #endregion
 
     #region UI 액션 및 입력 제어 (UI Actions & Input Control)
+    /// <summary>
+    /// [기능]: 게임 종료 버튼 클릭 시 호출됩니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void OnLeaveGameClicked()
     {
         if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
@@ -228,11 +308,25 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// [기능]: 토글 버튼 클릭 시 호출됩니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void OnToggleListClicked()
     {
         TogglePlayerList();
     }
 
+    /// <summary>
+    /// [기능]: 플레이어 목록 패널을 열거나 닫습니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
+    /// </summary>
     private void TogglePlayerList()
     {
         if (m_playerListPanel != null)
@@ -252,7 +346,11 @@ public class InGameUIManager : MonoBehaviour
     }
 
     /// <summary>
-    /// UI 상태에 따라 커서 및 플레이어 입력을 제어합니다.
+    /// [기능]: UI 상태에 따라 커서 및 플레이어 입력을 제어합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-10
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 초기 문서화
     /// </summary>
     private void SetCursorAndInputState(bool isOpen)
     {

@@ -8,8 +8,9 @@ using System.Linq;
 using Cysharp.Threading.Tasks;
 
 /// <summary>
-/// 대기실(Wait Room) UI를 관리하는 클래스입니다.
+/// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
 /// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
+/// [작성자]: 윤승종
 /// </summary>
 public class WaitingRoomUI : MonoBehaviour
 {
