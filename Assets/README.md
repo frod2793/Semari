@@ -28,6 +28,9 @@ Assets/
 │   ├── Resources/          # 🔄 동적 로드용 리소스
 │   ├── Scenes/             # 🎬 게임 씬 파일
 │   ├── Scripts/            # 📜 게임 로직 스크립트 (C#)
+│   │   ├── Network/        # 🌐 네트워크 관련 (Manager, Spawner 등)
+│   │   ├── Player/         # 👤 플레이어 로직 (Bridge, NameDisplay 등)
+│   │   └── UI/             # 🖼️ UI 스크립트 (InGame, Lobby, Room 등)
 │   └── Settings/           # ⚙️ 게임 설정 및 Scriptable Object
 │
 ├── Plugins/                # 🧩 외부 플러그인 (수정 금지)
