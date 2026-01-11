@@ -9,6 +9,7 @@ using UnityEngine.UI;
 
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
 
 namespace GW_Devpirot.UI
 {
@@ -35,6 +36,10 @@ public class InGameUIManager : MonoBehaviour
     [FormerlySerializedAs("_toggleListButton")]
     [SerializeField] private Button m_toggleListButton;           // 패널 열기/닫기 토글 버튼
 
+    [Header("설정 (Settings)")]
+    [SerializeField] private Slider m_sensitivitySlider;         // 마우스 감도 슬라이더
+    [SerializeField] private TMP_Text m_sensitivityValueText;    // 감도 수치 텍스트
+
     // 플레이어 목록 관리를 위한 딕셔너리
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
 
@@ -58,6 +63,9 @@ public class InGameUIManager : MonoBehaviour
         {
             m_toggleListButton.onClick.AddListener(OnToggleListClicked);
         }
+
+        // 감도 슬라이더 초기화
+        InitializeSettingsUI();
 
         // 초기 상태: 패널 닫기 (선택 사항)
         // if (m_playerListPanel != null) m_playerListPanel.SetActive(false);
@@ -97,6 +105,8 @@ public class InGameUIManager : MonoBehaviour
 
         if (m_leaveButton != null) m_leaveButton.onClick.RemoveListener(OnLeaveGameClicked);
         if (m_toggleListButton != null) m_toggleListButton.onClick.RemoveListener(OnToggleListClicked);
+        
+        if (m_sensitivitySlider != null) m_sensitivitySlider.onValueChanged.RemoveListener(OnSensitivityChanged);
     }
 
     /// <summary>
@@ -398,6 +408,36 @@ public class InGameUIManager : MonoBehaviour
                 if (playerInputComponent != null) playerInputComponent.ActivateInput();
                 starterInput.CursorInputForLook = true;
             }
+        }
+    }
+
+    /// <summary>
+    /// [기능]: 설정 UI 초기화 (슬라이더 값 등)
+    /// </summary>
+    private void InitializeSettingsUI()
+    {
+        if (m_sensitivitySlider != null && GameSettingsManager.Instance != null)
+        {
+            m_sensitivitySlider.value = GameSettingsManager.Instance.MouseSensitivity;
+            UpdateSensitivityText(m_sensitivitySlider.value);
+            m_sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
+        }
+    }
+
+    private void OnSensitivityChanged(float value)
+    {
+        if (GameSettingsManager.Instance != null)
+        {
+            GameSettingsManager.Instance.MouseSensitivity = value;
+            UpdateSensitivityText(value);
+        }
+    }
+
+    private void UpdateSensitivityText(float value)
+    {
+        if (m_sensitivityValueText != null)
+        {
+            m_sensitivityValueText.text = value.ToString("F2");
         }
     }
     #endregion

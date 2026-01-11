@@ -119,15 +119,17 @@ namespace GW_Devpirot.Player
         {
             if (LookInput.sqrMagnitude >= 1e-5f) // 임계값 낮춤
             {
-                // Pitch (수직, X축 회전)
-                // 마우스 Y 입력을 위로 올리면(+) 화면이 위를 봐야 하므로, Pitch는 감소(-)해야 Unity 좌표계에서 고개가 들림 (X축 -회전)
-                // 하지만 보통 Mouse Y Up -> Pitch Down (Look Up)이 표준. 구현에 따라 부호 확인 필요.
-                // 여기서는 -LookInput.y를 사용하여 마우스 위 -> Pitch 감소 -> 고개 들기로 가정
-                float pitchDelta = -LookInput.y * m_lookSensitivity;
-                float yawDelta = LookInput.x * m_lookSensitivity;
+                // [Feature] GameSettingsManager에서 감도 수치 반영
+                float finalSensitivity = m_lookSensitivity;
+                if (Systems.GameSettingsManager.Instance != null)
+                {
+                    finalSensitivity *= Systems.GameSettingsManager.Instance.MouseSensitivity;
+                }
 
-                // [Optional] 프레임 보정 (Mouse Delta는 이미 프레임 단위일 수 있으나, 민감도 조절용)
-                
+                // Pitch (수직, X축 회전)
+                float pitchDelta = -LookInput.y * finalSensitivity;
+                float yawDelta = LookInput.x * finalSensitivity;
+
                 ViewPitch += pitchDelta;
                 ViewPitch = Mathf.Clamp(ViewPitch, m_bottomClamp, m_topClamp);
 
@@ -135,9 +137,7 @@ namespace GW_Devpirot.Player
                 ViewYaw += yawDelta;
             }
 
-            // [중요] SendMessages 방식이나 Input System 설정에 따라 입력이 멈췄을 때 (0,0) 이벤트가
-            // 제때 들어오지 않아 회전이 멈추지 않는 현상을 방지하기 위해 사용 후 초기화합니다.
-            // (Continuous 입력이 아닌 Delta 입력으로 취급)
+            // [중요] Delta 입력으로 취급하여 사용 후 초기화
             LookInput = Vector2.zero;
         }
 

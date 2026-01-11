@@ -110,17 +110,28 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             float targetSpeed = data.buttons.IsSet(MyButtons.Sprint) ? currentSprintSpeed : currentMoveSpeed;
             if (data.move == Vector2.zero) targetSpeed = 0.0f;
 
-            // 중력 및 점프 처리
-            if (m_controller.isGrounded)
+            // [Fix] Robust Ground Check
+            // CharacterController.isGrounded는 종종 불안정하므로 물리 판정을 병행합니다.
+            bool grounded = m_controller.isGrounded;
+            if (!grounded)
             {
-                IsGrounded = true;
+                // 실시간 구체 판정 (발밑)
+                float radius = m_controller.radius;
+                Vector3 spherePos = transform.position + Vector3.up * (radius * 0.5f);
+                grounded = Physics.CheckSphere(spherePos, radius * 1.1f, -1, QueryTriggerInteraction.Ignore);
+            }
+            IsGrounded = grounded;
+
+            // 중력 및 점프 처리
+            if (IsGrounded)
+            {
                 // 바닥에 붙어있을 때 미세한 하방 힘 적용 (Grounded 상태 유지)
                 if (Velocity.y < 0)
                 {
                     Velocity = new Vector3(Velocity.x, -2f, Velocity.z);
                 }
 
-                // [Fix] Infinite Jump: Check WasPressed instead of IsSet
+                // 점프 입력 처리 (WasPressed를 활용하여 1회만 트리거)
                 if (data.buttons.WasPressed(_prevButtons, MyButtons.Jump))
                 {
                     // v = sqrt(h * -2 * g)
@@ -131,8 +142,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             }
             else
             {
-                IsGrounded = false;
-                // 중력 적용 delta time은 Fusion에서 Runner.DeltaTime 사용 권장
+                // 중력 적용
                 Vector3 currentVelocity = Velocity;
                 currentVelocity.y += currentGravity * Runner.DeltaTime;
                 Velocity = currentVelocity;
