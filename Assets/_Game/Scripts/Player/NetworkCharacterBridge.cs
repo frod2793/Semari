@@ -1,16 +1,17 @@
 using Fusion;
-using StarterAssets;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
-using Unity.Cinemachine;
+using GW_Devpirot.Network;
 
-/// <summary>
-/// [기능]: Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결하는 브릿지 클래스입니다.
-/// 로컬 플레이어의 입력을 서버로 전송하고, 서버의 상태를 로컬 캐릭터에 반영합니다.
-/// 유지보수성과 런타임 최적화(Zero Allocation)를 고려하여 설계되었습니다.
-/// [작성자]: 윤승종
-/// </summary>
+namespace GW_Devpirot.Player
+{
+    /// <summary>
+    /// [기능]: Fusion 네트워크 입력과 로컬 StarterAssets 입력 시스템을 연결하는 브릿지 클래스입니다.
+    /// 로컬 플레이어의 입력을 서버로 전송하고, 서버의 상태를 로컬 캐릭터에 반영합니다.
+    /// 유지보수성과 런타임 최적화(Zero Allocation)를 고려하여 설계되었습니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
     [Header("권한 설정 (Authority Settings)")]
@@ -18,22 +19,29 @@ public class NetworkCharacterBridge : NetworkBehaviour
     [FormerlySerializedAs("EnableClientAuthority")]
     public bool EnableClientAuthority = true;
 
+    [Header("카메라 설정 (Camera Settings)")]
+    [SerializeField] private Transform m_cameraRoot; // 1인칭 카메라가 부착될 위치 (Head)
+    [SerializeField] private float m_cameraYOffset = 1.6f; // CameraRoot가 없을 경우 기본 높이
+
     // [네트워크 데이터]
     [Networked] public Vector2 NetworkedMove { get; set; }
-    [Networked] public NetworkBool NetworkedJump { get; set; }
-    [Networked] public NetworkBool NetworkedSprint { get; set; }
+    [Networked] public NetworkButtons NetworkedButtons { get; set; }
+    [Networked] public float NetworkedYaw { get; set; }
+    
+    // [Local]
+    private bool m_isLocalSetupDone = false;
     [Networked] public NetworkBool UseClientAuth { get; set; }  // 옵션 동기화
-    [Networked] public float NetworkedYaw { get; set; }         // 카메라 회전값 동기화
 
     // [Feature] 닉네임 동기화
     [Networked]
     public NetworkString<_16> Nickname { get; set; }
 
     // [Optimization] 캐싱된 컴포넌트 (매 프레임 GetComponent 호출 방지)
-    private ThirdPersonController m_tpc;
-    private StarterAssetsInputs m_input;
     private PlayerNameDisplay m_nameDisplay;
     private string m_lastNickname;
+
+    // [Optimization] 활성 캐릭터 목록 정적 레지스트리 (O(1) 접근)
+    public static readonly System.Collections.Generic.List<NetworkCharacterBridge> ActiveInstances = new System.Collections.Generic.List<NetworkCharacterBridge>();
 
     #region 유니티 생명주기 (Unity Lifecycle)
     /// <summary>
@@ -45,8 +53,6 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     private void Awake()
     {
-        m_tpc = GetComponent<ThirdPersonController>();
-        m_input = GetComponent<StarterAssetsInputs>();
         m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
     }
     #endregion
@@ -65,6 +71,21 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     public override void Render()
     {
+        // [Fix] late authority assignment (especially for scene players in test mode)
+        if (Object.HasInputAuthority && !m_isLocalSetupDone)
+        {
+            Debug.Log($"[Sequence-3] 입력 권한 감지: '{name}' 로컬 초기화 프로세스 시작");
+            SetupLocalPlayer();
+            SetupCamera();
+            m_isLocalSetupDone = true;
+            Debug.Log($"[Sequence-Final] '{name}' 로컬 수동 설정 프로세스 완료");
+        }
+
+        // 닉네임 표시 갱신
+        // Note: The original logic for nickname change detection is preserved.
+        // If the instruction intended an unconditional UpdateNameDisplay(), it would be placed here.
+        // For now, it remains within the change detection block.
+
         if (m_lastNickname != Nickname.ToString())
         {
             m_lastNickname = Nickname.ToString();
@@ -116,6 +137,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     public override void Spawned()
     {
+        // [Optimization] 레지스트리 등록
+        ActiveInstances.Add(this);
+
         // [설정 동기화] 호스트의 설정을 네트워크 변수에 반영
         if (HasStateAuthority)
         {
@@ -157,6 +181,19 @@ public class NetworkCharacterBridge : NetworkBehaviour
         {
             DisableRemoteInput();
         }
+    }
+
+    /// <summary>
+    /// [기능]: 네트워크 오브젝트가 파괴(Despawn)될 때 호출됩니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-11
+    /// [수정 내용]: 최적화 레지스트리 해제
+    /// </summary>
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        // [Optimization] 레지스트리 해제
+        ActiveInstances.Remove(this);
+        base.Despawned(runner, hasState);
     }
     #endregion
 
@@ -232,8 +269,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     {
         // 최신 입력 데이터를 네트워크 프로퍼티에 저장 (상태 동기화용)
         NetworkedMove = data.move;
-        NetworkedJump = data.jump;
-        NetworkedSprint = data.sprint;
+        NetworkedButtons = data.buttons;
         NetworkedYaw = data.yaw;
 
         // [Condition] 클라이언트 권한 모드인지 확인
@@ -270,18 +306,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
             // [Jitter Fix] 스냅 임계값을 0.05f로 설정하여 미세한 지터에 대한 과잉 대응 방지
             if (data.clientPos != Vector3.zero && Vector3.Distance(transform.position, data.clientPos) > 0.05f)
             {
-                // CharacterController 간섭을 피하기 위해 잠시 끄고 이동
-                if (m_tpc != null && m_tpc.GetComponent<CharacterController>() != null)
-                {
-                    var cc = m_tpc.GetComponent<CharacterController>();
-                    cc.enabled = false;
-                    transform.position = data.clientPos;
-                    cc.enabled = true;
-                }
-                else
-                {
-                    transform.position = data.clientPos;
-                }
+                transform.position = data.clientPos;
             }
         }
     }
@@ -295,7 +320,24 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     private void ApplyLocalDirectInput()
     {
-        if (m_tpc != null) m_tpc.ViewYaw = Camera.main.transform.eulerAngles.y;
+        // [1인칭 시점] 로컬 입력(Pitch)을 카메라에 직접 적용하여 반응성 확보
+        if (Camera.main != null && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+        {
+            float pitch = NetworkManager.Instance.LocalInput.ViewPitch;
+            
+            // 카메라 Pitch 회전 (X축)
+            // Body는 SimpleNetworkPlayerController가 Yaw를 회전시키므로, 카메라는 X축(위아래)만 회전하면 됨.
+            if (m_cameraRoot != null)
+            {
+                // CameraRoot가 있으면 그것을 회전 (Camera는 그 자식)
+                 m_cameraRoot.localRotation = Quaternion.Euler(pitch, 0, 0);
+            }
+            else
+            {
+                // Root가 없으면 카메라 자체를 로컬 회전 (Body의 자식이어야 함)
+                Camera.main.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
+            }
+        }
     }
 
     /// <summary>
@@ -307,14 +349,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     private void ApplyDataToLocals(NetworkInputData data)
     {
-        if (m_input != null)
-        {
-            m_input.move = data.move;
-            m_input.jump = data.jump;
-            m_input.sprint = data.sprint;
-        }
-
-        if (m_tpc != null) m_tpc.ViewYaw = data.yaw;
+        // 서버 시뮬레이션 로직
     }
 
     /// <summary>
@@ -324,17 +359,10 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// [마지막 수정 작성자]: 윤승종
     /// [수정 내용]: 초기 문서화
     /// </summary>
+    // [원격 플레이어] 1인칭 모델인 경우 머리/몸통 회전 동기화가 필요할 수 있음
+    // 현재는 3인칭 -> 1인칭 전환이므로 원격 플레이어의 시각적 처리는 보류 (Yaw는 Body가 처리함)
     private void ApplyRemoteInput()
     {
-        if (m_input != null)
-        {
-            m_input.move = NetworkedMove;
-            m_input.jump = NetworkedJump;
-            m_input.sprint = NetworkedSprint;
-        }
-
-        // [Unification] 프록시는 네트워크로 동기화된 카메라 회전값 사용
-        if (m_tpc != null) m_tpc.ViewYaw = NetworkedYaw;
     }
 
     /// <summary>
@@ -346,14 +374,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     private void ResetInputIfNecessary()
     {
-        if (m_input != null)
-        {
-            // 필요 시 여기서 입력을 강제로 0으로 초기화할 수 있습니다.
-            // 현재는 Drift 방지를 위해 로컬 상태 보존을 우선시하여 주석 처리해 두었습니다.
-            // m_input.move = Vector2.zero;
-            // m_input.jump = false;
-            // m_input.sprint = false;
-        }
+        // 입력 초기화 로직
     }
     #endregion
 
@@ -429,36 +450,29 @@ public class NetworkCharacterBridge : NetworkBehaviour
         // 1. NetworkManager에 등록
         if (NetworkManager.Instance != null)
         {
-            NetworkManager.Instance.LocalInput = GetComponent<StarterAssetsInputs>();
-            Debug.Log($"[NetworkCharacterBridge] LocalInput이 등록되었습니다. 권한: {Object.InputAuthority}");
+            var handler = GetComponent<PlayerInputHandler>();
+            if (handler != null)
+            {
+                NetworkManager.Instance.LocalInput = handler;
+                Debug.Log($"[Sequence-4] InputHandler 등록 완료 (NetworkManager.LocalInput)");
+            }
+            else
+            {
+                Debug.LogError($"[Sequence-E2] {name}: PlayerInputHandler를 구성 요소에서 찾을 수 없습니다!");
+            }
         }
-
-        // 2. PlayerInput 설정
+        else
+        {
+             Debug.LogWarning($"[NetworkCharacterBridge] {name}: NetworkManager.Instance가 없어 LocalInput을 등록하지 못했습니다.");
+        }
+        
+        // 2. PlayerInput 디바이스 강제 페어링 및 활성화
         var playerInput = GetComponent<PlayerInput>();
         if (playerInput != null)
         {
-            playerInput.enabled = true;
-
-            // [Modified] Action Asset 직접 할당 로직 제거 (Inspector 자동 할당 사용)
-            if (playerInput.actions == null)
-            {
-                Debug.LogWarning("[NetworkCharacterBridge] PlayerInput에 Actions가 할당되지 않았습니다. 인스펙터에서 확인해주세요.");
-            }
-
-            // 메시징 및 맵 설정
-            playerInput.notificationBehavior = PlayerNotifications.SendMessages;
-            playerInput.defaultActionMap = "Player";
-            
-            // 디바이스 강제 페어링 (입력 시스템 필수)
+            playerInput.enabled = true; // [Fix] 원격 플레이어 처리 시 꺼졌을 수 있으므로 다시 켬
             PairInputDevices(playerInput);
-            
-            // 액션 맵 활성화 보장
-            if (playerInput.currentActionMap == null || playerInput.currentActionMap.name != "Player")
-            {
-                playerInput.SwitchCurrentActionMap("Player");
-            }
-
-            Debug.Log($"[NetworkCharacterBridge] 로컬 플레이어를 위한 PlayerInput 초기화 완료.");
+            Debug.Log($"[Sequence-5] PlayerInput 활성화 및 장치 페어링 완료");
         }
     }
 
@@ -477,7 +491,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
         {
             try 
             {
-                playerInput.SwitchCurrentControlScheme("KeyboardMouse", Keyboard.current, Mouse.current);
+                playerInput.SwitchCurrentControlScheme("Keyboard&Mouse", Keyboard.current, Mouse.current);
             }
             catch (System.Exception ex)
             {
@@ -497,26 +511,40 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// [마지막 수정 작성자]: 윤승종
     /// [수정 내용]: 초기 문서화
     /// </summary>
+    /// <summary>
+    /// [기능]: 1인칭 시점을 위해 메인 카메라를 캐릭터의 머리 위치(CameraRoot)로 이동시키고 부착합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-11
+    /// </summary>
     private void SetupCamera()
     {
-        var cameraHandler = GetComponent<NetworkCameraHandler>();
-        if (cameraHandler == null || cameraHandler.CinemachineCameraTarget == null) return;
-
-        // Unity.Cinemachine (신규 버전) 시도
-        var cinemachineCamera = FindFirstObjectByType<CinemachineCamera>();
-        if (cinemachineCamera != null)
+        if (Camera.main != null)
         {
-            cinemachineCamera.Follow = cameraHandler.CinemachineCameraTarget.transform;
-            cinemachineCamera.LookAt = cameraHandler.CinemachineCameraTarget.transform;
-            return;
-        }
+            // 1. CameraRoot 찾기 (없으면 생성 or 오프셋 사용)
+            Transform cameraTarget = m_cameraRoot;
+            if (cameraTarget == null)
+            {
+                // 머리 위치 짐작 (1.6m)
+                Debug.Log("[NetworkCharacterBridge] CameraRoot not assigned. Using default offset.");
+                GameObject rootObj = new GameObject("CameraRoot_Generated");
+                rootObj.transform.SetParent(transform);
+                rootObj.transform.localPosition = new Vector3(0, m_cameraYOffset, 0);
+                rootObj.transform.localRotation = Quaternion.identity;
+                cameraTarget = rootObj.transform;
+                m_cameraRoot = cameraTarget;
+            }
 
-        // Cinemachine (구 버전) 시도
-        var vcam = FindFirstObjectByType<CinemachineVirtualCamera>();
-        if (vcam != null)
-        {
-            vcam.Follow = cameraHandler.CinemachineCameraTarget.transform;
-            vcam.LookAt = cameraHandler.CinemachineCameraTarget.transform;
+            // 2. 카메라 부착
+            Camera.main.transform.SetParent(cameraTarget);
+            Camera.main.transform.localPosition = Vector3.zero;
+            Camera.main.transform.localRotation = Quaternion.identity;
+            
+            Debug.Log($"[Sequence-6] 1인칭 카메라 부착 및 설정 완료 (Camera.main -> {cameraTarget.name})");
+
+            // 3. (Optional) 자신의 렌더러(머리 등)를 가려서 시야 가림 방지
+            // Renderer[] renderers = GetComponentsInChildren<Renderer>();
+            // foreach(var r in renderers) r.enabled = false; // 간단히 전체 숨김 (그림자도 사라질 수 있음 주의)
+            // 더 좋은 방법: ShadowCastingMode.ShadowsOnly 설정
         }
     }
 
@@ -536,4 +564,5 @@ public class NetworkCharacterBridge : NetworkBehaviour
         }
     }
     #endregion
+}
 }

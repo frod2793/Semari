@@ -7,11 +7,16 @@ using UnityEngine.Serialization;
 using System.Linq;
 using Cysharp.Threading.Tasks;
 
-/// <summary>
-/// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
-/// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
-/// [작성자]: 윤승종
-/// </summary>
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
+    /// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class WaitingRoomUI : MonoBehaviour
 {
     // 필드 순서: Serialized Fields -> Private Fields -> Methods
@@ -382,4 +387,5 @@ public class WaitingRoomUI : MonoBehaviour
         }
     }
     #endregion
+}
 }

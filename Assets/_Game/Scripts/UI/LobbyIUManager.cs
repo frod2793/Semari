@@ -7,11 +7,16 @@ using DG.Tweening; // DOTween
 using Cysharp.Threading.Tasks;
 using TMPro;
 
-/// <summary>
-/// [기능]: 로비(타이틀 화면) UI를 관리하는 클래스입니다.
-/// 매칭, 호스트 방 생성, 방 목록 조회 기능을 제공하며, 로딩 화면 및 닉네임 설정을 처리합니다.
-/// [작성자]: 윤승종
-/// </summary>
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 로비(타이틀 화면) UI를 관리하는 클래스입니다.
+    /// 매칭, 호스트 방 생성, 방 목록 조회 기능을 제공하며, 로딩 화면 및 닉네임 설정을 처리합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class LobbyIUManager : MonoBehaviour
 {
     // 필드 순서: Serialized Fields -> Private Fields -> Methods
@@ -371,26 +376,53 @@ public class LobbyIUManager : MonoBehaviour
     }
     #endregion
 
-    #region 세션 목록 로직 (Session List Logic)
+    #region 세션 목록 로직 (Session List Logic - Optimized with Pooling)
+    
+    // [Optimization] 오브젝트 풀링을 위한 자료구조
+    private Queue<SessionEntryUI> m_entryPool = new Queue<SessionEntryUI>();
+    private List<SessionEntryUI> m_activeEntries = new List<SessionEntryUI>();
+
     private void UpdateSessionList(List<SessionInfo> sessions)
     {
         if (m_sessionListContent == null) return;
 
-        // 기존 항목 제거
-        foreach (Transform child in m_sessionListContent)
+        // 1. 기존 활성 항목을 모두 풀로 반환
+        foreach (var entry in m_activeEntries)
         {
-            Destroy(child.gameObject);
+            if (entry != null)
+            {
+                entry.gameObject.SetActive(false);
+                m_entryPool.Enqueue(entry);
+            }
         }
+        m_activeEntries.Clear();
 
-        // 새 항목 생성
+        // 2. 새 항목 생성 또는 재사용
         foreach (var session in sessions)
         {
             if (session.IsVisible && session.IsOpen)
             {
-                if (m_sessionEntryPrefab != null)
+                SessionEntryUI entry = null;
+
+                if (m_entryPool.Count > 0)
                 {
-                    var entry = Instantiate(m_sessionEntryPrefab, m_sessionListContent);
+                    entry = m_entryPool.Dequeue();
+                    entry.gameObject.SetActive(true);
+                    // 순서 보장을 위해 형제 인덱스 조정이 필요할 수 있음
+                    entry.transform.SetAsLastSibling(); 
+                }
+                else
+                {
+                    if (m_sessionEntryPrefab != null)
+                    {
+                        entry = Instantiate(m_sessionEntryPrefab, m_sessionListContent);
+                    }
+                }
+
+                if (entry != null)
+                {
                     entry.Initialize(session, JoinSession);
+                    m_activeEntries.Add(entry);
                 }
             }
         }
@@ -406,4 +438,5 @@ public class LobbyIUManager : MonoBehaviour
         }
     }
     #endregion
+}
 }

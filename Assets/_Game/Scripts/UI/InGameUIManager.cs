@@ -7,11 +7,16 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 using UnityEngine.UI;
 
-/// <summary>
-/// [기능]: 인게임 UI를 관리하는 매니저 클래스입니다.
-/// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
-/// [작성자]: 윤승종
-/// </summary>
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 인게임 UI를 관리하는 매니저 클래스입니다.
+    /// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class InGameUIManager : MonoBehaviour
 {
     [Header("UI 참조 (UI References)")]
@@ -217,16 +222,17 @@ public class InGameUIManager : MonoBehaviour
         }
         else
         {
-            // 현재 씬의 캐릭터들 검색 (최적화: 빈번하게 호출되지 않으므로 FindObjectsByType 허용)
-            NetworkCharacterBridge[] characters = FindObjectsByType<NetworkCharacterBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var character in characters)
+            // 현재 씬의 캐릭터들 검색 (최적화: Static Registry 사용)
+            // NetworkCharacterBridge.ActiveInstances를 순회하여 O(N)으로 단축 (이전: FindObjectsByType Scenegraph 전체 탐색)
+            foreach (var character in NetworkCharacterBridge.ActiveInstances)
             {
-                if (character.Object != null && character.Object.InputAuthority == player)
+                if (character != null && character.Object != null && character.Object.InputAuthority == player)
                 {
                     // 유효한 닉네임이 있으면 덮어쓰기
-                    if (!string.IsNullOrEmpty(character.Nickname.ToString()))
+                    string nick = character.Nickname.ToString();
+                    if (!string.IsNullOrEmpty(nick))
                     {
-                        displayName = character.Nickname.ToString();
+                        displayName = nick;
                     }
                     break;
                 }
@@ -378,21 +384,22 @@ public class InGameUIManager : MonoBehaviour
                 if (playerInputComponent != null) playerInputComponent.DeactivateInput();
                 
                 // 잔여 입력 초기화 (멈춤)
-                starterInput.move = Vector2.zero;
-                starterInput.look = Vector2.zero;
-                starterInput.jump = false;
-                starterInput.sprint = false;
+                starterInput.MoveInput = Vector2.zero;
+                starterInput.LookInput = Vector2.zero;
+                starterInput.JumpInput = false;
+                starterInput.SprintInput = false;
                 
                 // (Optional) StarterAssetsInputs 내부 편의 변수도 제어
-                starterInput.cursorInputForLook = false; 
+                starterInput.CursorInputForLook = false; 
             }
             else
             {
                 // UI 닫힘 -> 입력 재개
                 if (playerInputComponent != null) playerInputComponent.ActivateInput();
-                starterInput.cursorInputForLook = true;
+                starterInput.CursorInputForLook = true;
             }
         }
     }
     #endregion
+}
 }

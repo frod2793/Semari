@@ -1,13 +1,15 @@
 using Fusion;
 using UnityEngine;
 
-/// <summary>
-/// [기능]: 플레이어의 영구적인 데이터(닉네임 등)를 관리하는 네트워크 객체입니다.
-/// 캐릭터(Avatar)가 스폰되지 않은 로비/대기실에서도 존재해야 합니다.
-/// [작성자]: 윤승종
-/// </summary>
-public class NetworkPlayerInfo : NetworkBehaviour
+namespace GW_Devpirot.Network
 {
+    /// <summary>
+    /// [기능]: 플레이어의 영구적인 데이터(닉네임 등)를 관리하는 네트워크 객체입니다.
+    /// 캐릭터(Avatar)가 스폰되지 않은 로비/대기실에서도 존재해야 합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public class NetworkPlayerInfo : NetworkBehaviour
+    {
     [Networked] public NetworkString<_16> Nickname { get; set; }
 
     public override void Spawned()
@@ -42,4 +44,5 @@ public class NetworkPlayerInfo : NetworkBehaviour
         }
     }
     private string m_lastNickname = "";
+}
 }

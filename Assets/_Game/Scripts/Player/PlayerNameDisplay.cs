@@ -2,11 +2,13 @@ using UnityEngine;
 using UnityEngine.Serialization;
 using TMPro;
 
-/// <summary>
-/// [기능]: 플레이어 닉네임을 카메라 방향으로 표시하고(Billboard), 거리에 따라 크기를 자동 조절(Auto Scale)하는 컴포넌트입니다.
-/// [작성자]: 윤승종
-/// </summary>
-public class PlayerNameDisplay : MonoBehaviour
+namespace GW_Devpirot.Player
+{
+    /// <summary>
+    /// [기능]: 플레이어 닉네임을 카메라 방향으로 표시하고(Billboard), 거리에 따라 크기를 자동 조절(Auto Scale)하는 컴포넌트입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public class PlayerNameDisplay : MonoBehaviour
 {
     [Header("UI 참조 (UI References)")]
     [FormerlySerializedAs("_nameText")]
@@ -95,4 +97,5 @@ public class PlayerNameDisplay : MonoBehaviour
 
         m_transform.localScale = new Vector3(targetScale, targetScale, targetScale);
     }
+}
 }

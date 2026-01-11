@@ -1,0 +1,224 @@
+using Fusion;
+using UnityEngine;
+using GW_Devpirot.Player; // 네임스페이스 참조
+using GW_Devpirot.Systems; // GlobalPhysicsManager 참조
+using GW_Devpirot.Network;
+
+namespace GW_Devpirot.Player
+{
+    /// <summary>
+    /// [기능]: Fusion 네트워크 기반의 간소화된 플레이어 컨트롤러입니다. (StarterAssets 대체)
+    /// CharacterController를 사용하여 이동, 점프, 중력 로직을 수행합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+[RequireComponent(typeof(CharacterController))]
+public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Systems.IGravityObject
+{
+    [Header("이동 설정 (Movement Settings)")]
+    [SerializeField] private float m_moveSpeed = 4.0f;
+    [SerializeField] private float m_sprintSpeed = 7.0f;
+    [SerializeField] private float m_jumpHeight = 1.0f;
+    [SerializeField] private float m_gravity = -15.0f; // Fallback gravity
+    [SerializeField] private float m_localGravityScale = 1.0f; // 개별 중력 계수 (기본 1.0)
+    
+    [Header("고급 중력 설정 (Advanced Gravity)")]
+    [SerializeField] private bool m_useFixedGravity = false; // 고정 중력 사용 여부
+    [SerializeField] private float m_fixedGravityValue = -9.81f; // 고정 중력 값
+
+    [Header("상호작용 (Interaction)")]
+    [SerializeField] private float m_pushPower = 2.0f; // 기본 밀어내는 힘
+
+    [SerializeField] private float m_rotationSpeed = 10.0f;
+
+    [Header("네트워크 설정 (Network Settings)")]
+    [SerializeField] private NetworkCharacterBridge m_networkBridge;
+
+    // 컴포넌트 캐싱 (Components)
+    private CharacterController m_controller;
+    private Animator m_animator;
+
+    // 상태 변수 (State Variables)
+    [Networked] private Vector3 Velocity { get; set; }
+    [Networked] private NetworkBool IsGrounded { get; set; }
+
+    // 애니메이션 ID 상수 (Constants for Animation)
+    private int m_animIDSpeed;
+    private int m_animIDGrounded;
+    private int m_animIDJump;
+    private int m_animIDFreeFall;
+    private int m_animIDMotionSpeed;
+
+    private void Awake()
+    {
+        m_controller = GetComponent<CharacterController>();
+        m_animator = GetComponentInChildren<Animator>();
+        
+        if (m_networkBridge == null)
+            m_networkBridge = GetComponent<NetworkCharacterBridge>();
+
+        AssignAnimationIDs();
+    }
+
+    public override void Spawned()
+    {
+        // 초기화 로직
+    }
+
+    [Networked] private NetworkButtons _prevButtons { get; set; }
+
+    public override void FixedUpdateNetwork()
+    {
+        if (GetInput(out NetworkInputData data))
+        {
+            // 1. 회전 (Rotation: Yaw)
+            transform.rotation = Quaternion.Euler(0, data.yaw, 0);
+
+            // [Global Physics] GlobalPhysicsManager에서 설정 가져오기
+            // 2. 이동 방향 계산 (Movement Direction Calculation)
+            Vector3 moveDirection = transform.forward * data.move.y + transform.right * data.move.x;
+            moveDirection.Normalize();
+
+            float currentMoveSpeed = m_moveSpeed;
+            float currentSprintSpeed = m_sprintSpeed;
+            float currentJumpHeight = m_jumpHeight;
+            float currentGravity = m_gravity;
+
+            if (GlobalPhysicsManager.Instance != null && GlobalPhysicsManager.Instance.Object != null && GlobalPhysicsManager.Instance.Object.IsValid)
+            {
+                currentGravity = GlobalPhysicsManager.Instance.CurrentGravity;
+                currentJumpHeight = GlobalPhysicsManager.Instance.JumpHeight;
+                float speedMult = GlobalPhysicsManager.Instance.GlobalSpeedMultiplier;
+                
+                currentMoveSpeed *= speedMult;
+                currentSprintSpeed *= speedMult;
+            }
+
+            // [Gravity Logic] 고정 중력 or 계수 적용
+            if (m_useFixedGravity)
+            {
+                currentGravity = m_fixedGravityValue;
+            }
+            else
+            {
+                // [Local Scale Apply] 개별 중력 계수 적용
+                currentGravity *= m_localGravityScale;
+            }
+            
+            // 인터페이스용 프로퍼티 업데이트
+            CurrentGravity = currentGravity;
+
+            float targetSpeed = data.buttons.IsSet(MyButtons.Sprint) ? currentSprintSpeed : currentMoveSpeed;
+            if (data.move == Vector2.zero) targetSpeed = 0.0f;
+
+            // 중력 및 점프 처리
+            if (m_controller.isGrounded)
+            {
+                IsGrounded = true;
+                // 바닥에 붙어있을 때 미세한 하방 힘 적용 (Grounded 상태 유지)
+                if (Velocity.y < 0)
+                {
+                    Velocity = new Vector3(Velocity.x, -2f, Velocity.z);
+                }
+
+                // [Fix] Infinite Jump: Check WasPressed instead of IsSet
+                if (data.buttons.WasPressed(_prevButtons, MyButtons.Jump))
+                {
+                    // v = sqrt(h * -2 * g)
+                    float jumpVelocity = Mathf.Sqrt(currentJumpHeight * -2f * currentGravity);
+                    Velocity = new Vector3(Velocity.x, jumpVelocity, Velocity.z);
+                    IsGrounded = false;
+                }
+            }
+            else
+            {
+                IsGrounded = false;
+                // 중력 적용 delta time은 Fusion에서 Runner.DeltaTime 사용 권장
+                Vector3 currentVelocity = Velocity;
+                currentVelocity.y += currentGravity * Runner.DeltaTime;
+                Velocity = currentVelocity;
+            }
+
+            // 최종 이동 벡터 계산
+            Vector3 finalMove = moveDirection * targetSpeed;
+            finalMove.y = Velocity.y; // Y축은 물리 연산된 속도 사용
+            
+            // CharacterController 이동
+            m_controller.Move(finalMove * Runner.DeltaTime);
+
+            // 애니메이션 파라미터 업데이트
+            UpdateAnimations(targetSpeed, data.buttons.IsSet(MyButtons.Jump), IsGrounded);
+            
+            // Store current buttons for next frame
+            _prevButtons = data.buttons;
+        }
+    }
+
+    private void UpdateAnimations(float speed, bool jump, bool grounded)
+    {
+        if (m_animator == null) return;
+
+        // 속도 (블렌드 트리용)
+        m_animator.SetFloat(m_animIDSpeed, speed);
+        m_animator.SetFloat(m_animIDMotionSpeed, 1.0f); // 기본값
+
+        // 점프/접지 상태
+        m_animator.SetBool(m_animIDGrounded, grounded);
+        m_animator.SetBool(m_animIDJump, jump);
+        m_animator.SetBool(m_animIDFreeFall, !grounded && Velocity.y < 0);
+    }
+
+    private void AssignAnimationIDs()
+    {
+        m_animIDSpeed = Animator.StringToHash("Speed");
+        m_animIDGrounded = Animator.StringToHash("Grounded");
+        m_animIDJump = Animator.StringToHash("Jump");
+        m_animIDFreeFall = Animator.StringToHash("FreeFall");
+        m_animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
+    }
+
+
+    #region IGravityObject Implementation & Physics Interaction
+    
+    public float GravityScale => m_localGravityScale;
+    public bool UseFixedGravity => m_useFixedGravity;
+    public float FixedGravityValue => m_fixedGravityValue;
+    
+    // 현재 프레임에 적용된 최종 중력을 저장/반환
+    public float CurrentGravity { get; private set; }
+
+    /// <summary>
+    /// [기능]: CharacterController가 리지드바디와 충돌했을 때 밀어내는 로직
+    /// </summary>
+    private void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        // 리지드바디 체크
+        Rigidbody body = hit.collider.attachedRigidbody;
+        if (body == null || body.isKinematic) return;
+
+        // 아래 방향 충돌은 무시 (밟고 있는 경우)
+        if (hit.moveDirection.y < -0.3f) return;
+
+        // [Requirement] "객체가 적용받는 중력이 적을 수록, 밀어내는 힘은 강하게 적용되어야 함"
+        // 기본 힘 * (1 / 중력 계수)
+        // 중력 계수가 0에 가까우면 힘이 무한대로 커질 수 있으므로 최소값(0.1f) clamp 처리
+        float gravityFactor = Mathf.Max(0.1f, m_localGravityScale);
+        if (m_useFixedGravity) {
+            // 고정 중력을 쓸 경우, Global(9.81) 대비 비율로 역산하거나 단순히 1.0 취급 등 정책 필요.
+            // 여기서는 단순히 1.0(표준)으로 가정하거나 FixedValue 절대값에 반비례하게 할 수 있음.
+            // 편의상 고정 중력 사용 시에는 정직하게 PushPower만 적용하거나, 
+            // FixedValue가 0이면(무중력) 매우 강하게 미는 식으로 구현 가능.
+            if (Mathf.Abs(m_fixedGravityValue) < 0.1f) gravityFactor = 0.1f;
+            else gravityFactor = Mathf.Abs(m_fixedGravityValue / -9.81f); // 표준 중력 대비 비율
+        }
+
+        float finalPushPower = m_pushPower * (1.0f / gravityFactor);
+
+        // 밀어낼 방향 계산
+        Vector3 pushDir = new Vector3(hit.moveDirection.x, 0, hit.moveDirection.z);
+
+        // 힘 적용
+        body.AddForce(pushDir * finalPushPower, ForceMode.Impulse);
+    }
+    #endregion
+}
+}

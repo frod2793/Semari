@@ -17,5 +17,5 @@ MonoBehaviour:
     values: []
   bookmarks: []
   bookmarkedScenePaths:
-  - Assets/Scenes/GameScene.unity
-  - Assets/Scenes/TitleScene.unity
+  - Assets/_Game/Scenes/GameScene.unity
+  - Assets/_Game/Scenes/TitleScene.unity
