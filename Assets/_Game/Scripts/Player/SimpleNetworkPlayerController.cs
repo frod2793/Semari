@@ -70,13 +70,27 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     {
         if (GetInput(out NetworkInputData data))
         {
-            // 1. 회전 (Rotation: Yaw)
-            transform.rotation = Quaternion.Euler(0, data.yaw, 0);
+            // 1. 시선 방향 계산 (Camera Look Direction)
+            // data.yaw는 카메라가 바라보는 절대적인 Yaw 값입니다.
+            Quaternion lookRotation = Quaternion.Euler(0, data.yaw, 0);
 
-            // [Global Physics] GlobalPhysicsManager에서 설정 가져오기
-            // 2. 이동 방향 계산 (Movement Direction Calculation)
-            Vector3 moveDirection = transform.forward * data.move.y + transform.right * data.move.x;
+            // 2. 이동 벡터 계산 (Movement Vector Calculation)
+            // 몸통(Body)의 방향이 아닌, 카메라 시선(Look) 기준으로 이동 방향을 결정합니다.
+            Vector3 moveDirection = lookRotation * Vector3.forward * data.Move.y + lookRotation * Vector3.right * data.Move.x;
             moveDirection.Normalize();
+
+            // 3. 몸통 회전 (Body Rotation Logic - Minecraft Style)
+            // 이동 입력이 있을 때만 몸통을 시선 방향(또는 이동 방향)으로 회전합니다.
+            if (data.Move.sqrMagnitude > 0.01f)
+            {
+                // [Minecraft Style]: 이동 시에는 몸통이 시선 방향(Look)을 바라보게 합니다.
+                // (만약 이동 방향을 바라보게 하려면 Quaternion.LookRotation(moveDirection) 사용)
+                Quaternion targetBodyRotation = lookRotation; 
+                
+                // 부드러운 회전 (Smooth Rotation)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetBodyRotation, m_rotationSpeed * Runner.DeltaTime * 50f);
+            }
+            // else: 이동하지 않을 때는 몸통 회전을 유지하고, 머리(Camera)만 자유롭게 돌아갑니다.
 
             float currentMoveSpeed = m_moveSpeed;
             float currentSprintSpeed = m_sprintSpeed;
@@ -108,7 +122,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             CurrentGravity = currentGravity;
 
             float targetSpeed = data.buttons.IsSet(MyButtons.Sprint) ? currentSprintSpeed : currentMoveSpeed;
-            if (data.move == Vector2.zero) targetSpeed = 0.0f;
+            if (data.Move == Vector2.zero) targetSpeed = 0.0f;
 
             // [Fix] Robust Ground Check
             // CharacterController.isGrounded는 종종 불안정하므로 물리 판정을 병행합니다.

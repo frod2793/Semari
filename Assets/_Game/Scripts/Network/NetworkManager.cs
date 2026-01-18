@@ -85,11 +85,11 @@ namespace GW_Devpirot.Network
         try 
         {
             await m_runner.JoinSessionLobby(SessionLobby.ClientServer);
-            Debug.Log("[NetworkManager] Joined Lobby");
+            Debug.Log("[NetworkManager] 로비 참가 성공");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[NetworkManager] Failed to join lobby: {e.Message}");
+            Debug.LogError($"[NetworkManager] 로비 참가 실패: {e.Message}");
         }
     }
 
@@ -153,7 +153,7 @@ namespace GW_Devpirot.Network
     {
         if (m_sessions.Count == 0)
         {
-            Debug.Log("[NetworkManager] No sessions found to join. Creating a new one.");
+            Debug.Log("[NetworkManager] 참가할 세션이 없습니다. 새 세션을 생성합니다.");
             // 무작위 4자리 방 이름 생성
             string randomRoomName = $"RandomRoom_{UnityEngine.Random.Range(1000, 9999)}";
             StartGameAsync(GameMode.Host, randomRoomName).Forget();
@@ -161,7 +161,7 @@ namespace GW_Devpirot.Network
         }
 
         var randomSession = m_sessions[UnityEngine.Random.Range(0, m_sessions.Count)];
-        Debug.Log($"[NetworkManager] Joining Random Session: {randomSession.Name}");
+        Debug.Log($"[NetworkManager] 랜덤 세션 참가: {randomSession.Name}");
         
         await StartGameAsync(GameMode.Client, randomSession.Name);
     }
@@ -184,7 +184,7 @@ namespace GW_Devpirot.Network
             // 실행 중이면 정상 종료
             if (m_runner.IsRunning)
             {
-                Debug.Log("[NetworkManager] Runner is running. Shutting down...");
+                Debug.Log("[NetworkManager] Runner가 이미 실행 중입니다. 종료합니다...");
                 await m_runner.Shutdown();
             }
 
@@ -211,7 +211,7 @@ namespace GW_Devpirot.Network
         // 새 게임 오브젝트에 SceneManager 추가
         var sceneManager = runnerGO.AddComponent<NetworkSceneManagerDefault>();
         
-        Debug.Log("[NetworkManager] Initialized new NetworkRunner on specific GameObject.");
+        Debug.Log("[NetworkManager] 새 NetworkRunner가 전용 게임 오브젝트에서 초기화되었습니다.");
     }
     
     /// <summary>
@@ -251,7 +251,7 @@ namespace GW_Devpirot.Network
             OnJoinedSessionEvent?.Invoke();
         }
 
-        // [Feature] Lobby Player Info Spawning (캐릭터 없는 로비에서도 닉네임 표시)
+        // [기능] 로비 플레이어 정보 스폰 (캐릭터 없는 로비에서도 닉네임 표시)
         if (runner.IsServer && m_playerInfoPrefab.IsValid)
         {
             if (!m_spawnedPlayerInfos.ContainsKey(player))
@@ -275,7 +275,7 @@ namespace GW_Devpirot.Network
         Debug.Log($"[NetworkManager] 플레이어 퇴장: {player}");
         OnPlayerLeftEvent?.Invoke(runner, player);
 
-        // [Feature] Cleanup Player Info
+        // [기능] 플레이어 정보 정리
         if (runner.IsServer)
         {
              if (m_spawnedPlayerInfos.TryGetValue(player, out var obj))
@@ -337,9 +337,9 @@ namespace GW_Devpirot.Network
     /// <summary>
     /// [기능]: 입력 전송 콜백. 로컬 입력(이동, 점프, Yaw, 위치)을 서버로 전송합니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-01-11
+    /// [수정 날짜]: 2026-01-19
     /// [마지막 수정 작성자]: 윤승종
-    /// [수정 내용]: PlayerInputHandler 기반으로 입력 로직 복구
+    /// [수정 내용]: NetworkInputData.Move 필드명 변경 반영
     /// </summary>
     public void OnInput(NetworkRunner runner, NetworkInput input) 
     {
@@ -347,23 +347,23 @@ namespace GW_Devpirot.Network
         if (LocalInput != null)
         {
             var data = new NetworkInputData();
-            data.move = LocalInput.MoveInput;
+            data.Move = LocalInput.MoveInput;
             
-            // [Refactor] NetworkButtons Mapping
+            // [리팩토링] NetworkButtons 매핑
             data.buttons.Set(MyButtons.Jump, LocalInput.JumpInput);
             data.buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
 
-            // [Feature] 카메라 회전값(Yaw/Pitch) 전송
+            // [기능] 카메라 회전값(Yaw/Pitch) 전송
             // PlayerInputHandler에서 누적된 회전값을 사용합니다.
             data.yaw = LocalInput.ViewYaw;
             data.pitch = LocalInput.ViewPitch;
 
-            // [Feature] Client-Side Authority: 내 위치 전송
+            // [기능] 클라이언트 권한: 내 위치 전송
             data.clientPos = LocalInput.transform.position;
             
-            if (data.move != Vector2.zero || data.buttons.IsSet(MyButtons.Jump) || data.buttons.IsSet(MyButtons.Sprint))
+            if (data.Move != Vector2.zero || data.buttons.IsSet(MyButtons.Jump) || data.buttons.IsSet(MyButtons.Sprint))
             {
-                 Debug.Log($"[NetworkManager] OnInput Flow: LocalInput={LocalInput.name}, Move={data.move}, Buttons={data.buttons}");
+                 Debug.Log($"[NetworkManager] OnInput Flow: LocalInput={LocalInput.name}, Move={data.Move}, Buttons={data.buttons}");
             }
 
             input.Set(data);

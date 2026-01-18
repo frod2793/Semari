@@ -197,14 +197,17 @@ public class WaitingRoomUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 씬 내의 모든 NetworkPlayerInfo를 찾아 캐싱합니다.
-    /// FindObjectsByType은 비용이 크므로 주기적으로만 호출합니다.
+    /// [기능]: 씬 내의 모든 NetworkPlayerInfo를 찾아 캐싱합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-19
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: FindObjectsByType 제거 및 정적 리스트(SpawnedInstances) 사용으로 최적화 (O(N) -> O(1))
     /// </summary>
     private void CachePlayerInfos()
     {
         m_playerInfoCache.Clear();
-        // 로비 씬에는 캐릭터가 없으므로 NetworkPlayerInfo 오브젝트를 검색
-        var allInfos = FindObjectsByType<NetworkPlayerInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        // [Optimization] 정적 리스트 사용
+        var allInfos = NetworkPlayerInfo.SpawnedInstances;
         
         foreach (var info in allInfos)
         {

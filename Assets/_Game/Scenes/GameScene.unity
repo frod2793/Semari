@@ -1235,6 +1235,8 @@ MonoBehaviour:
   m_playerListItemPrefab: {fileID: 3877756081274312527, guid: 2bc42ab0748f96d409aa35f050ee898e, type: 3}
   m_leaveButton: {fileID: 2131621804}
   m_toggleListButton: {fileID: 1507089014}
+  m_sensitivitySlider: {fileID: 0}
+  m_sensitivityValueText: {fileID: 0}
 --- !u!4 &1377829906
 Transform:
   m_ObjectHideFlags: 0

@@ -78,7 +78,7 @@ namespace GW_Devpirot.Managers
 
             CurrentState = GameState.Playing;
             StateTimer = TickTimer.CreateFromSeconds(Runner, m_roundTime);
-            Debug.Log("[GameManager] Game Started!");
+            Debug.Log("[GameManager] 게임 시작!");
         }
 
         public void EndGame()
@@ -87,12 +87,12 @@ namespace GW_Devpirot.Managers
 
             CurrentState = GameState.Ending;
             StateTimer = TickTimer.None;
-            Debug.Log("[GameManager] Game Ended!");
+            Debug.Log("[GameManager] 게임 종료!");
         }
 
         public void OnStateChanged()
         {
-            Debug.Log($"[GameManager] State Sync: {CurrentState}");
+            Debug.Log($"[GameManager] 상태 동기화: {CurrentState}");
             OnGameStateChanged?.Invoke(CurrentState);
         }
     }

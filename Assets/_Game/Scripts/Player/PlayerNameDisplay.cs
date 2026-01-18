@@ -54,9 +54,15 @@ namespace GW_Devpirot.Player
     }
     #endregion
 
+    /// <summary>
+    /// [기능]: 매 프레임 빌보드 회전과 스케일을 업데이트합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-19
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: Camera.main 반복 호출 제거 (성능 최적화)
+    /// </summary>
     private void LateUpdate()
     {
-        if (m_mainCamera == null) m_mainCamera = Camera.main;
         if (m_mainCamera == null) return;
 
         UpdateBillboard();

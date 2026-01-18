@@ -147,7 +147,7 @@ namespace GW_Devpirot.Network
         // [Feature] 테스트 환경: 씬에 배치된 오브젝트 사용
         bool useScenePlayer = Application.isEditor && DevelopmentBootstrap.UseScenePlayer;
         
-        Debug.Log($"[PlayerSpawner] SpawnPlayer: Player={player}, Local={runner.LocalPlayer}, UseScenePlayer(Static)={DevelopmentBootstrap.UseScenePlayer}");
+        Debug.Log($"[PlayerSpawner] 플레이어 스폰: Player={player}, Local={runner.LocalPlayer}, UseScenePlayer(Static)={DevelopmentBootstrap.UseScenePlayer}");
 
         if (useScenePlayer && player == runner.LocalPlayer)
         {
@@ -175,7 +175,7 @@ namespace GW_Devpirot.Network
             if (scenePlayer == null)
             {
                 Debug.Log("[PlayerSpawner] 태그로 찾지 못해 NetworkCharacterBridge 컴포넌트로 검색을 시도합니다.");
-                var bridges = UnityEngine.Object.FindObjectsOfType<NetworkCharacterBridge>(true);
+                var bridges = UnityEngine.Object.FindObjectsByType<NetworkCharacterBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
                 foreach (var bridge in bridges)
                 {
                     // 씬에 있는 오브젝트만 (에셋/프리펩 제외)
@@ -235,7 +235,7 @@ namespace GW_Devpirot.Network
 
         if (m_playerPrefab.IsValid)
         {
-            Debug.Log($"[PlayerSpawner] Spawning player {player}. ActivePlayers count: {runner.ActivePlayers.Count()}");
+            Debug.Log($"[PlayerSpawner] 플레이어 {player} 스폰 중. 현재 접속자 수: {runner.ActivePlayers.Count()}");
             Vector3 spawnPosition = new Vector3((player.RawEncoded % runner.Config.Simulation.PlayerCount) * 3, 1, 0);
             var obj = runner.Spawn(m_playerPrefab, spawnPosition, Quaternion.identity, player);
             

@@ -47,7 +47,7 @@ namespace GW_Devpirot.Systems
                  Debug.Log("[Sequence-B2-Exit] 이미 Runner가 감지되어 중단합니다.");
                  return;
             }
-            if (FindObjectOfType<NetworkRunner>() != null) 
+            if (FindFirstObjectByType<NetworkRunner>() != null) 
             {
                  Debug.Log("[Sequence-B2-Exit] 씬 내에 이미 NetworkRunner가 존재하여 중단합니다.");
                  return;
@@ -59,7 +59,7 @@ namespace GW_Devpirot.Systems
             if (NetworkManager.Instance == null)
             {
                 Debug.Log("[Sequence-B4] NetworkManager.Instance가 없어 검색을 시작합니다.");
-                var existingNM = FindObjectOfType<NetworkManager>(true);
+                var existingNM = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
                 if (existingNM != null)
                 {
                     Debug.Log("[Sequence-B5] 비활성화된 NetworkManager 발견. 활성화합니다.");
@@ -92,7 +92,7 @@ namespace GW_Devpirot.Systems
                 Debug.Log($"[Sequence-B8] Runner 가동 완료. (Runner: {NetworkManager.Instance.Runner.name})");
 
                 // [Fix] 테스트 환경을 위한 수동 스폰 트리거 (Sequence-1 시작점)
-                var spawner = FindObjectOfType<PlayerSpawner>();
+                var spawner = FindFirstObjectByType<PlayerSpawner>();
                 if (spawner != null)
                 {
                     Debug.Log("[Sequence-B9] PlayerSpawner 발견. 수동 스폰을 요청합니다.");

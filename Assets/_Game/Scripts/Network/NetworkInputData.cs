@@ -20,13 +20,13 @@ public enum MyButtons
 
 public struct NetworkInputData : INetworkInput
 {
-    public Vector3 Direction; // Legacy support
-    public Vector2 move;      
-    public NetworkButtons buttons; // [Refactor] NetworkBool 대신 NetworkButtons 사용
+    public Vector3 Direction; // 레거시 지원
+    public Vector2 Move;      // [변경됨]: move -> Move (PascalCase 준수)
+    public NetworkButtons buttons; // [리팩토링] NetworkBool 대신 NetworkButtons 사용
     public float yaw;         
     public float pitch;       
     
-    // [Feature] Client-Side Authority: 호스트에게 내 위치를 강제 동기화하기 위한 데이터
+    // [기능] 클라이언트 권한: 호스트에게 내 위치를 강제 동기화하기 위한 데이터
     public Vector3 clientPos; 
     }
 }

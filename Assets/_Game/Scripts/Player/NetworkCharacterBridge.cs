@@ -54,6 +54,23 @@ public class NetworkCharacterBridge : NetworkBehaviour
     private void Awake()
     {
         m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
+
+        // [Safety] CameraRoot(Head)가 할당되지 않았을 경우 자동 검색 시도
+        if (m_cameraRoot == null)
+        {
+            var head = transform.Find("Head");
+            if (head == null) head = transform.Find("CameraRoot");
+            
+            if (head != null)
+            {
+                m_cameraRoot = head;
+                Debug.Log($"[NetworkCharacterBridge] m_cameraRoot가 할당되지 않아 '{head.name}'을 자동으로 할당했습니다.");
+            }
+            else
+            {
+                Debug.LogWarning("[NetworkCharacterBridge] m_cameraRoot(Head)가 할당되지 않았습니다. 인스펙터에서 할당해주세요.");
+            }
+        }
     }
     #endregion
 
@@ -268,7 +285,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     private void ProcessInputAuthority(NetworkInputData data)
     {
         // 최신 입력 데이터를 네트워크 프로퍼티에 저장 (상태 동기화용)
-        NetworkedMove = data.move;
+        NetworkedMove = data.Move;
         NetworkedButtons = data.buttons;
         NetworkedYaw = data.yaw;
 
@@ -318,24 +335,37 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// [마지막 수정 작성자]: 윤승종
     /// [수정 내용]: 초기 문서화
     /// </summary>
+    /// <summary>
+    /// [기능]: 로컬 플레이어: 네트워크 지연 없이 즉각 반응하기 위해 Input System 값을 직접 사용
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-19
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: 머리/몸통 분리 회전 로직 적용 (Yaw 보정)
+    /// </summary>
     private void ApplyLocalDirectInput()
     {
-        // [1인칭 시점] 로컬 입력(Pitch)을 카메라에 직접 적용하여 반응성 확보
+        // [1인칭 시점] 로컬 입력(Pitch + Yaw Diff)을 카메라에 직접 적용하여 반응성 확보
         if (Camera.main != null && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
         {
             float pitch = NetworkManager.Instance.LocalInput.ViewPitch;
+            float targetYaw = NetworkManager.Instance.LocalInput.ViewYaw;
             
-            // 카메라 Pitch 회전 (X축)
-            // Body는 SimpleNetworkPlayerController가 Yaw를 회전시키므로, 카메라는 X축(위아래)만 회전하면 됨.
+            // 몸통의 현재 회전값
+            float bodyYaw = transform.eulerAngles.y;
+
+            // [Head Separation] 몸통과 시선(카메라)의 차이를 계산하여 머리만 회전
+            float yawDiff = targetYaw - bodyYaw;
+
+            // CameraRoot가 있으면 그것을 회전 (Camera는 그 자식)
+            // Pitch(X), YawDiff(Y) 적용
             if (m_cameraRoot != null)
             {
-                // CameraRoot가 있으면 그것을 회전 (Camera는 그 자식)
-                 m_cameraRoot.localRotation = Quaternion.Euler(pitch, 0, 0);
+                 m_cameraRoot.localRotation = Quaternion.Euler(pitch, yawDiff, 0);
             }
             else
             {
-                // Root가 없으면 카메라 자체를 로컬 회전 (Body의 자식이어야 함)
-                Camera.main.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
+                // Root가 없으면 카메라 자체를 로컬 회전
+                Camera.main.transform.localRotation = Quaternion.Euler(pitch, yawDiff, 0);
             }
         }
     }
