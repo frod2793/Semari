@@ -802,40 +802,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.InputSystem::UnityEngine.InputSystem.InputActionReference
   m_Asset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_ActionId: 7607c7b6-cd76-4816-beef-bd0341cfe950
---- !u!1 &356854163 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 811267475721789371, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-  m_PrefabInstance: {fileID: 1531033423}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &356854171
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 356854163}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8a230d04f28cd5a49a1652acbf3d7825, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteraction
-  m_interactionRange: 3
-  m_interactionLayer:
-    serializedVersion: 2
-    m_Bits: 2
---- !u!114 &356854172
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 356854163}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17ed06cad9fd48e4dae1354e026eab9b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
-  m_inventorySize: 20
 --- !u!114 &362733819
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2830,14 +2796,6 @@ PrefabInstance:
       propertyPath: m_UIInputModule
       value: 
       objectReference: {fileID: 1829961636}
-    - target: {fileID: 3151927387974833628, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: m_DefaultActionMap
-      value: 
-      objectReference: {fileID: 0}
-    - target: {fileID: 3151927387974833628, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: m_DefaultControlScheme
-      value: Keyboard&Mouse
-      objectReference: {fileID: 0}
     - target: {fileID: 3439216830721197381, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -2878,40 +2836,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 3914529464059069781, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: m_inputActionAsset
-      value: 
-      objectReference: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     - target: {fileID: 4950340073839656188, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
       propertyPath: SortKey
       value: 116932338
       objectReference: {fileID: 0}
-    - target: {fileID: 4950340073839656188, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: NetworkedBehaviours.Array.size
-      value: 4
-      objectReference: {fileID: 0}
-    - target: {fileID: 4950340073839656188, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: 'NetworkedBehaviours.Array.data[2]'
-      value: 
-      objectReference: {fileID: 356854172}
-    - target: {fileID: 4950340073839656188, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: 'NetworkedBehaviours.Array.data[3]'
-      value: 
-      objectReference: {fileID: 356854171}
     - target: {fileID: 6506524405771454374, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      propertyPath: m_groundLayer.m_Bits
-      value: 8
+      propertyPath: m_initialGravityScale
+      value: 2.5
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 811267475721789371, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 356854172}
-    - targetCorrespondingSourceObject: {fileID: 811267475721789371, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 356854171}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
 --- !u!114 &1571227473
 MonoBehaviour:
@@ -4470,6 +4406,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8429203056847177444}
+    - targetCorrespondingSourceObject: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8429203056847177447}
   m_SourcePrefab: {fileID: 100100000, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
 --- !u!54 &8429203056847177444
 Rigidbody:
@@ -4516,6 +4455,7 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 8429203056847177446}
+  - {fileID: 8429203056847177447}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &8429203056847177446
 MonoBehaviour:
@@ -4531,6 +4471,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemPickup
   m_itemData: {fileID: 11400000, guid: 5622803905a922c409b701c302c7bab0, type: 2}
   m_amount: 1
+--- !u!114 &8429203056847177447
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 655030274}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a83984ba238d1cf4c8610dffa7234f7c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Systems.NetworkObjectGravity
+  m_initialGravityScale: 1
+  _GravityScale: 0
+  m_useFixedGravity: 0
+  m_fixedGravityValue: -9.81
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

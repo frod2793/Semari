@@ -12,15 +12,18 @@ namespace GW_Devpirot.Systems
     public class NetworkObjectGravity : NetworkBehaviour, IGravityObject
     {
         [Header("Gravity Settings")]
-        [Tooltip("1.0 = 글로벌 중력 그대로 적용, 2.0 = 2배 무거움, 0.5 = 절반")]
-        [SerializeField] private float m_localGravityScale = 1.0f;
+        [Tooltip("중력 계수 (1.0 = 100%, 2.5 = 250%, 0 = 0%)")]
+        [Range(0f, 5f)]
+        [SerializeField] private float m_initialGravityScale = 1.0f;
+
+        [Networked] public float GravityScale { get; set; }
 
         [Header("Fixed Gravity")]
         [SerializeField] private bool m_useFixedGravity = false;
         [SerializeField] private float m_fixedGravityValue = -9.81f;
 
         // IGravityObject Implementation
-        public float GravityScale => m_localGravityScale;
+        // GravityScale is Networked Property declaration above
         public bool UseFixedGravity => m_useFixedGravity;
         public float FixedGravityValue => m_fixedGravityValue;
         public float CurrentGravity { get; private set; }
@@ -38,6 +41,11 @@ namespace GW_Devpirot.Systems
             if (m_rigidbody != null)
             {
                 m_rigidbody.useGravity = false;
+            }
+
+            if (HasStateAuthority)
+            {
+                GravityScale = m_initialGravityScale;
             }
         }
 
@@ -57,7 +65,7 @@ namespace GW_Devpirot.Systems
             {
                 // GlobalPhysicsManager의 CurrentGravity는 이미 (Base * GlobalScale)이 적용된 값입니다.
                 float globalGravityY = GlobalPhysicsManager.Instance.CurrentGravity;
-                finalGravityY = globalGravityY * m_localGravityScale;
+                finalGravityY = globalGravityY * GravityScale;
             }
             
             CurrentGravity = finalGravityY;
@@ -74,12 +82,18 @@ namespace GW_Devpirot.Systems
         }
 
         /// <summary>
-        /// [기능]: 런타임에 개별 중력 계수를 변경합니다.
+        /// [기능]: 런타임에 개별 중력 계수를 변경합니다. (StateAuthority 전용)
         /// </summary>
-        public void SetLocalGravityScale(float scale)
+        public void SetGravityScale(float scale)
         {
-            m_localGravityScale = scale;
+            if (HasStateAuthority)
+            {
+                GravityScale = scale;
+            }
         }
+
+        // Legacy local setter (Deprecated or kept for local only override if needed, but removing to enforce interface usage)
+        // public void SetLocalGravityScale(float scale) ...
 
         /// <summary>
         /// [기능]: 런타임에 고정 중력 사용 여부와 값을 설정합니다.

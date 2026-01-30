@@ -11,5 +11,10 @@ namespace GW_Devpirot.Systems
         bool UseFixedGravity { get; }
         float FixedGravityValue { get; }
         float CurrentGravity { get; } // 최종 적용되는 중력값
+
+        /// <summary>
+        /// [기능]: 중력 계수를 변경합니다. (1.0 = 100%, 0.5 = 50%, 0 = 무중력)
+        /// </summary>
+        void SetGravityScale(float scale);
     }
 }

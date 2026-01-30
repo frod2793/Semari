@@ -19,7 +19,10 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     [SerializeField] private float m_sprintSpeed = 7.0f;
     [SerializeField] private float m_jumpHeight = 1.0f;
     [SerializeField] private float m_gravity = -15.0f; // Fallback gravity
-    [SerializeField] private float m_localGravityScale = 1.0f; // 개별 중력 계수 (기본 1.0)
+    
+    [Tooltip("중력 계수 (1.0 = 100%, 2.5 = 250%, 0 = 0%)")]
+    [Range(0f, 5f)]
+    [SerializeField] private float m_initialGravityScale = 1.0f; // 초기 중력 계수 (기본 1.0)
     [SerializeField] private LayerMask m_groundLayer; // [New] 점프 판정을 위한 지면 레이어
     
     [Header("고급 중력 설정 (Advanced Gravity)")]
@@ -50,6 +53,9 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     // 상태 변수 (State Variables)
     [Networked] private Vector3 Velocity { get; set; }
     [Networked] private NetworkBool IsGrounded { get; set; }
+    
+    // [Feature] 중력 계수 동기화
+    [Networked] public float GravityScale { get; set; }
 
     // 애니메이션 ID 상수 (Constants for Animation)
     private int m_animIDSpeed;
@@ -82,6 +88,12 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
         // [Optimization] Ground Layer 마스크 미리 계산
         m_finalGroundMask = m_groundLayer;
         if (m_finalGroundMask == 0) m_finalGroundMask = 1; // Default
+
+        // [Init] 중력 계수 초기화 (서버 권한)
+        if (HasStateAuthority)
+        {
+            GravityScale = m_initialGravityScale;
+        }
     }
 
     [Networked] private NetworkButtons _prevButtons { get; set; }
@@ -147,7 +159,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             }
             else
             {
-                currentGravity *= m_localGravityScale;
+                currentGravity *= GravityScale;
             }
             
             // 인터페이스용 프로퍼티 업데이트
@@ -251,7 +263,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
 
     #region IGravityObject Implementation & Physics Interaction
     
-    public float GravityScale => m_localGravityScale;
+    // GravityScale은 이미 Networked Property로 구현됨
     public bool UseFixedGravity => m_useFixedGravity;
     public float FixedGravityValue => m_fixedGravityValue;
     
@@ -273,7 +285,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
         // [Requirement] "객체가 적용받는 중력이 적을 수록, 밀어내는 힘은 강하게 적용되어야 함"
         // 기본 힘 * (1 / 중력 계수)
         // 중력 계수가 0에 가까우면 힘이 무한대로 커질 수 있으므로 최소값(0.1f) clamp 처리
-        float gravityFactor = Mathf.Max(0.1f, m_localGravityScale);
+        float gravityFactor = Mathf.Max(0.1f, GravityScale);
         if (m_useFixedGravity) {
             // 고정 중력을 쓸 경우, Global(9.81) 대비 비율로 역산하거나 단순히 1.0 취급 등 정책 필요.
             // 여기서는 단순히 1.0(표준)으로 가정하거나 FixedValue 절대값에 반비례하게 할 수 있음.
@@ -302,6 +314,19 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             Gizmos.DrawWireSphere(spherePos, radius * 0.9f);
         }
     }
+
+    /// <summary>
+    /// [기능]: 중력 계수를 설정합니다. (StateAuthority 전용)
+    /// </summary>
+    public void SetGravityScale(float scale)
+    {
+        if (HasStateAuthority)
+        {
+            GravityScale = scale;
+            Debug.Log($"[SimpleNetworkPlayerController] Gravity Scale Changed: {GravityScale}");
+        }
+    }
+
     #endregion
 }
 }
