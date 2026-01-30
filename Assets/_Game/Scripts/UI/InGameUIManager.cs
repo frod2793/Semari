@@ -7,11 +7,17 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 using UnityEngine.UI;
 
-/// <summary>
-/// [기능]: 인게임 UI를 관리하는 매니저 클래스입니다.
-/// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
-/// [작성자]: 윤승종
-/// </summary>
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 인게임 UI를 관리하는 매니저 클래스입니다.
+    /// 플레이어 목록 표시, 게임 나가기, 패널 토글 및 입력 잠금 기능을 처리합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class InGameUIManager : MonoBehaviour
 {
     [Header("UI 참조 (UI References)")]
@@ -29,6 +35,10 @@ public class InGameUIManager : MonoBehaviour
 
     [FormerlySerializedAs("_toggleListButton")]
     [SerializeField] private Button m_toggleListButton;           // 패널 열기/닫기 토글 버튼
+
+    [SerializeField] private Button m_settingsButton;             // 세팅 패널 열기 버튼
+    [SerializeField] private SettingsUI m_settingsUI;            // 세팅 UI 참조
+
 
     // 플레이어 목록 관리를 위한 딕셔너리
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
@@ -53,6 +63,13 @@ public class InGameUIManager : MonoBehaviour
         {
             m_toggleListButton.onClick.AddListener(OnToggleListClicked);
         }
+
+        if (m_settingsButton != null)
+        {
+            m_settingsButton.onClick.AddListener(OnSettingsClicked);
+        }
+
+        // 감도 슬라이더 초기화
 
         // 초기 상태: 패널 닫기 (선택 사항)
         // if (m_playerListPanel != null) m_playerListPanel.SetActive(false);
@@ -92,6 +109,7 @@ public class InGameUIManager : MonoBehaviour
 
         if (m_leaveButton != null) m_leaveButton.onClick.RemoveListener(OnLeaveGameClicked);
         if (m_toggleListButton != null) m_toggleListButton.onClick.RemoveListener(OnToggleListClicked);
+        
     }
 
     /// <summary>
@@ -217,16 +235,17 @@ public class InGameUIManager : MonoBehaviour
         }
         else
         {
-            // 현재 씬의 캐릭터들 검색 (최적화: 빈번하게 호출되지 않으므로 FindObjectsByType 허용)
-            NetworkCharacterBridge[] characters = FindObjectsByType<NetworkCharacterBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var character in characters)
+            // 현재 씬의 캐릭터들 검색 (최적화: Static Registry 사용)
+            // NetworkCharacterBridge.ActiveInstances를 순회하여 O(N)으로 단축 (이전: FindObjectsByType Scenegraph 전체 탐색)
+            foreach (var character in NetworkCharacterBridge.ActiveInstances)
             {
-                if (character.Object != null && character.Object.InputAuthority == player)
+                if (character != null && character.Object != null && character.Object.InputAuthority == player)
                 {
                     // 유효한 닉네임이 있으면 덮어쓰기
-                    if (!string.IsNullOrEmpty(character.Nickname.ToString()))
+                    string nick = character.Nickname.ToString();
+                    if (!string.IsNullOrEmpty(nick))
                     {
-                        displayName = character.Nickname.ToString();
+                        displayName = nick;
                     }
                     break;
                 }
@@ -320,6 +339,19 @@ public class InGameUIManager : MonoBehaviour
         TogglePlayerList();
     }
 
+    private void OnSettingsClicked()
+    {
+        if (m_settingsUI != null)
+        {
+            m_settingsUI.OpenPanel();
+        }
+    }
+
+    public bool IsPlayerListActive()
+    {
+        return m_playerListPanel != null && m_playerListPanel.activeInHierarchy;
+    }
+
     /// <summary>
     /// [기능]: 플레이어 목록 패널을 열거나 닫습니다.
     /// [작성자]: 윤승종
@@ -362,8 +394,26 @@ public class InGameUIManager : MonoBehaviour
         }
         else
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            // 설정창이 열려있지 않을 때만 커서 잠금
+            bool settingsOpen = false;
+            if (m_settingsUI != null && m_settingsUI.gameObject.activeInHierarchy)
+            {
+                settingsOpen = true;
+            }
+            else
+            {
+                var settings = FindAnyObjectByType<SettingsUI>();
+                if (settings != null && settings.gameObject.activeInHierarchy)
+                {
+                    settingsOpen = true;
+                }
+            }
+
+            if (!settingsOpen)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
 
         // 2. 플레이어 조작(이동, 회전) 제어
@@ -378,21 +428,23 @@ public class InGameUIManager : MonoBehaviour
                 if (playerInputComponent != null) playerInputComponent.DeactivateInput();
                 
                 // 잔여 입력 초기화 (멈춤)
-                starterInput.move = Vector2.zero;
-                starterInput.look = Vector2.zero;
-                starterInput.jump = false;
-                starterInput.sprint = false;
+                starterInput.MoveInput = Vector2.zero;
+                starterInput.LookInput = Vector2.zero;
+                starterInput.JumpInput = false;
+                starterInput.SprintInput = false;
                 
                 // (Optional) StarterAssetsInputs 내부 편의 변수도 제어
-                starterInput.cursorInputForLook = false; 
+                starterInput.CursorInputForLook = false; 
             }
             else
             {
                 // UI 닫힘 -> 입력 재개
                 if (playerInputComponent != null) playerInputComponent.ActivateInput();
-                starterInput.cursorInputForLook = true;
+                starterInput.CursorInputForLook = true;
             }
         }
     }
+
     #endregion
+}
 }

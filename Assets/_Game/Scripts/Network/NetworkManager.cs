@@ -5,16 +5,19 @@ using UnityEngine.SceneManagement;
 using Fusion;
 using Fusion.Sockets;
 using Cysharp.Threading.Tasks;
+using GW_Devpirot.Player;
 
-/// <summary>
-/// [기능]: Fusion NetworkRunner를 관리하고 세션 생성, 참가, 플레이어 이벤트를 처리하는 핵심 매니저입니다.
-/// [작성자]: 윤승종
-/// </summary>
-
-public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
+namespace GW_Devpirot.Network
 {
-    // 싱글톤 패턴
-    public static NetworkManager Instance { get; private set; }
+    /// <summary>
+    /// [기능]: Fusion NetworkRunner를 관리하고 세션 생성, 참가, 플레이어 이벤트를 처리하는 핵심 매니저입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
+    {
+        // 싱글톤 패턴
+        private static NetworkManager s_instance;
+        public static NetworkManager Instance => s_instance;
 
     public NetworkRunner Runner => m_runner;
     private NetworkRunner m_runner;
@@ -49,16 +52,16 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     /// [마지막 수정 작성자]: 윤승종
     /// [수정 내용]: 초기 문서화
     /// </summary>
-    private void Awake()
-    {
-        if (Instance == null)
+        private void Awake()
         {
-            Instance = this;
-            DontDestroyOnLoad(gameObject);
-            
-            // [Feature] 랜덤 닉네임 할당 (테스트용)
-            LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
-        }
+            if (s_instance == null)
+            {
+                s_instance = this;
+                DontDestroyOnLoad(gameObject);
+                
+                // [Feature] 랜덤 닉네임 할당 (테스트용)
+                LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
+            }
         else
         {
             Destroy(gameObject);
@@ -82,11 +85,11 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         try 
         {
             await m_runner.JoinSessionLobby(SessionLobby.ClientServer);
-            Debug.Log("[NetworkManager] Joined Lobby");
+            Debug.Log("[NetworkManager] 로비 참가 성공");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[NetworkManager] Failed to join lobby: {e.Message}");
+            Debug.LogError($"[NetworkManager] 로비 참가 실패: {e.Message}");
         }
     }
 
@@ -99,26 +102,26 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     /// </summary>
     public async UniTask StartGameAsync(GameMode mode, string sessionName = "TestRoom", Dictionary<string, SessionProperty> sessionProperties = null)
     {
+        Debug.Log($"[Sequence-NM1] StartGameAsync 시작 (Mode: {mode}, Session: {sessionName})");
         await InitializeRunnerAsync();
 
         // 깨끗한 Runner 오브젝트에서 SceneManager를 가져옵니다
         var sceneManager = GetSceneManager();
-        // 초기화가 잘 되었다면 예비 확인이 필요 없지만, 안전을 위해 둡니다
         if (sceneManager == null) 
         {
-            Debug.LogWarning("[NetworkManager] SceneManager missing on Runner object, adding one.");
+            Debug.Log("[Sequence-NM2] SceneManager 컴포넌트 자동 추가.");
             sceneManager = m_runner.gameObject.AddComponent<NetworkSceneManagerDefault>();
         }
 
         try
         {
-            // StartGameArgs 설정
-            // 참고: 개발 테스트 중 현재 씬을 다시 로드하지 않도록 'Scene'을 생략합니다
+            Debug.Log("[Sequence-NM3] NetworkRunner.StartGame 호출 중...");
             var args = new StartGameArgs()
             {
                 GameMode = mode,
                 SessionName = sessionName,
                 SessionProperties = sessionProperties,
+                Scene = SceneRef.FromIndex(SceneManager.GetActiveScene().buildIndex),
                 SceneManager = sceneManager
             };
 
@@ -126,16 +129,16 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
             
             if (result.Ok)
             {
-                Debug.Log($"[NetworkManager] Started Game in mode: {mode}, Session: {sessionName}");
+                Debug.Log($"[Sequence-NM4] StartGame 성공! (Session: {sessionName})");
             }
             else
             {
-                Debug.LogError($"[NetworkManager] Failed to start game: {result.ShutdownReason}, Message: {result.ErrorMessage}");
+                Debug.LogError($"[Sequence-NM4-Error] StartGame 실패: {result.ShutdownReason}");
             }
         }
         catch (Exception e)
         {
-            Debug.LogError($"[NetworkManager] Failed to start game (Exception): {e.Message}\n{e.StackTrace}");
+            Debug.LogError($"[Sequence-NM-Exception] {e.Message}");
         }
     }
 
@@ -150,7 +153,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (m_sessions.Count == 0)
         {
-            Debug.Log("[NetworkManager] No sessions found to join. Creating a new one.");
+            Debug.Log("[NetworkManager] 참가할 세션이 없습니다. 새 세션을 생성합니다.");
             // 무작위 4자리 방 이름 생성
             string randomRoomName = $"RandomRoom_{UnityEngine.Random.Range(1000, 9999)}";
             StartGameAsync(GameMode.Host, randomRoomName).Forget();
@@ -158,7 +161,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         var randomSession = m_sessions[UnityEngine.Random.Range(0, m_sessions.Count)];
-        Debug.Log($"[NetworkManager] Joining Random Session: {randomSession.Name}");
+        Debug.Log($"[NetworkManager] 랜덤 세션 참가: {randomSession.Name}");
         
         await StartGameAsync(GameMode.Client, randomSession.Name);
     }
@@ -181,7 +184,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
             // 실행 중이면 정상 종료
             if (m_runner.IsRunning)
             {
-                Debug.Log("[NetworkManager] Runner is running. Shutting down...");
+                Debug.Log("[NetworkManager] Runner가 이미 실행 중입니다. 종료합니다...");
                 await m_runner.Shutdown();
             }
 
@@ -208,7 +211,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         // 새 게임 오브젝트에 SceneManager 추가
         var sceneManager = runnerGO.AddComponent<NetworkSceneManagerDefault>();
         
-        Debug.Log("[NetworkManager] Initialized new NetworkRunner on specific GameObject.");
+        Debug.Log("[NetworkManager] 새 NetworkRunner가 전용 게임 오브젝트에서 초기화되었습니다.");
     }
     
     /// <summary>
@@ -248,7 +251,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
             OnJoinedSessionEvent?.Invoke();
         }
 
-        // [Feature] Lobby Player Info Spawning (캐릭터 없는 로비에서도 닉네임 표시)
+        // [기능] 로비 플레이어 정보 스폰 (캐릭터 없는 로비에서도 닉네임 표시)
         if (runner.IsServer && m_playerInfoPrefab.IsValid)
         {
             if (!m_spawnedPlayerInfos.ContainsKey(player))
@@ -272,7 +275,7 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log($"[NetworkManager] 플레이어 퇴장: {player}");
         OnPlayerLeftEvent?.Invoke(runner, player);
 
-        // [Feature] Cleanup Player Info
+        // [기능] 플레이어 정보 정리
         if (runner.IsServer)
         {
              if (m_spawnedPlayerInfos.TryGetValue(player, out var obj))
@@ -331,39 +334,53 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     /// [마지막 수정 작성자]: 윤승종
     /// [수정 내용]: 초기 문서화
     /// </summary>
+    /// <summary>
+    /// [기능]: 입력 전송 콜백. 로컬 입력(이동, 점프, Yaw, 위치)을 서버로 전송합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-19
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: NetworkInputData.Move 필드명 변경 반영
+    /// </summary>
     public void OnInput(NetworkRunner runner, NetworkInput input) 
     {
         // 로컬 플레이어의 입력을 수집하여 서버(및 예측 실행)로 전송
         if (LocalInput != null)
         {
             var data = new NetworkInputData();
-            data.move = LocalInput.move;
-            data.jump = LocalInput.jump;
-            data.sprint = LocalInput.sprint;
-
-            // [Feature] 카메라 회전값(Yaw) 전송
-            if (Camera.main != null)
-            {
-                data.yaw = Camera.main.transform.eulerAngles.y;
-            }
-
-            // [Feature] Client-Side Authority: 내 위치 전송
-            if (LocalInput != null)
-            {
-                data.clientPos = LocalInput.transform.position;
-            }
+            data.Move = LocalInput.MoveInput;
             
-            if (data.move != Vector2.zero || data.jump)
+            // [리팩토링] NetworkButtons 매핑
+            data.buttons.Set(MyButtons.Jump, LocalInput.JumpInput);
+            data.buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
+            data.buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
+
+            // [기능] 카메라 회전값(Yaw/Pitch) 전송
+            // PlayerInputHandler에서 누적된 회전값을 사용합니다.
+            data.yaw = LocalInput.ViewYaw;
+            data.pitch = LocalInput.ViewPitch;
+
+            // [기능] 클라이언트 권한: 내 위치 전송
+            data.clientPos = LocalInput.transform.position;
+            
+            // [Feature] 핫바 입력 전송
+            data.HotbarSlot = LocalInput.HotbarInput;
+            
+            if (data.Move != Vector2.zero || data.buttons.IsSet(MyButtons.Jump) || data.buttons.IsSet(MyButtons.Sprint))
             {
-                Debug.Log($"[NetworkManager] OnInput: Sending Move={data.move}, Jump={data.jump}, Yaw={data.yaw} to Runner.");
+                 // Debug.Log($"[NetworkManager] OnInput Flow: LocalInput={LocalInput.name}, Move={data.Move}, Buttons={data.buttons}");
             }
 
             input.Set(data);
         }
+        else if (runner.LocalPlayer != PlayerRef.None)
+        {
+            // [Debug] LocalInput이 없을 때 한 번만 경고 출력 (매 프레임 방지하기 위해 정적 변수 등으로 제어 가능하나 여기선 간단히)
+            // Debug.LogWarning("[NetworkManager] OnInput: LocalInput is NULL!");
+        }
     }
 
     // 로컬 플레이어의 입력을 참조하기 위한 변수
-    public StarterAssets.StarterAssetsInputs LocalInput { get; set; }
+    public PlayerInputHandler LocalInput { get; set; }
 
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
     public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
@@ -456,4 +473,5 @@ public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     
     #endregion
+}
 }

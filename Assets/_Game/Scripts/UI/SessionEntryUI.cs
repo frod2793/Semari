@@ -3,10 +3,12 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// [기능]: 세션 목록의 개별 방 정보를 표시하고 입장 버튼 기능을 제공하는 UI 클래스입니다.
-/// [작성자]: 윤승종
-/// </summary>
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 세션 목록의 개별 방 정보를 표시하고 입장 버튼 기능을 제공하는 UI 클래스입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class SessionEntryUI : MonoBehaviour
 {
     #region UI 참조 (Inspector)
@@ -48,4 +50,5 @@ public class SessionEntryUI : MonoBehaviour
         }
     }
     #endregion
+}
 }

@@ -7,11 +7,16 @@ using UnityEngine.Serialization;
 using System.Linq;
 using Cysharp.Threading.Tasks;
 
-/// <summary>
-/// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
-/// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
-/// [작성자]: 윤승종
-/// </summary>
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
+    /// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class WaitingRoomUI : MonoBehaviour
 {
     // 필드 순서: Serialized Fields -> Private Fields -> Methods
@@ -192,14 +197,17 @@ public class WaitingRoomUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 씬 내의 모든 NetworkPlayerInfo를 찾아 캐싱합니다.
-    /// FindObjectsByType은 비용이 크므로 주기적으로만 호출합니다.
+    /// [기능]: 씬 내의 모든 NetworkPlayerInfo를 찾아 캐싱합니다.
+    /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-01-19
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: FindObjectsByType 제거 및 정적 리스트(SpawnedInstances) 사용으로 최적화 (O(N) -> O(1))
     /// </summary>
     private void CachePlayerInfos()
     {
         m_playerInfoCache.Clear();
-        // 로비 씬에는 캐릭터가 없으므로 NetworkPlayerInfo 오브젝트를 검색
-        var allInfos = FindObjectsByType<NetworkPlayerInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        // [Optimization] 정적 리스트 사용
+        var allInfos = NetworkPlayerInfo.SpawnedInstances;
         
         foreach (var info in allInfos)
         {
@@ -382,4 +390,5 @@ public class WaitingRoomUI : MonoBehaviour
         }
     }
     #endregion
+}
 }

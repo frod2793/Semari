@@ -1,9 +1,11 @@
 using UnityEngine;
 
-/// <summary>
-/// [기능]: (구현 예정) 네트워크 연결 및 접속 상태를 관리하는 UI 클래스입니다.
-/// [작성자]: 윤승종
-/// </summary>
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: (구현 예정) 네트워크 연결 및 접속 상태를 관리하는 UI 클래스입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
 public class ConnectionUI : MonoBehaviour
 {
     #region UI 참조 (Inspector)
@@ -23,4 +25,5 @@ public class ConnectionUI : MonoBehaviour
 
     #region 공개 메서드 (Public Methods)
     #endregion
+}
 }
