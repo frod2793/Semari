@@ -36,9 +36,9 @@ public class InGameUIManager : MonoBehaviour
     [FormerlySerializedAs("_toggleListButton")]
     [SerializeField] private Button m_toggleListButton;           // 패널 열기/닫기 토글 버튼
 
-    [Header("설정 (Settings)")]
-    [SerializeField] private Slider m_sensitivitySlider;         // 마우스 감도 슬라이더
-    [SerializeField] private TMP_Text m_sensitivityValueText;    // 감도 수치 텍스트
+    [SerializeField] private Button m_settingsButton;             // 세팅 패널 열기 버튼
+    [SerializeField] private SettingsUI m_settingsUI;            // 세팅 UI 참조
+
 
     // 플레이어 목록 관리를 위한 딕셔너리
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
@@ -64,8 +64,12 @@ public class InGameUIManager : MonoBehaviour
             m_toggleListButton.onClick.AddListener(OnToggleListClicked);
         }
 
+        if (m_settingsButton != null)
+        {
+            m_settingsButton.onClick.AddListener(OnSettingsClicked);
+        }
+
         // 감도 슬라이더 초기화
-        InitializeSettingsUI();
 
         // 초기 상태: 패널 닫기 (선택 사항)
         // if (m_playerListPanel != null) m_playerListPanel.SetActive(false);
@@ -106,7 +110,6 @@ public class InGameUIManager : MonoBehaviour
         if (m_leaveButton != null) m_leaveButton.onClick.RemoveListener(OnLeaveGameClicked);
         if (m_toggleListButton != null) m_toggleListButton.onClick.RemoveListener(OnToggleListClicked);
         
-        if (m_sensitivitySlider != null) m_sensitivitySlider.onValueChanged.RemoveListener(OnSensitivityChanged);
     }
 
     /// <summary>
@@ -336,6 +339,19 @@ public class InGameUIManager : MonoBehaviour
         TogglePlayerList();
     }
 
+    private void OnSettingsClicked()
+    {
+        if (m_settingsUI != null)
+        {
+            m_settingsUI.OpenPanel();
+        }
+    }
+
+    public bool IsPlayerListActive()
+    {
+        return m_playerListPanel != null && m_playerListPanel.activeInHierarchy;
+    }
+
     /// <summary>
     /// [기능]: 플레이어 목록 패널을 열거나 닫습니다.
     /// [작성자]: 윤승종
@@ -378,8 +394,26 @@ public class InGameUIManager : MonoBehaviour
         }
         else
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            // 설정창이 열려있지 않을 때만 커서 잠금
+            bool settingsOpen = false;
+            if (m_settingsUI != null && m_settingsUI.gameObject.activeInHierarchy)
+            {
+                settingsOpen = true;
+            }
+            else
+            {
+                var settings = FindAnyObjectByType<SettingsUI>();
+                if (settings != null && settings.gameObject.activeInHierarchy)
+                {
+                    settingsOpen = true;
+                }
+            }
+
+            if (!settingsOpen)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
 
         // 2. 플레이어 조작(이동, 회전) 제어
@@ -411,35 +445,6 @@ public class InGameUIManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// [기능]: 설정 UI 초기화 (슬라이더 값 등)
-    /// </summary>
-    private void InitializeSettingsUI()
-    {
-        if (m_sensitivitySlider != null && GameSettingsManager.Instance != null)
-        {
-            m_sensitivitySlider.value = GameSettingsManager.Instance.MouseSensitivity;
-            UpdateSensitivityText(m_sensitivitySlider.value);
-            m_sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
-        }
-    }
-
-    private void OnSensitivityChanged(float value)
-    {
-        if (GameSettingsManager.Instance != null)
-        {
-            GameSettingsManager.Instance.MouseSensitivity = value;
-            UpdateSensitivityText(value);
-        }
-    }
-
-    private void UpdateSensitivityText(float value)
-    {
-        if (m_sensitivityValueText != null)
-        {
-            m_sensitivityValueText.text = value.ToString("F2");
-        }
-    }
     #endregion
 }
 }

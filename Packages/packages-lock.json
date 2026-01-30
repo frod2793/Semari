@@ -7,7 +7,7 @@
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.0.2"
       },
-      "hash": "191b730a474ffc72cae41088d6b60cf014da1de2"
+      "hash": "b555550d62fa6ab4b24b5a53dda0a14bfb5787e3"
     },
     "com.unity.ai.navigation": {
       "version": "2.0.9",

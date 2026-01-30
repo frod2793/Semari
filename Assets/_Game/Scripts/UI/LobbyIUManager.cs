@@ -25,15 +25,19 @@ public class LobbyIUManager : MonoBehaviour
     [SerializeField] private Button m_matchingButton;    // 랜덤 매칭
     [SerializeField] private Button m_hostButton;        // 빠른 호스트
     [SerializeField] private Button m_roomListButton;    // 목록 열기
-    [SerializeField] private Button m_createRoomButton;  // 생성 패널 열기
+        [SerializeField] private Button m_createRoomButton;  // 생성 패널 열기
+    [SerializeField] private Button m_settingsButton;    // 설정 패널 열기
+
 
     [Header("패널")]
     [SerializeField] private GameObject m_mainPanel;
     [SerializeField] private GameObject m_roomListPanel;
     [SerializeField] private GameObject m_createRoomPanel;
     [SerializeField] private GameObject m_waitingRoomPanel; 
-    [SerializeField] private GameObject m_loadingPanel; // [Feature] 로딩 패널 추가
+        [SerializeField] private GameObject m_loadingPanel; // [Feature] 로딩 패널 추가
+    [SerializeField] private SettingsUI m_settingsUI;  // 설정 UI 참조
     [SerializeField] private TextMeshProUGUI m_loadingText; // [Feature] 로딩 텍스트 애니메이션
+
     
     [Header("방 목록 UI")]
     [SerializeField] private Transform m_sessionListContent;
@@ -116,7 +120,9 @@ public class LobbyIUManager : MonoBehaviour
         m_matchingButton?.onClick.AddListener(() => OnButtonClick(m_matchingButton, OnMatchClicked));
         m_hostButton?.onClick.AddListener(() => OnButtonClick(m_hostButton, OnHostClicked));
         m_roomListButton?.onClick.AddListener(() => OnButtonClick(m_roomListButton, OnRoomListClicked));
-        m_createRoomButton?.onClick.AddListener(() => OnButtonClick(m_createRoomButton, OnCreateRoomClicked));
+                m_createRoomButton?.onClick.AddListener(() => OnButtonClick(m_createRoomButton, OnCreateRoomClicked));
+        m_settingsButton?.onClick.AddListener(() => OnButtonClick(m_settingsButton, OnSettingsClicked));
+
 
         // 서브 패널
         m_closeListButton?.onClick.AddListener(ShowMainPanel);
@@ -224,7 +230,16 @@ public class LobbyIUManager : MonoBehaviour
             NetworkManager.Instance.StartGameAsync(GameMode.Host, roomName, props).Forget();
         }
     }
+        private void OnSettingsClicked()
+    {
+        if (m_settingsUI != null)
+        {
+            m_settingsUI.OpenPanel();
+        }
+    }
+
     #endregion
+
 
     #region 패널 관리 (Panel Management)
     private void ShowMainPanel()

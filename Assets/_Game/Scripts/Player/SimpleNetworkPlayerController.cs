@@ -90,7 +90,25 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
                 // 부드러운 회전 (Smooth Rotation)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, targetBodyRotation, m_rotationSpeed * Runner.DeltaTime * 50f);
             }
-            // else: 이동하지 않을 때는 몸통 회전을 유지하고, 머리(Camera)만 자유롭게 돌아갑니다.
+            else
+            {
+                // [Feature] 대기 상태 회전 제한 (Idle Rotation Constraint)
+                // "몸통과 머리의 회전 각도가 90도 이상 차이날 수 없음"
+                float currentBodyYaw = transform.rotation.eulerAngles.y;
+                float headYaw = data.yaw;
+                float deltaAngle = Mathf.DeltaAngle(currentBodyYaw, headYaw);
+
+                if (Mathf.Abs(deltaAngle) > 90f)
+                {
+                    // 90도를 초과한 만큼 몸통을 회전시킵니다.
+                    // 예: 차이가 100도라면, 10도만큼 몸통을 돌려 90도 차이를 유지합니다.
+                    float targetBodyYaw = headYaw - (90f * Mathf.Sign(deltaAngle));
+                    Quaternion targetRotation = Quaternion.Euler(0, targetBodyYaw, 0);
+
+                    // 즉각적인 반응을 위해 빠른 속도로 회전 (Locking 느낌)
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, m_rotationSpeed * Runner.DeltaTime * 100f);
+                }
+            }
 
             float currentMoveSpeed = m_moveSpeed;
             float currentSprintSpeed = m_sprintSpeed;
