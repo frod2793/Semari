@@ -28,5 +28,8 @@ public struct NetworkInputData : INetworkInput
     
     // [기능] 클라이언트 권한: 호스트에게 내 위치를 강제 동기화하기 위한 데이터
     public Vector3 clientPos; 
+    
+    // [Feature] 핫바 슬롯 선택 (0: 없음, 1~5: 슬롯 인덱스)
+    public int HotbarSlot;
     }
 }

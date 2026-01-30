@@ -20,6 +20,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     [SerializeField] private float m_jumpHeight = 1.0f;
     [SerializeField] private float m_gravity = -15.0f; // Fallback gravity
     [SerializeField] private float m_localGravityScale = 1.0f; // 개별 중력 계수 (기본 1.0)
+    [SerializeField] private LayerMask m_groundLayer; // [New] 점프 판정을 위한 지면 레이어
     
     [Header("고급 중력 설정 (Advanced Gravity)")]
     [SerializeField] private bool m_useFixedGravity = false; // 고정 중력 사용 여부
@@ -36,6 +37,15 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     // 컴포넌트 캐싱 (Components)
     private CharacterController m_controller;
     private Animator m_animator;
+    
+    // [Optimization] 캐싱된 GlobalPhysicsManager 및 LayerMask
+    private GlobalPhysicsManager m_physicsManager;
+    private LayerMask m_finalGroundMask;
+    
+    // [Optimization] 상수 정의
+    private const float k_RotationSmoothFactor = 50f;
+    private const float k_RotationLockFactor = 100f;
+    private const float k_RotationThreshold = 0.01f;
 
     // 상태 변수 (State Variables)
     [Networked] private Vector3 Velocity { get; set; }
@@ -50,7 +60,9 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
 
     private void Awake()
     {
+        // [Optimization] TryGetComponent 사용 불필요 (RequireComponent가 있으므로 GetComponent 안전)
         m_controller = GetComponent<CharacterController>();
+        // 자식에 Animator가 없을 수도 있으니 TryGet 사용 고려 (여기선 기존 유지하되 null 체크 강화)
         m_animator = GetComponentInChildren<Animator>();
         
         if (m_networkBridge == null)
@@ -61,7 +73,15 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
 
     public override void Spawned()
     {
-        // 초기화 로직
+        // [Optimization] GlobalPhysicsManager 캐싱 시도
+        if (GlobalPhysicsManager.Instance != null)
+        {
+            m_physicsManager = GlobalPhysicsManager.Instance;
+        }
+
+        // [Optimization] Ground Layer 마스크 미리 계산
+        m_finalGroundMask = m_groundLayer;
+        if (m_finalGroundMask == 0) m_finalGroundMask = 1; // Default
     }
 
     [Networked] private NetworkButtons _prevButtons { get; set; }
@@ -71,42 +91,32 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
         if (GetInput(out NetworkInputData data))
         {
             // 1. 시선 방향 계산 (Camera Look Direction)
-            // data.yaw는 카메라가 바라보는 절대적인 Yaw 값입니다.
             Quaternion lookRotation = Quaternion.Euler(0, data.yaw, 0);
 
             // 2. 이동 벡터 계산 (Movement Vector Calculation)
-            // 몸통(Body)의 방향이 아닌, 카메라 시선(Look) 기준으로 이동 방향을 결정합니다.
             Vector3 moveDirection = lookRotation * Vector3.forward * data.Move.y + lookRotation * Vector3.right * data.Move.x;
             moveDirection.Normalize();
 
-            // 3. 몸통 회전 (Body Rotation Logic - Minecraft Style)
-            // 이동 입력이 있을 때만 몸통을 시선 방향(또는 이동 방향)으로 회전합니다.
-            if (data.Move.sqrMagnitude > 0.01f)
+            // 3. 몸통 회전 (Body Rotation Logic)
+            if (data.Move.sqrMagnitude > k_RotationThreshold)
             {
-                // [Minecraft Style]: 이동 시에는 몸통이 시선 방향(Look)을 바라보게 합니다.
-                // (만약 이동 방향을 바라보게 하려면 Quaternion.LookRotation(moveDirection) 사용)
                 Quaternion targetBodyRotation = lookRotation; 
-                
-                // 부드러운 회전 (Smooth Rotation)
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetBodyRotation, m_rotationSpeed * Runner.DeltaTime * 50f);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetBodyRotation, m_rotationSpeed * Runner.DeltaTime * k_RotationSmoothFactor);
             }
             else
             {
-                // [Feature] 대기 상태 회전 제한 (Idle Rotation Constraint)
-                // "몸통과 머리의 회전 각도가 90도 이상 차이날 수 없음"
+                // [Optimization] 불필요한 연산 최소화: 유의미한 차이가 있을 때만 회전
                 float currentBodyYaw = transform.rotation.eulerAngles.y;
                 float headYaw = data.yaw;
-                float deltaAngle = Mathf.DeltaAngle(currentBodyYaw, headYaw);
-
-                if (Mathf.Abs(deltaAngle) > 90f)
+                
+                // 간단한 A-B 체크보다 DeltaAngle이 정확하지만 비용이 있음. 
+                // 하지만 여기서는 정확도가 중요하므로 유지하되, 조건문 내부 연산은 필요할 때만 수행.
+                if (Mathf.Abs(Mathf.DeltaAngle(currentBodyYaw, headYaw)) > 90f)
                 {
-                    // 90도를 초과한 만큼 몸통을 회전시킵니다.
-                    // 예: 차이가 100도라면, 10도만큼 몸통을 돌려 90도 차이를 유지합니다.
-                    float targetBodyYaw = headYaw - (90f * Mathf.Sign(deltaAngle));
-                    Quaternion targetRotation = Quaternion.Euler(0, targetBodyYaw, 0);
-
-                    // 즉각적인 반응을 위해 빠른 속도로 회전 (Locking 느낌)
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, m_rotationSpeed * Runner.DeltaTime * 100f);
+                     float deltaAngle = Mathf.DeltaAngle(currentBodyYaw, headYaw); // 재계산
+                     float targetBodyYaw = headYaw - (90f * Mathf.Sign(deltaAngle));
+                     Quaternion targetRotation = Quaternion.Euler(0, targetBodyYaw, 0);
+                     transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, m_rotationSpeed * Runner.DeltaTime * k_RotationLockFactor);
                 }
             }
 
@@ -115,14 +125,19 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             float currentJumpHeight = m_jumpHeight;
             float currentGravity = m_gravity;
 
-            if (GlobalPhysicsManager.Instance != null && GlobalPhysicsManager.Instance.Object != null && GlobalPhysicsManager.Instance.Object.IsValid)
+            // [Optimization] 캐싱된 매니저 사용 및 null 체크 간소화
+            if (m_physicsManager != null && m_physicsManager.Object.IsValid)
             {
-                currentGravity = GlobalPhysicsManager.Instance.CurrentGravity;
-                currentJumpHeight = GlobalPhysicsManager.Instance.JumpHeight;
-                float speedMult = GlobalPhysicsManager.Instance.GlobalSpeedMultiplier;
+                currentGravity = m_physicsManager.CurrentGravity;
+                currentJumpHeight = m_physicsManager.JumpHeight;
+                float speedMult = m_physicsManager.GlobalSpeedMultiplier;
                 
                 currentMoveSpeed *= speedMult;
                 currentSprintSpeed *= speedMult;
+            }
+            else if (GlobalPhysicsManager.Instance != null) // 혹시 null이었다가 나중에 생겼을 경우 재캐싱 시도
+            {
+                 m_physicsManager = GlobalPhysicsManager.Instance;
             }
 
             // [Gravity Logic] 고정 중력 or 계수 적용
@@ -132,7 +147,6 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             }
             else
             {
-                // [Local Scale Apply] 개별 중력 계수 적용
                 currentGravity *= m_localGravityScale;
             }
             
@@ -142,17 +156,22 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
             float targetSpeed = data.buttons.IsSet(MyButtons.Sprint) ? currentSprintSpeed : currentMoveSpeed;
             if (data.Move == Vector2.zero) targetSpeed = 0.0f;
 
-            // [Fix] Robust Ground Check
-            // CharacterController.isGrounded는 종종 불안정하므로 물리 판정을 병행합니다.
+            // [Optimization] Robust Ground Check using Pre-calculated Mask
             bool grounded = m_controller.isGrounded;
             if (!grounded)
             {
-                // 실시간 구체 판정 (발밑)
                 float radius = m_controller.radius;
-                Vector3 spherePos = transform.position + Vector3.up * (radius * 0.5f);
-                grounded = Physics.CheckSphere(spherePos, radius * 1.1f, -1, QueryTriggerInteraction.Ignore);
+                Vector3 spherePos = transform.position + Vector3.down * (radius * 0.2f);
+                // [Optimization] 미리 계산된 m_finalGroundMask 사용
+                grounded = Physics.CheckSphere(spherePos, radius * 0.9f, m_finalGroundMask, QueryTriggerInteraction.Ignore);
             }
             IsGrounded = grounded;
+
+            // [Debug] 점프 입력 및 상태 진단 (문제 해결 시 주석 처리)
+            if (data.buttons.IsSet(MyButtons.Jump))
+            {
+               // Debug.Log($"[JumpDebug] Button Held. Grounded: {IsGrounded}");
+            }
 
             // 중력 및 점프 처리
             if (IsGrounded)
@@ -166,14 +185,25 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
                 // 점프 입력 처리 (WasPressed를 활용하여 1회만 트리거)
                 if (data.buttons.WasPressed(_prevButtons, MyButtons.Jump))
                 {
+                    // Debug.Log($"[JumpDebug] Jump Triggered! Height: {m_controller.height}, Gravity: {currentGravity}");
+                    
+                    // [Requirement] 점프 높이는 캐릭터의 키(height)만큼 설정
+                    float targetJumpHeight = m_controller.height;
+
                     // v = sqrt(h * -2 * g)
-                    float jumpVelocity = Mathf.Sqrt(currentJumpHeight * -2f * currentGravity);
+                    float jumpVelocity = Mathf.Sqrt(targetJumpHeight * -2f * currentGravity);
                     Velocity = new Vector3(Velocity.x, jumpVelocity, Velocity.z);
                     IsGrounded = false;
                 }
             }
             else
             {
+                /*
+                if (data.buttons.WasPressed(_prevButtons, MyButtons.Jump))
+                {
+                     Debug.Log($"[JumpDebug] Jump Ignored - Not Grounded. (Move: {data.Move})");
+                }
+                */
                 // 중력 적용
                 Vector3 currentVelocity = Velocity;
                 currentVelocity.y += currentGravity * Runner.DeltaTime;
@@ -260,6 +290,17 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
 
         // 힘 적용
         body.AddForce(pushDir * finalPushPower, ForceMode.Impulse);
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (m_controller != null)
+        {
+            float radius = m_controller.radius;
+            Vector3 spherePos = transform.position + Vector3.down * (radius * 0.2f);
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(spherePos, radius * 0.9f);
+        }
     }
     #endregion
 }

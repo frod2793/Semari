@@ -28,7 +28,7 @@ namespace GW_Devpirot.Network
     
     // [Test] 비-네트워크 환경(Spawned 미호출)에서의 로컬 상태 관리를 위한 필드
     private bool m_isInitialized = false;
-    private bool m_localGameStarted = false;
+
 
     // [Safety] Runner 접근용 헬퍼
     private NetworkRunner CurrentRunner => Runner != null ? Runner : (NetworkManager.Instance != null ? NetworkManager.Instance.Runner : null);
@@ -89,7 +89,7 @@ namespace GW_Devpirot.Network
         else if (CurrentRunner != null && CurrentRunner.IsServer)
         {
             // 비-네트워크 모드에서의 로컬 처리
-            m_localGameStarted = true;
+
             OnGameStartedEvent?.Invoke();
         }
     }

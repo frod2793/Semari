@@ -19,7 +19,7 @@ namespace GW_Devpirot.Editor
             Debug.Log("[TestSceneSetupEditor] 씬 테스트 환경 구성을 시작합니다...");
 
             // 1. DevelopmentBootstrap 확인 및 생성
-            var bootstrap = Object.FindObjectOfType<DevelopmentBootstrap>(true);
+            var bootstrap = Object.FindFirstObjectByType<DevelopmentBootstrap>(FindObjectsInactive.Include);
             if (bootstrap == null)
             {
                 GameObject bootGO = new GameObject("DevelopmentBootstrap_Auto");
@@ -41,7 +41,7 @@ namespace GW_Devpirot.Editor
             }
 
             // 2. NetworkManager 확인
-            var nm = Object.FindObjectOfType<NetworkManager>(true);
+            var nm = Object.FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
             if (nm == null)
             {
                 Debug.LogWarning("[TestSceneSetupEditor] 씬에 NetworkManager가 없습니다. 실행 시 DevelopmentBootstrap이 자동으로 생성할 예정입니다.");
@@ -52,7 +52,7 @@ namespace GW_Devpirot.Editor
             if (playerObj == null)
             {
                 // 태그가 없으면 NetworkCharacterBridge가 있는 오브젝트 탐색
-                var bridge = Object.FindObjectOfType<NetworkCharacterBridge>(true);
+                var bridge = Object.FindFirstObjectByType<NetworkCharacterBridge>(FindObjectsInactive.Include);
                 if (bridge != null)
                 {
                     if (!bridge.CompareTag("Player"))

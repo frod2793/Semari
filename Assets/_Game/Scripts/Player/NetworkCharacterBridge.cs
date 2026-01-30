@@ -36,12 +36,15 @@ public class NetworkCharacterBridge : NetworkBehaviour
     [Networked]
     public NetworkString<_16> Nickname { get; set; }
 
-    // [Optimization] 캐싱된 컴포넌트 (매 프레임 GetComponent 호출 방지)
+    // [Optimization] 캐싱된 컴포넌트
     private PlayerNameDisplay m_nameDisplay;
-    private string m_lastNickname;
+    private Camera m_mainCamera; // [Optimization] Camera.main 캐싱
 
     // [Optimization] 활성 캐릭터 목록 정적 레지스트리 (O(1) 접근)
     public static readonly System.Collections.Generic.List<NetworkCharacterBridge> ActiveInstances = new System.Collections.Generic.List<NetworkCharacterBridge>();
+
+    // [Optimization] 변경 감지기
+    private ChangeDetector m_changeDetector;
 
     #region 유니티 생명주기 (Unity Lifecycle)
     /// <summary>
@@ -79,12 +82,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
 
     /// <summary>
-    /// [기능]: 매 프레임(Render) 닉네임 변경 여부를 감지하여 UI를 갱신합니다.
-    /// (Fusion Changed&lt;T&gt; 미지원 환경 대응)
-    /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-01-10
-    /// [마지막 수정 작성자]: 윤승종
-    /// [수정 내용]: 초기 문서화
+    /// [기능]: 매 프레임(Render) 로컬 초기화를 수행합니다.
     /// </summary>
     public override void Render()
     {
@@ -98,16 +96,17 @@ public class NetworkCharacterBridge : NetworkBehaviour
             Debug.Log($"[Sequence-Final] '{name}' 로컬 수동 설정 프로세스 완료");
         }
 
-        // 닉네임 표시 갱신
-        // Note: The original logic for nickname change detection is preserved.
-        // If the instruction intended an unconditional UpdateNameDisplay(), it would be placed here.
-        // For now, it remains within the change detection block.
-
-        if (m_lastNickname != Nickname.ToString())
+        // [Optimization] ChangeDetector를 사용한 변경 감지 (GC Free)
+        if (m_changeDetector != null)
         {
-            m_lastNickname = Nickname.ToString();
-            UpdateNameDisplay();
-            OnNicknameChanged?.Invoke(this);
+            foreach (var change in m_changeDetector.DetectChanges(this))
+            {
+                if (change == nameof(Nickname))
+                {
+                    UpdateNameDisplay();
+                    OnNicknameChanged?.Invoke(this);
+                }
+            }
         }
     }
 
@@ -156,6 +155,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
     {
         // [Optimization] 레지스트리 등록
         ActiveInstances.Add(this);
+
+        // [Optimization] ChangeDetector 초기화
+        m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
         // [설정 동기화] 호스트의 설정을 네트워크 변수에 반영
         if (HasStateAuthority)
@@ -345,7 +347,8 @@ public class NetworkCharacterBridge : NetworkBehaviour
     private void ApplyLocalDirectInput()
     {
         // [1인칭 시점] 로컬 입력(Pitch + Yaw Diff)을 카메라에 직접 적용하여 반응성 확보
-        if (Camera.main != null && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+        // [Optimization] Cached Camera.main usage
+        if (m_mainCamera != null && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
         {
             float pitch = NetworkManager.Instance.LocalInput.ViewPitch;
             float targetYaw = NetworkManager.Instance.LocalInput.ViewYaw;
@@ -365,7 +368,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
             else
             {
                 // Root가 없으면 카메라 자체를 로컬 회전
-                Camera.main.transform.localRotation = Quaternion.Euler(pitch, yawDiff, 0);
+                m_mainCamera.transform.localRotation = Quaternion.Euler(pitch, yawDiff, 0);
             }
         }
     }
@@ -548,7 +551,10 @@ public class NetworkCharacterBridge : NetworkBehaviour
     /// </summary>
     private void SetupCamera()
     {
-        if (Camera.main != null)
+        // [Optimization] Cache Camera.main directly
+        if (m_mainCamera == null) m_mainCamera = Camera.main;
+
+        if (m_mainCamera != null)
         {
             // 1. CameraRoot 찾기 (없으면 생성 or 오프셋 사용)
             Transform cameraTarget = m_cameraRoot;
@@ -565,9 +571,9 @@ public class NetworkCharacterBridge : NetworkBehaviour
             }
 
             // 2. 카메라 부착
-            Camera.main.transform.SetParent(cameraTarget);
-            Camera.main.transform.localPosition = Vector3.zero;
-            Camera.main.transform.localRotation = Quaternion.identity;
+            m_mainCamera.transform.SetParent(cameraTarget);
+            m_mainCamera.transform.localPosition = Vector3.zero;
+            m_mainCamera.transform.localRotation = Quaternion.identity;
             
             Debug.Log($"[Sequence-6] 1인칭 카메라 부착 및 설정 완료 (Camera.main -> {cameraTarget.name})");
 

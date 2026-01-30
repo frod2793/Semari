@@ -352,6 +352,7 @@ namespace GW_Devpirot.Network
             // [리팩토링] NetworkButtons 매핑
             data.buttons.Set(MyButtons.Jump, LocalInput.JumpInput);
             data.buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
+            data.buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
 
             // [기능] 카메라 회전값(Yaw/Pitch) 전송
             // PlayerInputHandler에서 누적된 회전값을 사용합니다.
@@ -361,9 +362,12 @@ namespace GW_Devpirot.Network
             // [기능] 클라이언트 권한: 내 위치 전송
             data.clientPos = LocalInput.transform.position;
             
+            // [Feature] 핫바 입력 전송
+            data.HotbarSlot = LocalInput.HotbarInput;
+            
             if (data.Move != Vector2.zero || data.buttons.IsSet(MyButtons.Jump) || data.buttons.IsSet(MyButtons.Sprint))
             {
-                 Debug.Log($"[NetworkManager] OnInput Flow: LocalInput={LocalInput.name}, Move={data.Move}, Buttons={data.buttons}");
+                 // Debug.Log($"[NetworkManager] OnInput Flow: LocalInput={LocalInput.name}, Move={data.Move}, Buttons={data.buttons}");
             }
 
             input.Set(data);

@@ -21,6 +21,8 @@ namespace GW_Devpirot.Player
         public Vector2 LookInput { get; set; }
         public bool JumpInput { get; set; }
         public bool SprintInput { get; set; }
+        public bool InteractInput { get; set; }
+        public int HotbarInput { get; set; } // [New] 0: None, 1~5: Slot Index
         
         public bool CursorInputForLook
         {
@@ -96,12 +98,6 @@ namespace GW_Devpirot.Player
             AccumulateLookInput();
         }
 
-        public void OnJump(InputValue value)
-        {
-            JumpInput = value.isPressed;
-            Debug.Log($"[PlayerInputHandler] OnJump: {JumpInput}");
-        }
-
         public float ViewPitch { get; private set; }
         public float ViewYaw { get; private set; }
 
@@ -113,6 +109,29 @@ namespace GW_Devpirot.Player
         private void Update()
         {
             AccumulateLookInput();
+            PollButtonInputs();
+        }
+
+        private void PollButtonInputs()
+        {
+            if (m_playerInput != null && m_playerInput.actions != null)
+            {
+                // [Fix] Event 방식 대신 Polling 방식으로 버튼 상태를 매 프레임 정확히 가져옴
+                // SendMessages 방식에서 가끔 Release 이벤트를 놓치는 문제 해결
+                JumpInput = m_playerInput.actions["Jump"].IsPressed();
+                SprintInput = m_playerInput.actions["Sprint"].IsPressed();
+                InteractInput = m_playerInput.actions["Interact"].IsPressed();
+
+                // [Feature] Hotbar Input (1-5)
+                // Note: Input System ActionMap에 "Hotbar1"..."Hotbar5"를 추가하는 것이 정석이나,
+                // 여기서는 편의상 Keyboard 클래스를 직접 폴링하여 처리합니다.
+                HotbarInput = 0;
+                if (Keyboard.current.digit1Key.wasPressedThisFrame) HotbarInput = 1;
+                else if (Keyboard.current.digit2Key.wasPressedThisFrame) HotbarInput = 2;
+                else if (Keyboard.current.digit3Key.wasPressedThisFrame) HotbarInput = 3;
+                else if (Keyboard.current.digit4Key.wasPressedThisFrame) HotbarInput = 4;
+                else if (Keyboard.current.digit5Key.wasPressedThisFrame) HotbarInput = 5;
+            }
         }
 
         private void AccumulateLookInput()
@@ -141,10 +160,13 @@ namespace GW_Devpirot.Player
             LookInput = Vector2.zero;
         }
 
-        public void OnSprint(InputValue value)
-        {
-            SprintInput = value.isPressed;
-        }
+        // Event Handlers for Values (Move/Look) are kept
+        // Button Handlers removed in favor of PollButtonInputs
+        /*
+        public void OnJump(InputValue value) { JumpInput = value.isPressed; }
+        public void OnSprint(InputValue value) { SprintInput = value.isPressed; }
+        public void OnInteract(InputValue value) { InteractInput = value.isPressed; }
+        */
         #endregion
 
         private void SetCursorState(bool newState)
