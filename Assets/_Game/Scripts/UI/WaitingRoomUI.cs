@@ -22,7 +22,7 @@ public class WaitingRoomUI : MonoBehaviour
     // 필드 순서: Serialized Fields -> Private Fields -> Methods
 
     #region UI 참조 (Inspector)
-    [Header("UI References")]
+    [Header("UI 참조")]
     [FormerlySerializedAs("m_roomNameText")]
     [SerializeField] private TextMeshProUGUI m_roomNameText;
 
@@ -109,7 +109,7 @@ public class WaitingRoomUI : MonoBehaviour
         }
         else
         {
-            Debug.LogError("[WaitingRoomUI] Start Game Button 미할당!");
+            Debug.LogError("[WaitingRoomUI] 게임 시작 버튼이 할당되지 않았습니다!");
         }
 
         // 나가기 버튼

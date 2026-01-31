@@ -20,7 +20,7 @@ namespace GW_Devpirot.UI
     /// </summary>
 public class InGameUIManager : MonoBehaviour
 {
-    [Header("UI 참조 (UI References)")]
+    [Header("UI 참조")]
     [FormerlySerializedAs("_playerListPanel")]
     [SerializeField] private GameObject m_playerListPanel;        // 플레이어 목록 전체 패널 (Toggle 대상)
 
@@ -321,7 +321,7 @@ public class InGameUIManager : MonoBehaviour
     {
         if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
         {
-            Debug.Log("[InGameUIManager] 게임 종료 중... (Leaving Game)");
+            Debug.Log("[InGameUIManager] 게임 종료 중...");
             NetworkManager.Instance.Runner.Shutdown();
             SceneManager.LoadScene(0); // 타이틀 화면으로 이동
         }

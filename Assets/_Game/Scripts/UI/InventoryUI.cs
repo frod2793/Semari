@@ -13,7 +13,8 @@ namespace GW_Devpirot.UI
     public class InventoryUI : MonoBehaviour
     {
         [Header("참조 (References)")]
-        [SerializeField] private ItemDatabase m_itemDatabase;
+        // [Optimization] 중앙화된 DB 사용으로 제거
+        // [SerializeField] private ItemDatabase m_itemDatabase;
         [SerializeField] private GameObject m_slotPrefab;
         [SerializeField] private Transform m_slotParent;
 
@@ -105,14 +106,15 @@ namespace GW_Devpirot.UI
                 }
                 else
                 {
-                    if (m_itemDatabase != null)
+                    // [Optimization] 중앙화된 DB 사용
+                    if (Network.NetworkManager.Instance != null && Network.NetworkManager.Instance.ItemDatabase != null)
                     {
-                        var data = m_itemDatabase.GetItem(netItem.ItemID);
+                        var data = Network.NetworkManager.Instance.ItemDatabase.GetItem(netItem.ItemID);
                         m_slots[i].UpdateSlot(data, netItem.Amount);
                     }
                     else
                     {
-                        Debug.LogError("[InventoryUI] ItemDatabase reference is missing!");
+                        // DB 준비 안됨
                     }
                 }
             }
@@ -127,6 +129,15 @@ namespace GW_Devpirot.UI
             {
                 // [Requirement] 선택된 슬롯 강조 (구현 필요: InventorySlotUI에 SetSelected 메서드 추가)
                 m_slots[i].SetSelected(i == selectedIndex);
+            }
+        }
+
+        public void OnSlotClicked(int index)
+        {
+            if (m_targetInventory != null && m_targetInventory.HasInputAuthority)
+            {
+                m_targetInventory.RPC_SetSelectedSlot(index);
+                // Debug.Log($"[InventoryUI] Slot {index} clicked. Requesting selection.");
             }
         }
 

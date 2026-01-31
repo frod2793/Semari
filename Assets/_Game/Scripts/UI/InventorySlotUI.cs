@@ -23,6 +23,13 @@ namespace GW_Devpirot.UI
         {
             m_slotIndex = index;
             m_owner = owner;
+            
+            if (m_slotButton != null)
+            {
+                m_slotButton.onClick.RemoveAllListeners();
+                m_slotButton.onClick.AddListener(() => m_owner.OnSlotClicked(m_slotIndex));
+            }
+            
             ClearSlot();
         }
 

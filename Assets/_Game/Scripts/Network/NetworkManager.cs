@@ -22,8 +22,13 @@ namespace GW_Devpirot.Network
     public NetworkRunner Runner => m_runner;
     private NetworkRunner m_runner;
 
-    [Header("네트워크 프리팹 (Network Prefabs)")]
+    [Header("네트워크 프리팹")]
     [SerializeField] private NetworkPrefabRef m_playerInfoPrefab; // 로비용 플레이어 정보 프리팹
+    
+    [Header("데이터베이스")]
+    [SerializeField] private Items.ItemDatabase m_itemDatabase; // [Optimization] 중앙화된 아이템 DB
+    public Items.ItemDatabase ItemDatabase => m_itemDatabase;
+
     private Dictionary<PlayerRef, NetworkObject> m_spawnedPlayerInfos = new Dictionary<PlayerRef, NetworkObject>();
 
     // 플레이어 닉네임
@@ -353,6 +358,7 @@ namespace GW_Devpirot.Network
             data.buttons.Set(MyButtons.Jump, LocalInput.JumpInput);
             data.buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
             data.buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
+            data.buttons.Set(MyButtons.Drop, LocalInput.DropInput);
 
             // [기능] 카메라 회전값(Yaw/Pitch) 전송
             // PlayerInputHandler에서 누적된 회전값을 사용합니다.
@@ -371,6 +377,9 @@ namespace GW_Devpirot.Network
             }
 
             input.Set(data);
+
+            // [Fix] One-shot 입력(핫바, 버리기 등)은 전송 후 초기화하여 놓침 방지
+            LocalInput.ResetOneShotInputs();
         }
         else if (runner.LocalPlayer != PlayerRef.None)
         {
@@ -413,7 +422,7 @@ namespace GW_Devpirot.Network
     /// </summary>
     public async void OnSceneLoadDone(NetworkRunner runner) 
     {
-        Debug.Log($"[NetworkManager] OnSceneLoadDone Called. Runner.IsServer: {runner.IsServer}, Scene: {SceneManager.GetActiveScene().name}, BuildIndex: {SceneManager.GetActiveScene().buildIndex}");
+        Debug.Log($"[NetworkManager] 씬 로드 완료 (OnSceneLoadDone). Runner.IsServer: {runner.IsServer}, 씬: {SceneManager.GetActiveScene().name}, 빌드인덱스: {SceneManager.GetActiveScene().buildIndex}");
         
         if (runner.IsServer)
         {
@@ -421,24 +430,25 @@ namespace GW_Devpirot.Network
             PlayerSpawner spawner = null;
             for(int i=0; i<10; i++)
             {
-                spawner = FindFirstObjectByType<PlayerSpawner>();
+                // [Fix] 비활성화된 Spawner도 찾을 수 있도록 수정
+                spawner = FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
                 if (spawner != null) 
                 {
-                    Debug.Log($"[NetworkManager] Found PlayerSpawner on attempt {i+1}!");
+                    Debug.Log($"[NetworkManager] PlayerSpawner 발견 성공! (시도 횟수: {i+1})");
                     break;
                 }
-                Debug.Log($"[NetworkManager] Attempt {i+1}: PlayerSpawner not found. Waiting...");
+                Debug.Log($"[NetworkManager] 시도 {i+1}: PlayerSpawner를 찾을 수 없습니다. 대기 중...");
                 await UniTask.Delay(100);
             }
 
             if (spawner != null)
             {
-                Debug.Log("[NetworkManager] Calling SpawnAllPlayers...");
+                Debug.Log("[NetworkManager] SpawnAllPlayers 호출 중...");
                 spawner.SpawnAllPlayers();
             }
             else
             {
-                Debug.LogError("[NetworkManager] CRITICAL: PlayerSpawner not found in the loaded scene after 10 retries!");
+                Debug.LogError("[NetworkManager] 치명적 오류 (CRITICAL): 10회 재시도 후에도 로드된 씬에서 PlayerSpawner를 찾을 수 없습니다!");
             }
         }
     }
@@ -454,18 +464,18 @@ namespace GW_Devpirot.Network
     {
         if (m_runner != null && m_runner.IsServer)
         {
-            Debug.Log($"[NetworkManager] Requesting LoadScene for Index: {sceneIndex}. Current Scene: {SceneManager.GetActiveScene().name}");
+            Debug.Log($"[NetworkManager] 씬 로드 요청 (인덱스: {sceneIndex}). 현재 씬: {SceneManager.GetActiveScene().name}");
             m_runner.LoadScene(SceneRef.FromIndex(sceneIndex));
         }
         else
         {
-            Debug.LogError("[NetworkManager] LoadGameScene Failed! Runner is null or not server.");
+            Debug.LogError("[NetworkManager] 씬 로드 실패! Runner가 없거나 서버가 아닙니다.");
         }
     }
     
     public void OnSceneLoadStart(NetworkRunner runner) 
     {
-        Debug.Log("[NetworkManager] Scene Load Started...");
+        Debug.Log("[NetworkManager] 씬 로드 시작됨...");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }

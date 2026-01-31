@@ -12,9 +12,9 @@ namespace GW_Devpirot.Player
     /// [작성자]: 윤승종
     /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Systems.IGravityObject
+public class SimpleNetworkPlayerController : NetworkBehaviour, IGravityObject
 {
-    [Header("이동 설정 (Movement Settings)")]
+    [Header("이동 설정")]
     [SerializeField] private float m_moveSpeed = 4.0f;
     [SerializeField] private float m_sprintSpeed = 7.0f;
     [SerializeField] private float m_jumpHeight = 1.0f;
@@ -25,16 +25,16 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
     [SerializeField] private float m_initialGravityScale = 1.0f; // 초기 중력 계수 (기본 1.0)
     [SerializeField] private LayerMask m_groundLayer; // [New] 점프 판정을 위한 지면 레이어
     
-    [Header("고급 중력 설정 (Advanced Gravity)")]
+    [Header("고급 중력 설정")]
     [SerializeField] private bool m_useFixedGravity = false; // 고정 중력 사용 여부
     [SerializeField] private float m_fixedGravityValue = -9.81f; // 고정 중력 값
 
-    [Header("상호작용 (Interaction)")]
+    [Header("상호작용")]
     [SerializeField] private float m_pushPower = 2.0f; // 기본 밀어내는 힘
 
     [SerializeField] private float m_rotationSpeed = 10.0f;
 
-    [Header("네트워크 설정 (Network Settings)")]
+    [Header("네트워크 설정")]
     [SerializeField] private NetworkCharacterBridge m_networkBridge;
 
     // 컴포넌트 캐싱 (Components)
@@ -323,7 +323,7 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, GW_Devpirot.Syste
         if (HasStateAuthority)
         {
             GravityScale = scale;
-            Debug.Log($"[SimpleNetworkPlayerController] Gravity Scale Changed: {GravityScale}");
+            Debug.Log($"[SimpleNetworkPlayerController] 중력 계수 변경됨: {GravityScale}");
         }
     }
 

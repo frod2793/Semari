@@ -14,7 +14,7 @@ namespace GW_Devpirot.Systems
         private static GlobalPhysicsManager s_instance;
         public static GlobalPhysicsManager Instance => s_instance;
 
-        [Header("Default Configuration")]
+        [Header("기본 설정")]
         [SerializeField] private float m_baseGravity = -9.81f; // 현실 중력 (1G)
         [SerializeField] private float m_defaultGravityScale = 0.8f; // 기본 0.8G (20% 약하게)
         [SerializeField] private float m_defaultJumpHeight = 1.0f;
@@ -54,7 +54,7 @@ namespace GW_Devpirot.Systems
                 JumpHeight = m_defaultJumpHeight;
                 GlobalSpeedMultiplier = m_defaultSpeedMultiplier;
                 
-                Debug.Log($"[GlobalPhysicsManager] Physics Initialized. BaseGravity: {m_baseGravity}, Scale: {GravityScale} -> Current: {CurrentGravity}");
+                Debug.Log($"[GlobalPhysicsManager] 물리 시스템 초기화됨. 기본중력: {m_baseGravity}, 계수: {GravityScale} -> 현재중력: {CurrentGravity}");
                 
                 // [Sync] 유니티 물리 엔진 중력 동기화
                 UpdateUnityPhysicsGravity();
@@ -70,7 +70,7 @@ namespace GW_Devpirot.Systems
             {
                 GravityScale = newScale;
                 UpdateUnityPhysicsGravity(); // 변경 즉시 물리 엔진 반영
-                Debug.Log($"[GlobalPhysicsManager] Gravity Scale Changed to {GravityScale} (Current: {CurrentGravity})");
+                Debug.Log($"[GlobalPhysicsManager] 중력 계수 변경됨: {GravityScale} (현재 중력: {CurrentGravity})");
             }
         }
 
@@ -88,7 +88,7 @@ namespace GW_Devpirot.Systems
             if (HasStateAuthority)
             {
                 GlobalSpeedMultiplier = multiplier;
-                Debug.Log($"[GlobalPhysicsManager] Global Speed Multiplier Changed to {GlobalSpeedMultiplier}");
+                Debug.Log($"[GlobalPhysicsManager] 글로벌 속도 배율 변경됨: {GlobalSpeedMultiplier}");
             }
         }
     }

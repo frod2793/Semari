@@ -15,7 +15,8 @@ public enum MyButtons
     Jump = 0,
     Sprint = 1,
     Attack = 2,
-    Interact = 3
+    Interact = 3,
+    Drop = 4 // [Feature] 아이템 버리기
 }
 
 public struct NetworkInputData : INetworkInput

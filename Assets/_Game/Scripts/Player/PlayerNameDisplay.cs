@@ -10,18 +10,18 @@ namespace GW_Devpirot.Player
     /// </summary>
     public class PlayerNameDisplay : MonoBehaviour
 {
-    [Header("UI 참조 (UI References)")]
+    [Header("UI 참조")]
     [FormerlySerializedAs("_nameText")]
     [SerializeField] private TMP_Text m_nameText;     // 닉네임 표시용 TMP
 
     [FormerlySerializedAs("_offset")]
     [SerializeField] private Vector3 m_offset = new Vector3(0, 2.5f, 0); // 머리 위 오프셋
 
-    [Header("빌보드 설정 (Billboard Settings)")]
+    [Header("빌보드 설정")]
     [FormerlySerializedAs("_useBillboard")]
     [SerializeField] private bool m_useBillboard = true;
 
-    [Header("자동 크기 조절 설정 (Auto Scale Settings)")]
+    [Header("자동 크기 조절 설정")]
     [FormerlySerializedAs("_useAutoScale")]
     [SerializeField] private bool m_useAutoScale = true;
 

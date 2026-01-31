@@ -14,6 +14,8 @@ namespace GW_Devpirot.Player
     {
         [Header("인벤토리 설정 (Inventory Settings)")]
         [SerializeField] private int m_inventorySize = 20;
+        
+        // [Optimization] m_itemDatabase 필드 제거 (NetworkManager 사용)
 
         // 네트워크 동기화되는 아이템 배열
         [Networked, Capacity(20)] 
@@ -21,6 +23,9 @@ namespace GW_Devpirot.Player
 
         // [Feature] 선택된 슬롯 인덱스 (0~4 for 5 slots)
         [Networked] public int SelectedSlotIndex { get; set; }
+        
+        // 버튼 상태 추적용
+        [Networked] private NetworkButtons m_previousButtons { get; set; }
 
         // UI 갱신을 위한 델리게이트
         public delegate void OnInventoryChanged();
@@ -43,7 +48,67 @@ namespace GW_Devpirot.Player
                 {
                     SelectedSlotIndex = data.HotbarSlot - 1;
                 }
+                
+                // [Feature] 아이템 버리기 (Drop)
+                // 버튼이 아까는 안 눌렸는데 지금 눌렸는지 확인 (GetPressed)
+                if (data.buttons.IsSet(MyButtons.Drop) && !m_previousButtons.IsSet(MyButtons.Drop))
+                {
+                    DropCurrentItem();
+                }
+
+                m_previousButtons = data.buttons;
             }
+        }
+
+        private void DropCurrentItem()
+        {
+            // 인덱스 검증
+            if (SelectedSlotIndex < 0 || SelectedSlotIndex >= Items.Length) return;
+
+            var item = Items[SelectedSlotIndex];
+            if (item.IsEmpty || item.ItemID == 0) return;
+
+            // 1. 아이템 데이터 가져오기 (프리팹 확인)
+            // [Optimization] 중앙화된 DB 사용
+            if (Network.NetworkManager.Instance == null || Network.NetworkManager.Instance.ItemDatabase == null)
+            {
+                Debug.LogError("[PlayerInventory] ItemDatabase is not accessible via NetworkManager!");
+                return;
+            }
+
+            var data = Network.NetworkManager.Instance.ItemDatabase.GetItem(item.ItemID);
+            if (data == null || data.WorldPrefab == null)
+            {
+                Debug.LogWarning($"[PlayerInventory] Cannot drop item {item.ItemID}. Data or WorldPrefab missing.");
+                return;
+            }
+
+            // 2. 월드에 스폰 (플레이어 앞)
+            Vector3 spawnPos = transform.position + transform.forward * 1.5f + Vector3.up * 1.0f;
+            var obj = Runner.Spawn(data.WorldPrefab, spawnPos, Quaternion.identity);
+            
+            // 3. 물리 힘 가하기 (던지기)
+            if (obj != null)
+            {
+                var rb = obj.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.AddForce(transform.forward * 5.0f + Vector3.up * 2.0f, ForceMode.Impulse);
+                }
+            }
+
+            // 4. 인벤토리에서 차감
+            if (item.Amount > 1)
+            {
+                item.Amount--;
+                Items.Set(SelectedSlotIndex, item);
+            }
+            else
+            {
+                Items.Set(SelectedSlotIndex, InventoryItem.Empty);
+            }
+            
+            // Debug.Log($"[PlayerInventory] Dropped item {data.ItemName}");
         }
 
         public override void Render()
@@ -103,6 +168,18 @@ namespace GW_Devpirot.Player
             if (index >= 0 && index < Items.Length)
             {
                 Items.Set(index, InventoryItem.Empty);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 선택된 핫바 슬롯을 변경합니다. (UI 클릭 등)
+        /// </summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+        public void RPC_SetSelectedSlot(int slotIndex)
+        {
+            if (slotIndex >= 0 && slotIndex < m_inventorySize)
+            {
+                SelectedSlotIndex = slotIndex;
             }
         }
     }

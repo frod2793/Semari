@@ -14,12 +14,12 @@ namespace GW_Devpirot.Player
     /// </summary>
 public class NetworkCharacterBridge : NetworkBehaviour
 {
-    [Header("권한 설정 (Authority Settings)")]
+    [Header("권한 설정")]
     [Tooltip("활성화 시 참여자(Client)의 로컬 이동을 서버가 100% 신뢰하여 위치 보정을 제거합니다.")]
     [FormerlySerializedAs("EnableClientAuthority")]
     public bool EnableClientAuthority = true;
 
-    [Header("카메라 설정 (Camera Settings)")]
+    [Header("카메라 설정")]
     [SerializeField] private Transform m_cameraRoot; // 1인칭 카메라가 부착될 위치 (Head)
     [SerializeField] private float m_cameraYOffset = 1.6f; // CameraRoot가 없을 경우 기본 높이
 
@@ -138,7 +138,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     private void RPC_SetNickname(string name)
     {
-        Debug.Log($"[NetworkCharacterBridge] RPC_SetNickname Received on Server: {name} (from {Object.InputAuthority})");
+        Debug.Log($"[NetworkCharacterBridge] RPC_SetNickname 서버 수신: {name} (전송자: {Object.InputAuthority})");
         Nickname = name;
     }
 
@@ -180,19 +180,19 @@ public class NetworkCharacterBridge : NetworkBehaviour
             if (NetworkManager.Instance != null)
             {
                 string myNick = NetworkManager.Instance.LocalNickname;
-                Debug.Log($"[NetworkCharacterBridge] Spawned as InputAuthority. My Nickname is: {myNick}");
+                Debug.Log($"[NetworkCharacterBridge] 입력 권한자(InputAuthority)로 스폰됨. 내 닉네임: {myNick}");
 
                 // [Fix] 내가 호스트(StateAuthority)라면 RPC를 보낼 필요 없이 직접 값을 변경합니다.
                 // (RPC가 자기 자신에게는 실행되지 않거나, 불필요한 오버헤드일 수 있음)
                 if (HasStateAuthority)
                 {
                     Nickname = myNick;
-                    Debug.Log($"[NetworkCharacterBridge] I am Host. Nickname Set Directly: {Nickname}");
+                    Debug.Log($"[NetworkCharacterBridge] 호스트(Host)이므로 닉네임을 직접 설정: {Nickname}");
                 }
                 else
                 {
                     RPC_SetNickname(myNick);
-                    Debug.Log($"[NetworkCharacterBridge] Sending RPC_SetNickname to Host: {myNick}");
+                    Debug.Log($"[NetworkCharacterBridge] 호스트에게 RPC_SetNickname 전송: {myNick}");
                 }
             }
         }
@@ -442,7 +442,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
                 if (targetProp != null)
                 {
                     targetProp.SetValue(nt, visual);
-                    Debug.Log($"[NetworkCharacterBridge] Reflection: Interpolation Target set to {visual.name} via {targetProp.Name}");
+                    Debug.Log($"[NetworkCharacterBridge] 리플렉션: Interpolation Target을 {visual.name} (으)로 설정함 ({targetProp.Name} 사용)");
                 }
             }
             catch (System.Exception ex)
@@ -462,7 +462,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
                 string sourceName = HasInputAuthority ? "Predicted" : "Auto";
                 var value = System.Enum.Parse(enumType, sourceName);
                 prop.SetValue(nt, value);
-                Debug.Log($"[NetworkCharacterBridge] Reflection: InterpolationDataSource set to {sourceName}.");
+                Debug.Log($"[NetworkCharacterBridge] 리플렉션: InterpolationDataSource를 {sourceName} (으)로 설정함.");
             }
         }
         catch (System.Exception ex)
@@ -561,7 +561,7 @@ public class NetworkCharacterBridge : NetworkBehaviour
             if (cameraTarget == null)
             {
                 // 머리 위치 짐작 (1.6m)
-                Debug.Log("[NetworkCharacterBridge] CameraRoot not assigned. Using default offset.");
+                Debug.Log("[NetworkCharacterBridge] CameraRoot가 할당되지 않았습니다. 기본 오프셋을 사용합니다.");
                 GameObject rootObj = new GameObject("CameraRoot_Generated");
                 rootObj.transform.SetParent(transform);
                 rootObj.transform.localPosition = new Vector3(0, m_cameraYOffset, 0);
@@ -573,6 +573,8 @@ public class NetworkCharacterBridge : NetworkBehaviour
             // 2. 카메라 부착
             m_mainCamera.transform.SetParent(cameraTarget);
             m_mainCamera.transform.localPosition = Vector3.zero;
+            m_mainCamera.transform.localRotation = Quaternion.identity;
+            
             m_mainCamera.transform.localRotation = Quaternion.identity;
             
             Debug.Log($"[Sequence-6] 1인칭 카메라 부착 및 설정 완료 (Camera.main -> {cameraTarget.name})");

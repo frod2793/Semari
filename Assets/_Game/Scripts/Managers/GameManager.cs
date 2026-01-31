@@ -20,10 +20,10 @@ namespace GW_Devpirot.Managers
         private static GameManager s_instance;
         public static GameManager Instance => s_instance;
 
-        [Header("게임 설정 (Game Settings)")]
+        [Header("게임 설정")]
         [SerializeField] private float m_roundTime = 180f; // 3분
 
-        [Header("네트워크 상태 (Network State)")]
+        [Header("네트워크 상태")]
         [Networked, OnChangedRender(nameof(OnStateChanged))] 
         public GameState CurrentState { get; set; }
         

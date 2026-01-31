@@ -11,7 +11,7 @@ namespace GW_Devpirot.UI
     /// </summary>
     public class SettingsUI : MonoBehaviour
     {
-        [Header("UI 요소 (References)")]
+        [Header("UI 참조")]
         [SerializeField] private Slider m_sensitivitySlider;
         [SerializeField] private TextMeshProUGUI m_sensitivityValueText;
         [SerializeField] private Button m_closeButton;

@@ -9,10 +9,10 @@ namespace GW_Devpirot.Player
     /// </summary>
     public class PlayerInputHandler : MonoBehaviour
     {
-        [Header("이동 설정 (Movement Settings)")]
+        [Header("이동 설정")]
         [SerializeField] private bool m_analogMovement;
 
-        [Header("마우스 커서 설정 (Mouse Cursor)")]
+        [Header("마우스 커서 설정")]
         [SerializeField] private bool m_cursorLocked = true;
         [SerializeField] private bool m_cursorInputForLook = true;
 
@@ -22,6 +22,7 @@ namespace GW_Devpirot.Player
         public bool JumpInput { get; set; }
         public bool SprintInput { get; set; }
         public bool InteractInput { get; set; }
+        public bool DropInput { get; set; } // [New]
         public int HotbarInput { get; set; } // [New] 0: None, 1~5: Slot Index
         
         public bool CursorInputForLook
@@ -33,7 +34,7 @@ namespace GW_Devpirot.Player
         private PlayerInput m_playerInput;
 
         #region 유니티 생명주기 (Unity Lifecycle)
-        [Header("입력 시스템 설정 (Input System Settings)")]
+        [Header("입력 시스템 설정")]
         [SerializeField] private InputActionAsset m_inputActionAsset; // 인스펙터 할당용
 
         private void Awake()
@@ -43,7 +44,7 @@ namespace GW_Devpirot.Player
             // 컴포넌트가 없으면 동적 추가 (안전장치)
             if (m_playerInput == null)
             {
-                Debug.LogWarning("[PlayerInputHandler] PlayerInput component missing! Adding dynamically...");
+                Debug.LogWarning("[PlayerInputHandler] PlayerInput 컴포넌트가 없습니다! 동적으로 추가합니다...");
                 m_playerInput = gameObject.AddComponent<PlayerInput>();
             }
 
@@ -60,18 +61,18 @@ namespace GW_Devpirot.Player
             {
                 m_playerInput.defaultActionMap = "Player";
                 m_playerInput.SwitchCurrentActionMap("Player");
-                Debug.Log($"[PlayerInputHandler] Initialize Success. ActionAsset: {m_playerInput.actions.name}");
+                Debug.Log($"[PlayerInputHandler] 초기화 성공. ActionAsset: {m_playerInput.actions.name}");
             }
             else
             {
-                Debug.LogError("[PlayerInputHandler] CRITICAL: Input Action Asset is NOT assigned! Please assign it in Inspector.");
+                Debug.LogError("[PlayerInputHandler] ERROR: Action Asset이 할당되지 않았습니다! Inspector에서 할당해주세요.");
             }
         }
 
         private void Start()
         {
             SetCursorState(m_cursorLocked);
-            Debug.Log("[PlayerInputHandler] Start() called. Ready to receive inputs.");
+            Debug.Log("[PlayerInputHandler] Start() 호출됨. 입력 수신 대기 중.");
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -101,7 +102,7 @@ namespace GW_Devpirot.Player
         public float ViewPitch { get; private set; }
         public float ViewYaw { get; private set; }
 
-        [Header("시점 설정 (Look Settings)")]
+        [Header("시점 설정")]
         [SerializeField] private float m_lookSensitivity = 1.0f;
         [SerializeField] private float m_topClamp = 90.0f;
         [SerializeField] private float m_bottomClamp = -90.0f;
@@ -122,16 +123,23 @@ namespace GW_Devpirot.Player
                 SprintInput = m_playerInput.actions["Sprint"].IsPressed();
                 InteractInput = m_playerInput.actions["Interact"].IsPressed();
 
-                // [Feature] Hotbar Input (1-5)
-                // Note: Input System ActionMap에 "Hotbar1"..."Hotbar5"를 추가하는 것이 정석이나,
-                // 여기서는 편의상 Keyboard 클래스를 직접 폴링하여 처리합니다.
-                HotbarInput = 0;
+                // [Feature] Hotbar Input (1-5) - Accumulate
                 if (Keyboard.current.digit1Key.wasPressedThisFrame) HotbarInput = 1;
                 else if (Keyboard.current.digit2Key.wasPressedThisFrame) HotbarInput = 2;
                 else if (Keyboard.current.digit3Key.wasPressedThisFrame) HotbarInput = 3;
                 else if (Keyboard.current.digit4Key.wasPressedThisFrame) HotbarInput = 4;
                 else if (Keyboard.current.digit5Key.wasPressedThisFrame) HotbarInput = 5;
+
+                // [Feature] Drop Input (G Key) - Accumulate
+                if (Keyboard.current.gKey.wasPressedThisFrame) DropInput = true;
             }
+        }
+
+        // [Fix] Fusion OnInput에서 데이터를 가져간 후 호출하여 입력 초기화
+        public void ResetOneShotInputs()
+        {
+            HotbarInput = 0;
+            DropInput = false;
         }
 
         private void AccumulateLookInput()

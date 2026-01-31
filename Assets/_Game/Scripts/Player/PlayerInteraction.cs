@@ -12,7 +12,7 @@ namespace GW_Devpirot.Player
     /// </summary>
     public class PlayerInteraction : NetworkBehaviour
     {
-        [Header("상호작용 설정 (Interaction Settings)")]
+        [Header("상호작용 설정")]
         [SerializeField] private float m_interactionRange = 3.0f;
         [SerializeField] private LayerMask m_interactionLayer;
 
