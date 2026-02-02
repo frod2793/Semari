@@ -32,8 +32,6 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, IGravityObject
     [Header("상호작용")]
     [SerializeField] private float m_pushPower = 2.0f; // 기본 밀어내는 힘
 
-    [SerializeField] private float m_rotationSpeed = 10.0f;
-
     [Header("네트워크 설정")]
     [SerializeField] private NetworkCharacterBridge m_networkBridge;
 
@@ -112,23 +110,22 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, IGravityObject
             // 3. 몸통 회전 (Body Rotation Logic)
             if (data.Move.sqrMagnitude > k_RotationThreshold)
             {
-                Quaternion targetBodyRotation = lookRotation; 
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetBodyRotation, m_rotationSpeed * Runner.DeltaTime * k_RotationSmoothFactor);
+                // [Requirement] 이동 중일 경우, 몸통이 무조건 현재 시점 방향으로 고정
+                transform.rotation = lookRotation;
             }
             else
             {
-                // [Optimization] 불필요한 연산 최소화: 유의미한 차이가 있을 때만 회전
+                // [Requirement] 몸통과 머리의 회전 각도가 90도 이상 차이날 수 없음
+                // 90도 이상 회전시키려고 할 경우, 머리의 회전과 함께 몸통이 해당 방향으로 같이 회전
                 float currentBodyYaw = transform.rotation.eulerAngles.y;
                 float headYaw = data.yaw;
-                
-                // 간단한 A-B 체크보다 DeltaAngle이 정확하지만 비용이 있음. 
-                // 하지만 여기서는 정확도가 중요하므로 유지하되, 조건문 내부 연산은 필요할 때만 수행.
-                if (Mathf.Abs(Mathf.DeltaAngle(currentBodyYaw, headYaw)) > 90f)
+                float deltaAngle = Mathf.DeltaAngle(currentBodyYaw, headYaw);
+
+                if (Mathf.Abs(deltaAngle) > 90f)
                 {
-                     float deltaAngle = Mathf.DeltaAngle(currentBodyYaw, headYaw); // 재계산
+                     // 90도를 초과하는 만큼 몸통을 회전시켜 정해진 각도 내로 유지
                      float targetBodyYaw = headYaw - (90f * Mathf.Sign(deltaAngle));
-                     Quaternion targetRotation = Quaternion.Euler(0, targetBodyYaw, 0);
-                     transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, m_rotationSpeed * Runner.DeltaTime * k_RotationLockFactor);
+                     transform.rotation = Quaternion.Euler(0, targetBodyYaw, 0);
                 }
             }
 
@@ -226,30 +223,52 @@ public class SimpleNetworkPlayerController : NetworkBehaviour, IGravityObject
             Vector3 finalMove = moveDirection * targetSpeed;
             finalMove.y = Velocity.y; // Y축은 물리 연산된 속도 사용
             
+            // [Fix] 계산된 이동 속도를 네트워크 프로퍼티에 동기화 (Render 애니메이션용)
+            Velocity = finalMove;
+
             // CharacterController 이동
             m_controller.Move(finalMove * Runner.DeltaTime);
 
-            // 애니메이션 파라미터 업데이트
-            UpdateAnimations(targetSpeed, data.buttons.IsSet(MyButtons.Jump), IsGrounded);
+            // [Refactor] 애니메이션 업데이트는 Render()로 이동하여 프록시 동기화 지원
+            // UpdateAnimations(targetSpeed, data.buttons.IsSet(MyButtons.Jump), IsGrounded);
             
             // Store current buttons for next frame
             _prevButtons = data.buttons;
         }
     }
 
-    private void UpdateAnimations(float speed, bool jump, bool grounded)
+    public override void Render()
     {
         if (m_animator == null) return;
 
-        // 속도 (블렌드 트리용)
-        m_animator.SetFloat(m_animIDSpeed, speed);
-        m_animator.SetFloat(m_animIDMotionSpeed, 1.0f); // 기본값
+        // [기능] 프록시 클라이언트 애니메이션 동기화
+        // Networked 프로퍼티인 Velocity와 IsGrounded를 사용하여 애니메이션 상태 업데이트
+        
+        // 1. 속도 계산 (Y축 제외)
+        var flatVel = Velocity;
+        flatVel.y = 0;
+        float speed = flatVel.magnitude;
 
-        // 점프/접지 상태
-        m_animator.SetBool(m_animIDGrounded, grounded);
-        m_animator.SetBool(m_animIDJump, jump);
-        m_animator.SetBool(m_animIDFreeFall, !grounded && Velocity.y < 0);
+        // 2. 파라미터 업데이트 (Damping 적용으로 부드러운 전환)
+        // [Refine] 0.1f ~ 0.2f 정도의 dampingTime을 주어 급격한 변화 방지
+        m_animator.SetFloat(m_animIDSpeed, speed, 0.15f, Runner.DeltaTime);
+        m_animator.SetFloat(m_animIDMotionSpeed, 1.0f);
+        m_animator.SetBool(m_animIDGrounded, IsGrounded);
+        
+        // 점프 트리거 처리
+        // 현재는 'Jump' bool 파라미터가 트리거가 아닌 상태값으로 관리된다면 아래 로직으로 충분합니다.
+        // 점프 순간을 완벽하게 포착하려면 NetworkButtons를 Render에서도 조회하거나 별도의 RPC가 필요할 수 있으나,
+        // 여기서는 수평 속도와 접지 여부로 상태를 추론합니다.
+        
+        // 간단한 접근: 지면에 없고 위로 상승 중이면 점프 상태로 간주
+        bool isJumping = !IsGrounded && Velocity.y > 0.1f;
+        m_animator.SetBool(m_animIDJump, isJumping);
+        
+        // 낙하 상태 (지면에 없고 아래로 떨어지는 중)
+        m_animator.SetBool(m_animIDFreeFall, !IsGrounded && Velocity.y <= 0);
     }
+
+
 
     private void AssignAnimationIDs()
     {

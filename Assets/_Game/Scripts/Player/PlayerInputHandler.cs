@@ -135,6 +135,13 @@ namespace GW_Devpirot.Player
             }
         }
 
+        // [Fix] 초기 시점 설정을 위한 메서드
+        public void SetInitialRotation(float pitch, float yaw)
+        {
+            ViewPitch = pitch;
+            ViewYaw = yaw;
+        }
+
         // [Fix] Fusion OnInput에서 데이터를 가져간 후 호출하여 입력 초기화
         public void ResetOneShotInputs()
         {
