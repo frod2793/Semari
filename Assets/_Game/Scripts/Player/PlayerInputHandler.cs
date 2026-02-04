@@ -23,6 +23,7 @@ namespace GW_Devpirot.Player
         public bool SprintInput { get; set; }
         public bool InteractInput { get; set; }
         public bool DropInput { get; set; } // [New]
+        public bool ThrowInput { get; set; } // [New] 'T' Key
         public int HotbarInput { get; set; } // [New] 0: None, 1~5: Slot Index
         
         public bool CursorInputForLook
@@ -132,6 +133,9 @@ namespace GW_Devpirot.Player
 
                 // [Feature] Drop Input (G Key) - Accumulate
                 if (Keyboard.current.gKey.wasPressedThisFrame) DropInput = true;
+
+                // [Feature] Throw Input (T Key) - Accumulate
+                if (Keyboard.current.tKey.wasPressedThisFrame) ThrowInput = true;
             }
         }
 
@@ -147,6 +151,7 @@ namespace GW_Devpirot.Player
         {
             HotbarInput = 0;
             DropInput = false;
+            ThrowInput = false;
         }
 
         private void AccumulateLookInput()

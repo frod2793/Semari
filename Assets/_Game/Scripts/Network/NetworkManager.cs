@@ -359,6 +359,7 @@ namespace GW_Devpirot.Network
             data.buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
             data.buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
             data.buttons.Set(MyButtons.Drop, LocalInput.DropInput);
+            data.buttons.Set(MyButtons.Throw, LocalInput.ThrowInput); // [Feature] Throw Input Mapping
 
             // [기능] 카메라 회전값(Yaw/Pitch) 전송
             // PlayerInputHandler에서 누적된 회전값을 사용합니다.
