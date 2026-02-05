@@ -4364,15 +4364,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6164184881970281420, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.168
+      value: 0.2286
       objectReference: {fileID: 0}
     - target: {fileID: 6164184881970281420, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.6824
+      value: 0.8711
       objectReference: {fileID: 0}
     - target: {fileID: 6164184881970281420, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 1.149
+      value: 2.606
       objectReference: {fileID: 0}
     - target: {fileID: 6164184881970281420, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: m_LocalRotation.w
@@ -4583,7 +4583,7 @@ SceneRoots:
   - {fileID: 1377829906}
   - {fileID: 328666926}
   - {fileID: 1531033423}
-  - {fileID: 8429203056847177439}
   - {fileID: 1829961638}
   - {fileID: 637811018}
   - {fileID: 1335409236268513834}
+  - {fileID: 8429203056847177439}

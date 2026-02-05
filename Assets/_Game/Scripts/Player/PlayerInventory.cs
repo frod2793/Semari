@@ -172,6 +172,28 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
+        /// [기능]: 지정된 인덱스의 아이템 수량을 차감합니다. (서버 전용)
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_ConsumeItem(int index, int amount = 1)
+        {
+            if (index < 0 || index >= Items.Length) return;
+
+            var item = Items[index];
+            if (item.IsEmpty) return;
+
+            if (item.Amount > amount)
+            {
+                item.Amount -= amount;
+                Items.Set(index, item);
+            }
+            else
+            {
+                Items.Set(index, InventoryItem.Empty);
+            }
+        }
+
+        /// <summary>
         /// [기능]: 선택된 핫바 슬롯을 변경합니다. (UI 클릭 등)
         /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
