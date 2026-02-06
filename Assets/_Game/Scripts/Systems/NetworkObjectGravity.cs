@@ -11,33 +11,46 @@ namespace GW_Devpirot.Systems
     [RequireComponent(typeof(Rigidbody))]
     public class NetworkObjectGravity : NetworkBehaviour, IGravityObject
     {
-        [Header("Gravity Settings")]
+        #region 설정 변수 (Inspector)
+        [Header("중력 설정")]
         [Tooltip("중력 계수 (1.0 = 100%, 2.5 = 250%, 0 = 0%)")]
         [Range(0f, 5f)]
         [SerializeField] private float m_initialGravityScale = 1.0f;
 
-        [Networked] public float GravityScale { get; set; }
-
-        [Header("Fixed Gravity")]
+        [Header("고정 중력")]
         [SerializeField] private bool m_useFixedGravity = false;
         [SerializeField] private float m_fixedGravityValue = -9.81f;
+        #endregion
 
-        // IGravityObject Implementation
-        // GravityScale is Networked Property declaration above
+        #region 네트워크 프로퍼티
+        [Networked] public float GravityScale { get; set; }
+        #endregion
+
+        #region 내부 필드
+        private Rigidbody m_rigidbody;
+        #endregion
+
+        #region IGravityObject 인터페이스 구현
         public bool UseFixedGravity => m_useFixedGravity;
         public float FixedGravityValue => m_fixedGravityValue;
         public float CurrentGravity { get; private set; }
+        #endregion
 
-        private Rigidbody m_rigidbody;
-
+        #region 유니티 생명주기
         private void Awake()
         {
             m_rigidbody = GetComponent<Rigidbody>();
         }
 
+        /// <summary>
+        /// [기능]: 오브젝트가 네트워크 상에 생성될 때 호출되는 콜백입니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 주석 한글화 및 로직 구조 정리
+        /// </summary>
         public override void Spawned()
         {
-            // 개별 중력을 적용하기 위해 유니티 기본 중력 비활성화
             if (m_rigidbody != null)
             {
                 m_rigidbody.useGravity = false;
@@ -48,13 +61,21 @@ namespace GW_Devpirot.Systems
                 GravityScale = m_initialGravityScale;
             }
         }
+        #endregion
 
+        #region 네트워크 시뮬레이션
+        /// <summary>
+        /// [기능]: 고정 시간 간격으로 실행되는 네트워크 시뮬레이션 콜백입니다. 중력 가속도를 계산하여 리지드바디에 적용합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중력 계산 로직 가독성 개선 및 한글 주석 보강
+        /// </summary>
         public override void FixedUpdateNetwork()
         {
             if (m_rigidbody == null) return;
             if (GlobalPhysicsManager.Instance == null) return;
 
-            // 중력 계산
             float finalGravityY;
 
             if (m_useFixedGravity)
@@ -63,26 +84,27 @@ namespace GW_Devpirot.Systems
             }
             else
             {
-                // GlobalPhysicsManager의 CurrentGravity는 이미 (Base * GlobalScale)이 적용된 값입니다.
                 float globalGravityY = GlobalPhysicsManager.Instance.CurrentGravity;
                 finalGravityY = globalGravityY * GravityScale;
             }
             
             CurrentGravity = finalGravityY;
             
-            // 힘 적용
             Vector3 gravityForce = new Vector3(0, finalGravityY, 0);
 
-            // ForceMode.Acceleration: 질량 무시하고 가속도 적용 (F=ma에서 m 나눔)
-            // 하지만 Rigidbody.AddForce는 기본적으로 Force(질량 포함)이므로
-            // Acceleration 모드를 쓰거나, 질량을 곱해서 Force 모드를 써야 함.
-            // 물리적으로 정확하게 '중력 가속도'를 구현하려면 Acceleration이 적합.
-            
+            // ForceMode.Acceleration: 질량을 무시하고 가속도를 직접 적용합니다.
+            // 물리적으로 정확한 '중력 가속도' 구현을 위해 사용합니다.
             m_rigidbody.AddForce(gravityForce, ForceMode.Acceleration);
         }
+        #endregion
 
+        #region 공개 메서드
         /// <summary>
         /// [기능]: 런타임에 개별 중력 계수를 변경합니다. (StateAuthority 전용)
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 문서화 표준 적용
         /// </summary>
         public void SetGravityScale(float scale)
         {
@@ -92,16 +114,18 @@ namespace GW_Devpirot.Systems
             }
         }
 
-        // Legacy local setter (Deprecated or kept for local only override if needed, but removing to enforce interface usage)
-        // public void SetLocalGravityScale(float scale) ...
-
         /// <summary>
         /// [기능]: 런타임에 고정 중력 사용 여부와 값을 설정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: DevPirot Team
+        /// [수정 내용]: 문서화 표준 적용
         /// </summary>
         public void SetFixedGravity(bool useFixed, float value)
         {
             m_useFixedGravity = useFixed;
             m_fixedGravityValue = value;
         }
+        #endregion
     }
 }

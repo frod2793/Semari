@@ -9,6 +9,7 @@ namespace GW_Devpirot.Player
     /// </summary>
     public class PlayerInputHandler : MonoBehaviour
     {
+        #region 설정 변수 (Inspector)
         [Header("이동 설정")]
         [SerializeField] private bool m_analogMovement;
 
@@ -16,15 +17,24 @@ namespace GW_Devpirot.Player
         [SerializeField] private bool m_cursorLocked = true;
         [SerializeField] private bool m_cursorInputForLook = true;
 
-        // NetworkManager에서 접근 가능한 공개 프로퍼티
+        [Header("입력 시스템 설정")]
+        [SerializeField] private InputActionAsset m_inputActionAsset;
+
+        [Header("시점 설정")]
+        [SerializeField] private float m_lookSensitivity = 1.0f;
+        [SerializeField] private float m_topClamp = 90.0f;
+        [SerializeField] private float m_bottomClamp = -90.0f;
+        #endregion
+
+        #region 공개 프로퍼티
         public Vector2 MoveInput { get; set; }
         public Vector2 LookInput { get; set; }
         public bool JumpInput { get; set; }
         public bool SprintInput { get; set; }
         public bool InteractInput { get; set; }
-        public bool DropInput { get; set; } // [New]
-        public bool ThrowInput { get; set; } // [New] 'T' Key
-        public int HotbarInput { get; set; } // [New] 0: None, 1~5: Slot Index
+        public bool DropInput { get; set; }
+        public bool ThrowInput { get; set; }
+        public int HotbarInput { get; set; }
         
         public bool CursorInputForLook
         {
@@ -32,30 +42,30 @@ namespace GW_Devpirot.Player
             set => m_cursorInputForLook = value;
         }
 
+        public float ViewPitch { get; private set; }
+        public float ViewYaw { get; private set; }
+        #endregion
+
+        #region 내부 필드
         private PlayerInput m_playerInput;
+        #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
-        [Header("입력 시스템 설정")]
-        [SerializeField] private InputActionAsset m_inputActionAsset; // 인스펙터 할당용
-
+        #region 유니티 생명주기
         private void Awake()
         {
             m_playerInput = GetComponent<PlayerInput>();
             
-            // 컴포넌트가 없으면 동적 추가 (안전장치)
             if (m_playerInput == null)
             {
                 Debug.LogWarning("[PlayerInputHandler] PlayerInput 컴포넌트가 없습니다! 동적으로 추가합니다...");
                 m_playerInput = gameObject.AddComponent<PlayerInput>();
             }
 
-            // InputActionAsset 할당 및 설정 강제
             if (m_playerInput.actions == null && m_inputActionAsset != null)
             {
                 m_playerInput.actions = m_inputActionAsset;
             }
 
-            // 설정 적용 (SendMessages & Player Map)
             m_playerInput.notificationBehavior = PlayerNotifications.SendMessages;
 
             if (m_playerInput.actions != null)
@@ -76,122 +86,141 @@ namespace GW_Devpirot.Player
             Debug.Log("[PlayerInputHandler] Start() 호출됨. 입력 수신 대기 중.");
         }
 
-        private void OnApplicationFocus(bool hasFocus)
-        {
-            SetCursorState(m_cursorLocked);
-        }
-        #endregion
-
-        #region 입력 메시지 (Input Messages - SendMessages from PlayerInput)
-        // PlayerInput 컴포넌트가 SendMessages 모드일 때 자동 호출됨
-
-        public void OnMove(InputValue value)
-        {
-            MoveInput = value.Get<Vector2>();
-            // Debug.Log($"[PlayerInputHandler] OnMove: {MoveInput}");
-        }
-
-        public void OnLook(InputValue value)
-        {
-            LookInput = value.Get<Vector2>();
-            // Debug.Log($"[PlayerInputHandler] OnLook: {LookInput}");
-            
-            // Accumulate mouse input immediately
-            AccumulateLookInput();
-        }
-
-        public float ViewPitch { get; private set; }
-        public float ViewYaw { get; private set; }
-
-        [Header("시점 설정")]
-        [SerializeField] private float m_lookSensitivity = 1.0f;
-        [SerializeField] private float m_topClamp = 90.0f;
-        [SerializeField] private float m_bottomClamp = -90.0f;
-
         private void Update()
         {
             AccumulateLookInput();
             PollButtonInputs();
         }
 
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            SetCursorState(m_cursorLocked);
+        }
+        #endregion
+
+        #region 입력 콜백 (PlayerInput Messages)
+        /// <summary>
+        /// [기능]: 이동(WSAD) 입력을 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 문서화 표준 적용
+        /// </summary>
+        public void OnMove(InputValue value)
+        {
+            MoveInput = value.Get<Vector2>();
+        }
+
+        /// <summary>
+        /// [기능]: 시점(Mouse Delta) 입력을 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 문서화 표준 적용
+        /// </summary>
+        public void OnLook(InputValue value)
+        {
+            LookInput = value.Get<Vector2>();
+            AccumulateLookInput();
+        }
+        #endregion
+
+        #region 내부 메서드
+        /// <summary>
+        /// [기능]: 매 프레임 버튼 상태를 Polling 방식으로 확인하여 입력 유실을 방지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: SendMessages 방식의 버튼 유실 문제 해결을 위한 Polling 도입
+        /// </summary>
         private void PollButtonInputs()
         {
             if (m_playerInput != null && m_playerInput.actions != null)
             {
-                // [Fix] Event 방식 대신 Polling 방식으로 버튼 상태를 매 프레임 정확히 가져옴
-                // SendMessages 방식에서 가끔 Release 이벤트를 놓치는 문제 해결
                 JumpInput = m_playerInput.actions["Jump"].IsPressed();
                 SprintInput = m_playerInput.actions["Sprint"].IsPressed();
                 InteractInput = m_playerInput.actions["Interact"].IsPressed();
 
-                // [Feature] Hotbar Input (1-5) - Accumulate
                 if (Keyboard.current.digit1Key.wasPressedThisFrame) HotbarInput = 1;
                 else if (Keyboard.current.digit2Key.wasPressedThisFrame) HotbarInput = 2;
                 else if (Keyboard.current.digit3Key.wasPressedThisFrame) HotbarInput = 3;
                 else if (Keyboard.current.digit4Key.wasPressedThisFrame) HotbarInput = 4;
                 else if (Keyboard.current.digit5Key.wasPressedThisFrame) HotbarInput = 5;
 
-                // [Feature] Drop Input (G Key) - Accumulate
                 if (Keyboard.current.gKey.wasPressedThisFrame) DropInput = true;
-
-                // [Feature] Throw Input (T Key) - Accumulate
                 if (Keyboard.current.tKey.wasPressedThisFrame) ThrowInput = true;
             }
         }
 
-        // [Fix] 초기 시점 설정을 위한 메서드
-        public void SetInitialRotation(float pitch, float yaw)
-        {
-            ViewPitch = pitch;
-            ViewYaw = yaw;
-        }
-
-        // [Fix] Fusion OnInput에서 데이터를 가져간 후 호출하여 입력 초기화
-        public void ResetOneShotInputs()
-        {
-            HotbarInput = 0;
-            DropInput = false;
-            ThrowInput = false;
-        }
-
+        /// <summary>
+        /// [기능]: 마우스 델타 입력을 누적하여 현재 시점 각도(Pitch, Yaw)를 갱신합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GameSettingsManager 감도 반영 및 주석 한글화
+        /// </summary>
         private void AccumulateLookInput()
         {
-            if (LookInput.sqrMagnitude >= 1e-5f) // 임계값 낮춤
+            if (LookInput.sqrMagnitude >= 1e-5f)
             {
-                // [Feature] GameSettingsManager에서 감도 수치 반영
                 float finalSensitivity = m_lookSensitivity;
                 if (Systems.GameSettingsManager.Instance != null)
                 {
                     finalSensitivity *= Systems.GameSettingsManager.Instance.MouseSensitivity;
                 }
 
-                // Pitch (수직, X축 회전)
                 float pitchDelta = -LookInput.y * finalSensitivity;
                 float yawDelta = LookInput.x * finalSensitivity;
 
                 ViewPitch += pitchDelta;
                 ViewPitch = Mathf.Clamp(ViewPitch, m_bottomClamp, m_topClamp);
 
-                // Yaw (수평, Y축 회전)
                 ViewYaw += yawDelta;
             }
 
-            // [중요] Delta 입력으로 취급하여 사용 후 초기화
             LookInput = Vector2.zero;
         }
 
-        // Event Handlers for Values (Move/Look) are kept
-        // Button Handlers removed in favor of PollButtonInputs
-        /*
-        public void OnJump(InputValue value) { JumpInput = value.isPressed; }
-        public void OnSprint(InputValue value) { SprintInput = value.isPressed; }
-        public void OnInteract(InputValue value) { InteractInput = value.isPressed; }
-        */
-        #endregion
-
+        /// <summary>
+        /// [기능]: 마우스 커서의 잠금 상태를 제어합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 문서화 표준 적용
+        /// </summary>
         private void SetCursorState(bool newState)
         {
             Cursor.lockState = newState ? CursorLockMode.Locked : CursorLockMode.None;
         }
+        #endregion
+
+        #region 공개 메서드
+        /// <summary>
+        /// [기능]: 캐릭터 생성 시 초기 시점 회전값을 설정합니다.
+        /// [작성자]: DevPirot Team
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: DevPirot Team
+        /// [수정 내용]: 시점 초기화 로직 보완
+        /// </summary>
+        public void SetInitialRotation(float pitch, float yaw)
+        {
+            ViewPitch = pitch;
+            ViewYaw = yaw;
+        }
+
+        /// <summary>
+        /// [기능]: Fusion 네트워크 전송이 완료된 원샷 성격의 입력을 초기화합니다.
+        /// [작성자]: DevPirot Team
+        /// [수정 날짜]: 2026-02-06
+        /// [마지막 수정 작성자]: DevPirot Team
+        /// [수정 내용]: 원샷 입력 초기화 로직 분리
+        /// </summary>
+        public void ResetOneShotInputs()
+        {
+            HotbarInput = 0;
+            DropInput = false;
+            ThrowInput = false;
+        }
+        #endregion
     }
 }

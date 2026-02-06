@@ -55,7 +55,7 @@ ExportedObj/
 *.mdb
 *.opendb
 *.VC.db
-
+*.agent/
 /.utmp/
 
 /.plastic/
