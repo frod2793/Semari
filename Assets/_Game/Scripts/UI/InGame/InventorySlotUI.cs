@@ -8,16 +8,24 @@ namespace GW_Devpirot.UI
     /// <summary>
     /// [기능]: 인벤토리의 개별 슬롯 UI를 관리합니다.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-02-11
+    /// [마지막 수정 작성자]: Antigravity
+    /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class InventorySlotUI : MonoBehaviour
     {
-        [Header("UI 참조 (UI References)")]
+        #region UI 참조 (Inspector)
         [SerializeField] private Image m_iconImage;
         [SerializeField] private TextMeshProUGUI m_amountText;
         [SerializeField] private Button m_slotButton;
+        #endregion
 
+        #region 내부 필드 (Private Fields)
         private int m_slotIndex;
         private InventoryUI m_owner;
+        #endregion
+
+        #region 공개 메서드 (Public Methods)
 
         public void Initialize(int index, InventoryUI owner)
         {
@@ -62,5 +70,6 @@ namespace GW_Devpirot.UI
                 m_slotButton.image.color = isSelected ? Color.yellow : Color.white;
             }
         }
+        #endregion
     }
 }

@@ -97,45 +97,35 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 네트워크 시뮬레이션
+        #region 네트워크 시뮬레이션 (Network Simulation)
         /// <summary>
         /// [기능]: 고정 시간 간격으로 실행되는 네트워크 시뮬레이션 콜백입니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: POCO 기반 이동 로직 연동
         /// </summary>
         public override void FixedUpdateNetwork()
         {
             if (GetInput(out NetworkInputData data))
             {
                 ProcessMovement(data);
-                m_prevButtons = data.buttons;
+                m_prevButtons = data.Buttons;
             }
         }
 
         /// <summary>
         /// [기능]: 입력 데이터를 바탕으로 이동 및 물리 로직을 처리합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: PlayerMovementLogic 클래스를 활용하도록 리팩토링
         /// </summary>
         private void ProcessMovement(NetworkInputData data)
         {
             // 1. 회전 처리
-            Quaternion lookRotation = Quaternion.Euler(0, data.yaw, 0);
+            Quaternion lookRotation = Quaternion.Euler(0, data.Yaw, 0);
             HandleRotation(data, lookRotation);
 
             // 2. 물리 계수 업데이트 (GlobalPhysicsManager 연동)
             float currentGravity = m_baseGravity;
-            float currentJumpHeight = m_jumpHeight;
             float speedMultiplier = 1.0f;
 
             if (m_physicsManager != null && m_physicsManager.Object.IsValid)
             {
                 currentGravity = m_physicsManager.CurrentGravity;
-                currentJumpHeight = m_physicsManager.JumpHeight;
                 speedMultiplier = m_physicsManager.GlobalSpeedMultiplier;
             }
 
@@ -148,7 +138,7 @@ namespace GW_Devpirot.Player
             CurrentGravity = currentGravity;
 
             // 4. 이동 속도 결정
-            float targetSpeed = data.buttons.IsSet(MyButtons.Sprint) ? m_sprintSpeed : m_moveSpeed;
+            float targetSpeed = data.Buttons.IsSet(MyButtons.Sprint) ? m_sprintSpeed : m_moveSpeed;
             targetSpeed *= speedMultiplier;
             if (data.Move == Vector2.zero) targetSpeed = 0.0f;
 
@@ -159,9 +149,8 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (IsGrounded && data.buttons.WasPressed(m_prevButtons, MyButtons.Jump))
+            if (IsGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump))
             {
-                // 점프 높이는 캐릭터 키만큼 설정하는 기존 정책 유지
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_controller.height, currentGravity);
                 IsGrounded = false;
             }
@@ -180,10 +169,6 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 입력 Yaw 값 또는 이동 방향에 따라 캐릭터의 배향을 설정합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 초기 구현
         /// </summary>
         private void HandleRotation(NetworkInputData data, Quaternion lookRotation)
         {
@@ -193,10 +178,11 @@ namespace GW_Devpirot.Player
             }
             else
             {
-                float targetYaw = m_movementLogic.CalculateBodyRotation(transform.rotation.eulerAngles.y, data.yaw);
+                float targetYaw = m_movementLogic.CalculateBodyRotation(transform.rotation.eulerAngles.y, data.Yaw);
                 transform.rotation = Quaternion.Euler(0, targetYaw, 0);
             }
         }
+
 
         /// <summary>
         /// [기능]: CharacterController의 접지 상태와 추가적인 레이캐스트 검사를 통해 접지 여부를 판정합니다.

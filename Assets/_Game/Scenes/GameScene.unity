@@ -1400,7 +1400,6 @@ GameObject:
   - component: {fileID: 696493671}
   - component: {fileID: 696493674}
   - component: {fileID: 696493673}
-  - component: {fileID: 696493672}
   m_Layer: 5
   m_Name: Setting Penal
   m_TagString: Untagged
@@ -1431,21 +1430,6 @@ RectTransform:
   m_AnchoredPosition: {x: -1.8004, y: 1.8004}
   m_SizeDelta: {x: 971.1804, y: 971.1804}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &696493672
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 696493670}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5c48e342e3b9e494685d2b0e5e4c7c7f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.UI.SettingsUI
-  m_sensitivitySlider: {fileID: 1120442110}
-  m_sensitivityValueText: {fileID: 1245151492}
-  m_closeButton: {fileID: 2053459546}
 --- !u!114 &696493673
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2536,6 +2520,7 @@ GameObject:
   - component: {fileID: 1377829906}
   - component: {fileID: 1377829905}
   - component: {fileID: 1377829907}
+  - component: {fileID: 1377829908}
   m_Layer: 0
   m_Name: '[-UIManager-]'
   m_TagString: Untagged
@@ -2552,16 +2537,16 @@ MonoBehaviour:
   m_GameObject: {fileID: 1377829904}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4f2554e0db219d94596e947f8fbe74eb, type: 3}
+  m_Script: {fileID: 11500000, guid: b503ebf8bd8ac48f696e1aac836a9203, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InGameUIManager
   m_playerListPanel: {fileID: 481266282}
   m_playerListContent: {fileID: 1818514596}
-  m_playerListItemPrefab: {fileID: 3877756081274312527, guid: 2bc42ab0748f96d409aa35f050ee898e, type: 3}
+  m_playerListItemPrefab: {fileID: 3361927321716430642, guid: 26045e95b93285e40bdde4e2a2ae6c3e, type: 3}
   m_leaveButton: {fileID: 2131621804}
   m_toggleListButton: {fileID: 1507089014}
   m_settingsButton: {fileID: 1175587305}
-  m_settingsUI: {fileID: 696493672}
+  m_settingsUI: {fileID: 1377829908}
 --- !u!4 &1377829906
 Transform:
   m_ObjectHideFlags: 0
@@ -2592,6 +2577,22 @@ MonoBehaviour:
   m_slotPrefab: {fileID: 744279508843811047, guid: ff2a6484a1c50cf4d99742a6c67ccd40, type: 3}
   m_slotParent: {fileID: 1353895264}
   m_mainPanel: {fileID: 1679519264}
+--- !u!114 &1377829908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1377829904}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f5d3f9f20a224d6b9e41565742ccc6f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.UI.SettingsView
+  m_sensitivitySlider: {fileID: 1120442110}
+  m_sensitivityValueText: {fileID: 1245151492}
+  m_closeButton: {fileID: 2053459546}
+  m_settingPanel: {fileID: 696493670}
 --- !u!1 &1451502197
 GameObject:
   m_ObjectHideFlags: 0

@@ -30,7 +30,10 @@ Assets/
 │   ├── Scripts/            # 📜 게임 로직 스크립트 (C#)
 │   │   ├── Network/        # 🌐 네트워크 관련 (Manager, Spawner 등)
 │   │   ├── Player/         # 👤 플레이어 로직 (Bridge, NameDisplay 등)
-│   │   └── UI/             # 🖼️ UI 스크립트 (InGame, Lobby, Room 등)
+│   │   ├── UI/             # 🖼️ UI 스크립트 (MVVM 아키텍처 적용)
+│   │   │   ├── Lobby/      # 로비 UI (Model, ViewModel, View)
+│   │   │   ├── InGame/     # 인게임 UI (Model, ViewModel, View)
+│   │   │   └── SettingsUI/ # 설정 UI (Model, ViewModel, View)
 │   └── Settings/           # ⚙️ 게임 설정 및 Scriptable Object
 │
 ├── Plugins/                # 🧩 외부 플러그인 (수정 금지)
@@ -60,6 +63,10 @@ Assets/
 
 #### 아키텍처 및 패턴 (Architecture & Patterns)
 *   **SOLID 원칙 준수**: 특히 단일 책임 원칙(SRP)을 지켜 클래스가 비대해지는 것을 방지합니다.
+*   **MVVM 패턴**: UI 개발 시 **MVVM(Model-View-ViewModel)** 패턴을 사용하여 뷰와 로직을 완전히 분리합니다.
+    *   **Model**: 순수 데이터 클래스 (Unity API 의존성 없음).
+    *   **ViewModel**: 상태와 명령 관리 (View가 구독하는 이벤트 중심).
+    *   **View**: `MonoBehaviour` 상속, 시각화 및 사용자 입력 전달만 수행.
 *   **비동기 처리**: Unity Coroutine 대신 **`UniTask`**를 적극 활용합니다. (`async void` 사용 금지 -> `async UniTaskVoid`)
 *   **트위닝**: 움직임 제어 시 **`DOTween`**을 사용합니다.
 *   **최적화**: `Update` 루프 내 메모리 할당(new), Boxing, LINQ 사용을 엄격히 지양합니다 (Zero Allocation).

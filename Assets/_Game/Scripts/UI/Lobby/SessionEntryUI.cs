@@ -8,6 +8,9 @@ namespace GW_Devpirot.UI
     /// <summary>
     /// [기능]: 세션 목록의 개별 방 정보를 표시하고 입장 버튼 기능을 제공하는 UI 클래스입니다.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-02-11
+    /// [마지막 수정 작성자]: Antigravity
+    /// [수정 내용]: README 규칙에 따른 주석 업데이트
     /// </summary>
 public class SessionEntryUI : MonoBehaviour
 {

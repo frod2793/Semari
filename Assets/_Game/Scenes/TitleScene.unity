@@ -1907,7 +1907,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 525963746}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f54413b7c566184478c76b93fcfa06ee, type: 3}
+  m_Script: {fileID: 11500000, guid: 32085069fb61f491eaba486580489460, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyUI
   m_matchingButton: {fileID: 472828240}
@@ -1922,12 +1922,12 @@ MonoBehaviour:
   m_loadingPanel: {fileID: 227504344}
   m_settingsUI: {fileID: 0}
   m_loadingText: {fileID: 943501671}
-  m_sessionListContent: {fileID: 987506091}
-  m_sessionEntryPrefab: {fileID: 7497371043521689606, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
-  m_closeListButton: {fileID: 1802873222}
+  m_sessionListContent: {fileID: 0}
+  m_sessionEntryPrefab: {fileID: 0}
+  m_closeListButton: {fileID: 0}
   m_roomNameInput: {fileID: 1102089614}
-  m_confirmCreateButton: {fileID: 171992501}
-  m_cancelCreateButton: {fileID: 893842898}
+  m_confirmCreateButton: {fileID: 0}
+  m_cancelCreateButton: {fileID: 0}
   m_nicknameInput: {fileID: 1174859236}
 --- !u!4 &525963748
 Transform:
