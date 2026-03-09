@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 5523edeaa30a9ec4b9b92cbb0206df15
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.3
+  assetPath: Assets/DecalCollider/Renderers/Built-In.unitypackage
+  uploadId: 853240

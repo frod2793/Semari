@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: b3ec9005500947a468692ea77c72585f
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.3
+  assetPath: Assets/DecalCollider/Examples/Material/Country/Australia.mat
+  uploadId: 853240
