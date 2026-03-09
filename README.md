@@ -21,17 +21,26 @@
 ```text
 Assets/
 ├── _Game/                  # 🏠 프로젝트 고유 리소스 (팀 작업 공간)
+│   ├── Animations/         # 🕺 애니메이션 파일
 │   ├── Art/                # 🎨 아트 리소스 (폰트, 텍스처, 스프라이트)
-│   ├── Docs/               # 📄 프로젝트 문서
-│   ├── Input/              # 🎮 Input System 액션
+│   ├── Docs/               # 📄 프로젝트 문서 (진행 상황, 기획서)
+│   ├── Input/              # 🎮 Input System 액션 (.inputactions, .cs)
 │   ├── Prefabs/            # 🧱 게임 프리팹 (플레이어, UI 등)
 │   ├── Resources/          # 🔄 동적 로드용 리소스
 │   ├── Scenes/             # 🎬 게임 씬 파일
-│   ├── Scripts/            # 📜 게임 로직 스크립트 (C#)
+│   ├── Scripts/            # 📜 게임 로직 (00~99 인덱싱 폴더)
+│   │   ├── 00_Systems/
+│   │   ├── 01_Managers/
+│   │   ├── 02_Network/
+│   │   ├── 03_Player/
+│   │   └── ...
 │   └── Settings/           # ⚙ 게임 설정 및 Scriptable Object
 │
-├── Plugins/                # 🧩 외부 플러그인 (수정 금지)
-└── Photon/                 # 🌐 Photon Fusion SDK
+└── ThirdParty/             # 🧩 외부 플러그인 및 에셋 (수정 금지)
+    ├── DecalCollider/
+    ├── Photon/             # 🌐 Photon Fusion SDK
+    ├── TextMesh Pro/
+    └── vHierarchy/
 ```
 
 ---

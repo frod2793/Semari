@@ -81,16 +81,16 @@ MonoBehaviour:
   m_moveSpeed: 4
   m_sprintSpeed: 7
   m_jumpHeight: 1
-  m_gravity: -15
-  m_localGravityScale: 1
+  m_baseGravity: -15
+  m_initialGravityScale: 1
+  m_useFixedGravity: 0
+  m_fixedGravityValue: -9.81
   m_groundLayer:
     serializedVersion: 2
     m_Bits: 8
-  m_useFixedGravity: 0
-  m_fixedGravityValue: -9.81
   m_pushPower: 2
-  m_rotationSpeed: 10
   m_networkBridge: {fileID: 7297148514234650017}
+  _GravityScale: 0
 --- !u!114 &4950340073839656188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -125,13 +125,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8985cf09eabb23845857358080db2297, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInputHandler
-  m_analogMovement: 0
-  m_cursorLocked: 1
-  m_cursorInputForLook: 1
-  m_inputActionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_lookSensitivity: 1
   m_topClamp: 90
   m_bottomClamp: -90
+  m_cursorLocked: 1
+  m_inputActionAsset: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!114 &7297148514234650017
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -144,9 +142,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a7ef09d2f5cb5d449fdbc2d0a683496, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
-  EnableClientAuthority: 1
+  m_enableClientAuthority: 1
   m_cameraRoot: {fileID: 8808465284475074598}
   m_cameraYOffset: 1.6
+  m_headBone: {fileID: 0}
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedYaw: 0
   _UseClientAuth:

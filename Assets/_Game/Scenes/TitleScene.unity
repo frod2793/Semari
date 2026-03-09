@@ -1391,71 +1391,6 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 7187051854934061887, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
   m_PrefabInstance: {fileID: 8043690981267581766}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &368476461
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 368476465}
-  - component: {fileID: 368476464}
-  - component: {fileID: 368476466}
-  m_Layer: 0
-  m_Name: '[NetworkSystem]'
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &368476464
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 368476461}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b6ddcab7b5f93b418c5faabc5aaf8b0, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NetworkManager
-  m_playerInfoPrefab:
-    RawGuidValue: ed3fb3b672808e54393120b18cd6eac9
---- !u!4 &368476465
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 368476461}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &368476466
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 368476461}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
-  SortKey: 3309887658
-  ObjectInterest: 1
-  Flags: 262145
-  NestedObjects: []
-  NetworkedBehaviours: []
-  ForceRemoteRenderTimeframe: 0
 --- !u!1 &393646966
 GameObject:
   m_ObjectHideFlags: 0
@@ -1972,25 +1907,27 @@ MonoBehaviour:
   m_GameObject: {fileID: 525963746}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f54413b7c566184478c76b93fcfa06ee, type: 3}
+  m_Script: {fileID: 11500000, guid: 32085069fb61f491eaba486580489460, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyUI
   m_matchingButton: {fileID: 472828240}
   m_hostButton: {fileID: 188960804}
   m_roomListButton: {fileID: 1542308992}
   m_createRoomButton: {fileID: 239662030}
+  m_settingsButton: {fileID: 0}
   m_mainPanel: {fileID: 532813138}
   m_roomListPanel: {fileID: 840208452}
   m_createRoomPanel: {fileID: 2066037808}
   m_waitingRoomPanel: {fileID: 1265048069}
   m_loadingPanel: {fileID: 227504344}
+  m_settingsUI: {fileID: 0}
   m_loadingText: {fileID: 943501671}
-  m_sessionListContent: {fileID: 987506091}
-  m_sessionEntryPrefab: {fileID: 7497371043521689606, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
-  m_closeListButton: {fileID: 1802873222}
+  m_sessionListContent: {fileID: 0}
+  m_sessionEntryPrefab: {fileID: 0}
+  m_closeListButton: {fileID: 0}
   m_roomNameInput: {fileID: 1102089614}
-  m_confirmCreateButton: {fileID: 171992501}
-  m_cancelCreateButton: {fileID: 893842898}
+  m_confirmCreateButton: {fileID: 0}
+  m_cancelCreateButton: {fileID: 0}
   m_nicknameInput: {fileID: 1174859236}
 --- !u!4 &525963748
 Transform:
@@ -6234,6 +6171,67 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2066037808}
   m_CullTransparentMesh: 1
+--- !u!1001 &4498088874214184093
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5827332631615390131, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: SortKey
+      value: 861603182
+      objectReference: {fileID: 0}
+    - target: {fileID: 7748417308961040367, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_Name
+      value: '[NetworkSystem]'
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
 --- !u!1001 &5678583392357534925
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6444,4 +6442,4 @@ SceneRoots:
   - {fileID: 1604814401}
   - {fileID: 982085740}
   - {fileID: 525963748}
-  - {fileID: 368476465}
+  - {fileID: 4498088874214184093}

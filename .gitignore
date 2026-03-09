@@ -55,7 +55,7 @@ ExportedObj/
 *.mdb
 *.opendb
 *.VC.db
-
+*.agent/
 /.utmp/
 
 /.plastic/
@@ -85,3 +85,8 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
 # End of https://www.toptal.com/developers/gitignore/api/unity
+
+# Agent related files
+.agents/
+.continue/
+AGENTS.md
