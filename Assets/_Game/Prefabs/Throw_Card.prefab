@@ -142,7 +142,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   m_flyingGraphic: {fileID: 5038900886833783482}
-  m_decalGraphic: {fileID: 0}
+  m_decalGraphic: {fileID: 8973011880840658282, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
   m_decalSpriteRenderer: {fileID: 8697653853083986052}
   m_cardMeshRenderer: {fileID: 188600385390138199}
   m_flyingCollider: {fileID: 1556493561500998262}

@@ -8,9 +8,8 @@ namespace GW_Devpirot.Player
 {
     /// <summary>
     /// [기능]: 플레이어의 이모지 카드 투척 기능을 제어합니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
+    /// [작성자]: 윤승종 
     /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
     /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
     /// </summary>
     public class PlayerEmojiController : NetworkBehaviour

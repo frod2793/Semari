@@ -10,7 +10,6 @@ namespace GW_Devpirot.UI
     /// [기능]: 플레이어 로컬 인벤토리 데이터를 UI로 시각화합니다.
     /// [작성자]: 윤승종
     /// [수정 날짜]: 2026-02-11
-    /// [마지막 수정 작성자]: Antigravity
     /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class InventoryUI : MonoBehaviour
