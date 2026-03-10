@@ -123,13 +123,13 @@ namespace GW_Devpirot.Player
                 Items.Set(SelectedSlotIndex, InventoryItem.Empty);
             }
         }
-        #endregion
-
-        #region RPC (Remote Procedure Calls)
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_TryAddItem(int itemId, int amount)
+        /// <summary>
+        /// [설명]: 서버에서 직접 인벤토리에 아이템을 추가합니다 (RPC 오버헤드 없이 직접 호출용).
+        /// </summary>
+        public void Internal_AddItem(int itemId, int amount)
         {
-            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}");
+            if (itemId <= 0) return;
+            
             // 기존 스택 확인
             for (int i = 0; i < Items.Length; i++)
             {
@@ -141,7 +141,7 @@ namespace GW_Devpirot.Player
                     return;
                 }
             }
-
+        
             // 빈 공간 확인
             for (int i = 0; i < Items.Length; i++)
             {
@@ -151,8 +151,16 @@ namespace GW_Devpirot.Player
                     return;
                 }
             }
+        }
+        #endregion
 
-            Debug.LogWarning("[PlayerInventory] 인벤토리가 가득 찼습니다.");
+        #region RPC (Remote Procedure Calls)
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_TryAddItem(int itemId, int amount)
+        {
+            if (itemId <= 0) return;
+            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}");
+            Internal_AddItem(itemId, amount);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

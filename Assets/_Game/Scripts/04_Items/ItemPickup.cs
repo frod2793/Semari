@@ -62,20 +62,31 @@ namespace GW_Devpirot.Items
 
         /// <summary>
         /// [설명]: 아이템을 수집하고 월드에서 제거하기 위한 RPC 호출입니다.
+        /// [V27]: 클라이언트 동기화 지연을 100% 차단하기 위해 서버가 직접 호출자를 식별하고 아이템을 지급합니다.
         /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_Collect()
+        public void RPC_Collect(RpcInfo info = default)
         {
-            // 서버에서 객체 제거
-            string itemName = "Unknown";
-            ItemData data = ItemData;
-            if (data != null)
+            // 1. 발신자(플레이어) 식별
+            var playerObj = Runner.GetPlayerObject(info.Source);
+            if (playerObj != null && playerObj.TryGetComponent(out GW_Devpirot.Player.PlayerInventory inventory))
             {
-                itemName = data.ItemName;
+                // 2. 서버가 들고 있는 확실한 ItemID를 직접 주입 (클라이언트 0번 전달 이슈 차단)
+                // [V30]: ItemID 멤버 대신 ItemData 프로퍼티를 통해 폴백 데이터(m_itemData)까지 포함하여 ID를 가져옵니다.
+                int finalID = (ItemData != null) ? ItemData.ID : ItemID;
+
+                if (finalID != 0)
+                {
+                    inventory.Internal_AddItem(finalID, m_amount);
+                    Debug.Log($"[ItemPickup] 서버 권위적 수집 및 지급 완료: Player={info.Source}, ItemID={finalID} (Data: {(ItemData != null ? ItemData.ItemName : "None")})");
+                }
+                else
+                {
+                    Debug.LogError($"[ItemPickup] ItemID가 0이어서 지급에 실패했습니다! (Object: {gameObject.name})");
+                }
             }
 
-            Debug.Log($"[ItemPickup] 아이템 수집 트리거: {itemName}, ID={ItemID}, Amount={m_amount}");
-            
+            // 3. 월드에서 제거
             if (Object != null && Object.IsValid)
             {
                 Runner.Despawn(Object);

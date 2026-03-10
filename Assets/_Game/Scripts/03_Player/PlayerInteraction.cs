@@ -79,7 +79,6 @@ namespace GW_Devpirot.Player
                 if (pickup != null)
                 {
                     Debug.Log($"[상호작용] 아이템 발견: {pickup.ItemData.ItemName} (Distance: {hit.distance})");
-                    m_inventory.RPC_TryAddItem(pickup.ItemData.ID, pickup.Amount);
                     pickup.RPC_Collect();
                     
                     // 아이템 수집 후 서버 흐름에 의해 Despawn되므로 로컬 콜라이더 비활성화는 불필요합니다.
@@ -99,7 +98,6 @@ namespace GW_Devpirot.Player
                 if (pickup != null)
                 {
                     Debug.Log($"[상호작용] Fallback 탐색으로 아이템 발견: {pickup.ItemData.ItemName}");
-                    m_inventory.RPC_TryAddItem(pickup.ItemData.ID, pickup.Amount);
                     pickup.RPC_Collect();
                     GW_Devpirot.UI.InteractionUI.Instance.Hide();
                     m_lastDetectedPickup = null;

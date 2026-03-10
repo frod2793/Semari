@@ -333,11 +333,7 @@ namespace GW_Devpirot.Network
 
             // 핫바 슬롯
             data.HotbarSlot = LocalInput.HotbarInput;
-
-            // 디버그: 입력 데이터 현재 상태 로깅 (진단용)
-            #if UNITY_EDITOR
-            Debug.Log($"[NetInput] Move={data.Move} Jump={data.Buttons.IsSet(MyButtons.Jump)} Sprint={data.Buttons.IsSet(MyButtons.Sprint)} Interact={data.Buttons.IsSet(MyButtons.Interact)} Drop={data.Buttons.IsSet(MyButtons.Drop)} Throw={data.Buttons.IsSet(MyButtons.Throw)} Yaw={data.Yaw} Pitch={data.Pitch} ClientPos={data.ClientPos} Hotbar={data.HotbarSlot}");
-            #endif
+            
         }
 
         #endregion

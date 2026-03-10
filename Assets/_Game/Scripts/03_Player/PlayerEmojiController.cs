@@ -94,12 +94,19 @@ namespace GW_Devpirot.Player
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
 
-            // [New]: 투사체 생성 시 onBeforeSpawn 콜백을 통해 데이터를 초기화합니다.
+            // [New]: 투사체 생성 시 onBeforeSpawn 콜백을 통해 데이터를 초기화합니다 (v26: ItemPickup ID도 함께 할당)
             NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) => 
             {
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(card.ID);
+                }
+
+                // [V30]: ItemPickup이 자식 오브젝트(예: world_card)에 있을 수 있으므로 InChildren으로 탐색합니다.
+                var pickup = obj.GetComponentInChildren<ItemPickup>(true);
+                if (pickup != null)
+                {
+                    pickup.SetItemID(card.ID);
                 }
             });
             

@@ -18,7 +18,7 @@ namespace GW_Devpirot.Projectiles
         #region 에디터 설정
         [Header("물리 설정")]
         [SerializeField, Tooltip("벽에 파고들지 않도록 띄우는 거리")] 
-        private float m_stickOffset = 0.01f; 
+        private float m_stickOffset = 0.001f; 
 
         [SerializeField, Tooltip("충돌 검사 레이어")]
         private LayerMask m_collisionLayer;
@@ -27,28 +27,26 @@ namespace GW_Devpirot.Projectiles
         [SerializeField, Tooltip("비행 중인 3D 모델 오브젝트")]
         private GameObject m_flyingGraphic;
         
-        [SerializeField, Tooltip("부착된 후의 데칼/스프라이트 오브젝트")]
+        [SerializeField, Tooltip("부착된 데칼 그래픽 (신규 Decal_card 프리팹용)")]
         private GameObject m_decalGraphic;
+
+        [SerializeField, Tooltip("데칼용 이모지 스프라이트 렌더러")]
+        private SpriteRenderer m_decalSpriteRenderer;
 
         [SerializeField, Tooltip("비행 중인 카드 메쉬 렌더러 (매테리얼 교체용)")]
         private MeshRenderer m_cardMeshRenderer;
 
-        [SerializeField, Tooltip("부착된 데칼 스프라이트 렌더러")]
-        private SpriteRenderer m_decalSpriteRenderer;
-
         [Header("콜라이더 설정")]
         [SerializeField, Tooltip("비행 중 사용될 메인 콜라이더")]
         private Collider m_flyingCollider;
-
-        [SerializeField, Tooltip("부착 시 사용될 서드파티 데칼 콜라이더")]
-        private DecalCollider.Runtime.DecalCollider m_decalCollider;
         #endregion
 
         #region 프로퍼티
         /// <summary>
         /// [설명]: 카드가 표면에 부착된 상태인지 여부를 동기화합니다.
         /// </summary>
-        [Networked] private NetworkBool IsStuck { get; set; }
+        [Networked] 
+        private NetworkBool IsStuck { get; set; }
 
         /// <summary>
         /// [설명]: 현재 발사된 투사체의 아이템 ID를 동기화합니다.
@@ -61,6 +59,11 @@ namespace GW_Devpirot.Projectiles
         /// [설명]: 리지드바디 컴포넌트 캐시입니다.
         /// </summary>
         private Rigidbody m_rb;
+
+        /// <summary>
+        /// [설명]: 부착 후 데칼 생성이 한 번 완료되었는지 확인하는 최적화 추적 플래그입니다.
+        /// </summary>
+        private bool m_isDecalGenerated = false;
         #endregion
 
         #region 초기화
@@ -84,7 +87,6 @@ namespace GW_Devpirot.Projectiles
 
             // [Fix]: 퓨전 오브젝트 풀링 시 콜라이더 상태 초기화
             if (m_flyingCollider != null) m_flyingCollider.enabled = !IsStuck;
-            if (m_decalCollider != null) m_decalCollider.enabled = IsStuck;
 
             // [Safety] 충돌 레이어가 'Nothing'인 경우 'Everything'으로 강제 설정하여 오동작 방지
             if (m_collisionLayer.value == 0)
@@ -112,13 +114,13 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         public override void Render()
         {
-            // 물리 상태 동기화 (isKinematic 상태가 IsStuck과 불일치할 경우 갱신)
+            // 물리 상태 동기화 (isKinematic 상태가 IsStuck과 불일치할 경우 갱신 - v29: Render에서 직접 관리)
             if (m_rb != null && m_rb.isKinematic != IsStuck)
             {
                 SetStuckState(IsStuck);
             }
 
-            // 시각적 동기화
+            // 시각적 상태 갱신 (마테리얼 등)
             UpdateVisuals();
         }
 
@@ -131,14 +133,7 @@ namespace GW_Devpirot.Projectiles
             if (collision == null) return;
             if (!HasStateAuthority || IsStuck) return;
 
-            // [Filter 1] 플레이어 자신 또는 다른 플레이어 무시
-            if (collision.gameObject.CompareTag("Player")) return;
-
-            // [Filter 2] 트리거 콜라이더 무시 (공중에 배치된 보이지 않는 트리거 방지)
-            if (collision.collider != null && collision.collider.isTrigger) return;
-
-            // [Filter 3] 충돌 레이어 확인
-            if (((1 << collision.gameObject.layer) & m_collisionLayer) == 0) return;
+            if (!IsValidCollision(collision)) return;
 
             // [New] 부착 한도 체크: 이미 많은 카드가 부착되어 있다면 파괴 처리
             if (CheckExceedsLimit())
@@ -148,89 +143,40 @@ namespace GW_Devpirot.Projectiles
                 return;
             }
 
-            Debug.Log($"[EmojiProjectile] 충돌 감지! 대상: {collision.gameObject.name} (Layer: {collision.gameObject.layer})");
+            Debug.Log($"[EmojiProjectile] 충돌 감지! 대상: {collision.gameObject.name}");
 
-            // 부착 처리
+            // 위치 및 회전 보정 (v28: 메서드 추출)
+            AdjustAlignmentToSurface(collision);
+
+            // 부착 처리 (StateAuthority가 IsStuck을 true로 만들면 OnStuckChanged가 트리거됨)
             IsStuck = true;
-
-            // 위치 및 회전 보정 (전단지 스타일)
-            if (collision.contactCount > 0)
-            {
-                ContactPoint contact = collision.contacts[0];
-                Vector3 surfaceNormal = contact.normal;
-
-                // [Action] 위치 설정 (표면 법선 방향으로 극미량만 띄움 - Z-fighting 방지)
-                transform.position = contact.point + (surfaceNormal * m_stickOffset);
-
-                // [Action] 회전 설정 (Forward를 벽면 방향(-Normal)으로 설정)
-                // 이를 통해 DecalCollider의 ProjectionDirection.Forward가 벽을 정확히 바라보게 함
-                // 바닥/천장 등 수직 면에서도 회전이 깨지지 않도록 보조 Up 벡터를 동적 선택합니다.
-                Vector3 secondaryUp = Mathf.Abs(Vector3.Dot(surfaceNormal, Vector3.up)) > 0.99f ? Vector3.forward : Vector3.up;
-                transform.rotation = Quaternion.LookRotation(-surfaceNormal, secondaryUp);
-
-                // [Parenting] 충돌 대상을 부모로 설정 (동적 오브젝트 대응 및 위치 고정)
-                // worldPositionStays를 true로 설정하여 월드 스케일/회전/위치를 유지하며 부모에 귀속시킵니다.
-                if (collision.transform != null)
-                {
-                    transform.SetParent(collision.transform, true);
-                }
-
-                // [New]: 서드파티 데칼 콜라이더 리빌드
-                if (m_decalCollider != null)
-                {
-                    // [Optimization]: 정확한 대상 필터링 적용 (다른 벽으로의 번짐 방지)
-                    // 충돌한 구체적인 Collider가 있는 오브젝트를 필터로 지정
-                    m_decalCollider.targetObjectFilter = collision.collider.gameObject;
-                    m_decalCollider.wrapMask = (1 << collision.collider.gameObject.layer);
-                    m_decalCollider.RebuildSafe();
-                }
-            }
-
-            SetStuckState(true);
-
-            // [Sync]: 부착 성공 즉시 아이템 ID 주입
-            var stuckPickup = GetComponent<ItemPickup>();
-            if (stuckPickup != null) stuckPickup.SetItemID(CardItemID);
         }
         #endregion
 
         #region 내부 로직
         /// <summary>
-        /// [설명]: 현재 상태(IsStuck)와 데이터(CardItemID)에 맞춰 시각적 요소를 갱신합니다.
+        /// [설명]: 카드의 시각적 상태(비행/부착)와 데칼 이미지를 업데이트합니다.
         /// </summary>
         private void UpdateVisuals()
         {
             if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!IsStuck);
             if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
 
-            // 데이터베이스에서 카드 정보 로드
-            if (NetworkManager.Instance != null && NetworkManager.Instance.ItemDatabase != null)
-            {
-                ItemData itemData = NetworkManager.Instance.ItemDatabase.GetItem(CardItemID);
-                if (itemData != null && itemData is EmojiCardData emojiData)
-                {
-                    // 비행 중 3D 메쉬 매테리얼 적용
-                    if (!IsStuck && m_cardMeshRenderer != null && emojiData.CardMeshMaterial != null)
-                    {
-                        m_cardMeshRenderer.sharedMaterial = emojiData.CardMeshMaterial;
-                    }
-                    
-                    // 부착 후 데칼 스프라이트 적용
-                    if (IsStuck && m_decalSpriteRenderer != null && emojiData.DecalSprite != null)
-                    {
-                        m_decalSpriteRenderer.sprite = emojiData.DecalSprite;
-                        m_decalSpriteRenderer.transform.localScale = Vector3.one;
+            if (NetworkManager.Instance == null || NetworkManager.Instance.ItemDatabase == null) return;
 
-                        if (Object != null && Object.IsValid && HasStateAuthority)
-                        {
-                            var pickup = GetComponent<ItemPickup>();
-                            if (pickup != null)
-                            {
-                                pickup.SetItemID(CardItemID);
-                            }
-                        }
-                    }
-                }
+            var itemData = NetworkManager.Instance.ItemDatabase.GetItem(CardItemID);
+            if (itemData == null || !(itemData is EmojiCardData emojiData)) return;
+
+            // 1. 비행 중인 카드 메쉬 마테리얼 설정
+            if (!IsStuck && m_cardMeshRenderer != null && emojiData.CardMeshMaterial != null)
+            {
+                m_cardMeshRenderer.sharedMaterial = emojiData.CardMeshMaterial;
+            }
+
+            // 2. 부착된 데칼 설정 (v28: 별도 메서드 InitializeDecalGraphic으로 분리)
+            if (IsStuck && m_decalGraphic != null && !m_isDecalGenerated)
+            {
+                InitializeDecalGraphic(emojiData);
             }
         }
 
@@ -243,16 +189,144 @@ namespace GW_Devpirot.Projectiles
             int attachedCount = 0;
             foreach (var projectile in Runner.GetAllBehaviours<EmojiProjectile>())
             {
-                // 소유자가 같고 부착된 상태인 카드 카운트
                 if (projectile.Object.InputAuthority == Object.InputAuthority && projectile.IsStuck)
                 {
                     attachedCount++;
                 }
             }
-            
-            // 기획 요구사항에 맞춰 12개로 설정 (추후 관리 클래스에서 제어하도록 확장 가능)
             return attachedCount >= 12;
         }
+
+        #region 리팩토링된 세부 로직 (v28)
+        /// <summary>
+        /// [설명]: 충돌 대상이 유효한 부착 대상인지 확인합니다.
+        /// </summary>
+        private bool IsValidCollision(Collision collision)
+        {
+            if (collision.gameObject.CompareTag("Player")) return false;
+            if (collision.collider != null && collision.collider.isTrigger) return false;
+            if (((1 << collision.gameObject.layer) & m_collisionLayer) == 0) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// [설명]: 충돌 지면의 법선을 계산하여 투사체의 위치와 회전을 밀착시킵니다.
+        /// </summary>
+        private void AdjustAlignmentToSurface(Collision collision)
+        {
+            if (collision.contactCount <= 0) return;
+
+            ContactPoint contact = collision.contacts[0];
+            Vector3 surfaceNormal = contact.normal;
+            Vector3 contactPoint = contact.point;
+
+            // [Fix Ultimate] 코너(Edge) 충돌 보정 (Raycast 활용)
+            surfaceNormal = GetAccurateSurfaceNormal(contact, out contactPoint);
+
+            // 위치 설정 (Z-fighting 방지 오프셋 포함)
+            transform.position = contactPoint + (surfaceNormal * m_stickOffset);
+
+            // 회전 설정 (표면 밀착)
+            Vector3 upDir = Mathf.Abs(surfaceNormal.y) > 0.9f ? Vector3.forward : Vector3.up;
+            transform.rotation = Quaternion.LookRotation(-surfaceNormal, upDir);
+
+            // 부모 설정 (움직이는 물체 대응)
+            HandleParenting(collision);
+        }
+
+        /// <summary>
+        /// [설명]: 레이캐스트를 통해 정확한 표면 법선을 추출합니다. (코너 충돌 대응)
+        /// </summary>
+        private Vector3 GetAccurateSurfaceNormal(ContactPoint contact, out Vector3 accuratePoint)
+        {
+            accuratePoint = contact.point;
+            Vector3 normal = contact.normal;
+
+            // 투사체 자신의 콜라이더를 잠시 끄고 레이캐스트
+            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
+            bool[] states = new bool[myColliders.Length];
+            for (int i = 0; i < myColliders.Length; i++) { states[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
+
+            Vector3 impactDir = transform.forward; // 현재 진행 방향 활용
+            if (Physics.Raycast(contact.point - impactDir * 0.5f, impactDir, out RaycastHit hit, 1.0f, m_collisionLayer))
+            {
+                normal = hit.normal;
+                accuratePoint = hit.point;
+            }
+
+            for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = states[i];
+
+            return normal;
+        }
+
+        /// <summary>
+        /// [설명]: 리지드바디 유무에 따라 조건부 부모 설정을 처리합니다.
+        /// </summary>
+        private void HandleParenting(Collision collision)
+        {
+            if (collision.transform == null) return;
+            
+            if (collision.rigidbody != null)
+            {
+                transform.SetParent(collision.transform, true);
+                Debug.Log($"[EmojiProjectile] Parenting Applied: {collision.gameObject.name}");
+            }
+            else
+            {
+                transform.SetParent(null);
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 부착된 시점에 데칼 그래픽의 스프라이트 및 메쉬를 초기화합니다.
+        /// </summary>
+        private void InitializeDecalGraphic(EmojiCardData emojiData)
+        {
+            m_isDecalGenerated = true;
+            m_decalGraphic.SetActive(true);
+
+            var decalComp = m_decalGraphic.GetComponent<DecalCollider.Runtime.DecalCollider>();
+            if (decalComp == null) return;
+
+            // 스프라이트 렌더러 자동 연결 (필요시)
+            if (m_decalSpriteRenderer == null)
+            {
+                m_decalSpriteRenderer = m_decalGraphic.GetComponentInChildren<SpriteRenderer>(true);
+            }
+
+            if (m_decalSpriteRenderer != null)
+            {
+                m_decalSpriteRenderer.enabled = true;
+                m_decalSpriteRenderer.sprite = emojiData.DecalSprite;
+                decalComp.sourceSpriteRenderer = m_decalSpriteRenderer;
+            }
+
+            // 데칼 설정 적용
+            decalComp.maxDistance = 0.5f;
+            decalComp.center = new Vector3(0, 0, -0.25f);
+            decalComp.projectionDirection = DecalCollider.Runtime.ProjectionDirection.Forward;
+
+            // 메쉬 생성 시 자신의 콜라이더 간섭 배제
+            ExecuteDecalRebuildWithSafety(decalComp);
+
+            // 최적화: 메쉬 생성 후 원본 스프라이트 렌더러 비활성화
+            if (m_decalSpriteRenderer != null) m_decalSpriteRenderer.enabled = false;
+        }
+
+        /// <summary>
+        /// [설명]: 데칼 메쉬 생성 시 자신의 콜라이더에 레이캐스트가 막히지 않도록 처리합니다.
+        /// </summary>
+        private void ExecuteDecalRebuildWithSafety(DecalCollider.Runtime.DecalCollider decalComp)
+        {
+            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
+            bool[] states = new bool[myColliders.Length];
+            for (int i = 0; i < myColliders.Length; i++) { states[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
+
+            decalComp.RebuildSafe();
+
+            for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = states[i];
+        }
+        #endregion
 
         /// <summary>
         /// [설명]: 고정된 상태에 맞춰 컴포넌트 활성화 및 물리 상태를 제어합니다.
@@ -264,19 +338,30 @@ namespace GW_Devpirot.Projectiles
             
             if (isStuck)
             {
-                // [Fix]: 리지드바디 무력화 루틴
                 m_rb.linearVelocity = Vector3.zero;
                 m_rb.angularVelocity = Vector3.zero;
                 m_rb.isKinematic = true;
+
+                // [V30]: 서버 권한일 경우, 부착 시점에 자식 ItemPickup에게 ID를 재확인 주입하여 유실을 방지합니다.
+                if (HasStateAuthority)
+                {
+                    var pickup = GetComponentInChildren<ItemPickup>(true);
+                    if (pickup != null && CardItemID != 0)
+                    {
+                        pickup.SetItemID(CardItemID);
+                    }
+                }
             }
             else
             {
                 m_rb.isKinematic = false;
             }
 
-            // 콜라이더 교체
-            if (m_flyingCollider != null) m_flyingCollider.enabled = !isStuck;
-            if (m_decalCollider != null) m_decalCollider.enabled = isStuck;
+            if (m_flyingCollider != null)
+            {
+                m_flyingCollider.enabled = true;
+                m_flyingCollider.isTrigger = isStuck; 
+            }
         }
         #endregion
     }

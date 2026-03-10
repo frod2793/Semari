@@ -20,6 +20,9 @@ namespace GW_Devpirot.Items
         [SerializeField, Tooltip("벽/바닥에 부착되었을 때 표시할 데칼 스프라이트")]
         private Sprite m_decalSprite;
 
+        [SerializeField, Tooltip("부착 시 생성할 데칼 카드 프리펩 (Decal_card)")]
+        private GameObject m_decalPrefab;
+
         [SerializeField, Tooltip("아이템 랜덤 획득 시 적용되는 확률 가중치")]
         private int m_weight = 10;
         #endregion
@@ -30,6 +33,7 @@ namespace GW_Devpirot.Items
         public GameObject WorldItemPrefab => WorldPrefab; 
         public Material CardMeshMaterial => m_cardMeshMaterial;
         public Sprite DecalSprite => m_decalSprite;
+        public GameObject DecalPrefab => m_decalPrefab;
         /// <summary>
         /// [설명]: 랜덤 획득 시 적용되는 확률 가중치입니다.
         /// </summary>
