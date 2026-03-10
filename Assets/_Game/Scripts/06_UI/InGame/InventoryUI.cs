@@ -3,30 +3,47 @@ using System.Collections.Generic;
 using Fusion;
 using GW_Devpirot.Player;
 using GW_Devpirot.Items;
+using VContainer;
+
+using GW_Devpirot.Network;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 플레이어 로컬 인벤토리 데이터를 UI로 시각화합니다.
+    /// [설명]: 플레이어 로컬 인벤토리 데이터를 UI로 시각화합니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-02-11
-    /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class InventoryUI : MonoBehaviour
     {
-        #region UI 참조 (Inspector)
+        #region 에디터 설정
         [SerializeField] private GameObject m_slotPrefab;
         [SerializeField] private Transform m_slotParent;
         [SerializeField] private GameObject m_mainPanel;
         #endregion
 
-        #region 내부 필드 (Private Fields)
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 생성된 슬롯 UI 리스트입니다.
+        /// </summary>
         private List<InventorySlotUI> m_slots = new List<InventorySlotUI>();
+
+        /// <summary>
+        /// [설명]: 감시 대상인 플레이어 인벤토리입니다.
+        /// </summary>
         private PlayerInventory m_targetInventory;
+
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+
+        /// <summary>
+        /// [설명]: HUD에 표시할 최대 슬롯 개수입니다.
+        /// </summary>
         private const int k_MaxHudSlots = 5;
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
+        #region 유니티 생명주기
         /// <summary>
         /// MonoBehaviour의 Start 메서드.
         /// UI 패널을 활성화하고 로컬 인벤토리 연결을 시도합니다.
@@ -54,7 +71,7 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 인벤토리 연결 및 UI 갱신 (Inventory Connection & UI Update)
+        #region 비즈니스 로직
         /// <summary>
         /// 로컬 플레이어의 인벤토리를 찾아 연결합니다.
         /// 네트워크 초기화 대기를 위해 Invoke로 호출됩니다.
@@ -64,7 +81,7 @@ namespace GW_Devpirot.UI
             if (m_targetInventory != null) return;
 
             // NetworkManager를 통해 로컬 플레이어 객체 찾기
-            if (Network.NetworkManager.Instance != null && Network.NetworkManager.Instance.Runner != null)
+            if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
             {
                 var inventories = Object.FindObjectsByType<PlayerInventory>(FindObjectsSortMode.None);
                 foreach (var inv in inventories)
@@ -119,9 +136,9 @@ namespace GW_Devpirot.UI
                 else
                 {
                     // [Optimization] 중앙화된 DB 사용
-                    if (Network.NetworkManager.Instance != null && Network.NetworkManager.Instance.ItemDatabase != null)
+                    if (m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
                     {
-                        var data = Network.NetworkManager.Instance.ItemDatabase.GetItem(netItem.ItemID);
+                        var data = m_networkManagerInjected.ItemDatabase.GetItem(netItem.ItemID);
                         m_slots[i].UpdateSlot(data, netItem.Amount);
                     }
                     else

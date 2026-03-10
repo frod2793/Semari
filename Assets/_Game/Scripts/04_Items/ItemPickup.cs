@@ -9,8 +9,11 @@ namespace GW_Devpirot.Items
     /// [기능]: 월드에 배치된 습득 가능한 아이템 오브젝트입니다.
     /// [작성자]: 윤승종
     /// </summary>
+    using VContainer;
+
     public class ItemPickup : NetworkBehaviour
     {
+        [Inject] private NetworkManager m_networkManagerInjected;
         #region 에디터 설정
         [Header("아이템 정보 (Item Info)")]
         [SerializeField, Tooltip("기본 아이템 데이터")]
@@ -36,9 +39,9 @@ namespace GW_Devpirot.Items
             {
                 // [Sync]: 네트워크 ID가 있는 경우 우선적으로 데이터베이스에서 조회
                 // Fusion 생명주기 확인: Spawned 이후에만 Networked 프로퍼티 접근 가능
-                if (Object != null && Object.IsValid && ItemID != 0 && NetworkManager.Instance != null && NetworkManager.Instance.ItemDatabase != null)
+                if (Object != null && Object.IsValid && ItemID != 0 && m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
                 {
-                    return NetworkManager.Instance.ItemDatabase.GetItem(ItemID);
+                    return m_networkManagerInjected.ItemDatabase.GetItem(ItemID);
                 }
                 return m_itemData;
             }

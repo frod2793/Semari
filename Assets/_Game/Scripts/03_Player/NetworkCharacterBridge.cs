@@ -2,19 +2,17 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 네트워크 상태와 로컬 뷰(카메라, 애니메이션)를 연결하는 브릿지 클래스입니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
-    /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [설명]: 네트워크 상태와 로컬 뷰(카메라, 애니메이션)를 연결하는 브릿지 클래스입니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class NetworkCharacterBridge : NetworkBehaviour
     {
-        #region 설정 변수 (Inspector)
+        #region 에디터 설정
         [Header("권한 설정")]
         [SerializeField] private bool m_enableClientAuthority = true;
 
@@ -24,15 +22,34 @@ namespace GW_Devpirot.Player
         [SerializeField] private Transform m_headBone;
         #endregion
 
-        #region 네트워크 프로퍼티 (Network Properties)
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 이동 벡터입니다.
+        /// </summary>
         [Networked] public Vector2 NetworkedMove { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 버튼 입력 상태입니다.
+        /// </summary>
         [Networked] public NetworkButtons NetworkedButtons { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 Yaw 회전 값입니다.
+        /// </summary>
         [Networked] public float NetworkedYaw { get; set; }
+
+        /// <summary>
+        /// [설명]: 클라이언트 권한 사용 여부입니다.
+        /// </summary>
         [Networked] public NetworkBool UseClientAuth { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 플레이어 닉네임입니다.
+        /// </summary>
         [Networked] public NetworkString<_16> Nickname { get; set; }
         #endregion
 
-        #region 내부 변수 (Internal Variables)
+        #region 내부 변수
         private PlayerNameDisplay m_nameDisplay;
         private Camera m_mainCamera;
         private Animator m_animator;
@@ -40,9 +57,10 @@ namespace GW_Devpirot.Player
         private PlayerCameraLogic m_cameraLogic;
         
         private bool m_isLocalSetupDone = false;
+        [Inject] private NetworkManager m_networkManagerInjected;
         #endregion
 
-        #region 정적 멤버 (Static Members)
+        #region 정적 필드 및 이벤트
         public static readonly System.Collections.Generic.List<NetworkCharacterBridge> ActiveInstances = new System.Collections.Generic.List<NetworkCharacterBridge>();
         public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
         #endregion
@@ -51,7 +69,7 @@ namespace GW_Devpirot.Player
         private const float k_RotationLimit = 90f;
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
+        #region 유니티 생명주기
         private void Awake()
         {
             m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
@@ -89,16 +107,16 @@ namespace GW_Devpirot.Player
             if (m_headBone == null) return;
 
             // 로컬 클라이언트에서 즉각적인 머리 회전 피드백
-            if (HasInputAuthority && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+            if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
             {
-                var input = NetworkManager.Instance.LocalInput;
+                var input = m_networkManagerInjected.LocalInput;
                 float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
                 m_headBone.localRotation = Quaternion.Euler(input.ViewPitch, yawDiff, 0);
             }
         }
         #endregion
 
-        #region 네트워크 시뮬레이션 (Network Simulation)
+        #region 비즈니스 로직
         public override void Spawned()
         {
             ActiveInstances.Add(this);
@@ -163,9 +181,9 @@ namespace GW_Devpirot.Player
         #region 카메라 및 뷰 제어 (Camera & View Control)
         private void ApplyCameraRotation()
         {
-            if (m_mainCamera == null || NetworkManager.Instance == null || NetworkManager.Instance.LocalInput == null) return;
+            if (m_mainCamera == null || m_networkManagerInjected == null || m_networkManagerInjected.LocalInput == null) return;
 
-            var input = NetworkManager.Instance.LocalInput;
+            var input = m_networkManagerInjected.LocalInput;
             
             if (m_cameraRoot != null)
             {
@@ -178,9 +196,9 @@ namespace GW_Devpirot.Player
         {
             if (m_animator == null) return;
 
-            if (HasInputAuthority && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+            if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
             {
-                var input = NetworkManager.Instance.LocalInput;
+                var input = m_networkManagerInjected.LocalInput;
                 float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
                 
                 m_animator.SetBoneLocalRotation(HumanBodyBones.Head, Quaternion.Euler(input.ViewPitch, yawDiff, 0));
@@ -188,7 +206,7 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 초기화 헬퍼 (Initialization Helpers)
+        #region 초기화 및 바인딩 로직
         private void SetupNetworkTransform()
         {
             if (!TryGetComponent(out NetworkTransform nt))
@@ -199,12 +217,12 @@ namespace GW_Devpirot.Player
 
         private void SetupLocalPlayer()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
                 var handler = GetComponent<PlayerInputHandler>();
                 if (handler != null)
                 {
-                    NetworkManager.Instance.LocalInput = handler;
+                    m_networkManagerInjected.LocalInput = handler;
                     handler.SetInitialRotation(0f, transform.eulerAngles.y);
                     Debug.Log("[Bridge] LocalInput assigned to NetworkManager");
                 }
@@ -255,16 +273,16 @@ namespace GW_Devpirot.Player
 
         private void SyncInitialNickname()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
-                string myNick = NetworkManager.Instance.LocalNickname;
+                string myNick = m_networkManagerInjected.LocalNickname;
                 if (HasStateAuthority) Nickname = myNick;
                 else RPC_SetNickname(myNick);
             }
         }
         #endregion
 
-        #region 네트워크 이벤트 핸들링 (Network Event Handling)
+        #region 내부 로직
         private void HandleNetworkChanges()
         {
             if (m_changeDetector == null) return;
@@ -289,7 +307,7 @@ namespace GW_Devpirot.Player
         private void RPC_SetNickname(string name) => Nickname = name;
         #endregion
 
-        #region 유틸리티 (Utilities)
+        #region 내부 클래스 및 구조체
         private Transform FindDeepChild(Transform parent, string name)
         {
             foreach (Transform child in parent)

@@ -16,6 +16,7 @@ namespace GW_Devpirot.UI
     {
         #region 내부 필드 (Private Fields)
         private readonly LobbyUIModel m_model;
+        private readonly NetworkManager m_networkManager;
         
         // UI 이벤트를 위한 Action
         public event Action<LobbyPanelType> OnPanelChanged;
@@ -28,9 +29,10 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화 (Initialization)
-        public LobbyViewModel()
+        public LobbyViewModel(NetworkManager networkManager)
         {
             m_model = new LobbyUIModel();
+            m_networkManager = networkManager;
             Initialize();
         }
 
@@ -41,22 +43,22 @@ namespace GW_Devpirot.UI
             UpdateNickname(savedName);
 
             // 네트워크 이벤트 구독
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
-                NetworkManager.Instance.OnSessionListUpdatedEvent += HandleSessionListUpdated;
-                NetworkManager.Instance.OnJoinedSessionEvent += HandleJoinedSession;
-                NetworkManager.Instance.OnConnectFailedEvent += HandleConnectFailed;
-                NetworkManager.Instance.OnShutdownEvent += HandleShutdown;
+                m_networkManager.OnSessionListUpdatedEvent += HandleSessionListUpdated;
+                m_networkManager.OnJoinedSessionEvent += HandleJoinedSession;
+                m_networkManager.OnConnectFailedEvent += HandleConnectFailed;
+                m_networkManager.OnShutdownEvent += HandleShutdown;
                 
                 // 이미 연결된 상태라면 대기실로 이동
-                if (NetworkManager.Instance.Runner != null && NetworkManager.Instance.Runner.IsRunning)
+                if (m_networkManager.Runner != null && m_networkManager.Runner.IsRunning)
                 {
                     ChangePanel(LobbyPanelType.WaitingRoom);
                 }
                 else
                 {
                     ChangePanel(LobbyPanelType.Main);
-                    NetworkManager.Instance.JoinLobbyAsync().Forget();
+                    m_networkManager.JoinLobbyAsync().Forget();
                 }
             }
         }
@@ -85,9 +87,9 @@ namespace GW_Devpirot.UI
 
             m_model.Nickname = newName;
             
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
-                NetworkManager.Instance.LocalNickname = newName;
+                m_networkManager.LocalNickname = newName;
             }
 
             PlayerPrefs.SetString("PlayerNickname", newName);
@@ -101,10 +103,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void StartMatchmaking()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
                 OnLoadingStateChanged?.Invoke(true);
-                NetworkManager.Instance.JoinRandomSession().Forget();
+                m_networkManager.JoinRandomSession().Forget();
             }
         }
 
@@ -117,13 +119,13 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void StartHostGame()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
                 string quickName = "Host_" + UnityEngine.Random.Range(1000, 9999);
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
                 OnLoadingStateChanged?.Invoke(true);
-                NetworkManager.Instance.StartGameAsync(GameMode.Host, quickName, props).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, quickName, props).Forget();
             }
         }
 
@@ -132,10 +134,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void JoinSession(SessionInfo session)
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
                 OnLoadingStateChanged?.Invoke(true);
-                NetworkManager.Instance.StartGameAsync(GameMode.Client, session.Name).Forget();
+                m_networkManager.StartGameAsync(GameMode.Client, session.Name).Forget();
             }
         }
 
@@ -146,12 +148,12 @@ namespace GW_Devpirot.UI
         {
             string finalRoomName = string.IsNullOrEmpty(roomName) ? "Room_" + UnityEngine.Random.Range(1000, 9999) : roomName;
             
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
                 OnLoadingStateChanged?.Invoke(true);
-                NetworkManager.Instance.StartGameAsync(GameMode.Host, finalRoomName, props).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props).Forget();
             }
         }
         #endregion
@@ -186,12 +188,12 @@ namespace GW_Devpirot.UI
         #region 인터페이스 구현 (Interface Implementations)
         public void Dispose()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
-                NetworkManager.Instance.OnSessionListUpdatedEvent -= HandleSessionListUpdated;
-                NetworkManager.Instance.OnJoinedSessionEvent -= HandleJoinedSession;
-                NetworkManager.Instance.OnConnectFailedEvent -= HandleConnectFailed;
-                NetworkManager.Instance.OnShutdownEvent -= HandleShutdown;
+                m_networkManager.OnSessionListUpdatedEvent -= HandleSessionListUpdated;
+                m_networkManager.OnJoinedSessionEvent -= HandleJoinedSession;
+                m_networkManager.OnConnectFailedEvent -= HandleConnectFailed;
+                m_networkManager.OnShutdownEvent -= HandleShutdown;
             }
         }
         #endregion

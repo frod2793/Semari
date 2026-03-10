@@ -129,7 +129,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DecalCollider.Runtime.DecalCollider
   size: {x: 1.04, y: 1.06}
   meshScale: {x: 1, y: 1}
-  maxDistance: 1
+  maxDistance: 0.5
   projectionSpace: 0
   projectionDirection: 2
   wrapMask:

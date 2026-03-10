@@ -23,6 +23,7 @@ namespace GW_Devpirot.UI
         /// [설명]: UI 모델 인스턴스
         /// </summary>
         private readonly InGameUIModel m_model;
+        private readonly NetworkManager m_networkManager;
 
         /// <summary>
         /// [작성자]: 윤승종
@@ -56,20 +57,21 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// [설명]: 생성자: InGameViewModel 인스턴스를 초기화하고 네트워크 이벤트를 구독합니다.
         /// </summary>
-        public InGameViewModel()
+        public InGameViewModel(NetworkManager networkManager)
         {
             m_model = new InGameUIModel();
+            m_networkManager = networkManager;
 
             // 네트워크 이벤트 구독
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
-                NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
+                m_networkManager.OnPlayerJoinedEvent += OnPlayerJoined;
+                m_networkManager.OnPlayerLeftEvent += OnPlayerLeft;
 
                 // 기존 플레이어 추가
-                if (NetworkManager.Instance.Runner != null && NetworkManager.Instance.Runner.IsRunning)
+                if (m_networkManager.Runner != null && m_networkManager.Runner.IsRunning)
                 {
-                    foreach (var player in NetworkManager.Instance.Runner.ActivePlayers)
+                    foreach (var player in m_networkManager.Runner.ActivePlayers)
                     {
                         AddPlayerToModel(player);
                     }
@@ -98,9 +100,9 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void LeaveGame()
         {
-            if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
+            if (m_networkManager != null && m_networkManager.Runner != null)
             {
-                NetworkManager.Instance.Runner.Shutdown();
+                m_networkManager.Runner.Shutdown();
                 SceneManager.LoadScene(0);
             }
         }
@@ -159,9 +161,9 @@ namespace GW_Devpirot.UI
             string nickname = GetNicknameFromNetwork(player);
             bool isLocal = false;
 
-            if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
+            if (m_networkManager != null && m_networkManager.Runner != null)
             {
-                isLocal = (player == NetworkManager.Instance.Runner.LocalPlayer);
+                isLocal = (player == m_networkManager.Runner.LocalPlayer);
             }
 
             m_model.AddPlayer(new InGamePlayerInfo(player, nickname, isLocal));
@@ -176,10 +178,10 @@ namespace GW_Devpirot.UI
             string displayName = $"Player {player.PlayerId}";
 
             // 로컬 플레이어인 경우 로컬 닉네임 사용
-            if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null && player == NetworkManager.Instance.Runner.LocalPlayer)
+            if (m_networkManager != null && m_networkManager.Runner != null && player == m_networkManager.Runner.LocalPlayer)
             {
-                if (!string.IsNullOrEmpty(NetworkManager.Instance.LocalNickname))
-                    displayName = NetworkManager.Instance.LocalNickname;
+                if (!string.IsNullOrEmpty(m_networkManager.LocalNickname))
+                    displayName = m_networkManager.LocalNickname;
             }
             else
             {
@@ -206,10 +208,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void Dispose()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManager != null)
             {
-                NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+                m_networkManager.OnPlayerJoinedEvent -= OnPlayerJoined;
+                m_networkManager.OnPlayerLeftEvent -= OnPlayerLeft;
             }
             NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
         }

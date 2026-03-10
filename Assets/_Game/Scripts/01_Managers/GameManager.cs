@@ -17,26 +17,25 @@ namespace GW_Devpirot.Managers
     /// </summary>
     public class GameManager : NetworkBehaviour
     {
-        private static GameManager s_instance;
-        public static GameManager Instance => s_instance;
+        // [Refactor]: 싱글톤 제거 및 DI 전환
+        // private static GameManager s_instance;
+        // public static GameManager Instance => s_instance;
 
+        #region 에디터 설정
         [Header("게임 설정")]
         [SerializeField] private float m_roundTime = 180f; // 3분
+        #endregion
 
-        [Header("네트워크 상태")]
+        #region 네트워크 상태
         [Networked, OnChangedRender(nameof(OnStateChanged))] 
         public GameState CurrentState { get; set; }
         
         [Networked] public TickTimer StateTimer { get; set; }
 
         public event Action<GameState> OnGameStateChanged;
+        #endregion
 
-        private void Awake()
-        {
-            if (s_instance == null) s_instance = this;
-            else Destroy(gameObject);
-        }
-
+        #region 유니티 생명주기
         public override void Spawned()
         {
             if (Runner.IsServer)
@@ -52,7 +51,9 @@ namespace GW_Devpirot.Managers
                 UpdateGameState();
             }
         }
+        #endregion
 
+        #region 비즈니스 로직
         private void UpdateGameState()
         {
             switch (CurrentState)
@@ -95,5 +96,6 @@ namespace GW_Devpirot.Managers
             Debug.Log($"[GameManager] 상태 동기화: {CurrentState}");
             OnGameStateChanged?.Invoke(CurrentState);
         }
+        #endregion
     }
 }

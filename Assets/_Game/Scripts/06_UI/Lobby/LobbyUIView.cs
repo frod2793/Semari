@@ -5,16 +5,18 @@ using TMPro;
 using DG.Tweening;
 using Fusion;
 using Cysharp.Threading.Tasks;
+using VContainer;
+using GW_Devpirot.Network;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 로비 UI의 View 클래스입니다. ViewModel과 상호작용하여 UI를 업데이트합니다.
+    /// [설명]: 로비 UI의 View 클래스입니다. ViewModel과 상호작용하여 UI를 업데이트합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class LobbyUIView : MonoBehaviour
     {
-        #region UI 참조 (Inspector)
+        #region 에디터 설정
         [Header("메인 메뉴 버튼")]
         [SerializeField] private Button m_matchingButton;
         [SerializeField] private Button m_hostButton;
@@ -45,25 +47,53 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_InputField m_nicknameInput;
         #endregion
 
-        #region 내부 필드 (Private Fields)
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 뷰와 연결된 뷰모델 인스턴스입니다.
+        /// </summary>
         private LobbyViewModel m_viewModel;
+
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+
+        /// <summary>
+        /// [설명]: 로딩 애니메이션 취소 토큰입니다.
+        /// </summary>
         private System.Threading.CancellationTokenSource m_loadingCts;
         
-        // 세션 항목 풀링 (Pooling)
+        /// <summary>
+        /// [설명]: 세션 항목 풀링을 위한 큐입니다.
+        /// </summary>
         private Queue<SessionEntryUI> m_entryPool = new Queue<SessionEntryUI>();
+
+        /// <summary>
+        /// [설명]: 현재 활성화된 세션 UI 항목 리스트입니다.
+        /// </summary>
         private List<SessionEntryUI> m_activeEntries = new List<SessionEntryUI>();
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
-        private void Awake()
+        #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// [설명]: VContainer 의존성 주입 후 호출됩니다.
+        /// </summary>
+        [Inject]
+        public void Construct(NetworkManager networkManager)
         {
-            m_viewModel = new LobbyViewModel();
+            m_networkManagerInjected = networkManager;
+            m_viewModel = new LobbyViewModel(m_networkManagerInjected);
             
             // ViewModel 이벤트 바인딩
             m_viewModel.OnPanelChanged += UpdatePanelVisibility;
             m_viewModel.OnSessionListUpdated += UpdateSessionListUI;
             m_viewModel.OnNicknameChanged += UpdateNicknameUI;
             m_viewModel.OnLoadingStateChanged += HandleLoadingState;
+        }
+
+        private void Awake()
+        {
+            // [Refactor]: VContainer Construct에서 초기화되므로 Awake 로직 제거
         }
 
         private void Start()
@@ -89,7 +119,7 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 초기화 (Initialization)
+        #region 비즈니스 로직
         /// <summary>
         /// [기능]: 버튼 클릭 이벤트를 초기화합니다.
         /// [작성자]: 윤승종
@@ -130,7 +160,7 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 공개 메서드 (Public Methods)
+        #region 공개 메서드
         private void UpdatePanelVisibility(LobbyPanelType panelType)
         {
             // 모든 패널 비활성화
@@ -241,7 +271,7 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 내부 메서드 (Private Methods)
+        #region 내부 로직
         private void PlayLoadingAnimation()
         {
             if (m_loadingText == null) return;

@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.UI
 {
@@ -34,6 +35,7 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
         
         private InGameViewModel m_viewModel;
+        [Inject] private NetworkManager m_networkManagerInjected;
         private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
         
         #endregion
@@ -47,14 +49,25 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
-        private void Awake()
+        /// <summary>
+        /// [설명]: VContainer에서 의존성이 주입된 후 호출됩니다.
+        /// </summary>
+        [Inject]
+        public void Construct(NetworkManager networkManager)
         {
-            // ViewModel 초기화
-            m_viewModel = new InGameViewModel();
+            m_networkManagerInjected = networkManager;
+            
+            // ViewModel 초기화 (주입된 객체 전달)
+            m_viewModel = new InGameViewModel(m_networkManagerInjected);
 
             // ViewModel 이벤트 구독 (Data Binding)
             m_viewModel.OnPlayerListToggleStateChanged += HandlePlayerListToggle;
             m_viewModel.OnPlayerListUpdated += RefreshPlayerListUI;
+        }
+
+        private void Awake()
+        {
+            // [Refactor]: VContainer [Inject]에 의해 Construct에서 초기화되므로 Awake 로직 제거
         }
 
         /// <summary>
@@ -222,9 +235,9 @@ namespace GW_Devpirot.UI
             }
 
             // 입력 제어
-            if (NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+            if (m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
             {
-                var starterInput = NetworkManager.Instance.LocalInput;
+                var starterInput = m_networkManagerInjected.LocalInput;
                 var playerInputComponent = starterInput.GetComponent<PlayerInput>();
 
                 if (isOpen)

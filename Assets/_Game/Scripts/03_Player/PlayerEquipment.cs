@@ -1,16 +1,18 @@
 using Fusion;
 using UnityEngine;
 using GW_Devpirot.Items;
+using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 플레이어의 현재 장착 상태(인벤토리 선택 슬롯)를 시각적으로 반영합니다.
-    /// 선택된 아이템의 EquipPrefab을 손 위치에 생성합니다.
+    /// [설명]: 플레이어의 현재 장착 상태(인벤토리 선택 슬롯)를 시각적으로 반영합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class PlayerEquipment : NetworkBehaviour
     {
+        #region 에디터 설정
         [Header("Settings")]
         [SerializeField] private Transform m_handTransform;
         // [Optimization] 중앙화된 DB 사용으로 제거
@@ -18,11 +20,31 @@ namespace GW_Devpirot.Player
 
         [Header("References")]
         [SerializeField] private PlayerInventory m_inventory;
+        #endregion
 
-        // 현재 장착된 비주얼 객체
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 플레이어의 인벤토리 컴포넌트 참조입니다.
+        /// </summary>
+        [SerializeField] private PlayerInventory m_inventory;
+
+        /// <summary>
+        /// [설명]: 현재 장착된 비주얼 객체입니다.
+        /// </summary>
         private GameObject m_currentEquippedModel;
+
+        /// <summary>
+        /// [설명]: 현재 장착된 아이템의 ID입니다.
+        /// </summary>
         private int m_currentEquippedItemID = -1;
 
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+        #endregion
+
+        #region 유니티 생명주기
         private void Awake()
         {
             if (m_inventory == null)
@@ -50,8 +72,9 @@ namespace GW_Devpirot.Player
                 m_inventory.InventoryChangedEvent -= OnInventoryItemChanged;
             }
         }
+        #endregion
 
-        #region Event Handlers
+        #region UI 이벤트 핸들러
         
         private void OnSelectionChanged(int newIndex)
         {
@@ -65,15 +88,16 @@ namespace GW_Devpirot.Player
 
         #endregion
 
+        #region 내부 로직
         /// <summary>
-        /// [기능]: 현재 선택된 슬롯의 아이템을 확인하고 모델을 교체합니다.
+        /// [설명]: 현재 인벤토리 선택 슬롯에 따라 장비의 시각적 표현을 업데이트합니다.
         /// </summary>
         private void UpdateEquipmentVisuals()
         {
             if (m_inventory == null || m_handTransform == null) return;
             
             // [Optimization] DB 참조 확인
-            if (Network.NetworkManager.Instance == null || Network.NetworkManager.Instance.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
 
             int selectedIndex = m_inventory.SelectedSlotIndex;
             
@@ -109,7 +133,7 @@ namespace GW_Devpirot.Player
             UnequipCurrent();
 
             // 데이터 조회 [Optimization]
-            var data = Network.NetworkManager.Instance.ItemDatabase.GetItem(itemID);
+            var data = m_networkManagerInjected.ItemDatabase.GetItem(itemID);
             if (data == null || data.EquipPrefab == null)
             {
                 // 데이터가 없거나 장착 모델이 없으면 빈손 처리

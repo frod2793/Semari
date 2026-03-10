@@ -3,18 +3,17 @@ using Fusion;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
 using GW_Devpirot.Projectiles;
+using VContainer;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 플레이어의 이모지 카드 투척 기능을 제어합니다.
-    /// [작성자]: 윤승종 
-    /// [수정 날짜]: 2026-02-12
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [설명]: 플레이어의 이모지 카드 투척 기능을 제어합니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class PlayerEmojiController : NetworkBehaviour
     {
-        #region 설정 및 참조 (Settings & References)
+        #region 에디터 설정
         [Header("투척 설정")]
         [SerializeField] private float m_throwForce = 15.0f;
         [SerializeField] private float m_throwUpwardForce = 2.0f;
@@ -24,13 +23,29 @@ namespace GW_Devpirot.Player
         [Header("테스트 데이터")]
         [SerializeField] private EmojiCardData m_defaultCard;
 
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 플레이어의 인벤토리 컴포넌트 참조입니다.
+        /// </summary>
         private PlayerInventory m_inventory;
 
-        [Networked] private TickTimer ThrowCooldown { get; set; }
+        /// <summary>
+        /// [설명]: 투척 쿨타임을 관리하는 네트워크 타이머입니다.
+        /// </summary>
+        [Networked] private TickTimer m_throwCooldown { get; set; }
+
+        /// <summary>
+        /// [설명]: 이전 프레임의 버튼 입력 상태입니다.
+        /// </summary>
         [Networked] private NetworkButtons m_prevButtons { get; set; }
+
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
         #endregion
 
-        #region 네트워크 생명주기 (Network Lifecycle)
+        #region 유니티 생명주기
         public override void Spawned()
         {
             m_inventory = GetComponent<PlayerInventory>();
@@ -49,10 +64,10 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 내부 투척 로직 (Internal Throw Logic)
+        #region 내부 로직
         private void TryThrowCard(NetworkInputData input)
         {
-            if (!ThrowCooldown.ExpiredOrNotRunning(Runner)) return;
+            if (!m_throwCooldown.ExpiredOrNotRunning(Runner)) return;
 
             if (m_inventory == null) m_inventory = GetComponent<PlayerInventory>();
             
@@ -65,9 +80,9 @@ namespace GW_Devpirot.Player
                  return;
             }
 
-            if (NetworkManager.Instance == null || NetworkManager.Instance.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
             
-            ItemData data = NetworkManager.Instance.ItemDatabase.GetItem(item.ItemID);
+            ItemData data = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             var emojiCard = data as EmojiCardData;
 
             if (emojiCard == null || emojiCard.ProjectilePrefab == null)
@@ -82,7 +97,7 @@ namespace GW_Devpirot.Player
                 m_inventory.RPC_ConsumeItem(selectedIndex, 1);
             }
 
-            ThrowCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+            m_throwCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
         private void SpawnProjectile(NetworkInputData input, EmojiCardData card)

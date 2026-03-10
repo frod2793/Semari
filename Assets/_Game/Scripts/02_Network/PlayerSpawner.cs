@@ -12,8 +12,11 @@ namespace GW_Devpirot.Network
     /// [기능]: 게임 시작 시 플레이어 캐릭터(Avatar)를 스폰하고 관리하는 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
+    using VContainer;
+
     public class PlayerSpawner : NetworkBehaviour
     {
+        [Inject] private NetworkManager m_networkManagerInjected;
         #region 네트워크 설정 및 참조 (Network Settings & References)
         [Header("프리팹 (Prefabs)")]
         [SerializeField] private NetworkPrefabRef m_playerPrefab;
@@ -37,7 +40,7 @@ namespace GW_Devpirot.Network
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 문서화 작업
         /// </summary>
-        private NetworkRunner CurrentRunner => Runner != null ? Runner : (NetworkManager.Instance != null ? NetworkManager.Instance.Runner : null);
+        private NetworkRunner CurrentRunner => Runner != null ? Runner : (m_networkManagerInjected != null ? m_networkManagerInjected.Runner : null);
 
         /// <summary>
         /// [기능]: 현재 Runner가 서버인지 여부를 반환합니다.
@@ -118,11 +121,11 @@ namespace GW_Devpirot.Network
         {
             if (m_isEventsSubscribed) return;
 
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
-                NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
-                NetworkManager.Instance.OnSceneLoadDoneEvent += OnSceneLoadDone;
+                m_networkManagerInjected.OnPlayerJoinedEvent += OnPlayerJoined;
+                m_networkManagerInjected.OnPlayerLeftEvent += OnPlayerLeft;
+                m_networkManagerInjected.OnSceneLoadDoneEvent += OnSceneLoadDone;
                 m_isEventsSubscribed = true;
                 Debug.Log("[PlayerSpawner] NetworkManager 이벤트 구독 완료.");
             }
@@ -138,11 +141,11 @@ namespace GW_Devpirot.Network
         {
             if (!m_isEventsSubscribed) return;
 
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
-                NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
-                NetworkManager.Instance.OnSceneLoadDoneEvent -= OnSceneLoadDone;
+                m_networkManagerInjected.OnPlayerJoinedEvent -= OnPlayerJoined;
+                m_networkManagerInjected.OnPlayerLeftEvent -= OnPlayerLeft;
+                m_networkManagerInjected.OnSceneLoadDoneEvent -= OnSceneLoadDone;
             }
             m_isEventsSubscribed = false;
         }

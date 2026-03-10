@@ -3,13 +3,13 @@ using Fusion;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
+using VContainer;
 
 namespace GW_Devpirot.Projectiles
 {
     /// <summary>
-    /// [기능]: 이모지 카드의 물리 동작(투척, 부착)을 처리하는 네트워크 객체입니다.
+    /// [설명]: 이모지 카드의 물리 동작(투척, 부착)을 처리하는 네트워크 객체입니다.
     /// [작성자]: 윤승종
-    /// [수정]: AntiGravity (Collision Layer Auto-Fix & Optimization)
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     [RequireComponent(typeof(NetworkTransform))]
@@ -43,13 +43,12 @@ namespace GW_Devpirot.Projectiles
 
         #region 프로퍼티
         /// <summary>
-        /// [설명]: 카드가 표면에 부착된 상태인지 여부를 동기화합니다.
+        /// [설명]: 카드가 표면에 부착된 상태인지 여부입니다.
         /// </summary>
-        [Networked] 
-        private NetworkBool IsStuck { get; set; }
+        [Networked] private NetworkBool IsStuck { get; set; }
 
         /// <summary>
-        /// [설명]: 현재 발사된 투사체의 아이템 ID를 동기화합니다.
+        /// [설명]: 현재 발사된 투사체의 아이템 ID입니다.
         /// </summary>
         [Networked] private int CardItemID { get; set; }
         #endregion
@@ -64,9 +63,11 @@ namespace GW_Devpirot.Projectiles
         /// [설명]: 부착 후 데칼 생성이 한 번 완료되었는지 확인하는 최적화 추적 플래그입니다.
         /// </summary>
         private bool m_isDecalGenerated = false;
+
+        [Inject] private NetworkManager m_networkManagerInjected;
         #endregion
 
-        #region 초기화
+        #region 초기화 및 바인딩 로직
         /// <summary>
         /// [설명]: 투척 시 카드의 정보를 초기화합니다.
         /// </summary>
@@ -162,9 +163,9 @@ namespace GW_Devpirot.Projectiles
             if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!IsStuck);
             if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
 
-            if (NetworkManager.Instance == null || NetworkManager.Instance.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
 
-            var itemData = NetworkManager.Instance.ItemDatabase.GetItem(CardItemID);
+            var itemData = m_networkManagerInjected.ItemDatabase.GetItem(CardItemID);
             if (itemData == null || !(itemData is EmojiCardData emojiData)) return;
 
             // 1. 비행 중인 카드 메쉬 마테리얼 설정
