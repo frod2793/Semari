@@ -146,6 +146,8 @@ MonoBehaviour:
   m_decalSpriteRenderer: {fileID: 8697653853083986052}
   m_cardMeshRenderer: {fileID: 188600385390138199}
   m_flyingCollider: {fileID: 1556493561500998262}
+  _CardItemID: 0
+  _InitialForward: {x: 0, y: 0, z: 0}
 --- !u!114 &7888264151825551653
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -280,9 +282,21 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
-      propertyPath: showDebugRays
+      propertyPath: maxDistance
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+      propertyPath: showDebugRays
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+      propertyPath: surfaceOffset
+      value: 0.0005
+      objectReference: {fileID: 0}
+    - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+      propertyPath: sourceSpriteRenderer
+      value: 
+      objectReference: {fileID: 8697653853083986052}
     - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
       propertyPath: editorToolEditColliderActive
       value: 0

@@ -75,8 +75,9 @@ namespace GW_Devpirot.Systems
                 var existingNM = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
                 if (existingNM != null)
                 {
-                    Debug.Log("[개발] 비활성화된 NetworkManager를 발견하여 활성화합니다.");
+                    Debug.Log("[개발] 비활성화된 NetworkManager를 발견하여 활성화 및 할당합니다.");
                     existingNM.gameObject.SetActive(true);
+                    m_networkManagerInjected = existingNM;
                 }
                 else
                 {

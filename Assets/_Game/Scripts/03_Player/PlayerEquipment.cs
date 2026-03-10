@@ -22,11 +22,11 @@ namespace GW_Devpirot.Player
         [SerializeField] private PlayerInventory m_inventory;
         #endregion
 
-        #region 내부 변수
+        #region 내부 필드
         /// <summary>
         /// [설명]: 플레이어의 인벤토리 컴포넌트 참조입니다.
         /// </summary>
-        [SerializeField] private PlayerInventory m_inventory;
+        // m_inventory는 에디터 설정 리전에 이미 존재하므로 제거합니다.
 
         /// <summary>
         /// [설명]: 현재 장착된 비주얼 객체입니다.
@@ -182,7 +182,7 @@ namespace GW_Devpirot.Player
                 Destroy(m_currentEquippedModel);
                 m_currentEquippedModel = null;
             }
-            m_currentEquippedItemID = -1;
         }
+        #endregion
     }
 }

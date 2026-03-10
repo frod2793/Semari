@@ -84,28 +84,43 @@ namespace GW_Devpirot.UI
             if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
             {
                 var inventories = Object.FindObjectsByType<PlayerInventory>(FindObjectsSortMode.None);
+                
+                // [진단]: 검색된 인벤토리 수 출력
+                if (inventories.Length > 0)
+                {
+                    // Debug.Log($"[인벤토리UI] 탐색 중... 검색된 인벤토리 수: {inventories.Length}");
+                }
+
                 foreach (var inv in inventories)
                 {
-                    if (inv.HasInputAuthority)
+                    // HasInputAuthority는 네트워크 동기화가 필요함
+                    if (inv.Object != null && inv.Object.IsValid && inv.HasInputAuthority)
                     {
                         m_targetInventory = inv;
                         m_targetInventory.InventoryChangedEvent += RefreshUI;
-                        m_targetInventory.OnSelectionChangedEvent += OnSelectionChanged; // [New] 선택 변경 이벤트 연결
+                        m_targetInventory.OnSelectionChangedEvent += OnSelectionChanged; 
                         
-                        Debug.Log("[인벤토리UI] HUD가 로컬 인벤토리에 연결되었습니다.");
+                        Debug.Log($"[인벤토리UI] 성공: 로컬 인벤토리 바인딩됨. (ObjId: {m_targetInventory.Object.Id})");
                         RefreshUI();
-                        OnSelectionChanged(m_targetInventory.SelectedSlotIndex); // 초기 선택 상태 반영
-                        break;
+                        OnSelectionChanged(m_targetInventory.SelectedSlotIndex); 
+                        return;
                     }
                 }
             }
             
-            if (m_targetInventory == null) Invoke(nameof(FindLocalInventory), 1.0f); // 실패 시 재시도
+            // 아직 못 찾았으면 재시도 (로그는 너무 자주 찍히지 않도록 주의)
+            if (gameObject.activeInHierarchy)
+            {
+                CancelInvoke(nameof(FindLocalInventory));
+                Invoke(nameof(FindLocalInventory), 1.0f);
+            }
         }
 
         private void RefreshUI()
         {
             if (m_targetInventory == null) return;
+            
+            Debug.Log($"[인벤토리UI] RefreshUI 실행: 아이템 데이터 변경 감지");
 
             // [HUD] 최대 5칸까지만 표시
             int targetCount = Mathf.Min(m_targetInventory.Items.Length, k_MaxHudSlots);
@@ -126,7 +141,11 @@ namespace GW_Devpirot.UI
                 // [Debug] ID가 0인데 수량이 있는 경우 경고 (데이터 설정 실수 감지)
                 if (netItem.ItemID == 0 && netItem.Amount > 0)
                 {
-                    Debug.LogWarning($"[인벤토리UI] 슬롯 {i}: 수량이 {netItem.Amount}이지만 ItemID가 0입니다! ItemData ID 설정을 확인하세요.");
+                    Debug.LogWarning($"[인벤토리UI] 슬롯 {i}: 수량이 {netItem.Amount}이지만 ItemID가 0입니다! (데이터 유실 의심)");
+                }
+                else if (netItem.ItemID != 0)
+                {
+                    Debug.Log($"[인벤토리UI] 슬롯 {i} 갱신 시도: ID={netItem.ItemID}, Amount={netItem.Amount}");
                 }
 
                 if (netItem.IsEmpty)

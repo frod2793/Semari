@@ -53,6 +53,8 @@ namespace GW_Devpirot.UI
             m_iconImage.enabled = true;
             m_amountText.text = amount > 1 ? amount.ToString() : "";
             m_amountText.enabled = true;
+            
+            // Debug.Log($"[SlotUI] {m_slotIndex}번 슬롯 시각화 업데이트: Item={data.ItemName}, Amount={amount}");
         }
 
         public void ClearSlot()

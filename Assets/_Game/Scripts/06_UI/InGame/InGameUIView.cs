@@ -35,7 +35,7 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
         
         private InGameViewModel m_viewModel;
-        [Inject] private NetworkManager m_networkManagerInjected;
+        private NetworkManager m_networkManagerInjected;
         private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
         
         #endregion
@@ -79,6 +79,12 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void Start()
         {
+            if (m_viewModel == null)
+            {
+                Debug.LogError("[InGameUIView] ViewModel이 초기화되지 않았습니다. VContainer LifetimeScope 등록을 확인하세요.");
+                return;
+            }
+
             // 버튼 이벤트 연결
             if (m_leaveButton != null) m_leaveButton.onClick.AddListener(m_viewModel.LeaveGame);
             if (m_toggleListButton != null) m_toggleListButton.onClick.AddListener(m_viewModel.TogglePlayerList);
@@ -268,7 +274,11 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// </summary>
         /// <returns>활성화 상태</returns>
-        public bool IsPlayerListActive() => m_viewModel.IsPlayerListActive;
+        public bool IsPlayerListActive() 
+        {
+            if (m_viewModel == null) return false;
+            return m_viewModel.IsPlayerListActive;
+        }
         
         /// <summary>
         /// [기능]: 플레이어 이름을 갱신합니다.

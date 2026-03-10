@@ -21,8 +21,9 @@ namespace GW_Devpirot.Network
 
         [Header("데이터베이스 (Databases)")]
         [SerializeField] private Items.ItemDatabase m_itemDatabase; // 중앙화된 아이템 DB
+        #endregion
 
-        #region 내부 변수
+        #region 내부 필드
         /// <summary>
         /// [설명]: 현재 실행 중인 NetworkRunner 참조입니다.
         /// </summary>
@@ -216,7 +217,11 @@ namespace GW_Devpirot.Network
 
         private void PopulateInputData(ref NetworkInputData data)
         {
-            if (LocalInput == null) return;
+            if (LocalInput == null)
+            {
+                Debug.LogWarning("[네트워크] PopulateInputData 실패: LocalInput이 NULL입니다.");
+                return;
+            }
 
             data.Move = LocalInput.MoveInput;
 
@@ -230,6 +235,12 @@ namespace GW_Devpirot.Network
             data.Pitch = LocalInput.ViewPitch;
             data.ClientPos = LocalInput.transform.position;
             data.HotbarSlot = LocalInput.HotbarInput;
+
+            // [진단]: 특정 입력 발생 시 로그 출력 (필요 시 주석 해제)
+            // if (data.Move != Vector2.zero || data.Buttons.IsSet(MyButtons.Jump))
+            // {
+            //     Debug.Log($"[네트워크] Input Data 준비: Move={data.Move}, Jump={data.Buttons.IsSet(MyButtons.Jump)}");
+            // }
         }
         #endregion
 
@@ -295,7 +306,13 @@ namespace GW_Devpirot.Network
                 var data = new NetworkInputData();
                 PopulateInputData(ref data);
                 input.Set(data);
+                
                 LocalInput.ResetOneShotInputs();
+            }
+            else
+            {
+                // 로깅 부하 방지를 위해 간헐적 출력 또는 최초 1회 출력 고려
+                Debug.LogWarning("[네트워크] OnInput 호출됨 but LocalInput is NULL");
             }
         }
 

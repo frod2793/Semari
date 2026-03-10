@@ -2,45 +2,48 @@ using Fusion;
 using UnityEngine;
 using GW_Devpirot.Items;
 using GW_Devpirot.Network;
+using GW_Devpirot.UI;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 플레이어의 상호작용(아이템 습득 등) 로직을 처리합니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
-    /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [설명]: 플레이어의 상호작용(아이템 습득, 오브젝트 조작 등) 로직을 통합 관리하는 클래스입니다.
+    /// IInteractable 인터페이스를 활용하여 구체 클래스에 의존하지 않는 유연한 구조를 가집니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class PlayerInteraction : NetworkBehaviour
     {
-        #region 설정 및 참조 (Settings & References)
-        [Header("상호작용 설정")]
-        [SerializeField] private float m_interactionRange = 3.0f;
-        [SerializeField] private LayerMask m_interactionLayer;
+        #region 에디터 설정
+        [Header("상호작용 범위 설정")]
+        [SerializeField, Tooltip("[설명]: 상호작용이 가능한 최대 거리입니다.")]
+        private float m_interactionRange = 3.0f;
 
+        [SerializeField, Tooltip("[설명]: 상호작용 가능한 대상들의 레이어입니다.")]
+        private LayerMask m_interactionLayer;
+        #endregion
+
+        #region 내부 필드
         [Networked] private NetworkButtons m_previousButtons { get; set; }
 
-        private PlayerInputHandler m_inputHandler;
-        private PlayerInventory m_inventory;
-        private ItemPickup m_lastDetectedPickup;
+        private IInteractable m_lastDetectedInteractable;
         private Camera m_mainCamera;
         #endregion
 
-        #region 네트워크 생명주기 (Network Lifecycle)
+        #region 네트워크 생명주기
         public override void Spawned()
         {
-            m_inputHandler = GetComponent<PlayerInputHandler>();
-            m_inventory = GetComponent<PlayerInventory>();
+            // 초기 참조 설정이 필요한 경우 여기서 수행 (현재는 인터페이스 기반이므로 최소화)
         }
 
         public override void FixedUpdateNetwork()
         {
+            // 입력 권한이 있는 경우에만 처리
             if (GetInput(out NetworkInputData input))
             {
-                // 상호작용 버튼(E) 체크
+                // [진단]: 버튼 입력 감지
                 if (input.Buttons.WasPressed(m_previousButtons, MyButtons.Interact))
                 {
+                    Debug.Log($"[Interaction] 상호작용 버튼(E) 입력 감지 (Authority: {HasInputAuthority})");
                     PerformInteraction();
                 }
 
@@ -49,102 +52,100 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
+        #region 유니티 생명주기
         private void Update()
         {
-            // 로컬 플레이어만 UI 갱신
+            // 로컬 클라이언트에서만 UI 피드백을 위해 대상을 상시 감지합니다.
             if (Object != null && Object.HasInputAuthority)
             {
-                CheckForInteractableUI();
+                UpdateInteractionUI();
             }
         }
         #endregion
 
-        #region 내부 상호작용 로직 (Internal Interaction Logic)
+        #region 내부 상호작용 로직
+        /// <summary>
+        /// [설명]: 실제로 상호작용을 실행하는 핵심 메서드입니다.
+        /// </summary>
         private void PerformInteraction()
         {
-            if (m_mainCamera == null) m_mainCamera = Camera.main;
-            if (m_mainCamera == null) return;
-
-            Ray ray = new Ray(m_mainCamera.transform.position, m_mainCamera.transform.forward);
-            float sphereRadius = 0.25f; // 반경을 0.25f로 약간 확장
-
-            // [Fix]: SphereCastAll로 모든 충돌체를 검사하여 정확한 ItemPickup 대상을 찾음
-            RaycastHit[] hits = Physics.SphereCastAll(ray, sphereRadius, m_interactionRange, m_interactionLayer);
-            Debug.Log($"[Interact] SphereCastAll Hits={hits.Length}");
-            
-            foreach (var hit in hits)
+            IInteractable target = GetLookInteractable();
+            if (target != null)
             {
-                var pickup = hit.collider.GetComponentInParent<ItemPickup>();
-                if (pickup != null)
+                Debug.Log($"[Interaction] 대상 발견: {target.GetInteractText()} (CanInteract: {target.CanInteract()})");
+                if (target.CanInteract())
                 {
-                    Debug.Log($"[상호작용] 아이템 발견: {pickup.ItemData.ItemName} (Distance: {hit.distance})");
-                    pickup.RPC_Collect();
-                    
-                    // 아이템 수집 후 서버 흐름에 의해 Despawn되므로 로컬 콜라이더 비활성화는 불필요합니다.
-                    // (필요시 로컬 피드백용으로만 남겨두고 서버 흐름에 맡깁니다.)
-
-                    GW_Devpirot.UI.InteractionUI.Instance.Hide();
-                    m_lastDetectedPickup = null;
-                    return; // 첫 번째 유효한 아이템 획득 시 종료
+                    // 전략 패턴 적용: 구체적인 타입을 몰라도 Interact를 통해 고유 로직 실행
+                    target.Interact(Runner, Object.InputAuthority);
                 }
             }
-
-            // Fallback: 정면 레이캐스트로 아무것도 못 찾았을 때 카메라 근처 아이템 탐색
-            Collider[] overlaps = Physics.OverlapSphere(m_mainCamera.transform.position + m_mainCamera.transform.forward * 1.5f, 1.5f, m_interactionLayer);
-            foreach (var collider in overlaps)
+            else
             {
-                var pickup = collider.GetComponentInParent<ItemPickup>();
-                if (pickup != null)
-                {
-                    Debug.Log($"[상호작용] Fallback 탐색으로 아이템 발견: {pickup.ItemData.ItemName}");
-                    pickup.RPC_Collect();
-                    GW_Devpirot.UI.InteractionUI.Instance.Hide();
-                    m_lastDetectedPickup = null;
-                    return;
-                }
+                Debug.LogWarning("[Interaction] 상호작용 대상을 찾지 못한 상태에서 실행 시도됨.");
             }
-            Debug.Log("[Interact] 상호작용 대상 아이템 미발견: SphereCastAll 및 Fallback 탐색 모두 실패");
         }
 
-        private void CheckForInteractableUI()
+        /// <summary>
+        /// [설명]: 현재 바라보고 있는 방향의 상호작용 대상을 탐색하여 UI를 갱신합니다.
+        /// </summary>
+        private void UpdateInteractionUI()
         {
-            if (GW_Devpirot.UI.InteractionUI.Instance == null) return;
-            
+            if (InteractionUI.Instance == null) return;
+
+            IInteractable currentInteractable = GetLookInteractable();
+
+            if (currentInteractable != null)
+            {
+                if (m_lastDetectedInteractable != currentInteractable)
+                {
+                    m_lastDetectedInteractable = currentInteractable;
+                    InteractionUI.Instance.Show(currentInteractable.GetInteractText());
+                }
+            }
+            else if (m_lastDetectedInteractable != null)
+            {
+                m_lastDetectedInteractable = null;
+                InteractionUI.Instance.Hide();
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 카메라 시선을 기준으로 상호작용 가능한 객체를 찾습니다.
+        /// SphereCast를 사용하여 판정 범위를 보정합니다.
+        /// </summary>
+        private IInteractable GetLookInteractable()
+        {
             if (m_mainCamera == null) m_mainCamera = Camera.main;
-            if (m_mainCamera == null) return;
+            if (m_mainCamera == null) return null;
 
             Ray ray = new Ray(m_mainCamera.transform.position, m_mainCamera.transform.forward);
             float sphereRadius = 0.25f;
 
-            RaycastHit[] hits = Physics.SphereCastAll(ray, sphereRadius, m_interactionRange, m_interactionLayer);
-            foreach (var hit in hits)
+            if (Physics.SphereCast(ray, sphereRadius, out RaycastHit hit, m_interactionRange, m_interactionLayer))
             {
-                var pickup = hit.collider.GetComponentInParent<ItemPickup>();
-                if (pickup != null)
+                var target = hit.collider.GetComponentInParent<IInteractable>();
+                if (target != null)
                 {
-                    if (m_lastDetectedPickup != pickup)
-                    {
-                        m_lastDetectedPickup = pickup;
-                        GW_Devpirot.UI.InteractionUI.Instance.Show($"[E] {pickup.ItemData.ItemName} 획득");
-                    }
-                    return;
+                    // Debug.Log($"[Interaction] 레이캐스트 적중: {hit.collider.gameObject.name} -> IInteractable 발견");
                 }
+                return target;
             }
 
-            if (m_lastDetectedPickup != null)
-            {
-                m_lastDetectedPickup = null;
-                GW_Devpirot.UI.InteractionUI.Instance.Hide();
-            }
+            return null;
         }
         #endregion
 
-        #region 디버깅 (Debugging)
+        #region 디버그 로직
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = Color.yellow;
             Gizmos.DrawWireSphere(transform.position, m_interactionRange);
+            
+            if (m_mainCamera != null)
+            {
+                Gizmos.color = Color.green;
+                Gizmos.DrawLine(m_mainCamera.transform.position, m_mainCamera.transform.position + m_mainCamera.transform.forward * m_interactionRange);
+            }
         }
         #endregion
     }

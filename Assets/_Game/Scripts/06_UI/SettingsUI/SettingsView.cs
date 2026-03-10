@@ -185,8 +185,13 @@ namespace GW_Devpirot.UI
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0)
             {
                 bool otherPanelOpen = false;
-                var inGameUI = FindAnyObjectByType<InGameUIView>();
-                if (inGameUI != null && inGameUI.IsPlayerListActive()) otherPanelOpen = true;
+                var inGameUI = FindFirstObjectByType<InGameUIView>();
+
+                if (inGameUI != null)
+                {
+                    // ViewModel이 아직 초기화되지 않았을 경우를 대비한 안전한 접근
+                    otherPanelOpen = inGameUI.IsPlayerListActive();
+                }
 
                 if (!otherPanelOpen)
                 {

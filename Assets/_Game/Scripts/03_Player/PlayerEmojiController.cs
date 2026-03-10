@@ -22,8 +22,9 @@ namespace GW_Devpirot.Player
 
         [Header("테스트 데이터")]
         [SerializeField] private EmojiCardData m_defaultCard;
+        #endregion
 
-        #region 내부 변수
+        #region 내부 필드
         /// <summary>
         /// [설명]: 플레이어의 인벤토리 컴포넌트 참조입니다.
         /// </summary>
@@ -49,6 +50,20 @@ namespace GW_Devpirot.Player
         public override void Spawned()
         {
             m_inventory = GetComponent<PlayerInventory>();
+            EnsureDependencies();
+            Debug.Log($"[PlayerEmojiController] Spawned: Inventory={(m_inventory != null ? "OK" : "NULL")}, NetManager={(m_networkManagerInjected != null ? "OK" : "NULL")}");
+        }
+
+        private void EnsureDependencies()
+        {
+            if (m_networkManagerInjected == null)
+            {
+                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
+                if (m_networkManagerInjected != null)
+                {
+                    Debug.Log("[PlayerEmojiController] NetworkManager 수동 할당 성공 (DI 폴백)");
+                }
+            }
         }
 
         public override void FixedUpdateNetwork()
@@ -57,6 +72,7 @@ namespace GW_Devpirot.Player
             {
                 if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Throw))
                 {
+                    Debug.Log($"[PlayerEmojiController] Throw 버튼 입력 감지 (Authority: {Object.HasStateAuthority})");
                     TryThrowCard(data);
                 }
                 m_prevButtons = data.Buttons;
@@ -80,8 +96,13 @@ namespace GW_Devpirot.Player
                  return;
             }
 
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null) EnsureDependencies();
             
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
+            {
+                Debug.LogError("[PlayerEmojiController] ItemDatabase에 접근할 수 없습니다!");
+                return;
+            }
             ItemData data = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             var emojiCard = data as EmojiCardData;
 
@@ -108,12 +129,13 @@ namespace GW_Devpirot.Player
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
 
-            // [New]: 투사체 생성 시 onBeforeSpawn 콜백을 통해 데이터를 초기화합니다 (v26: ItemPickup ID도 함께 할당)
-            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) => 
+            // [Request]: 투사체 프리펩 자체의 로테이션도 항상 0,0,0으로 초기화하여 생성
+            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
             {
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
-                    projectile.Initialize(card.ID);
+                    projectile.Initialize(card.ID, throwDir);
+                    Debug.Log($"[PlayerEmojiController] Initializing Projectile: ID={card.ID}, Dir={throwDir}");
                 }
 
                 // [V30]: ItemPickup이 자식 오브젝트(예: world_card)에 있을 수 있으므로 InChildren으로 탐색합니다.

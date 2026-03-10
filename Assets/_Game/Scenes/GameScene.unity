@@ -675,6 +675,7 @@ GameObject:
   - component: {fileID: 328666924}
   - component: {fileID: 328666927}
   - component: {fileID: 328666928}
+  - component: {fileID: 328666929}
   m_Layer: 0
   m_Name: '[-GameManager-]'
   m_TagString: Untagged
@@ -712,6 +713,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Managers.GameManager
   m_roundTime: 180
+  m_isTestMode: 1
   _CurrentState: 1
 --- !u!4 &328666926
 Transform:
@@ -761,6 +763,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.UI.InteractionUI
   m_panel: {fileID: 913078870}
   m_promptText: {fileID: 913078872}
+--- !u!114 &328666929
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 328666923}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9da79f4173ca4c22bb36f78cf58c069, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameLifetimeScope
+  parentReference:
+    TypeName: 
+  autoRun: 1
+  autoInjectGameObjects: []
+  m_physicsManager: {fileID: 1312140497}
+  m_networkManager: {fileID: 428334605}
+  m_playerSpawner: {fileID: 104652016}
+  m_inGameUIView: {fileID: 1377829905}
+  m_inventoryUI: {fileID: 1377829907}
+  m_interactionUI: {fileID: 328666928}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -920,6 +944,78 @@ Transform:
   - {fileID: 637811019}
   m_Father: {fileID: 1772889059}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &428334604
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.32736
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 11.34228
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 428629765425162271, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5827332631615390131, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: SortKey
+      value: 1126771955
+      objectReference: {fileID: 0}
+    - target: {fileID: 7748417308961040367, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+      propertyPath: m_Name
+      value: '[NetworkSystem]'
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+--- !u!114 &428334605 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8701985722184997376, guid: 33a4179af6a7ca44ea3b9bcace76e552, type: 3}
+  m_PrefabInstance: {fileID: 428334604}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b6ddcab7b5f93b418c5faabc5aaf8b0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NetworkManager
 --- !u!1 &430631754
 GameObject:
   m_ObjectHideFlags: 0
@@ -2489,6 +2585,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 2553662017415432843, guid: 68655f557de5d41eb865f617838428cc, type: 3}
+      propertyPath: showDebugRays
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: m_Name
       value: Throw_Card
@@ -4824,3 +4924,4 @@ SceneRoots:
   - {fileID: 938938227}
   - {fileID: 891981788}
   - {fileID: 1256570030}
+  - {fileID: 428334604}
