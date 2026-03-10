@@ -13,5 +13,16 @@ MonoBehaviour:
   m_Name: ItemDatabase
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemDatabase
   m_allItemData:
-  - {fileID: 11400000, guid: 5622803905a922c409b701c302c7bab0, type: 2}
-  - {fileID: 11400000, guid: 9016323ba11a74baf93a12c33c8c6815, type: 2}
+  - {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 2}
+  - {fileID: 11400000, guid: 19dbe892b944c442faa143ad06f38b2a, type: 2}
+  - {fileID: 11400000, guid: 9c9788373b0df46268cab35daf33806d, type: 2}
+  - {fileID: 11400000, guid: b9b55ceb420a3460986c7165122b7f65, type: 2}
+  - {fileID: 11400000, guid: 512eb4cfbf23849d5a43de886477c2c5, type: 2}
+  - {fileID: 11400000, guid: b7eaea0483f494d63a229d7748734cb4, type: 2}
+  - {fileID: 11400000, guid: 2826df93252704dcfa3e0218c3c3df07, type: 2}
+  - {fileID: 11400000, guid: 0105a6e203a7945408ea98e49ae94250, type: 2}
+  - {fileID: 11400000, guid: c79fc5d02e5194e8ba7cdde729e4ea4d, type: 2}
+  - {fileID: 11400000, guid: 3fe36f785124c4b8380873f4aee1e830, type: 2}
+  - {fileID: 11400000, guid: 5616392fff9f5444fa9baff925b0a249, type: 2}
+  - {fileID: 11400000, guid: e7d2b84c3cb644a1d88e0da2fa5f37d0, type: 2}
+  - {fileID: 11400000, guid: 17046006801294b83a2aeca7981f7fe5, type: 2}

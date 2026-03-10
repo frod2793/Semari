@@ -127,6 +127,9 @@ namespace DecalCollider.Runtime
         [Tooltip("Update frequency for LOD checks (seconds).")]
         public float lodCheckInterval = 0.5f;
         
+        [Tooltip("If set, the decal will ONLY project onto this specific GameObject, ignoring everything else even in the same layer.")]
+        public GameObject targetObjectFilter;
+        
         #endregion
         
         #region Parameter Cache
@@ -144,6 +147,7 @@ namespace DecalCollider.Runtime
         private Color m_LastTMPColor;
         private float m_LastTMPSize;
         private bool m_CachedIgnoreSelf;
+        private GameObject m_CachedTargetObjectFilter;
         private Mesh m_VirtualMesh;
         private MaterialPropertyBlock m_PropBlock;
         private Vector2 m_CachedMeshScale;
@@ -483,14 +487,25 @@ namespace DecalCollider.Runtime
 
                 if (Physics.Raycast(rayOrigin, projVec, out var hit, scaledMaxDistance + rayBacktrack, layerMask))
                 {
-                    hitPos = hit.point + hit.normal * surfaceOffset;
-                    hitNorm = hit.normal;
-                    isHit = true;
-                    hitCount++;
+                    // --- TARGET FILTER CHECK (Smarter: includes child colliders) ---
+                    bool isTarget = hit.collider.gameObject == targetObjectFilter || hit.collider.transform.IsChildOf(targetObjectFilter.transform);
+                    if (targetObjectFilter != null && !isTarget)
+                    {
+                        hitPos = vertexWorldPos;
+                        hitNorm = -projVec;
+                        isHit = false;
+                    }
+                    else
+                    {
+                        hitPos = hit.point + hit.normal * surfaceOffset;
+                        hitNorm = hit.normal;
+                        isHit = true;
+                        hitCount++;
 
-                    if (hit.collider != null) {
-                        bool isSelf = hit.collider.transform == tf; 
-                        if (!ignoreSelf || !isSelf) m_HitObjectsCache.Add(hit.collider.gameObject);
+                        if (hit.collider != null) {
+                            bool isSelf = hit.collider.transform == tf; 
+                            if (!ignoreSelf || !isSelf) m_HitObjectsCache.Add(hit.collider.gameObject);
+                        }
                     }
                 }
                 else
@@ -1024,7 +1039,8 @@ namespace DecalCollider.Runtime
                                      !Mathf.Approximately(colliderScale, m_CachedColliderScale) ||
                                      center != m_CachedCenter || 
                                      !Mathf.Approximately(alphaThreshold, m_CachedAlphaThreshold) ||
-                                     ignoreSelf != m_CachedIgnoreSelf;
+                                     ignoreSelf != m_CachedIgnoreSelf ||
+                                     targetObjectFilter != m_CachedTargetObjectFilter;
 
             if (parametersChanged)
             {
@@ -1491,6 +1507,7 @@ namespace DecalCollider.Runtime
             m_CachedCenter = center;
             m_CachedAlphaThreshold = alphaThreshold;
             m_CachedIgnoreSelf = ignoreSelf;
+            m_CachedTargetObjectFilter = targetObjectFilter;
         }
 
         /// <summary>

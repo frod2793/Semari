@@ -2,6 +2,7 @@ using UnityEngine;
 using Fusion;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
+using GW_Devpirot.Projectiles;
 
 namespace GW_Devpirot.Player
 {
@@ -93,17 +94,23 @@ namespace GW_Devpirot.Player
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
 
-            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority);
+            // [New]: 투사체 생성 시 onBeforeSpawn 콜백을 통해 데이터를 초기화합니다.
+            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) => 
+            {
+                if (obj.TryGetComponent(out EmojiProjectile projectile))
+                {
+                    projectile.Initialize(card.ID);
+                }
+            });
             
-            Rigidbody rb = no.GetComponent<Rigidbody>();
-            if (rb != null)
+            if (no.TryGetComponent(out Rigidbody rb))
             {
                 Vector3 force = (throwDir * m_throwForce) + (Vector3.up * m_throwUpwardForce);
                 rb.AddForce(force, ForceMode.Impulse);
                 rb.AddTorque(Random.insideUnitSphere * 10f, ForceMode.Impulse);
             }
             
-            Debug.Log($"[PlayerEmojiController] '{card.ItemName}' 투척 완료.");
+            Debug.Log($"[PlayerEmojiController] '{card.ItemName}'(ID: {card.ID}) 투척 완료.");
         }
         #endregion
     }

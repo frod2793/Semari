@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &3401092438244115255
+--- !u!1 &3604827184488739646
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,52 +8,52 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 6164184881970281420}
-  - component: {fileID: 2050107906519977349}
-  - component: {fileID: 7421542336330428391}
-  - component: {fileID: 1556493561500998262}
-  - component: {fileID: 6229870757067734796}
-  - component: {fileID: 7271900202432654581}
-  - component: {fileID: 5296372692846894340}
-  - component: {fileID: 2935145794946571050}
-  - component: {fileID: 7888264151825551653}
+  - component: {fileID: 7144743276505465}
+  - component: {fileID: 2944105952687063141}
+  - component: {fileID: 4090444544404636132}
+  - component: {fileID: 7963938618912225255}
+  - component: {fileID: 6989894314404711730}
+  - component: {fileID: 6871948912236705233}
+  - component: {fileID: 997073763671845339}
+  - component: {fileID: 431618490163980649}
+  - component: {fileID: 7049262735004259237}
   m_Layer: 1
-  m_Name: EmojiProjectile
+  m_Name: world_card
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &6164184881970281420
+--- !u!4 &7144743276505465
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.168, y: 0.6824, z: 1.149}
-  m_LocalScale: {x: 0.21189527, y: 0.07920275, z: 0.4565}
+  m_LocalPosition: {x: 0.49997, y: 0.69, z: -2.39}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &2050107906519977349
+--- !u!33 &2944105952687063141
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
---- !u!23 &7421542336330428391
+--- !u!23 &4090444544404636132
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -96,13 +96,13 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!65 &1556493561500998262
+--- !u!65 &7963938618912225255
 BoxCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -117,34 +117,47 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &6229870757067734796
+--- !u!114 &6989894314404711730
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e747e3afe49e0e4ca9b8bf75c41f0d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemPickup
+  m_itemData: {fileID: 11400000, guid: 5622803905a922c409b701c302c7bab0, type: 2}
+  m_amount: 1
+--- !u!114 &6871948912236705233
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
-  SortKey: 1627576551
+  SortKey: 3587766133
   ObjectInterest: 1
   Flags: 262145
   NestedObjects: []
   NetworkedBehaviours:
-  - {fileID: 5296372692846894340}
-  - {fileID: 2935145794946571050}
-  - {fileID: 7888264151825551653}
+  - {fileID: 6989894314404711730}
+  - {fileID: 431618490163980649}
   ForceRemoteRenderTimeframe: 0
---- !u!54 &7271900202432654581
+--- !u!54 &997073763671845339
 Rigidbody:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   serializedVersion: 5
   m_Mass: 1
   m_LinearDamping: 0
@@ -165,50 +178,33 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
---- !u!114 &5296372692846894340
+--- !u!114 &431618490163980649
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Script: {fileID: 11500000, guid: a83984ba238d1cf4c8610dffa7234f7c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
-  _stateAuthorityChangeErrorCorrectionDelta: 0
-  SyncScale: 0
-  SyncParent: 0
-  _autoAOIOverride: 1
-  DisableSharedModeInterpolation: 0
---- !u!114 &2935145794946571050
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Systems.NetworkObjectGravity
+  m_initialGravityScale: 1
+  m_useFixedGravity: 0
+  m_fixedGravityValue: -9.81
+  _GravityScale: 0
+--- !u!114 &7049262735004259237
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
+  m_GameObject: {fileID: 3604827184488739646}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9d8cb021276844b9f9efc26837c839f8, type: 3}
+  m_Script: {fileID: 11500000, guid: 17cbc7f27cbe14fe8a3c1409393560b3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Projectiles.EmojiProjectile
-  m_stickOffset: 0.05
-  m_collisionLayer:
-    serializedVersion: 2
-    m_Bits: 1
---- !u!114 &7888264151825551653
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3401092438244115255}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7e747e3afe49e0e4ca9b8bf75c41f0d4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemPickup
-  m_itemData: {fileID: 11400000, guid: 9016323ba11a74baf93a12c33c8c6815, type: 2}
-  m_amount: 1
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.EmojiCardWorldVisuals
+  m_targetRenderer: {fileID: 4090444544404636132}
+  m_mainTexProperty: _MainTex
