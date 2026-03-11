@@ -188,7 +188,7 @@ namespace GW_Devpirot.Projectiles
             // NetworkTransform의 보간 오차나 비행 중 남은 관성에 의한 회전을 방지합니다.
             if (IsStuck)
             {
-                if (m_rb != null)
+                if (m_rb != null && !m_rb.isKinematic)
                 {
                     m_rb.linearVelocity = Vector3.zero;
                     m_rb.angularVelocity = Vector3.zero;
@@ -494,6 +494,12 @@ namespace GW_Devpirot.Projectiles
             ExecuteDecalRebuildWithSafety(decalComp);
             Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 종료.");
 
+            // [New]: 모서리 부착 여부 판별 및 로그 출력
+            if (decalComp.IsOnEdge())
+            {
+                Debug.Log($"<color=yellow>[EmojiProjectile] 모서리 부착 감지!</color> (ID: {CardItemID})");
+            }
+
             // [Request]: 최적화 및 간섭 방지를 위해 원본 스프라이트 렌더러 비활성화
             if (m_decalSpriteRenderer != null) 
             {
@@ -544,9 +550,12 @@ namespace GW_Devpirot.Projectiles
             
             if (isStuck)
             {
-                m_rb.linearVelocity = Vector3.zero;
-                m_rb.angularVelocity = Vector3.zero;
-                m_rb.isKinematic = true;
+                if (!m_rb.isKinematic)
+                {
+                    m_rb.linearVelocity = Vector3.zero;
+                    m_rb.angularVelocity = Vector3.zero;
+                    m_rb.isKinematic = true;
+                }
 
                 // [V30]: 서버 권한일 경우, 부착 시점에 자식 ItemPickup에게 ID를 재확인 주입하여 유실을 방지합니다.
                 if (HasStateAuthority)

@@ -246,7 +246,7 @@ namespace GW_Devpirot.Player
             // 점프 및 중력 처리
             if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump))
             {
-                verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_controller.height, currentGravity);
+                verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
             }
             else

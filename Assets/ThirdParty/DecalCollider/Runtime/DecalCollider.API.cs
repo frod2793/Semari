@@ -123,6 +123,54 @@ namespace DecalCollider.Runtime
         public RebuildStats LastRebuildStats => m_LastStats;
 
         /// <summary>
+        /// [설명]: 데칼이 모서리(Edge)나 날카로운 경계면에 부착되었는지 판별합니다.
+        /// 내부적으로 레이캐스트 히트 데이터(m_HitCache)의 법선 벡터 차이를 분석합니다.
+        /// </summary>
+        /// <param name="angleThreshold">모서리로 판별할 법선 사이의 최소 각도 (기본 30도)</param>
+        /// <returns>모서리에 걸쳐 있으면 true, 평면이면 false</returns>
+        public bool IsOnEdge(float angleThreshold = 30f)
+        {
+            Debug.Log($"[DecalCollider] IsOnEdge 호출됨. (Cache Count: {m_HitCache.Count}, Threshold: {angleThreshold})");
+
+            if (m_HitCache == null)
+            {
+                Debug.Log("[DecalCollider] IsOnEdge: m_HitCache is null");
+                return false;
+            }
+
+            if (m_HitCache.Count < 2)
+            {
+                Debug.Log($"[DecalCollider] IsOnEdge: Not enough hits ({m_HitCache.Count})");
+                return false;
+            }
+
+            // 첫 번째 유효한 노멀을 기준으로 삼습니다.
+            Vector3 firstNormal = m_HitCache[0].normal;
+            Transform firstTransform = m_HitCache[0].transform;
+
+            for (int i = 1; i < m_HitCache.Count; i++)
+            {
+                // 1. 오브젝트 구조체가 다를 경우 (다른 구석진 곳에 걸침)
+                if (m_HitCache[i].transform != firstTransform)
+                {
+                    Debug.Log($"[DecalCollider] IsOnEdge: DIFFERENT TRANSFORM! {firstTransform.name} vs {m_HitCache[i].transform.name}");
+                    return true;
+                }
+
+                // 2. 법선 벡터 사이의 각도 차이 계산
+                float angle = Vector3.Angle(firstNormal, m_HitCache[i].normal);
+                if (angle > angleThreshold)
+                {
+                    Debug.Log($"[DecalCollider] IsOnEdge: ANGLE DETECTED! ({angle:F2} > {angleThreshold})");
+                    return true;
+                }
+            }
+
+            Debug.Log("[DecalCollider] IsOnEdge: All checks passed, but NO edge detected.");
+            return false;
+        }
+
+        /// <summary>
         /// Converts a local <see cref="Bounds"/> to world space, preserving size and orientation.
         /// </summary>
         /// <param name="b">Local-space bounds.</param>
@@ -669,9 +717,20 @@ namespace DecalCollider.Runtime
         /// <param name="hit">The <see cref="RaycastHit"/> to record.</param>
         private void RecordHit(RaycastHit hit)
         {
-            foreach (var filter in m_HitFilters)
-                if (!filter(hit)) return;
+            if (m_HitFilters.Count > 0)
+            {
+                foreach (var filter in m_HitFilters)
+                {
+                    if (!filter(hit))
+                    {
+                        Debug.Log($"[DecalCollider] RecordHit: Filtered out by a custom filter. (Hit: {hit.collider.name})");
+                        return;
+                    }
+                }
+            }
+            
             m_HitCache.Add(hit);
+            Debug.Log($"[DecalCollider] RecordHit added: {hit.collider.name}, Total: {m_HitCache.Count}");
         }
 
         #endregion

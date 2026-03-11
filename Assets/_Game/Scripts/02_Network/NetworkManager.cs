@@ -38,6 +38,11 @@ namespace GW_Devpirot.Network
         /// [설명]: 현재 접속 중인 세션 목록입니다.
         /// </summary>
         private List<SessionInfo> m_sessions = new List<SessionInfo>();
+
+        /// <summary>
+        /// [설명]: OnInput 경고 로그 중복 출력 방지를 위한 플래그입니다.
+        /// </summary>
+        private bool m_hasLoggedInputNull = false;
         #endregion
 
         #region 프로퍼티
@@ -77,8 +82,12 @@ namespace GW_Devpirot.Network
         {
             // [Refactor]: 싱글톤 로직 제거. LifetimeScope에서 파괴 여부 관리.
             LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
-            // DontDestroyOnLoad는 LifetimeScope가 설정된 최상위 객체에서 관리하거나
-            // 필요 시 여기서 유지하되 중복 생성 방지는 DI 수준에서 보장됩니다.
+            
+            // [Fix]: DontDestroyOnLoad는 루트 객체에서만 동작하므로, 부모가 있다면 해제합니다.
+            if (transform.parent != null)
+            {
+                transform.SetParent(null);
+            }
             DontDestroyOnLoad(gameObject);
         }
         #endregion
@@ -194,8 +203,9 @@ namespace GW_Devpirot.Network
             }
 
             var runnerGO = new GameObject("NetworkRunner");
-            runnerGO.transform.SetParent(transform);
-
+            // [Fix]: DontDestroyOnLoad는 루트 객체에서만 동작하므로 부모 설정을 하지 않습니다.
+            // NetworkRunner가 내부적으로 DontDestroyOnLoad를 호출하기 때문입니다.
+            
             m_runner = runnerGO.AddComponent<NetworkRunner>();
             m_runner.ProvideInput = true;
             m_runner.AddCallbacks(this);
@@ -303,6 +313,7 @@ namespace GW_Devpirot.Network
         {
             if (LocalInput != null)
             {
+                m_hasLoggedInputNull = false;
                 var data = new NetworkInputData();
                 PopulateInputData(ref data);
                 input.Set(data);
@@ -311,8 +322,13 @@ namespace GW_Devpirot.Network
             }
             else
             {
-                // 로깅 부하 방지를 위해 간헐적 출력 또는 최초 1회 출력 고려
-                Debug.LogWarning("[네트워크] OnInput 호출됨 but LocalInput is NULL");
+                if (!m_hasLoggedInputNull)
+                {
+                    m_hasLoggedInputNull = true;
+                    // [Optimization]: 플레이어 스폰 전이나 씬 전환 시 발생하는 필연적인 상태이므로 
+                    // Warning 대신 최초 1회 일반 Log로 기록하여 콘솔 노이즈를 줄입니다.
+                    Debug.Log("[네트워크] OnInput 호출됨; 로컬 입력 핸들러(LocalInput)가 대기 중이거나 NULL입니다.");
+                }
             }
         }
 
