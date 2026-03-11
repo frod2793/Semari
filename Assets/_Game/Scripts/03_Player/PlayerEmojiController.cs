@@ -108,20 +108,20 @@ namespace GW_Devpirot.Player
 
             if (emojiCard == null || emojiCard.ProjectilePrefab == null)
             {
-                Debug.LogWarning($"[PlayerEmojiController] 선택된 아이템({data?.ItemName})은 이모지 카드가 아닙니다.");
+                Debug.LogWarning($"[PlayerEmojiController] 선택된 아이템({(data != null ? data.ItemName : "NULL")})은 이모지 카드가 아닙니다.");
                 return;
             }
 
             if (Runner.IsServer)
             {
-                SpawnProjectile(input, emojiCard);
+                SpawnProjectile(input, emojiCard, item.RecoveryCount);
                 m_inventory.RPC_ConsumeItem(selectedIndex, 1);
             }
 
             m_throwCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
-        private void SpawnProjectile(NetworkInputData input, EmojiCardData card)
+        private void SpawnProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
         {
             Vector3 spawnPos = transform.position + (transform.rotation * m_spawnOffset);
             
@@ -134,15 +134,21 @@ namespace GW_Devpirot.Player
             {
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
-                    projectile.Initialize(card.ID, throwDir);
-                    Debug.Log($"[PlayerEmojiController] Initializing Projectile: ID={card.ID}, Dir={throwDir}");
+                    projectile.Initialize(card.ID, throwDir, recoveryCount);
+                    Debug.Log($"[PlayerEmojiController] Initializing Projectile: ID={card.ID}, Recovery={recoveryCount}");
                 }
 
                 // [V30]: ItemPickup이 자식 오브젝트(예: world_card)에 있을 수 있으므로 InChildren으로 탐색합니다.
                 var pickup = obj.GetComponentInChildren<ItemPickup>(true);
                 if (pickup != null)
                 {
+                    Debug.Log($"[PlayerEmojiController] Spawn 내부 진입 - ItemPickup 발견. ID 주입 시도: {card.ID}, Recovery: {recoveryCount}");
                     pickup.SetItemID(card.ID);
+                    pickup.RecoveryCount = recoveryCount;
+                }
+                else
+                {
+                    Debug.LogError("[PlayerEmojiController] Spawn 내부 진입 - ItemPickup을 찾을 수 없습니다!");
                 }
             });
             

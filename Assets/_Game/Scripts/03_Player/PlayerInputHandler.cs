@@ -2,6 +2,9 @@ using UnityEngine;
 using System;
 using UnityEngine.InputSystem;
 
+using GW_Devpirot.Systems;
+using VContainer;
+
 namespace GW_Devpirot.Player
 {
     /// <summary>
@@ -31,6 +34,8 @@ namespace GW_Devpirot.Player
 
         #region 내부 필드
         private PlayerInput m_playerInput;
+        
+        [Inject] private GameSettingsManager m_settingsManager;
         #endregion
 
         #region 프로퍼티
@@ -44,6 +49,11 @@ namespace GW_Devpirot.Player
         public int HotbarInput { get; private set; }
         
         public bool CursorInputForLook { get; internal set; } = true;
+        
+        /// <summary>
+        /// [설명]: 외부(옵션 매니저 등)에서 주입받는 시점 회전 감도 배율입니다.
+        /// </summary>
+        public float SensitivityMultiplier { get; set; } = 1.0f;
         
         public float ViewPitch { get; private set; }
         public float ViewYaw { get; private set; }
@@ -68,12 +78,31 @@ namespace GW_Devpirot.Player
         {
             SetCursorState(m_cursorLocked);
             
-            float currentSense = m_lookSensitivity;
-            if (Systems.GameSettingsManager.Instance != null)
+            // [V34]: GameSettingsManager에서 감도 불러오기
+            if (m_settingsManager != null)
             {
-                currentSense *= Systems.GameSettingsManager.Instance.MouseSensitivity;
+                SensitivityMultiplier = m_settingsManager.MouseSensitivity;
+                m_settingsManager.OnSettingsChanged += UpdateSensitivity;
             }
+            
+            float currentSense = m_lookSensitivity * SensitivityMultiplier;
             Debug.Log($"[Input] ({gameObject.name}) 초기 감도 설정: {currentSense} (기본값: {m_lookSensitivity})");
+        }
+
+        private void UpdateSensitivity()
+        {
+            if (m_settingsManager != null)
+            {
+                SensitivityMultiplier = m_settingsManager.MouseSensitivity;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged -= UpdateSensitivity;
+            }
         }
 
         private void Update()
@@ -129,66 +158,139 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 입력 콜백
+        /// <summary>
+        /// [설명]: 이동 입력 콜백입니다.
+        /// </summary>
         public void OnMove(InputValue value)
         {
             MoveInput = value.Get<Vector2>();
         }
 
+        /// <summary>
+        /// [설명]: 시점 회전 입력 콜백입니다.
+        /// </summary>
         public void OnLook(InputValue value)
         {
             LookInput = value.Get<Vector2>();
         }
 
+        /// <summary>
+        /// [설명]: 점프 입력 콜백입니다.
+        /// </summary>
         public void OnJump(InputValue value)
         {
             JumpInput = value.isPressed;
-            if (JumpInput) Debug.Log("[Input] Jump Pressed");
+            if (JumpInput) Debug.Log("[Input] 점프 입력됨");
         }
 
+        /// <summary>
+        /// [설명]: 질주 입력 콜백입니다.
+        /// </summary>
         public void OnSprint(InputValue value)
         {
             SprintInput = value.isPressed;
-            if (SprintInput) Debug.Log("[Input] Sprint Pressed");
+            if (SprintInput) Debug.Log("[Input] 질주 입력됨");
         }
 
+        /// <summary>
+        /// [설명]: 상호작용 입력 콜백입니다.
+        /// </summary>
         public void OnInteract(InputValue value)
         {
             InteractInput = value.isPressed;
-            if (InteractInput) Debug.Log("[Input] Interact Pressed");
+            if (InteractInput) Debug.Log("[Input] 상호작용 입력됨");
         }
 
+        /// <summary>
+        /// [설명]: 수집(상호작용) 입력 콜백입니다.
+        /// </summary>
         public void OnCollect(InputValue value)
         {
             if (value.isPressed)
             {
                 InteractInput = true;
-                Debug.Log("[Input] Collect Pressed (Trigger Interface)");
+                Debug.Log("[Input] 수집 입력됨 (인터페이스 트리거)");
             }
         }
 
+        /// <summary>
+        /// [설명]: 아이템 버리기 입력 콜백입니다.
+        /// </summary>
         public void OnDrop(InputValue value)
         {
             if (value.isPressed)
             {
                 DropInput = true;
-                Debug.Log("[Input] Drop Pressed");
+                Debug.Log("[Input] 버리기 입력됨");
             }
         }
 
+        /// <summary>
+        /// [설명]: 아이템 던지기 입력 콜백입니다.
+        /// </summary>
         public void OnThrow(InputValue value)
         {
             if (value.isPressed)
             {
                 ThrowInput = true;
-                Debug.Log("[Input] Throw Pressed");
+                Debug.Log("[Input] 던지기 입력됨");
             }
         }
 
-        public void OnHotbar1(InputValue value) { if (value.isPressed) { HotbarInput = 1; } }
-        public void OnHotbar2(InputValue value) { if (value.isPressed) { HotbarInput = 2; } }
-        public void OnHotbar3(InputValue value) { if (value.isPressed) { HotbarInput = 3; } }
-        public void OnHotbar4(InputValue value) { if (value.isPressed) { HotbarInput = 4; } }
-        public void OnHotbar5(InputValue value) { if (value.isPressed) { HotbarInput = 5; } }
+        /// <summary>
+        /// [설명]: 1번 핫바 슬롯 선택 입력 콜백입니다.
+        /// </summary>
+        public void OnHotbar1(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                HotbarInput = 1;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 2번 핫바 슬롯 선택 입력 콜백입니다.
+        /// </summary>
+        public void OnHotbar2(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                HotbarInput = 2;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 3번 핫바 슬롯 선택 입력 콜백입니다.
+        /// </summary>
+        public void OnHotbar3(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                HotbarInput = 3;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 4번 핫바 슬롯 선택 입력 콜백입니다.
+        /// </summary>
+        public void OnHotbar4(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                HotbarInput = 4;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 5번 핫바 슬롯 선택 입력 콜백입니다.
+        /// </summary>
+        public void OnHotbar5(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                HotbarInput = 5;
+            }
+        }
         #endregion
 
         #region 내부 로직
@@ -197,11 +299,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void AccumulateLookInput()
         {
-            float finalSensitivity = m_lookSensitivity;
-            if (Systems.GameSettingsManager.Instance != null)
-            {
-                finalSensitivity *= Systems.GameSettingsManager.Instance.MouseSensitivity;
-            }
+            float finalSensitivity = m_lookSensitivity * SensitivityMultiplier;
 
             float pitchDelta = -LookInput.y * finalSensitivity;
             float yawDelta = LookInput.x * finalSensitivity;

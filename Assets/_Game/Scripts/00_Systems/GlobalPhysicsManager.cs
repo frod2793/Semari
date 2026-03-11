@@ -4,8 +4,8 @@ using Fusion;
 namespace GW_Devpirot.Systems
 {
     /// <summary>
-    /// [설명]: 게임 내 모든 플레이어에게 공통으로 적용되는 물리/이동 상상을 관리하는 네트워크 매니저입니다.
-    /// 중력, 글로벌 속도 배율 등을 네트워크 변수로 동기화하여 실시간으로 조정할 수 있습니다.
+    /// [기능]: 게임의 물리 시스템을 관리하고 중력과 글로벌 속도 등을 동기화합니다.
+    /// [설명]: 게임 전체에 적용되는 물리 상호작용의 기본 설정 및 동기화를 담당합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class GlobalPhysicsManager : NetworkBehaviour

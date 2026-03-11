@@ -28,7 +28,12 @@ namespace GW_Devpirot.UI
         private List<InventorySlotUI> m_slots = new List<InventorySlotUI>();
 
         /// <summary>
-        /// [설명]: 감시 대상인 플레이어 인벤토리입니다.
+        /// [설명]: 데이터 바인딩을 위한 뷰모델입니다.
+        /// </summary>
+        private InventoryViewModel m_viewModel;
+
+        /// <summary>
+        /// [설명]: 감시 대상인 플레이어 인벤토리입니다. (Model)
         /// </summary>
         private PlayerInventory m_targetInventory;
 
@@ -63,10 +68,11 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void OnDestroy()
         {
-            if (m_targetInventory != null)
+            if (m_viewModel != null)
             {
-                m_targetInventory.InventoryChangedEvent -= RefreshUI;
-                m_targetInventory.OnSelectionChangedEvent -= OnSelectionChanged;
+                m_viewModel.OnInventoryUpdated -= RefreshUI;
+                m_viewModel.OnSelectionChanged -= OnSelectionChanged;
+                m_viewModel.Dispose();
             }
         }
         #endregion
@@ -97,12 +103,15 @@ namespace GW_Devpirot.UI
                     if (inv.Object != null && inv.Object.IsValid && inv.HasInputAuthority)
                     {
                         m_targetInventory = inv;
-                        m_targetInventory.InventoryChangedEvent += RefreshUI;
-                        m_targetInventory.OnSelectionChangedEvent += OnSelectionChanged; 
+                        
+                        // [MVVM]: 뷰모델 생성 및 바인딩
+                        m_viewModel = new InventoryViewModel(m_targetInventory, m_networkManagerInjected);
+                        m_viewModel.OnInventoryUpdated += RefreshUI;
+                        m_viewModel.OnSelectionChanged += OnSelectionChanged;
                         
                         Debug.Log($"[인벤토리UI] 성공: 로컬 인벤토리 바인딩됨. (ObjId: {m_targetInventory.Object.Id})");
                         RefreshUI();
-                        OnSelectionChanged(m_targetInventory.SelectedSlotIndex); 
+                        OnSelectionChanged(m_viewModel.SelectedSlotIndex); 
                         return;
                     }
                 }
@@ -118,12 +127,13 @@ namespace GW_Devpirot.UI
 
         private void RefreshUI()
         {
-            if (m_targetInventory == null) return;
+            if (m_viewModel == null) return;
             
-            Debug.Log($"[인벤토리UI] RefreshUI 실행: 아이템 데이터 변경 감지");
+            Debug.Log($"[인벤토리UI] RefreshUI 실행: 데이터 변경 감지");
 
             // [HUD] 최대 5칸까지만 표시
-            int targetCount = Mathf.Min(m_targetInventory.Items.Length, k_MaxHudSlots);
+            var items = m_viewModel.Items;
+            int targetCount = Mathf.Min(items.Length, k_MaxHudSlots);
             
             while (m_slots.Count < targetCount)
             {
@@ -136,7 +146,7 @@ namespace GW_Devpirot.UI
             // 각 슬롯 갱신
             for (int i = 0; i < targetCount; i++)
             {
-                var netItem = m_targetInventory.Items[i];
+                var netItem = items[i];
                 
                 // [Debug] ID가 0인데 수량이 있는 경우 경고 (데이터 설정 실수 감지)
                 if (netItem.ItemID == 0 && netItem.Amount > 0)
@@ -154,21 +164,14 @@ namespace GW_Devpirot.UI
                 }
                 else
                 {
-                    // [Optimization] 중앙화된 DB 사용
-                    if (m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
-                    {
-                        var data = m_networkManagerInjected.ItemDatabase.GetItem(netItem.ItemID);
-                        m_slots[i].UpdateSlot(data, netItem.Amount);
-                    }
-                    else
-                    {
-                        // DB 준비 안됨
-                    }
+                    // [MVVM]: 뷰모델을 통해 데이터 요청
+                    var data = m_viewModel.GetItemData(netItem.ItemID);
+                    m_slots[i].UpdateSlot(data, netItem.Amount);
                 }
             }
             
             // 선택 상태 갱신
-            OnSelectionChanged(m_targetInventory.SelectedSlotIndex);
+            OnSelectionChanged(m_viewModel.SelectedSlotIndex);
         }
 
         private void OnSelectionChanged(int selectedIndex)
@@ -182,10 +185,9 @@ namespace GW_Devpirot.UI
 
         public void OnSlotClicked(int index)
         {
-            if (m_targetInventory != null && m_targetInventory.HasInputAuthority)
+            if (m_viewModel != null)
             {
-                m_targetInventory.RPC_SetSelectedSlot(index);
-                // Debug.Log($"[인벤토리UI] 슬롯 {index}이 클릭되었습니다. 선택 요청 중.");  
+                m_viewModel.SelectSlot(index);
             }
         }
         #endregion

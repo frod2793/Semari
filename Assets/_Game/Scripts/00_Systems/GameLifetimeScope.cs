@@ -18,6 +18,8 @@ public class GameLifetimeScope : LifetimeScope
     [SerializeField] private InGameUIView m_inGameUIView;
     [SerializeField] private InventoryUI m_inventoryUI;
     [SerializeField] private InteractionUI m_interactionUI;
+    [SerializeField] private GameSettingsManager m_settingsManager;
+    [SerializeField] private SettingsView m_settingsView;
     # endregion
 
     /// <summary>
@@ -88,6 +90,26 @@ public class GameLifetimeScope : LifetimeScope
         else
         {
             builder.RegisterComponentInHierarchy<InteractionUI>();
+        }
+
+        // GameSettingsManager 등록
+        if (m_settingsManager != null)
+        {
+            builder.RegisterComponent(m_settingsManager);
+        }
+        else
+        {
+            builder.RegisterComponentInHierarchy<GameSettingsManager>();
+        }
+
+        // SettingsView 등록
+        if (m_settingsView != null)
+        {
+            builder.RegisterComponent(m_settingsView);
+        }
+        else
+        {
+            builder.RegisterComponentInHierarchy<SettingsView>();
         }
     }
 }

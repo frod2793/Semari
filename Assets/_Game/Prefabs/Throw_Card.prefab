@@ -148,6 +148,12 @@ MonoBehaviour:
   m_flyingCollider: {fileID: 1556493561500998262}
   _CardItemID: 0
   _InitialForward: {x: 0, y: 0, z: 0}
+  _RecoveryCount: 0
+  _StuckNormal: {x: 0, y: 0, z: 0}
+  _TargetLocalPos: {x: 0, y: 0, z: 0}
+  _TargetLocalRot: {x: 0, y: 0, z: 0, w: 0}
+  _IsTargetLocalSnapped:
+    _value: 0
 --- !u!114 &7888264151825551653
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -163,6 +169,7 @@ MonoBehaviour:
   m_itemData: {fileID: 11400000, guid: 9016323ba11a74baf93a12c33c8c6815, type: 2}
   m_amount: 1
   _ItemID: 0
+  _RecoveryCount: 0
 --- !u!1 &5038900886833783482
 GameObject:
   m_ObjectHideFlags: 0
@@ -269,6 +276,10 @@ PrefabInstance:
       propertyPath: m_WasSpriteAssigned
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7245716703813039977, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+      propertyPath: m_Convex
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
       propertyPath: size.x
       value: 1.04
@@ -292,6 +303,10 @@ PrefabInstance:
     - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
       propertyPath: surfaceOffset
       value: 0.0005
+      objectReference: {fileID: 0}
+    - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+      propertyPath: meshSubdivisions
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7936102512647727617, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
       propertyPath: sourceSpriteRenderer

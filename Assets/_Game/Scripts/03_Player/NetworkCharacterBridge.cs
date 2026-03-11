@@ -7,7 +7,7 @@ using VContainer;
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [설명]: 네트워크 상태와 로컬 뷰(카메라, 애니메이션)를 연결하는 브릿지 클래스입니다.
+    /// [기능]: 네트워크 상태와 로컬 뷰(카메라, 애니메이션)를 연결하는 브릿지 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class NetworkCharacterBridge : NetworkBehaviour
@@ -83,13 +83,17 @@ namespace GW_Devpirot.Player
                 m_networkManagerInjected = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
                 if (m_networkManagerInjected != null)
                 {
-                    Debug.Log($"[Bridge] ({gameObject.name}) NetworkManager 수동 할당 성공 (DI 폴백)");
+                    Debug.Log($"[Bridge] ({gameObject.name}) 네트워크 매니저 수동 할당 성공 (DI 폴백)");
                 }
             }
         }
         #endregion
 
         #region 유니티 생명주기
+        /// <summary>
+        /// MonoBehaviour의 Awake 메서드.
+        /// 필수 컴포넌트 참조를 초기화합니다.
+        /// </summary>
         private void Awake()
         {
             m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
@@ -112,18 +116,18 @@ namespace GW_Devpirot.Player
             // 0. Fusion 실행 상태 확인 (하트비트 로그 - 10초 주기)
             if (Time.frameCount % 600 == 0)
             {
-                Debug.Log($"[Bridge] ({gameObject.name}) Render 하트비트: ObjectValid={Object.IsValid}, HasInputAuth={HasInputAuthority}, SetupDone={m_isLocalSetupDone}");
+                Debug.Log($"[Bridge] ({gameObject.name}) Render 하트비트: 객체유효={Object.IsValid}, 입력권한={HasInputAuthority}, 설정완료={m_isLocalSetupDone}");
             }
 
             // 1. 로컬 플레이어 초기 설정
             if (Object.HasInputAuthority && !m_isLocalSetupDone)
             {
-                Debug.Log($"[Bridge] ({gameObject.name}) Render: [초기화 시작] HasInputAuthority=True, NetManager={(m_networkManagerInjected != null ? "OK" : "NULL")}");
+                Debug.Log($"[Bridge] ({gameObject.name}) Render: [초기화 시작] 입력권한보유=참, 네트워크매니저={(m_networkManagerInjected != null ? "연결됨" : "NULL")}");
                 SetupLocalPlayer();
                 SetupCamera();
                 SyncInitialNickname(); // [보강]: 의존성 확보 후 닉네임 동기화 보장
                 m_isLocalSetupDone = true;
-                Debug.Log($"[Bridge] ({gameObject.name}) Render: [초기화 완료] m_isLocalSetupDone=True, TargetController={(m_targetController != null ? "OK" : "NULL")}");
+                Debug.Log($"[Bridge] ({gameObject.name}) Render: [초기화 완료] 로컬설정완료=참, 대상컨트롤러={(m_targetController != null ? "연결됨" : "NULL")}");
             }
 
             // 2. 카메라 회전 및 시각적 피드백 적용
@@ -134,16 +138,23 @@ namespace GW_Devpirot.Player
             else if (Object != null && !Object.HasInputAuthority && m_isLocalSetupDone)
             {
                 // 권한을 잃었을 때의 로그 (디버그용)
-               // Debug.LogWarning($"[Bridge] ({gameObject.name}) No Input Authority but local setup was done.");
+               // Debug.LogWarning($"[Bridge] ({gameObject.name}) 입력 권한이 없으나 로컬 설정이 이미 완료되었습니다.");
             }
 
             // 3. 상태 변경 감지
             HandleNetworkChanges();
         }
 
+        /// <summary>
+        /// MonoBehaviour의 LateUpdate 메서드.
+        /// 카메라 이동 후 즉각적인 머리 회전 피드백을 적용합니다.
+        /// </summary>
         private void LateUpdate()
         {
-            if (m_headBone == null) return;
+            if (m_headBone == null)
+            {
+                return;
+            }
 
             // 의존성 보장
             EnsureDependencies();
@@ -167,9 +178,12 @@ namespace GW_Devpirot.Player
             // 의존성 보장
             EnsureDependencies();
 
-            Debug.Log($"[Bridge] ({gameObject.name}) Spawned: Auth={HasInputAuthority}, NetManager={(m_networkManagerInjected != null ? "OK" : "NULL")}");
+            Debug.Log($"[Bridge] ({gameObject.name}) 스폰됨: 입력권한={HasInputAuthority}, 네트워크매니저={(m_networkManagerInjected != null ? "연결됨" : "NULL")}");
 
-            if (HasStateAuthority) UseClientAuth = m_enableClientAuthority;
+            if (HasStateAuthority)
+            {
+                UseClientAuth = m_enableClientAuthority;
+            }
 
             SetupNetworkTransform();
             UpdateNameDisplay();
@@ -186,15 +200,26 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// Fusion의 Despawned 메서드.
+        /// 네트워크 객체가 디스폰될 때 정리를 수행합니다.
+        /// </summary>
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             ActiveInstances.Remove(this);
             base.Despawned(runner, hasState);
         }
 
+        /// <summary>
+        /// Fusion의 FixedUpdateNetwork 메서드.
+        /// 물리 시뮬레이션 및 네트워크 입력을 처리합니다.
+        /// </summary>
         public override void FixedUpdateNetwork()
         {
-            if (HasStateAuthority) UseClientAuth = m_enableClientAuthority;
+            if (HasStateAuthority)
+            {
+                UseClientAuth = m_enableClientAuthority;
+            }
 
             if (GetInput(out NetworkInputData data))
             {
@@ -213,6 +238,10 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// MonoBehaviour의 OnDestroy 메서드.
+        /// 카메라 연결 해제 등 정리를 수행합니다.
+        /// </summary>
         private void OnDestroy()
         {
             if (HasInputAuthority && m_mainCamera != null && m_cameraRoot != null)
@@ -226,9 +255,15 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 카메라 및 뷰 제어 (Camera & View Control)
+        /// <summary>
+        /// 카메라 위치와 회전을 입력 데이터에 맞춰 적용합니다.
+        /// </summary>
         private void ApplyCameraRotation()
         {
-            if (m_mainCamera == null || m_networkManagerInjected == null || m_networkManagerInjected.LocalInput == null) return;
+            if (m_mainCamera == null || m_networkManagerInjected == null || m_networkManagerInjected.LocalInput == null)
+            {
+                return;
+            }
 
             var input = m_networkManagerInjected.LocalInput;
             
@@ -239,9 +274,16 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// Unity 애니메이터 IK 콜백.
+        /// 머리 회전을 적용합니다.
+        /// </summary>
         private void OnAnimatorIK(int layerIndex)
         {
-            if (m_animator == null) return;
+            if (m_animator == null)
+            {
+                return;
+            }
 
             if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
             {
@@ -254,6 +296,9 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// NetworkTransform 컴포넌트가 없는 경우 추가합니다.
+        /// </summary>
         private void SetupNetworkTransform()
         {
             if (!TryGetComponent(out NetworkTransform nt))
@@ -262,9 +307,12 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// 로컬 플레이어 관련 컴포넌트 및 입력을 초기화합니다.
+        /// </summary>
         private void SetupLocalPlayer()
         {
-            Debug.Log($"[Bridge] ({gameObject.name}) SetupLocalPlayer 호출됨");
+            Debug.Log($"[Bridge] ({gameObject.name}) 로컬 플레이어 설정 호출됨");
             if (m_networkManagerInjected != null)
             {
                 var handler = GetComponent<PlayerInputHandler>();
@@ -272,7 +320,7 @@ namespace GW_Devpirot.Player
                 {
                     m_networkManagerInjected.LocalInput = handler;
                     handler.SetInitialRotation(0f, transform.eulerAngles.y);
-                    Debug.Log("[Bridge] LocalInput assigned to NetworkManager");
+                    Debug.Log("[Bridge] 로컬 입력 핸들러가 네트워크 매니저에 할당되었습니다.");
                 }
                 else
                 {
@@ -281,7 +329,7 @@ namespace GW_Devpirot.Player
             }
             else
             {
-                Debug.LogError("[Bridge] NetworkManager 필드가 비어있습니다. 의존성 주입 실패.");
+                Debug.LogError("[Bridge] 네트워크 매니저 필드가 비어있습니다. 의존성 주입 실패.");
             }
             
             var playerInput = GetComponent<PlayerInput>();
@@ -297,13 +345,20 @@ namespace GW_Devpirot.Player
             // [추가]: 조작 환경 초기화 (커서 잠금 강제)
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
-            Debug.Log("[Bridge] Cursor locked and hidden for LocalPlayer");
+            Debug.Log("[Bridge] 로컬 플레이어를 위해 커서가 잠금 및 숨김 처리되었습니다.");
         }
 
+        /// <summary>
+        /// 카메라를 플레이어 위치에 고정하고 설정을 초기화합니다.
+        /// </summary>
         private void SetupCamera()
         {
-            Debug.Log($"[Bridge] ({gameObject.name}) SetupCamera 호출됨");
-            if (m_mainCamera == null) m_mainCamera = Camera.main;
+            Debug.Log($"[Bridge] ({gameObject.name}) 카메라 설정 호출됨");
+            if (m_mainCamera == null)
+            {
+                m_mainCamera = Camera.main;
+            }
+
             if (m_mainCamera != null)
             {
                 if (m_cameraRoot == null)
@@ -313,14 +368,18 @@ namespace GW_Devpirot.Player
 
                 m_mainCamera.transform.SetParent(null);
                 m_mainCamera.transform.SetPositionAndRotation(m_cameraRoot.position, m_cameraRoot.rotation);
-                Debug.Log($"[Bridge] Camera attached to {m_cameraRoot.name} ({m_cameraRoot.position})");
+                Debug.Log($"[Bridge] 카메라가 {m_cameraRoot.name} ({m_cameraRoot.position})에 연결되었습니다.");
             }
             else
             {
-                Debug.LogError("[Bridge] Main Camera를 찾을 수 없습니다! (Camera.main is NULL)");
+                Debug.LogError("[Bridge] 메인 카메라를 찾을 수 없습니다! (Camera.main이 NULL임)");
             }
         }
 
+        /// <summary>
+        /// 카메라 루트 트랜스폼을 생성합니다.
+        /// </summary>
+        /// <returns>생성된 카메라 루트 트랜스폼</returns>
         private Transform CreateCameraRoot()
         {
             GameObject stableRoot = new GameObject("StableCameraRoot");
@@ -330,6 +389,9 @@ namespace GW_Devpirot.Player
             return stableRoot.transform;
         }
 
+        /// <summary>
+        /// 리모트 플레이어의 입력 컴포넌트를 비활성화합니다.
+        /// </summary>
         private void DisableRemoteComponents()
         {
             if (TryGetComponent(out PlayerInput playerInput))
@@ -343,22 +405,34 @@ namespace GW_Devpirot.Player
             if (m_networkManagerInjected != null)
             {
                 string myNick = m_networkManagerInjected.LocalNickname;
-                if (HasStateAuthority) Nickname = myNick;
-                else RPC_SetNickname(myNick);
+                if (HasStateAuthority)
+                {
+                    Nickname = myNick;
+                }
+                else
+                {
+                    RPC_SetNickname(myNick);
+                }
                 
-                Debug.Log($"[Bridge] ({gameObject.name}) Nickname sync requested: {myNick}");
+                Debug.Log($"[Bridge] ({gameObject.name}) 닉네임 동기화 요청됨: {myNick}");
             }
             else
             {
-                Debug.LogWarning($"[Bridge] ({gameObject.name}) SyncInitialNickname failed: NetworkManager is NULL");
+                Debug.LogWarning($"[Bridge] ({gameObject.name}) 초기 닉네임 동기화 실패: 네트워크 매니저가 NULL임");
             }
         }
         #endregion
 
         #region 내부 로직
+        /// <summary>
+        /// 네트워크 상태 변경 사항을 감지하여 UI 등을 갱신합니다.
+        /// </summary>
         private void HandleNetworkChanges()
         {
-            if (m_changeDetector == null) return;
+            if (m_changeDetector == null)
+            {
+                return;
+            }
 
             foreach (var change in m_changeDetector.DetectChanges(this))
             {
@@ -370,24 +444,54 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// 플레이어 이름 표시 레이블을 갱신합니다.
+        /// </summary>
         private void UpdateNameDisplay()
         {
-            if (m_nameDisplay == null) m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
-            if (m_nameDisplay != null) m_nameDisplay.SetPlayerName(Nickname.ToString());
+            if (m_nameDisplay == null)
+            {
+                m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
+            }
+
+            if (m_nameDisplay != null)
+            {
+                m_nameDisplay.SetPlayerName(Nickname.ToString());
+            }
         }
 
+        /// <summary>
+        /// RPC를 통해 닉네임을 서버로 전송합니다.
+        /// </summary>
+        /// <param name="name">전송할 닉네임</param>
         [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
-        private void RPC_SetNickname(string name) => Nickname = name;
+        private void RPC_SetNickname(string name)
+        {
+            Nickname = name;
+        }
         #endregion
 
         #region 내부 클래스 및 구조체
+        /// <summary>
+        /// 계층 구조 내에서 이름으로 자식 트랜스폼을 재귀적으로 검색합니다.
+        /// </summary>
+        /// <param name="parent">검색 시작 트랜스폼</param>
+        /// <param name="name">찾을 이름</param>
+        /// <returns>찾은 트랜스폼 또는 null</returns>
         private Transform FindDeepChild(Transform parent, string name)
         {
             foreach (Transform child in parent)
             {
-                if (child.name.Equals(name, System.StringComparison.OrdinalIgnoreCase)) return child;
+                if (child.name.Equals(name, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return child;
+                }
+
                 var result = FindDeepChild(child, name);
-                if (result != null) return result;
+                if (result != null)
+                {
+                    return result;
+                }
             }
             return null;
         }

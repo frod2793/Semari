@@ -43,7 +43,7 @@ namespace GW_Devpirot.Player
                 // [진단]: 버튼 입력 감지
                 if (input.Buttons.WasPressed(m_previousButtons, MyButtons.Interact))
                 {
-                    Debug.Log($"[Interaction] 상호작용 버튼(E) 입력 감지 (Authority: {HasInputAuthority})");
+                    Debug.Log($"[Interaction] 상호작용 버튼(E) 입력 감지 (권한: {HasInputAuthority})");
                     PerformInteraction();
                 }
 
@@ -72,7 +72,7 @@ namespace GW_Devpirot.Player
             IInteractable target = GetLookInteractable();
             if (target != null)
             {
-                Debug.Log($"[Interaction] 대상 발견: {target.GetInteractText()} (CanInteract: {target.CanInteract()})");
+                Debug.Log($"[Interaction] 대상 발견: {target.GetInteractText()} (상호작용 가능: {target.CanInteract()})");
                 if (target.CanInteract())
                 {
                     // 전략 패턴 적용: 구체적인 타입을 몰라도 Interact를 통해 고유 로직 실행
@@ -121,7 +121,7 @@ namespace GW_Devpirot.Player
             Ray ray = new Ray(m_mainCamera.transform.position, m_mainCamera.transform.forward);
             float sphereRadius = 0.25f;
 
-            if (Physics.SphereCast(ray, sphereRadius, out RaycastHit hit, m_interactionRange, m_interactionLayer))
+            if (Physics.SphereCast(ray, sphereRadius, out RaycastHit hit, m_interactionRange, m_interactionLayer, QueryTriggerInteraction.Collide))
             {
                 var target = hit.collider.GetComponentInParent<IInteractable>();
                 if (target != null)

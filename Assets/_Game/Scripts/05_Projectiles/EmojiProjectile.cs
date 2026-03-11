@@ -18,7 +18,7 @@ namespace GW_Devpirot.Projectiles
         #region 에디터 설정
         [Header("물리 설정")]
         [SerializeField, Tooltip("벽에 파고들지 않도록 띄우는 거리 (0: 접촉점 일치)")] 
-        private float m_stickOffset = 0f; 
+        private float m_stickOffset = 0.01f; 
 
         [SerializeField, Tooltip("충돌 검사 레이어")]
         private LayerMask m_collisionLayer;
@@ -58,9 +58,29 @@ namespace GW_Devpirot.Projectiles
         [Networked] public Vector3 InitialForward { get; set; }
 
         /// <summary>
+        /// [설명]: 카드의 현재 회수 횟수입니다.
+        /// </summary>
+        [Networked] public int RecoveryCount { get; set; }
+
+        /// <summary>
         /// [설명]: 충돌한 표면의 법선 벡터입니다. (네트워크 동기화)
         /// </summary>
         [Networked] public Vector3 StuckNormal { get; set; }
+
+        /// <summary>
+        /// [설명]: 부착 표면에 맞춘 완벽한 로컬 좌표 (퓨전 롤백/보간 방지용)
+        /// </summary>
+        [Networked] public Vector3 TargetLocalPos { get; set; }
+
+        /// <summary>
+        /// [설명]: 부착 표면에 맞춘 완벽한 로컬 회전 (퓨전 롤백/보간 방지용)
+        /// </summary>
+        [Networked] public Quaternion TargetLocalRot { get; set; }
+
+        /// <summary>
+        /// [설명]: 로컬 스냅 정보가 계산되어 저장되었는지 여부
+        /// </summary>
+        [Networked] public NetworkBool IsTargetLocalSnapped { get; set; }
         #endregion
 
         #region 내부 변수
@@ -95,10 +115,25 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         /// <param name="itemID">할당할 아이템 ID</param>
         /// <param name="forward">투사체의 초기 투척 방향</param>
-        public void Initialize(int itemID, Vector3 forward)
+        public void Initialize(int itemID, Vector3 forward, int recoveryCount)
         {
+            Debug.Log($"[EmojiProjectile] Initialize() 호출됨: ID={itemID}, forward={forward}, recovery={recoveryCount}");
             CardItemID = itemID;
             InitialForward = forward;
+            RecoveryCount = recoveryCount;
+
+            // [New]: 생성 시점에 자식 ItemPickup에게 즉시 데이터를 전달하여 유실을 방지합니다.
+            var pickup = GetComponentInChildren<ItemPickup>(true);
+            if (pickup != null)
+            {
+                pickup.SetItemID(itemID);
+                pickup.RecoveryCount = recoveryCount;
+                Debug.Log($"[EmojiProjectile] Initialize() 중 ItemPickup 데이터 즉시 주입: ID={itemID}, Recovery={recoveryCount}");
+            }
+            else
+            {
+                Debug.LogWarning("[EmojiProjectile] Initialize() 중 ItemPickup을 찾지 못했습니다.");
+            }
         }
         #endregion
 
@@ -153,13 +188,20 @@ namespace GW_Devpirot.Projectiles
             // NetworkTransform의 보간 오차나 비행 중 남은 관성에 의한 회전을 방지합니다.
             if (IsStuck)
             {
-                transform.rotation = Quaternion.identity;
-                
                 if (m_rb != null)
                 {
                     m_rb.linearVelocity = Vector3.zero;
                     m_rb.angularVelocity = Vector3.zero;
                     m_rb.isKinematic = true;
+                }
+
+                // [V32]: 퓨전의 프레임 롤백 및 보간 과정에서 OnCollisionEnter에서 얻은 정확한 회전 정보가
+                // 이전 틱(비행 중 회전)으로 덮어씌워지는 문제를 해결합니다.
+                // HasStateAuthority일 경우에만 매 틱 정확한 로컬 오프셋을 강제 할당하여 움직이는 물체에도 올바르게 부착됩니다.
+                if (HasStateAuthority && IsTargetLocalSnapped)
+                {
+                    transform.localPosition = TargetLocalPos;
+                    transform.localRotation = TargetLocalRot;
                 }
             }
         }
@@ -210,7 +252,9 @@ namespace GW_Devpirot.Projectiles
             }
 
             // 부착 처리 (StateAuthority가 IsStuck을 true로 만들면 OnStuckChanged가 트리거됨)
+            // [Fix]: Render()를 기다리지 않고 서버에서 즉시 물리 상태와 데이터를 확정합니다.
             IsStuck = true;
+            SetStuckState(true);
         }
         #endregion
 
@@ -261,6 +305,15 @@ namespace GW_Devpirot.Projectiles
                 // [Fix]: 네트워크로 공유된 StuckNormal이 0이 아닐 때만 초기화 진행
                 if (StuckNormal.sqrMagnitude > 0.01f)
                 {
+                    // [V33]: NetworkTransform이 보간(Interpolation) 중일 때 생성된 데칼 메쉬는 잘못된 방향으로 구워지게 됩니다.
+                    // 생성 직전, 부모의 월드 회전을 수학적 정답(StuckNormal 기준)으로 임시 강제 고정하여 데칼 메쉬가 완벽한 기준에서 구워지도록 합니다.
+                    Vector3 projDirection = -StuckNormal;
+                    Vector3 upVector = Mathf.Abs(StuckNormal.y) > 0.8f ? InitialForward : Vector3.up;
+                    if (projDirection != Vector3.zero)
+                    {
+                        transform.rotation = Quaternion.LookRotation(projDirection, upVector);
+                    }
+
                     InitializeDecalGraphic(emojiData, StuckNormal);
                     m_isDecalGenerated = true;
                 }
@@ -311,13 +364,29 @@ namespace GW_Devpirot.Projectiles
             surfaceNormal = GetAccurateSurfaceNormal(contact, out contactPoint);
 
             // 위치 설정 (접촉점과 완벽히 일치)
-            transform.position = contactPoint;
+            // [Fix]: Z-fighting(Stippling) 방지를 위해 표면 법선 방향으로 미세하게 띄움 (m_stickOffset 활용)
+            transform.position = contactPoint + surfaceNormal * m_stickOffset;
 
-            // [Request]: 데칼 로테이션 방향을 항상 0,0,0으로 고정 (부모인 투사체 자체의 로테이션)
-            transform.rotation = Quaternion.identity;
+            // [V31]: 데칼 방향성 문제 해결 (0,0,0 고정 해제)
+            // 프로젝션은 표면 법선의 반대 방향(-surfaceNormal)을 바라봄 (로컬 Forward)
+            Vector3 projDirection = -surfaceNormal;
+            
+            // 바닥/천장(Y축 쏠림량이 큰 경우)은 던진 방향(InitialForward)을 상단 기준으로, 벽면은 월드 Up 벡터 활용
+            Vector3 upVector = Mathf.Abs(surfaceNormal.y) > 0.8f ? InitialForward : Vector3.up;
+            
+            if (projDirection != Vector3.zero)
+            {
+                transform.rotation = Quaternion.LookRotation(projDirection, upVector);
+                Debug.Log($"[EmojiProjectile] 표면 정렬 적용 완료: Normal={surfaceNormal}, Rot={transform.rotation.eulerAngles}");
+            }
 
             // 부모 설정 (움직이는 물체 대응)
             HandleParenting(collision);
+
+            // [V32]: 롤백 파괴 방지를 위해 충돌 시점의 완벽하게 계산된 로컬 트랜스폼을 네트워크 속성에 저장합니다.
+            TargetLocalPos = transform.localPosition;
+            TargetLocalRot = transform.localRotation;
+            IsTargetLocalSnapped = true;
         }
 
         /// <summary>
@@ -355,7 +424,7 @@ namespace GW_Devpirot.Projectiles
             if (collision.rigidbody != null)
             {
                 transform.SetParent(collision.transform, true);
-                Debug.Log($"[EmojiProjectile] Parenting Applied: {collision.gameObject.name}");
+                Debug.Log($"[EmojiProjectile] 부모 설정 완료: {collision.gameObject.name}");
             }
             else
             {
@@ -370,9 +439,8 @@ namespace GW_Devpirot.Projectiles
         {
             if (m_decalGraphic == null) return;
 
-            // [Request]: 부착 시점에 로테이션 최종 초기화 (0,0,0)
-            transform.rotation = Quaternion.identity;
-            Debug.Log($"[EmojiProjectile] Step 1: Parent Rotation Initialized to {transform.rotation.eulerAngles} (ID: {CardItemID})");
+            // [V31]: 이미 AdjustAlignmentToSurface에서 최적의 회전값이 설정됨
+            Debug.Log($"[EmojiProjectile] 1단계: 표면 정렬 회전값 사용 {transform.rotation.eulerAngles} (ID: {CardItemID})");
 
             m_decalGraphic.SetActive(true);
             m_decalGraphic.transform.localPosition = Vector3.zero;
@@ -415,19 +483,22 @@ namespace GW_Devpirot.Projectiles
             decalComp.maxDistance = 0.5f;
             decalComp.center = Vector3.zero; 
 
-            // [New]: 로테이션이 0,0,0으로 고정되었으므로 표면 방향에 맞춰 프로젝션 축을 선택합니다.
-            decalComp.projectionDirection = GetBestProjectionDirection(surfaceNormal);
+            // [Z-Fighting Fix]: 데칼 메쉬의 정점 생성 오프셋을 증가시켜 지면과의 간섭을 최소화합니다.
+            decalComp.surfaceOffset = 0.02f; 
+
+            // [V31]: 부모가 이미 표면을 바라보고 있으므로 로컬 Forward를 투사 방향으로 고정합니다.
+            decalComp.projectionDirection = DecalCollider.Runtime.ProjectionDirection.Forward;
 
             // [Request]: 데칼 콜라이더 리빌드 함수 수행 (Mesh 생성)
-            Debug.Log($"[EmojiProjectile] Step 2: Starting Decal Rebuild... (Direction: {decalComp.projectionDirection})");
+            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 시작... (방향: {decalComp.projectionDirection})");
             ExecuteDecalRebuildWithSafety(decalComp);
-            Debug.Log($"[EmojiProjectile] Step 2: Decal Rebuild Finished.");
+            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 종료.");
 
             // [Request]: 최적화 및 간섭 방지를 위해 원본 스프라이트 렌더러 비활성화
             if (m_decalSpriteRenderer != null) 
             {
                 m_decalSpriteRenderer.enabled = false;
-                Debug.Log($"[EmojiProjectile] Step 3: SpriteRenderer Disabled (Optimization). Attachment Sequence Complete.");
+                Debug.Log($"[EmojiProjectile] 3단계: 스프라이트 렌더러 비활성화 (최적화). 부착 시퀀스 완료.");
             }
 
             // [Final Verification]: 부착 완료 1초 후 지연 로그 출력 (네트워크 동기화 대기)
@@ -443,33 +514,10 @@ namespace GW_Devpirot.Projectiles
             
             if (this == null || gameObject == null) return;
             
-            Debug.Log($"[EmojiProjectile] Final Validation (1s Delay) -> ParentRot: {transform.rotation.eulerAngles}, GraphicLocalRot: {m_decalGraphic.transform.localRotation.eulerAngles}, IsStuck: {IsStuck}, HasPhysics: {m_rb != null && m_rb.isKinematic}");
+            Debug.Log($"[EmojiProjectile] 최종 검증 (1초 지연) -> 부모회전: {transform.rotation.eulerAngles}, 데칼로컬회전: {m_decalGraphic.transform.localRotation.eulerAngles}, 부착상태: {IsStuck}, 물리상태: {m_rb != null && m_rb.isKinematic}");
         }
 
-        /// <summary>
-        /// [설명]: 충돌 표면 법선에 가장 가까운 월드 축을 찾아 프로젝션 방향을 반환합니다.
-        /// </summary>
-        private DecalCollider.Runtime.ProjectionDirection GetBestProjectionDirection(Vector3 surfaceNormal)
-        {
-            // 프로젝션은 법선 반대 방향(-surfaceNormal)으로 쏘아야 표면에 닿습니다.
-            Vector3 dir = -surfaceNormal;
-            float absX = Mathf.Abs(dir.x);
-            float absY = Mathf.Abs(dir.y);
-            float absZ = Mathf.Abs(dir.z);
-
-            if (absX > absY && absX > absZ)
-            {
-                return dir.x > 0 ? DecalCollider.Runtime.ProjectionDirection.Right : DecalCollider.Runtime.ProjectionDirection.Left;
-            }
-            else if (absY > absX && absY > absZ)
-            {
-                return dir.y > 0 ? DecalCollider.Runtime.ProjectionDirection.Up : DecalCollider.Runtime.ProjectionDirection.Down;
-            }
-            else
-            {
-                return dir.z > 0 ? DecalCollider.Runtime.ProjectionDirection.Forward : DecalCollider.Runtime.ProjectionDirection.Back;
-            }
-        }
+        // GetBestProjectionDirection 제거 (V31에서 로컬 Forward 고정 방식으로 변경됨)
 
         /// <summary>
         /// [설명]: 데칼 메쉬 생성 시 자신의 콜라이더에 레이캐스트가 막히지 않도록 처리합니다.
@@ -507,6 +555,12 @@ namespace GW_Devpirot.Projectiles
                     if (pickup != null && CardItemID != 0)
                     {
                         pickup.SetItemID(CardItemID);
+                        pickup.RecoveryCount = RecoveryCount;
+                        Debug.Log($"[EmojiProjectile] SetStuckState(true) 데이터 재주입: ID={CardItemID}, Recovery={RecoveryCount}, PickupName={pickup.gameObject.name}");
+                    }
+                    else if (pickup == null)
+                    {
+                        Debug.LogError("[EmojiProjectile] SetStuckState(true) 중 ItemPickup을 찾을 수 없습니다!");
                     }
                 }
             }

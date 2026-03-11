@@ -23,3 +23,4 @@ MonoBehaviour:
   m_decalSprite: {fileID: 871858157, guid: 6cbeeed5498a74f69828c8a6bcbe568a, type: 3}
   m_decalPrefab: {fileID: 8973011880840658282, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
   m_weight: 8
+  m_maxRecoveryCount: 5

@@ -175,7 +175,7 @@ namespace GW_Devpirot.UI
         {
             OnLoadingStateChanged?.Invoke(false);
             ChangePanel(LobbyPanelType.Main);
-            Debug.LogError($"[LobbyViewModel] Connection Failed: {reason}");
+            Debug.LogError($"[LobbyViewModel] 연결 실패: {reason}");
         }
 
         private void HandleShutdown(ShutdownReason reason)

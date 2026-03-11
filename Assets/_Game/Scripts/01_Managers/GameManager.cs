@@ -5,7 +5,8 @@ using UnityEngine;
 namespace GW_Devpirot.Managers
 {
     /// <summary>
-    /// [설명]: 게임의 전반적인 상태(대기, 진행, 종료)와 타이머, 점수 등을 관리하는 핵심 매니저 클래스입니다.
+    /// [기능]: 게임의 전반적인 상태(대기, 진행, 종료)와 타이머, 점수 등을 관리하는 핵심 매니저 클래스입니다.
+    /// [설명]: 이 클래스는 네트워크 상태를 관리하고 게임 흐름을 제어합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class GameManager : NetworkBehaviour

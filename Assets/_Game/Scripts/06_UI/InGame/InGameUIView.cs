@@ -101,7 +101,7 @@ namespace GW_Devpirot.UI
         {
             if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
             {
-                Debug.Log("[UI] Tab Key Detected via Polling");
+                Debug.Log("[UI] 탭 키 감지됨 (폴링)");
                 m_viewModel.TogglePlayerList();
             }
         }

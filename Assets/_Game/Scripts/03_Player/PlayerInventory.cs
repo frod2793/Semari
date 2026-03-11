@@ -158,15 +158,15 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 서버에서 직접 인벤토리에 아이템을 추가합니다 (RPC 오버헤드 없이 직접 호출용).
         /// </summary>
-        public void Internal_AddItem(int itemId, int amount)
+        public void Internal_AddItem(int itemId, int amount, int recoveryCount = 0)
         {
-            Debug.Log($"[Inventory] Internal_AddItem 호출: ID={itemId}, Amount={amount}");
+            Debug.Log($"[Inventory] Internal_AddItem 호출: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
             if (itemId <= 0) return;
             
-            // 기존 스택 확인
+            // 기존 스택 확인 (회수 횟수가 같은 경우에만 병합 가능하도록 규칙 설정 가능하지만, 여기서는 일단 단순화)
             for (int i = 0; i < Items.Length; i++)
             {
-                if (Items[i].ItemID == itemId)
+                if (Items[i].ItemID == itemId && Items[i].RecoveryCount == recoveryCount)
                 {
                     var item = Items[i];
                     item.Amount += amount;
@@ -180,8 +180,8 @@ namespace GW_Devpirot.Player
             {
                 if (Items[i].IsEmpty)
                 {
-                    Items.Set(i, new InventoryItem { ItemID = itemId, Amount = amount });
-                    Debug.Log($"[Inventory] 새 슬롯({i})에 아이템 추가 완료: ID={itemId}, Amount={amount}");
+                    Items.Set(i, new InventoryItem { ItemID = itemId, Amount = amount, RecoveryCount = recoveryCount });
+                    Debug.Log($"[Inventory] 새 슬롯({i})에 아이템 추가 완료: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
                     return;
                 }
             }
@@ -191,11 +191,11 @@ namespace GW_Devpirot.Player
 
         #region 공개 메서드
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_TryAddItem(int itemId, int amount)
+        public void RPC_TryAddItem(int itemId, int amount, int recoveryCount = 0)
         {
             if (itemId <= 0) return;
-            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}");
-            Internal_AddItem(itemId, amount);
+            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}, recovery={recoveryCount}");
+            Internal_AddItem(itemId, amount, recoveryCount);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

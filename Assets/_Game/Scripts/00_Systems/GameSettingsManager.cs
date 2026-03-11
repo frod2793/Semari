@@ -9,26 +9,14 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public class GameSettingsManager : MonoBehaviour
     {
-        private static GameSettingsManager s_instance;
-        public static GameSettingsManager Instance
-        {
-            get
-            {
-                if (s_instance == null)
-                {
-                    GameObject go = new GameObject("GameSettingsManager");
-                    s_instance = go.AddComponent<GameSettingsManager>();
-                    DontDestroyOnLoad(go);
-                }
-                return s_instance;
-            }
-        }
-
+#region 내부 필드
         private const string k_MouseSensitivityKey = "MouseSensitivity";
         private const float k_DefaultSensitivity = 1.0f;
 
         [SerializeField] private float m_mouseSensitivity = k_DefaultSensitivity;
+#endregion
 
+#region 프로퍼티
         public float MouseSensitivity
         {
             get => m_mouseSensitivity;
@@ -41,20 +29,14 @@ namespace GW_Devpirot.Systems
         }
 
         public event Action OnSettingsChanged;
+#endregion
 
+#region 유니티 생명주기
         private void Awake()
         {
-            if (s_instance == null)
-            {
-                s_instance = this;
-                DontDestroyOnLoad(gameObject);
-                LoadSettings();
-            }
-            else if (s_instance != this)
-            {
-                Destroy(gameObject);
-            }
+            LoadSettings();
         }
+#endregion
 
         private void LoadSettings()
         {
