@@ -68,6 +68,11 @@ namespace GW_Devpirot.Projectiles
         [Networked] public Vector3 StuckNormal { get; set; }
 
         /// <summary>
+        /// [설명]: 충돌한 표면의 월드 좌표입니다. (네트워크 동기화 - 보간 오차 및 원점 초기화 방지용)
+        /// </summary>
+        [Networked] public Vector3 StuckPosition { get; set; }
+
+        /// <summary>
         /// [설명]: 부착 표면에 맞춘 완벽한 로컬 좌표 (퓨전 롤백/보간 방지용)
         /// </summary>
         [Networked] public Vector3 TargetLocalPos { get; set; }
@@ -93,6 +98,11 @@ namespace GW_Devpirot.Projectiles
         /// [설명]: 부착 후 데칼 생성이 한 번 완료되었는지 확인하는 최적화 추적 플래그입니다.
         /// </summary>
         private bool m_isDecalGenerated = false;
+
+        /// <summary>
+        /// [설명]: 부착 시점에 적용된 모서리 굽힘 보정 회전값입니다. (리셋 감시용)
+        /// </summary>
+        private Quaternion m_appliedBendRot = Quaternion.identity;
 
         [Inject] private NetworkManager m_networkManagerInjected;
 
@@ -149,7 +159,10 @@ namespace GW_Devpirot.Projectiles
             // [Request]: 투사체 자체의 로테이션 초기화 (0,0,0)
             transform.rotation = Quaternion.identity;
 
-            // [Fix]: 퓨전 오브젝트 풀링 시 콜라이더 상태 초기화
+            // [Fix]: 퓨전 오브젝트 풀링 시 상태 초기화
+            m_isDecalGenerated = false;
+            m_appliedBendRot = Quaternion.identity;
+            
             if (m_flyingCollider != null) m_flyingCollider.enabled = !IsStuck;
 
             // [Safety] 충돌 레이어가 'Nothing'인 경우 'Everything'으로 강제 설정하여 오동작 방지
@@ -240,7 +253,7 @@ namespace GW_Devpirot.Projectiles
                 return;
             }
 
-            Debug.Log($"[EmojiProjectile] 충돌 감지! 대상: {collision.gameObject.name}");
+            Debug.Log($"[EmojiProjectile] 충돌 감지! 대상: {collision.gameObject.name} (Layer: {collision.gameObject.layer})");
 
             // 위치 및 회전 보정 (v28: 메서드 추출)
              AdjustAlignmentToSurface(collision);
@@ -318,6 +331,21 @@ namespace GW_Devpirot.Projectiles
                     m_isDecalGenerated = true;
                 }
             }
+            else if (m_isDecalGenerated && IsStuck && m_decalGraphic != null)
+            {
+                // [Monitor]: 로테이션 강제 초기화 감시
+                // 굽힘 보정이 적용되었음에도 identity로 돌아갔다면 외부 간섭(Animation 등)이 의심됩니다.
+                if (m_appliedBendRot != Quaternion.identity && 
+                    Quaternion.Angle(m_decalGraphic.transform.localRotation, m_appliedBendRot) > 0.1f)
+                {
+                    if (Time.frameCount % 60 == 0) // 로그 폭주 방지
+                    {
+                        Debug.LogWarning($"<color=orange>[EmojiProjectile] 로테이션 변동 감지!</color> 예상: {m_appliedBendRot.eulerAngles}, 현재: {m_decalGraphic.transform.localRotation.eulerAngles}. (외부 리셋 의심)");
+                        // 강제 복구
+                        m_decalGraphic.transform.localRotation = m_appliedBendRot;
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -383,7 +411,9 @@ namespace GW_Devpirot.Projectiles
             // 부모 설정 (움직이는 물체 대응)
             HandleParenting(collision);
 
-            // [V32]: 롤백 파괴 방지를 위해 충돌 시점의 완벽하게 계산된 로컬 트랜스폼을 네트워크 속성에 저장합니다.
+            // [V32]: 롤백 파괴 방지를 위해 충돌 시점의 완벽하게 계산된 로컬/월드 트랜스폼을 네트워크 속성에 저장합니다.
+            StuckNormal = surfaceNormal;
+            StuckPosition = transform.position;
             TargetLocalPos = transform.localPosition;
             TargetLocalRot = transform.localRotation;
             IsTargetLocalSnapped = true;
@@ -439,8 +469,18 @@ namespace GW_Devpirot.Projectiles
         {
             if (m_decalGraphic == null) return;
 
-            // [V31]: 이미 AdjustAlignmentToSurface에서 최적의 회전값이 설정됨
-            Debug.Log($"[EmojiProjectile] 1단계: 표면 정렬 회전값 사용 {transform.rotation.eulerAngles} (ID: {CardItemID})");
+            // [V3]: 동기화 지연으로 인해 트랜스폼이 (0,0,0)에 있는 경우를 대비해 스냅 강제 수행
+            if (StuckPosition != Vector3.zero)
+            {
+                transform.position = StuckPosition;
+                // StuckNormal을 기반으로 한 회전값 다시 계산 (AdjustAlignmentToSurface와 동일 로직)
+                Vector3 projDirection = -surfaceNormal;
+                Vector3 upVector = Mathf.Abs(surfaceNormal.y) > 0.8f ? InitialForward : Vector3.up;
+                if (projDirection != Vector3.zero)
+                {
+                    transform.rotation = Quaternion.LookRotation(projDirection, upVector);
+                }
+            }
 
             m_decalGraphic.SetActive(true);
             m_decalGraphic.transform.localPosition = Vector3.zero;
@@ -468,37 +508,73 @@ namespace GW_Devpirot.Projectiles
                     float h = emojiData.DecalSprite.rect.height;
                     float aspect = w / h;
                     
-                    // size는 기본 1.0으로 고정하고 meshScale을 통해 비율을 조정하여 프로젝션 안정성을 높입니다.
-                    decalComp.size = new Vector2(1.0f, 1.0f);
-                    
+                    // size와 meshScale을 동일하게 맞추어 클리핑을 방지하고 정확한 영역을 확보합니다.
                     if (aspect >= 1.0f)
+                    {
+                        decalComp.size = new Vector2(aspect, 1.0f);
                         decalComp.meshScale = new Vector2(aspect, 1.0f);
+                    }
                     else
+                    {
+                        decalComp.size = new Vector2(1.0f, 1.0f / aspect);
                         decalComp.meshScale = new Vector2(1.0f, 1.0f / aspect);
+                    }
                 }
             }
 
             // [Restore]: 데칼 프로젝션 안정성 확보 및 중심 축 정렬
-            // maxDistance를 0.5f로 유지하고 center를 zero로 설정하여 접촉 지점을 정중앙 축으로 활용합니다.
-            decalComp.maxDistance = 0.5f;
-            decalComp.center = Vector3.zero; 
-
-            // [Z-Fighting Fix]: 데칼 메쉬의 정점 생성 오프셋을 증가시켜 지면과의 간섭을 최소화합니다.
-            decalComp.surfaceOffset = 0.02f; 
-
-            // [V31]: 부모가 이미 표면을 바라보고 있으므로 로컬 Forward를 투사 방향으로 고정합니다.
+            decalComp.maxDistance = 1.5f;           // [V4]: 90도 꺾임 시 거리 부족 방지를 위해 확장 (기존 0.5f)
+            decalComp.center = new Vector3(0, 0, -0.1f);  // [V4]: 프로젝션 평면을 약간 뒤로 밀어 경사면 부착력 강화
+            decalComp.surfaceOffset = 0.02f;        // Z-Fighting 방지
             decalComp.projectionDirection = DecalCollider.Runtime.ProjectionDirection.Forward;
 
-            // [Request]: 데칼 콜라이더 리빌드 함수 수행 (Mesh 생성)
-            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 시작... (방향: {decalComp.projectionDirection})");
-            ExecuteDecalRebuildWithSafety(decalComp);
-            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 종료.");
-
-            // [New]: 모서리 부착 여부 판별 및 로그 출력
-            if (decalComp.IsOnEdge())
+            // [Request]: 데칼 콜라이더 리빌드 및 모서리 보정 (Collider Safety 포함)
+            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 및 모서리 보정 시퀀스 시작... (ID: {CardItemID})");
+            
+            // 자신의 콜라이더를 끄고 작업하여 레이캐스트 간섭을 방지합니다.
+            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
+            bool[] colliderStates = new bool[myColliders.Length];
+            for (int i = 0; i < myColliders.Length; i++) { colliderStates[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
+            
+            try 
             {
-                Debug.Log($"<color=yellow>[EmojiProjectile] 모서리 부착 감지!</color> (ID: {CardItemID})");
+                // [Sync]: 데칼의 프로젝션 레이어 마스크를 투사체의 충돌 레이어와 동기화
+                decalComp.wrapMask = m_collisionLayer;
+
+                // 1. 최초 빌드 (표면 정보 획득을 위함)
+                decalComp.RebuildSafe();
+
+                // 2. 모서리 굽힘(Bending) 보정 로직
+                // [V4.1]: 이분법(Bisection) 기반의 신규 로테이션 계산 API 사용 (위치 보정 Offset 포함)
+                Debug.Log($"[EmojiProjectile] 모서리 인식 사후 검사 시작... (Pos: {StuckPosition}, Fwd: {-StuckNormal}, Mask: {decalComp.wrapMask.value})");
+                if (decalComp.TryGetEdgeBendingInfo(StuckPosition, -StuckNormal, out Quaternion bendRot, out Vector3 positionOffset))
+                {
+                    Debug.Log($"<color=yellow>[EmojiProjectile] 모서리 감지 및 굽힘 보정 적용:</color> 회전={bendRot.eulerAngles}, 보정={positionOffset} (ID: {CardItemID})");
+                    
+                    if (m_decalGraphic != null)
+                    {
+                        m_appliedBendRot = bendRot;
+                        m_decalGraphic.transform.localRotation = bendRot;
+                        
+                        // [Fix]: 굽힘 시 모서리에 파고드는 현상을 방지하기 위해 위치 보정 적용
+                        m_decalGraphic.transform.localPosition = positionOffset;
+                    }
+                    
+                    // 회전/위치 적용 후 최종 재빌드
+                    decalComp.RebuildSafe();
+                }
+                else
+                {
+                    m_appliedBendRot = Quaternion.identity;
+                }
             }
+            finally
+            {
+                // 콜라이더 상태 복구
+                for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = colliderStates[i];
+            }
+            
+            Debug.Log($"[EmojiProjectile] 2단계 시퀀스 종료. (ID: {CardItemID})");
 
             // [Request]: 최적화 및 간섭 방지를 위해 원본 스프라이트 렌더러 비활성화
             if (m_decalSpriteRenderer != null) 
