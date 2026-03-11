@@ -676,6 +676,7 @@ GameObject:
   - component: {fileID: 328666927}
   - component: {fileID: 328666928}
   - component: {fileID: 328666929}
+  - component: {fileID: 328666930}
   m_Layer: 0
   m_Name: '[-GameManager-]'
   m_TagString: Untagged
@@ -785,6 +786,21 @@ MonoBehaviour:
   m_inGameUIView: {fileID: 1377829905}
   m_inventoryUI: {fileID: 1377829907}
   m_interactionUI: {fileID: 328666928}
+  m_settingsManager: {fileID: 328666930}
+  m_settingsView: {fileID: 1377829908}
+--- !u!114 &328666930
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 328666923}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0bd30b3fd2fb2848b47542343580d4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Systems.GameSettingsManager
+  m_mouseSensitivity: 1
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
