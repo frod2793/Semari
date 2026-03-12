@@ -110,6 +110,7 @@ namespace GW_Devpirot.Player
             AccumulateLookInput();
         }
 
+
         private void OnApplicationFocus(bool hasFocus)
         {
             SetCursorState(m_cursorLocked);
@@ -135,7 +136,9 @@ namespace GW_Devpirot.Player
 
             if (m_playerInput != null)
             {
-                if (m_playerInput.actions == null && m_inputActionAsset != null)
+                // [Fix]: 에셋이 이미 할당되어 있더라도 명시적으로 설정된 m_inputActionAsset으로 덮어씁니다.
+                // 이는 잘못된 InputActionAsset이 프리팹에 박혀있는 경우를 대비함입니다.
+                if (m_inputActionAsset != null)
                 {
                     m_playerInput.actions = m_inputActionAsset;
                 }
@@ -245,6 +248,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = 1;
+                Debug.Log($"[Input] 핫바 1번 선택됨 (Frame: {Time.frameCount})");
             }
         }
 
@@ -256,6 +260,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = 2;
+                Debug.Log($"[Input] 핫바 2번 선택됨 (Frame: {Time.frameCount})");
             }
         }
 
@@ -267,6 +272,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = 3;
+                Debug.Log($"[Input] 핫바 3번 선택됨 (Frame: {Time.frameCount})");
             }
         }
 
@@ -278,6 +284,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = 4;
+                Debug.Log($"[Input] 핫바 4번 선택됨 (Frame: {Time.frameCount})");
             }
         }
 
@@ -289,6 +296,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = 5;
+                Debug.Log($"[Input] 핫바 5번 선택됨 (Frame: {Time.frameCount})");
             }
         }
         #endregion
@@ -320,7 +328,7 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 공개 메서드
+        #region 공개 API
         /// <summary>
         /// [설명]: 초기 시점 회전값을 강제로 설정합니다.
         /// </summary>

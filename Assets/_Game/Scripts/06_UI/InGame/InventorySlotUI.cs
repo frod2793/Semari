@@ -6,27 +6,43 @@ using GW_Devpirot.Items;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 인벤토리의 개별 슬롯 UI를 관리합니다.
+    /// [기능]: 인벤토리의 개별 슬롯 UI를 관리하며 아이템 아이콘, 수량, 선택 상태를 시각화합니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-02-11
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class InventorySlotUI : MonoBehaviour
     {
-        #region UI 참조 (Inspector)
-        [SerializeField] private Image m_iconImage;
-        [SerializeField] private TextMeshProUGUI m_amountText;
-        [SerializeField] private Button m_slotButton;
+        #region 에디터 설정
+        [SerializeField, Tooltip("[설명]: 아이템의 이미지를 표시할 아이콘 Image 컴포넌트입니다.")]
+        private Image m_iconImage;
+
+        [SerializeField, Tooltip("[설명]: 아이템의 수량을 표시할 TextMeshProUGUI 컴포넌트입니다.")]
+        private TextMeshProUGUI m_amountText;
+
+        [SerializeField, Tooltip("[설명]: 슬롯 클릭 이벤트를 수신할 Button 컴포넌트입니다.")]
+        private Button m_slotButton;
+
+        [SerializeField, Tooltip("[설명]: 현재 슬롯이 선택되었을 때 강조 표시를 할 배경 Image 컴포넌트입니다.")]
+        private Image m_Selectable;
         #endregion
 
-        #region 내부 필드 (Private Fields)
+        #region 내부 필드
+        /// <summary>
+        /// [설명]: 이 슬롯의 인벤토리 내 인덱스입니다.
+        /// </summary>
         private int m_slotIndex;
+
+        /// <summary>
+        /// [설명]: 이 슬롯을 관리하는 상위 InventoryUI 참조입니다.
+        /// </summary>
         private InventoryUI m_owner;
         #endregion
 
-        #region 공개 메서드 (Public Methods)
-
+        #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// [설명]: 슬롯의 인덱스와 소유자 UI를 설정하고 버튼 이벤트를 연결합니다.
+        /// </summary>
+        /// <param name="index">인벤토리 슬롯 인덱스</param>
+        /// <param name="owner">상위 인벤토리 UI 객체</param>
         public void Initialize(int index, InventoryUI owner)
         {
             m_slotIndex = index;
@@ -40,7 +56,14 @@ namespace GW_Devpirot.UI
             
             ClearSlot();
         }
+        #endregion
 
+        #region 공개 메서드
+        /// <summary>
+        /// [설명]: 아이템 데이터와 수량 정보를 바탕으로 슬롯의 시각적 정보를 갱신합니다.
+        /// </summary>
+        /// <param name="data">표시할 아이템의 데이터 (ScriptableObject)</param>
+        /// <param name="amount">아이템의 수량</param>
         public void UpdateSlot(ItemData data, int amount)
         {
             if (data == null)
@@ -49,27 +72,50 @@ namespace GW_Devpirot.UI
                 return;
             }
 
-            m_iconImage.sprite = data.Icon;
-            m_iconImage.enabled = true;
-            m_amountText.text = amount > 1 ? amount.ToString() : "";
-            m_amountText.enabled = true;
-            
-            // Debug.Log($"[SlotUI] {m_slotIndex}번 슬롯 시각화 업데이트: Item={data.ItemName}, Amount={amount}");
+            if (m_iconImage != null)
+            {
+                m_iconImage.sprite = data.Icon;
+                m_iconImage.enabled = true;
+            }
+
+            if (m_amountText != null)
+            {
+                m_amountText.text = amount > 1 ? amount.ToString() : "";
+                m_amountText.enabled = true;
+            }
         }
 
+        /// <summary>
+        /// [설명]: 슬롯의 모든 정보를 초기화하고 아이콘을 숨깁니다.
+        /// </summary>
         public void ClearSlot()
         {
-            m_iconImage.sprite = null;
-            m_iconImage.enabled = false;
-            m_amountText.enabled = false;
+            if (m_iconImage != null)
+            {
+                m_iconImage.sprite = null;
+                m_iconImage.enabled = false;
+            }
+
+            if (m_amountText != null)
+            {
+                m_amountText.enabled = false;
+            }
+
+            // 슬롯 초기화 시 선택 상태도 함께 초기화합니다.
+            SetSelected(false);
         }
 
+        /// <summary>
+        /// [설명]: 이 슬롯의 선택 상태(하이라이트)를 설정합니다.
+        /// 활성화/비활성화가 아닌 색상 변경(Alpha)을 통해 시각적으로 표시합니다.
+        /// </summary>
+        /// <param name="isSelected">선택 여부</param>
         public void SetSelected(bool isSelected)
         {
-            // 선택 효과: 버튼 색상 변경 (또는 별도 이미지 활성화)
-            if (m_slotButton != null && m_slotButton.image != null)
+            if (m_Selectable != null)
             {
-                m_slotButton.image.color = isSelected ? Color.yellow : Color.white;
+                // 선택 시 노란색 하이라이트 적용, 해제 시 투명하게 처리합니다.
+                m_Selectable.color = isSelected ? Color.yellow : new Color(1f, 1f, 1f, 0f);
             }
         }
         #endregion
