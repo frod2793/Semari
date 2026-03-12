@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using GW_Devpirot.Network;
 using VContainer;
+using DG.Tweening;
 
 namespace GW_Devpirot.Player
 {
@@ -58,6 +59,7 @@ namespace GW_Devpirot.Player
         
         private bool m_isLocalSetupDone = false;
         private SimpleNetworkPlayerController m_targetController;
+        private bool m_prevCrouchState = false;
 
         [Inject] private NetworkManager m_networkManagerInjected;
         #endregion
@@ -134,6 +136,7 @@ namespace GW_Devpirot.Player
             if (Object != null && Object.IsValid && HasInputAuthority)
             {
                 ApplyCameraRotation();
+                CheckCrouchCamera();
             }
             else if (Object != null && !Object.HasInputAuthority && m_isLocalSetupDone)
             {
@@ -151,21 +154,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void LateUpdate()
         {
-            if (m_headBone == null)
-            {
-                return;
-            }
-
-            // 의존성 보장
-            EnsureDependencies();
-
-            // 로컬 클라이언트에서 즉각적인 머리 회전 피드백
-            if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
-            {
-                var input = m_networkManagerInjected.LocalInput;
-                float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
-                m_headBone.localRotation = Quaternion.Euler(input.ViewPitch, yawDiff, 0);
-            }
+            // [Fix]: 런타임 본 조작은 OnAnimatorIK에서 통합 처리하여 애니메이션과 충돌을 방지합니다.
         }
         #endregion
 
@@ -274,9 +263,22 @@ namespace GW_Devpirot.Player
             }
         }
 
+        private void CheckCrouchCamera()
+        {
+            if (m_targetController == null || m_cameraRoot == null) return;
+
+            bool currentCrouch = m_targetController.IsCrouching;
+            if (currentCrouch != m_prevCrouchState)
+            {
+                m_prevCrouchState = currentCrouch;
+                float targetY = currentCrouch ? m_cameraYOffset * 0.5f : m_cameraYOffset;
+                m_cameraRoot.DOLocalMoveY(targetY, 0.2f).SetEase(Ease.OutQuad);
+            }
+        }
+
         /// <summary>
         /// Unity 애니메이터 IK 콜백.
-        /// 머리 회전을 적용합니다.
+        /// 머리 및 상체 회전을 분산 적용하여 자연스러운 굽힘을 구현합니다.
         /// </summary>
         private void OnAnimatorIK(int layerIndex)
         {
@@ -290,7 +292,17 @@ namespace GW_Devpirot.Player
                 var input = m_networkManagerInjected.LocalInput;
                 float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
                 
-                m_animator.SetBoneLocalRotation(HumanBodyBones.Head, Quaternion.Euler(input.ViewPitch, yawDiff, 0));
+                // [개선]: Pitch(상하) 회전을 허리(Spine), 가슴(Chest), 머리(Head)에 분산하여 자연스러운 굽힘 구현
+                float spinePitch = input.ViewPitch * 0.25f;
+                float chestPitch = input.ViewPitch * 0.25f;
+                float headPitch = input.ViewPitch * 0.5f;
+
+                m_animator.SetBoneLocalRotation(HumanBodyBones.Spine, Quaternion.Euler(spinePitch, 0, 0));
+                m_animator.SetBoneLocalRotation(HumanBodyBones.Chest, Quaternion.Euler(chestPitch, 0, 0));
+                m_animator.SetBoneLocalRotation(HumanBodyBones.Head, Quaternion.Euler(headPitch, yawDiff, 0));
+                
+                // [추가]: LookAt 가중치 설정 (애니메이션과의 자연스러운 블렌딩)
+                m_animator.SetLookAtWeight(1.0f, 0.5f, 1.0f, 1.0f, 0.5f);
             }
         }
         #endregion

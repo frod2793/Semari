@@ -46,6 +46,9 @@ namespace GW_Devpirot.Player
         public bool InteractInput { get; private set; }
         public bool DropInput { get; private set; }
         public bool ThrowInput { get; private set; }
+        public bool KickInput { get; private set; }
+        public bool StrongKickInput { get; private set; }
+        public bool CrouchInput { get; private set; }
         public int HotbarInput { get; private set; }
         
         public bool CursorInputForLook { get; internal set; } = true;
@@ -240,6 +243,41 @@ namespace GW_Devpirot.Player
             }
         }
 
+        private float m_lastKickTime;
+        private const float k_DoubleClickThreshold = 0.3f;
+
+        /// <summary>
+        /// [설명]: 발차기 입력 콜백입니다. (더블 클릭 감지 포함)
+        /// </summary>
+        public void OnKick(InputValue value)
+        {
+            if (value.isPressed)
+            {
+                float currentTime = Time.time;
+                if (currentTime - m_lastKickTime < k_DoubleClickThreshold)
+                {
+                    StrongKickInput = true;
+                    KickInput = false; // 강력 발차기 시 일반 발차기는 취소
+                    Debug.Log("[Input] 강력 발차기(더블 클릭) 감지됨");
+                }
+                else
+                {
+                    KickInput = true;
+                    Debug.Log("[Input] 일반 발차기 입력됨");
+                }
+                m_lastKickTime = currentTime;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 웅크리기 입력 콜백입니다.
+        /// </summary>
+        public void OnCrouch(InputValue value)
+        {
+            CrouchInput = value.isPressed;
+            if (CrouchInput) Debug.Log("[Input] 웅크리기 입력됨");
+        }
+
         /// <summary>
         /// [설명]: 1번 핫바 슬롯 선택 입력 콜백입니다.
         /// </summary>
@@ -350,6 +388,8 @@ namespace GW_Devpirot.Player
             ThrowInput = false;
             JumpInput = false;
             InteractInput = false;
+            KickInput = false;
+            StrongKickInput = false;
         }
         #endregion
     }

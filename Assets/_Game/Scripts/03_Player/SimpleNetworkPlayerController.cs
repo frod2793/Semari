@@ -49,6 +49,10 @@ namespace GW_Devpirot.Player
         [Header("컴포넌트 참조")]
         [Tooltip("[설명]: 네트워크 캐릭터 브릿지 참조입니다.")]
         [SerializeField] private NetworkCharacterBridge m_networkBridge;
+
+        [Header("발차기 설정")]
+        [Tooltip("[설명]: 발차기로 밀어낼 수 있는 레이어입니다.")]
+        [SerializeField] private LayerMask m_kickLayer;
         #endregion
 
         #region 내부 필드
@@ -56,6 +60,7 @@ namespace GW_Devpirot.Player
         private Animator m_animator;
         private GlobalPhysicsManager m_physicsManager;
         private PlayerMovementLogic m_movementLogic;
+        private PlayerKickLogic m_kickLogic;
         private LayerMask m_finalGroundMask;
 
         private int m_animIDSpeed;
@@ -63,6 +68,10 @@ namespace GW_Devpirot.Player
         private int m_animIDJump;
         private int m_animIDFreeFall;
         private int m_animIDMotionSpeed;
+        private int m_animIDCrouch;
+        private int m_animIDKick;
+        private int m_animIDStrongKick;
+        private int m_animIDPickUp;
 
         private NetworkButtons m_prevButtons;
         private const float k_RotationThreshold = 0.01f;
@@ -101,6 +110,11 @@ namespace GW_Devpirot.Player
         /// [설명]: 캐릭터의 중력 배수입니다. 네트워크 동기화됩니다.
         /// </summary>
         [Networked] public float GravityScale { get; set; }
+
+        /// <summary>
+        /// [설명]: 현재 캐릭터가 웅크리고 있는지 여부입니다.
+        /// </summary>
+        [Networked] public NetworkBool IsCrouching { get; set; }
         #endregion
 
         # region 내부 로직
@@ -144,6 +158,10 @@ namespace GW_Devpirot.Player
             m_animIDJump = Animator.StringToHash("Jump");
             m_animIDFreeFall = Animator.StringToHash("FreeFall");
             m_animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
+            m_animIDCrouch = Animator.StringToHash("Crouch");
+            m_animIDKick = Animator.StringToHash("Kick");
+            m_animIDStrongKick = Animator.StringToHash("StrongKick");
+            m_animIDPickUp = Animator.StringToHash("PickUp");
         }
         #endregion
 
@@ -157,6 +175,7 @@ namespace GW_Devpirot.Player
             m_controller = GetComponent<CharacterController>();
             m_animator = GetComponentInChildren<Animator>();
             m_movementLogic = new PlayerMovementLogic();
+            m_kickLogic = new PlayerKickLogic(m_kickLayer);
 
             if (m_networkBridge == null)
             {
@@ -175,7 +194,8 @@ namespace GW_Devpirot.Player
             // 의존성 보장
             EnsureDependencies();
 
-            m_finalGroundMask = m_groundLayer == 0 ? (LayerMask)1 : m_groundLayer;
+            // [수정]: Default 레이어(0)와 기존 설정 레이어를 모두 포함하도록 보정하여 바닥 파묻힘 방지
+            m_finalGroundMask = m_groundLayer | (1 << 0);
 
             if (HasStateAuthority)
             {
@@ -197,6 +217,7 @@ namespace GW_Devpirot.Player
             if (GetInput(out NetworkInputData data))
             {
                 ProcessMovement(data);
+                ProcessKick(data);
                 m_prevButtons = data.Buttons;
             }
         }
@@ -233,8 +254,11 @@ namespace GW_Devpirot.Player
 
             CurrentGravity = currentGravity;
 
+            // 웅크리기 입력 처리
+            HandleCrouch(data);
+
             // 이동 방향 및 속도 결정
-            float targetSpeed = data.Buttons.IsSet(MyButtons.Sprint) ? m_sprintSpeed : m_moveSpeed;
+            float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
             if (data.Move == Vector2.zero) targetSpeed = 0.0f;
 
@@ -244,7 +268,8 @@ namespace GW_Devpirot.Player
             float verticalVelocity = Velocity.y;
 
             // 점프 및 중력 처리
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump))
+            // 웅크리기 중에는 점프 불가
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump) && !IsCrouching)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
@@ -280,6 +305,92 @@ namespace GW_Devpirot.Player
             {
                 float targetYaw = m_movementLogic.CalculateBodyRotation(transform.rotation.eulerAngles.y, data.Yaw);
                 transform.rotation = Quaternion.Euler(0, targetYaw, 0);
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 웅크리기 입력을 처리하고 콜라이더 크기를 조절합니다.
+        /// </summary>
+        private void HandleCrouch(NetworkInputData data)
+        {
+            bool wantsToCrouch = data.Buttons.IsSet(MyButtons.Crouch);
+            
+            // 일어서기 시 머리 위 공간 체크
+            if (IsCrouching && !wantsToCrouch)
+            {
+                if (!CanStandUp())
+                {
+                    // 공간이 없으면 웅크리기 강제 유지
+                    wantsToCrouch = true;
+                }
+            }
+
+            IsCrouching = wantsToCrouch;
+
+            var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
+            if (m_controller != null)
+            {
+                m_controller.height = height;
+                m_controller.center = center;
+            }
+        }
+
+        private bool CanStandUp()
+        {
+            float radius = m_controller.radius;
+            // 머리 위 공간 체크 (Crouch 시 height=0.9, Stand 시 height=1.8)
+            Vector3 crouchTop = transform.position + Vector3.up * 0.9f;
+            return !Physics.SphereCast(crouchTop, radius, Vector3.up, out _, 0.9f - radius, m_finalGroundMask);
+        }
+
+        /// <summary>
+        /// [설명]: 발차기 입력을 처리합니다. (일반/강력 발차기 구분)
+        /// </summary>
+        private void ProcessKick(NetworkInputData data)
+        {
+            // 지면이고 웅크리기 중이 아닐 때만 가능
+            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime)) return;
+
+            // 강력 발차기 버튼(더블 클릭 결과) 체크
+            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.StrongKick))
+            {
+                Debug.Log("[Player] 강력 발차기(더블 클릭) 실행");
+                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
+                RPC_PlayStrongKickAnimation();
+            }
+            // 일반 발차기 버튼 체크
+            else if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Kick))
+            {
+                Debug.Log("[Player] 일반 발차기 실행");
+                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
+                RPC_PlayKickAnimation();
+            }
+        }
+
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        private void RPC_PlayStrongKickAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDStrongKick);
+            }
+        }
+
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        public void RPC_PlayPickUpAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDPickUp);
+            }
+        }
+
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        private void RPC_PlayKickAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDKick);
             }
         }
 
@@ -322,6 +433,7 @@ namespace GW_Devpirot.Player
             bool isJumping = !IsGrounded && Velocity.y > 0.1f;
             m_animator.SetBool(m_animIDJump, isJumping);
             m_animator.SetBool(m_animIDFreeFall, !IsGrounded && Velocity.y <= 0);
+            m_animator.SetBool(m_animIDCrouch, IsCrouching);
         }
         #endregion
 

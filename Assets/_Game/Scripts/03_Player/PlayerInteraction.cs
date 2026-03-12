@@ -27,12 +27,13 @@ namespace GW_Devpirot.Player
 
         private IInteractable m_lastDetectedInteractable;
         private Camera m_mainCamera;
+        private SimpleNetworkPlayerController m_playerController;
         #endregion
 
         #region 네트워크 생명주기
         public override void Spawned()
         {
-            // 초기 참조 설정이 필요한 경우 여기서 수행 (현재는 인터페이스 기반이므로 최소화)
+            m_playerController = GetComponent<SimpleNetworkPlayerController>();
         }
 
         public override void FixedUpdateNetwork()
@@ -75,6 +76,12 @@ namespace GW_Devpirot.Player
                 Debug.Log($"[Interaction] 대상 발견: {target.GetInteractText()} (상호작용 가능: {target.CanInteract()})");
                 if (target.CanInteract())
                 {
+                    // [추가]: 줍기 애니메이션 재생 (서버/클라이언트 동기화)
+                    if (m_playerController != null)
+                    {
+                        m_playerController.RPC_PlayPickUpAnimation();
+                    }
+
                     // 전략 패턴 적용: 구체적인 타입을 몰라도 Interact를 통해 고유 로직 실행
                     target.Interact(Runner, Object.InputAuthority);
                 }

@@ -3273,6 +3273,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3914529464059069781, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
+      propertyPath: m_inputActionAsset
+      value: 
+      objectReference: {fileID: -944628639613478452, guid: bee6c3e0b4a104e879868b8c9c16a433, type: 3}
     - target: {fileID: 4950340073839656188, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
       propertyPath: SortKey
       value: 116932338

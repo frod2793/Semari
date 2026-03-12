@@ -240,6 +240,9 @@ namespace GW_Devpirot.Network
             data.Buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
             data.Buttons.Set(MyButtons.Drop, LocalInput.DropInput);
             data.Buttons.Set(MyButtons.Throw, LocalInput.ThrowInput);
+            data.Buttons.Set(MyButtons.Kick, LocalInput.KickInput);
+            data.Buttons.Set(MyButtons.StrongKick, LocalInput.StrongKickInput);
+            data.Buttons.Set(MyButtons.Crouch, LocalInput.CrouchInput);
 
             data.Yaw = LocalInput.ViewYaw;
             data.Pitch = LocalInput.ViewPitch;
