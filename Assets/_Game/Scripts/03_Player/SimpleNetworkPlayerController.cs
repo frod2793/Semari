@@ -7,8 +7,8 @@ using VContainer;
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [설명]: Fusion 네트워크 기반의 플레이어 이동 컨트롤러입니다.
-    /// CharacterController를 사용하여 이동, 점프, 중력 로직을 제어하며 가변 중력 시스템을 지원합니다.
+    /// [기능]: Fusion 네트워크 기반의 플레이어 이동 및 액션 컨트롤러입니다.
+    /// CharacterController를 사용하여 이동, 점프, 중력 로직을 제어하며 발차기 동작을 포함합니다.
     /// [작성자]: 윤승종
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -93,9 +93,7 @@ namespace GW_Devpirot.Player
         /// [설명]: 계산된 현재 중력 값입니다.
         /// </summary>
         public float CurrentGravity { get; private set; }
-        #endregion
 
-        #region 네트워크 프로퍼티 및 필드
         /// <summary>
         /// [설명]: 현재 캐릭터의 속도 벡터입니다. 네트워크 동기화됩니다.
         /// </summary>
@@ -117,28 +115,9 @@ namespace GW_Devpirot.Player
         [Networked] public NetworkBool IsCrouching { get; set; }
         #endregion
 
-        # region 내부 로직
+        #region 초기화
         /// <summary>
-        /// [설명]: 주입된 의존성이 없는 경우 씬에서 직접 검색하여 할당합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void EnsureDependencies()
-        {
-            if (m_physicsManager == null)
-            {
-                m_physicsManager = FindFirstObjectByType<GlobalPhysicsManager>(FindObjectsInactive.Include);
-                if (m_physicsManager != null)
-                {
-                    Debug.Log($"[Player] ({gameObject.name}) GlobalPhysicsManager 수동 할당 성공 (DI 폴백)");
-                }
-            }
-        }
-        # endregion
-
-        #region 초기화 및 바인딩 로직
-        /// <summary>
-        /// [설명]: VContainer를 통한 의존성 주입 메서드입니다.
-        /// [작성자]: 윤승종
+        /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
         /// </summary>
         /// <param name="physicsManager">전역 물리 매니저 객체</param>
         [Inject]
@@ -148,8 +127,7 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [설명]: 애니메이터 파라미터 ID를 해시화하여 캐싱합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 애니메이터 파라미터 ID를 해시화하여 캐싱합니다.
         /// </summary>
         private void AssignAnimationIDs()
         {
@@ -163,13 +141,24 @@ namespace GW_Devpirot.Player
             m_animIDStrongKick = Animator.StringToHash("StrongKick");
             m_animIDPickUp = Animator.StringToHash("PickUp");
         }
+
+        /// <summary>
+        /// [기능]: 주입된 의존성이 없는 경우 씬에서 직접 검색하여 할당합니다 (DI 폴백).
+        /// </summary>
+        private void EnsureDependencies()
+        {
+            if (m_physicsManager == null)
+            {
+                m_physicsManager = FindFirstObjectByType<GlobalPhysicsManager>(FindObjectsInactive.Include);
+                if (m_physicsManager != null)
+                {
+                    Debug.Log($"[Player] ({gameObject.name}) GlobalPhysicsManager 수동 할당 성공");
+                }
+            }
+        }
         #endregion
 
         #region 유니티 생명주기
-        /// <summary>
-        /// [설명]: 필요한 컴포넌트 참조를 획득하고 초기 로직을 수행합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private void Awake()
         {
             m_controller = GetComponent<CharacterController>();
@@ -186,15 +175,11 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [설명]: 네트워크 객체가 스폰되었을 때 초기화 로직을 수행합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 네트워크 객체가 스폰되었을 때 초기화 로직을 수행합니다.
         /// </summary>
         public override void Spawned()
         {
-            // 의존성 보장
             EnsureDependencies();
-
-            // [수정]: Default 레이어(0)와 기존 설정 레이어를 모두 포함하도록 보정하여 바닥 파묻힘 방지
             m_finalGroundMask = m_groundLayer | (1 << 0);
 
             if (HasStateAuthority)
@@ -202,16 +187,12 @@ namespace GW_Devpirot.Player
                 GravityScale = m_initialGravityScale;
             }
         }
-        #endregion
 
-        #region 네트워크 시뮬레이션
         /// <summary>
-        /// [설명]: 네트워크 입력 데이터를 받아 이동 처리를 수행합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 네트워크 입력 데이터를 받아 이동 및 발차기 처리를 수행합니다.
         /// </summary>
         public override void FixedUpdateNetwork()
         {
-            // 의존성 보장
             EnsureDependencies();
 
             if (GetInput(out NetworkInputData data))
@@ -223,200 +204,7 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [설명]: 입력 데이터에 기초하여 물리 이동 로직을 계산합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        /// <param name="data">네트워크 입력 데이터</param>
-        private void ProcessMovement(NetworkInputData data)
-        {
-            Quaternion lookRotation = Quaternion.Euler(0, data.Yaw, 0);
-            HandleRotation(data, lookRotation);
-
-            float currentGravity = m_baseGravity;
-            float speedMultiplier = 1.0f;
-
-            // 전역 물리 설정 적용
-            if (m_physicsManager != null)
-            {
-                currentGravity = m_physicsManager.CurrentGravity;
-                speedMultiplier = m_physicsManager.GlobalSpeedMultiplier;
-            }
-
-            // 개별 고정 중력 또는 스케일 중력 계산
-            if (m_useFixedGravity)
-            {
-                currentGravity = m_fixedGravityValue;
-            }
-            else
-            {
-                currentGravity *= GravityScale;
-            }
-
-            CurrentGravity = currentGravity;
-
-            // 웅크리기 입력 처리
-            HandleCrouch(data);
-
-            // 이동 방향 및 속도 결정
-            float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
-            targetSpeed *= speedMultiplier;
-            if (data.Move == Vector2.zero) targetSpeed = 0.0f;
-
-            CheckGrounded();
-
-            Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
-            float verticalVelocity = Velocity.y;
-
-            // 점프 및 중력 처리
-            // 웅크리기 중에는 점프 불가
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump) && !IsCrouching)
-            {
-                verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
-                IsGrounded = false;
-            }
-            else
-            {
-                verticalVelocity = m_movementLogic.ApplyGravity(verticalVelocity, currentGravity, IsGrounded, Runner.DeltaTime);
-            }
-
-            Vector3 finalVelocity = horizontalVelocity;
-            finalVelocity.y = verticalVelocity;
-            Velocity = finalVelocity;
-
-            if (m_controller != null)
-            {
-                m_controller.Move(finalVelocity * Runner.DeltaTime);
-            }
-        }
-
-        /// <summary>
-        /// [설명]: 캐릭터 바디의 회전을 처리합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        /// <param name="data">입력 데이터</param>
-        /// <param name="lookRotation">바라보는 방향의 회전값</param>
-        private void HandleRotation(NetworkInputData data, Quaternion lookRotation)
-        {
-            if (data.Move.sqrMagnitude > k_RotationThreshold)
-            {
-                transform.rotation = lookRotation;
-            }
-            else
-            {
-                float targetYaw = m_movementLogic.CalculateBodyRotation(transform.rotation.eulerAngles.y, data.Yaw);
-                transform.rotation = Quaternion.Euler(0, targetYaw, 0);
-            }
-        }
-
-        /// <summary>
-        /// [설명]: 웅크리기 입력을 처리하고 콜라이더 크기를 조절합니다.
-        /// </summary>
-        private void HandleCrouch(NetworkInputData data)
-        {
-            bool wantsToCrouch = data.Buttons.IsSet(MyButtons.Crouch);
-            
-            // 일어서기 시 머리 위 공간 체크
-            if (IsCrouching && !wantsToCrouch)
-            {
-                if (!CanStandUp())
-                {
-                    // 공간이 없으면 웅크리기 강제 유지
-                    wantsToCrouch = true;
-                }
-            }
-
-            IsCrouching = wantsToCrouch;
-
-            var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
-            if (m_controller != null)
-            {
-                m_controller.height = height;
-                m_controller.center = center;
-            }
-        }
-
-        private bool CanStandUp()
-        {
-            float radius = m_controller.radius;
-            // 머리 위 공간 체크 (Crouch 시 height=0.9, Stand 시 height=1.8)
-            Vector3 crouchTop = transform.position + Vector3.up * 0.9f;
-            return !Physics.SphereCast(crouchTop, radius, Vector3.up, out _, 0.9f - radius, m_finalGroundMask);
-        }
-
-        /// <summary>
-        /// [설명]: 발차기 입력을 처리합니다. (일반/강력 발차기 구분)
-        /// </summary>
-        private void ProcessKick(NetworkInputData data)
-        {
-            // 지면이고 웅크리기 중이 아닐 때만 가능
-            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime)) return;
-
-            // 강력 발차기 버튼(더블 클릭 결과) 체크
-            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.StrongKick))
-            {
-                Debug.Log("[Player] 강력 발차기(더블 클릭) 실행");
-                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
-                RPC_PlayStrongKickAnimation();
-            }
-            // 일반 발차기 버튼 체크
-            else if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Kick))
-            {
-                Debug.Log("[Player] 일반 발차기 실행");
-                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
-                RPC_PlayKickAnimation();
-            }
-        }
-
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayStrongKickAnimation()
-        {
-            if (m_animator != null)
-            {
-                m_animator.SetTrigger(m_animIDStrongKick);
-            }
-        }
-
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        public void RPC_PlayPickUpAnimation()
-        {
-            if (m_animator != null)
-            {
-                m_animator.SetTrigger(m_animIDPickUp);
-            }
-        }
-
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayKickAnimation()
-        {
-            if (m_animator != null)
-            {
-                m_animator.SetTrigger(m_animIDKick);
-            }
-        }
-
-        /// <summary>
-        /// [설명]: 지면 충돌 여부를 체크하여 IsGrounded 상태를 업데이트합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void CheckGrounded()
-        {
-            if (m_controller == null) return;
-
-            bool grounded = m_controller.isGrounded;
-            if (!grounded)
-            {
-                float radius = m_controller.radius;
-                Vector3 spherePos = transform.position + Vector3.down * (radius * 0.2f);
-                grounded = Physics.CheckSphere(spherePos, radius * 0.9f, m_finalGroundMask, QueryTriggerInteraction.Ignore);
-            }
-            IsGrounded = grounded;
-        }
-        #endregion
-
-        #region 렌더링 및 애니메이션
-        /// <summary>
-        /// [설명]: 로컬 렌더링 시점에 애니메이션 파라미터를 업데이트합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 로컬 렌더링 시점에 애니메이션 파라미터를 업데이트합니다.
         /// </summary>
         public override void Render()
         {
@@ -439,8 +227,7 @@ namespace GW_Devpirot.Player
 
         #region 공개 메서드
         /// <summary>
-        /// [설명]: 캐릭터의 중력 스케일을 변경합니다. (호스트 권한 필요)
-        /// [작성자]: 윤승종
+        /// [기능]: 캐릭터의 중력 스케일을 변경합니다. (호스트 권한 필요)
         /// </summary>
         /// <param name="scale">설정할 중력 배수</param>
         public void SetGravityScale(float scale)
@@ -450,14 +237,167 @@ namespace GW_Devpirot.Player
                 GravityScale = scale;
             }
         }
+
+        /// <summary>
+        /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생합니다.
+        /// </summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        public void RPC_PlayPickUpAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDPickUp);
+            }
+        }
         #endregion
 
         #region 내부 로직
         /// <summary>
-        /// [설명]: 캐릭터 컨트롤러가 충돌했을 때 밀어내기 힘을 전달합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 입력 데이터에 기초하여 물리 이동 및 중력 로직을 계산합니다.
         /// </summary>
-        /// <param name="hit">충돌 정보</param>
+        /// <param name="data">네트워크 입력 데이터</param>
+        private void ProcessMovement(NetworkInputData data)
+        {
+            Quaternion lookRotation = Quaternion.Euler(0, data.Yaw, 0);
+            HandleRotation(data, lookRotation);
+
+            float currentGravity = m_baseGravity;
+            float speedMultiplier = 1.0f;
+
+            if (m_physicsManager != null)
+            {
+                currentGravity = m_physicsManager.CurrentGravity;
+                speedMultiplier = m_physicsManager.GlobalSpeedMultiplier;
+            }
+
+            if (m_useFixedGravity)
+            {
+                currentGravity = m_fixedGravityValue;
+            }
+            else
+            {
+                currentGravity *= GravityScale;
+            }
+
+            CurrentGravity = currentGravity;
+            HandleCrouch(data);
+
+            float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
+            targetSpeed *= speedMultiplier;
+            if (data.Move == Vector2.zero) targetSpeed = 0.0f;
+
+            CheckGrounded();
+
+            Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
+            float verticalVelocity = Velocity.y;
+
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump) && !IsCrouching)
+            {
+                verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
+                IsGrounded = false;
+            }
+            else
+            {
+                verticalVelocity = m_movementLogic.ApplyGravity(verticalVelocity, currentGravity, IsGrounded, Runner.DeltaTime);
+            }
+
+            Vector3 finalVelocity = horizontalVelocity;
+            finalVelocity.y = verticalVelocity;
+            Velocity = finalVelocity;
+
+            if (m_controller != null)
+            {
+                m_controller.Move(finalVelocity * Runner.DeltaTime);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 캐릭터의 회전 방향을 처리합니다.
+        /// </summary>
+        private void HandleRotation(NetworkInputData data, Quaternion lookRotation)
+        {
+            if (data.Move.sqrMagnitude > k_RotationThreshold)
+            {
+                transform.rotation = lookRotation;
+            }
+            else
+            {
+                float targetYaw = m_movementLogic.CalculateBodyRotation(transform.rotation.eulerAngles.y, data.Yaw);
+                transform.rotation = Quaternion.Euler(0, targetYaw, 0);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 웅크리기 입력을 처리하고 콜라이더 높이를 조절합니다.
+        /// </summary>
+        private void HandleCrouch(NetworkInputData data)
+        {
+            bool wantsToCrouch = data.Buttons.IsSet(MyButtons.Crouch);
+            
+            if (IsCrouching && !wantsToCrouch)
+            {
+                if (!CanStandUp())
+                {
+                    wantsToCrouch = true;
+                }
+            }
+
+            IsCrouching = wantsToCrouch;
+
+            var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
+            if (m_controller != null)
+            {
+                m_controller.height = height;
+                m_controller.center = center;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 캐릭터 상단에 충돌체가 있는지 확인하여 일어날 수 있는지 판단합니다.
+        /// </summary>
+        private bool CanStandUp()
+        {
+            float radius = m_controller.radius;
+            Vector3 crouchTop = transform.position + Vector3.up * 0.9f;
+            return !Physics.SphereCast(crouchTop, radius, Vector3.up, out _, 0.9f - radius, m_finalGroundMask);
+        }
+
+        /// <summary>
+        /// [기능]: 발차기 입력을 처리하고 공격 판정 및 애니메이션을 실행합니다.
+        /// </summary>
+        private void ProcessKick(NetworkInputData data)
+        {
+            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime)) return;
+
+            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.StrongKick))
+            {
+                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
+                RPC_PlayStrongKickAnimation();
+            }
+            else if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Kick))
+            {
+                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
+                RPC_PlayKickAnimation();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 지면 충돌 여부를 체크하여 상태를 업데이트합니다.
+        /// </summary>
+        private void CheckGrounded()
+        {
+            if (m_controller == null) return;
+
+            bool grounded = m_controller.isGrounded;
+            if (!grounded)
+            {
+                float radius = m_controller.radius;
+                Vector3 spherePos = transform.position + Vector3.down * (radius * 0.2f);
+                grounded = Physics.CheckSphere(spherePos, radius * 0.9f, m_finalGroundMask, QueryTriggerInteraction.Ignore);
+            }
+            IsGrounded = grounded;
+        }
+
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
             if (hit.collider == null) return;
@@ -472,10 +412,24 @@ namespace GW_Devpirot.Player
             body.AddForce(pushDir * finalPushPower, ForceMode.Impulse);
         }
 
-        /// <summary>
-        /// [설명]: 에디터 기즈모를 통해 지면 체크 범위를 시각화합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        private void RPC_PlayStrongKickAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDStrongKick);
+            }
+        }
+
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        private void RPC_PlayKickAnimation()
+        {
+            if (m_animator != null)
+            {
+                m_animator.SetTrigger(m_animIDKick);
+            }
+        }
+
         private void OnDrawGizmosSelected()
         {
             if (m_controller != null)
