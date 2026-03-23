@@ -1,0 +1,6 @@
+<ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
+    <ui:VisualElement name="Container" style="flex-grow: 1; align-items: center;">
+        <ui:Button text="Back" name="BtnBack" style="position: absolute; top: 10px; left: auto; right: 10px; margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; padding-top: 0; padding-right: 0; padding-bottom: 0; padding-left: 0; height: 25px; width: 70px;"/>
+        <ui:Label text="Credit" name="CreditTitle" style="width: 157px; -unity-text-align: middle-center; white-space: nowrap; font-size: 32px;"/>
+    </ui:VisualElement>
+</ui:UXML>
