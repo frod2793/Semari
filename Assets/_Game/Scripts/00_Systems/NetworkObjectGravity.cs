@@ -1,17 +1,18 @@
 using UnityEngine;
 using Fusion;
+using VContainer;
 
 namespace GW_Devpirot.Systems
 {
     /// <summary>
-    /// [기능]: 중력 계수(LocalGravityScale)를 개별적으로 적용받아야 하는 물리 오브젝트용 스크립트입니다.
+    /// [설명]: 중력 계수(LocalGravityScale)를 개별적으로 적용받아야 하는 물리 오브젝트용 스크립트입니다.
     /// 기본 Rigidbody의 useGravity를 끄고, GlobalPhysicsManager의 중력에 개별 계수를 곱하여 힘을 가합니다.
     /// [작성자]: 윤승종
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class NetworkObjectGravity : NetworkBehaviour, IGravityObject
     {
-        #region 설정 변수 (Inspector)
+        #region 에디터 설정
         [Header("중력 설정")]
         [Tooltip("중력 계수 (1.0 = 100%, 2.5 = 250%, 0 = 0%)")]
         [Range(0f, 5f)]
@@ -23,17 +24,45 @@ namespace GW_Devpirot.Systems
         #endregion
 
         #region 네트워크 프로퍼티
+        /// <summary>
+        /// [설명]: 오브젝트별로 적용되는 개별 중력 계수입니다.
+        /// </summary>
         [Networked] public float GravityScale { get; set; }
+        #endregion
+
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 현재 적용 중인 고정 중력 사용 여부입니다.
+        /// </summary>
+        public bool UseFixedGravity => m_useFixedGravity;
+
+        /// <summary>
+        /// [설명]: 설정된 고정 중력 값입니다.
+        /// </summary>
+        public float FixedGravityValue => m_fixedGravityValue;
+
+        /// <summary>
+        /// [설명]: 계산된 현재 중력 값입니다.
+        /// </summary>
+        public float CurrentGravity { get; private set; }
         #endregion
 
         #region 내부 필드
         private Rigidbody m_rigidbody;
+        private GlobalPhysicsManager m_physicsManager;
         #endregion
 
-        #region IGravityObject 인터페이스 구현
-        public bool UseFixedGravity => m_useFixedGravity;
-        public float FixedGravityValue => m_fixedGravityValue;
-        public float CurrentGravity { get; private set; }
+        #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// [설명]: VContainer를 통한 의존성 주입 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="physicsManager">물리 매니저</param>
+        [Inject]
+        public void Construct(GlobalPhysicsManager physicsManager)
+        {
+            m_physicsManager = physicsManager;
+        }
         #endregion
 
         #region 유니티 생명주기
@@ -43,11 +72,8 @@ namespace GW_Devpirot.Systems
         }
 
         /// <summary>
-        /// [기능]: 오브젝트가 네트워크 상에 생성될 때 호출되는 콜백입니다.
+        /// [설명]: 오브젝트가 네트워크 상에 생성될 때 호출되는 콜백입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 주석 한글화 및 로직 구조 정리
         /// </summary>
         public override void Spawned()
         {
@@ -65,16 +91,14 @@ namespace GW_Devpirot.Systems
 
         #region 네트워크 시뮬레이션
         /// <summary>
-        /// [기능]: 고정 시간 간격으로 실행되는 네트워크 시뮬레이션 콜백입니다. 중력 가속도를 계산하여 리지드바디에 적용합니다.
+        /// [설명]: 고정 시간 간격으로 실행되는 네트워크 시뮬레이션 콜백입니다. 
+        /// 중력 가속도를 계산하여 리지드바디에 적용합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 중력 계산 로직 가독성 개선 및 한글 주석 보강
         /// </summary>
         public override void FixedUpdateNetwork()
         {
             if (m_rigidbody == null) return;
-            if (GlobalPhysicsManager.Instance == null) return;
+            if (m_physicsManager == null) return;
 
             float finalGravityY;
 
@@ -84,7 +108,7 @@ namespace GW_Devpirot.Systems
             }
             else
             {
-                float globalGravityY = GlobalPhysicsManager.Instance.CurrentGravity;
+                float globalGravityY = m_physicsManager.CurrentGravity;
                 finalGravityY = globalGravityY * GravityScale;
             }
             
@@ -100,12 +124,10 @@ namespace GW_Devpirot.Systems
 
         #region 공개 메서드
         /// <summary>
-        /// [기능]: 런타임에 개별 중력 계수를 변경합니다. (StateAuthority 전용)
+        /// [설명]: 런타임에 개별 중력 계수를 변경합니다. (StateAuthority 전용)
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 문서화 표준 적용
         /// </summary>
+        /// <param name="scale">설정할 중력 배수</param>
         public void SetGravityScale(float scale)
         {
             if (HasStateAuthority)
@@ -115,12 +137,11 @@ namespace GW_Devpirot.Systems
         }
 
         /// <summary>
-        /// [기능]: 런타임에 고정 중력 사용 여부와 값을 설정합니다.
+        /// [설명]: 런타임에 고정 중력 사용 여부와 값을 설정합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-06
-        /// [마지막 수정 작성자]: DevPirot Team
-        /// [수정 내용]: 문서화 표준 적용
         /// </summary>
+        /// <param name="useFixed">고정 중력 사용 여부</param>
+        /// <param name="value">고정 중력 값</param>
         public void SetFixedGravity(bool useFixed, float value)
         {
             m_useFixedGravity = useFixed;

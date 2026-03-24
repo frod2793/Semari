@@ -319,6 +319,7 @@ namespace DecalCollider.Runtime
         
         public void RebuildSafe()
         {
+            Debug.Log($"[DecalCollider] RebuildSafe 호출됨. (Name: {gameObject.name})");
             ClampParameters();
             if (!this || !enabled || !gameObject.activeInHierarchy) { ClearMeshes(); return; }
     
@@ -377,6 +378,10 @@ namespace DecalCollider.Runtime
             out bool[] outValidVerts,
             out int hitCount)
         {
+            // Clear caches from the previous build to ensure data accuracy and prevent memory leaks.
+            m_HitCache.Clear();
+            m_HitObjectsCache.Clear();
+
             // Temporarily disable collider if ignoring self
             bool wasColliderEnabled = false;
             if (ignoreSelf && m_MeshCollider != null) {
@@ -488,9 +493,17 @@ namespace DecalCollider.Runtime
                     isHit = true;
                     hitCount++;
 
+                    // Debug.Log($"[DecalCollider] ProjectCustomMesh Raycast Hit: {hit.collider.name}");
+
                     if (hit.collider != null) {
                         bool isSelf = hit.collider.transform == tf; 
-                        if (!ignoreSelf || !isSelf) m_HitObjectsCache.Add(hit.collider.gameObject);
+                        if (!ignoreSelf || !isSelf) 
+                        {
+                            m_HitObjectsCache.Add(hit.collider.gameObject);
+                            
+                            // [New]: Record hit for API analysis (Edge Detection, etc.)
+                            RecordHit(hit);
+                        }
                     }
                 }
                 else
@@ -760,6 +773,9 @@ namespace DecalCollider.Runtime
                         if (!ignoreSelf || !isSelf)
                         {
                             m_HitObjectsCache.Add(hit3D.collider.gameObject);
+                            
+                            // [New]: Record hit for API analysis
+                            RecordHit(hit3D);
                         }
                     }
                     // ----------------------
@@ -1097,7 +1113,11 @@ namespace DecalCollider.Runtime
             
                 if (isVisualMeshMissing || isColliderMeshMissing)
                 {
-                    Debug.LogWarning($"[DecalCollider] Mesh was missing on Start for '{name}'. Forcing rebuild.", this);
+                    // [Optimization]: MeshProjection 모드거나 동적 생성용 데칼일 경우 Start에서의 경고 노출을 억제합니다.
+                    if (decalMode != DecalMode.MeshProjection)
+                    {
+                        Debug.LogWarning($"[DecalCollider] Mesh was missing on Start for '{name}'. Forcing rebuild.", this);
+                    }
                     RebuildSafe();
                 }
             }
@@ -1226,6 +1246,10 @@ namespace DecalCollider.Runtime
         /// </summary>
         private void Rebuild()
         {
+            Debug.Log($"[DecalCollider] Rebuild 내부 진입. (Mode: {decalMode})");
+            // [New]: Clear hit cache before starting a fresh projection/rebuild
+            ClearHitCache();
+
             if (!enabled || !gameObject.activeInHierarchy)
             {
                 ClearMeshes();

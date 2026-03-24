@@ -32,6 +32,17 @@ public class PlayerMovementLogic
         }
 
         /// <summary>
+        /// [기능]: 상태(질주, 웅크리기 등)를 고려하여 최종 이동 속도를 계산합니다.
+        /// </summary>
+        public float CalculateMoveSpeed(float baseSpeed, bool isSprinting, bool isCrouching, float sprintMultiplier = 1.6f, float crouchMultiplier = 0.5f)
+        {
+            float speed = baseSpeed;
+            if (isCrouching) speed *= crouchMultiplier;
+            else if (isSprinting) speed *= sprintMultiplier;
+            return speed;
+        }
+
+        /// <summary>
         /// [기능]: 점프 높이와 중력을 기반으로 초기 점프 속도를 계산합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-06
@@ -93,6 +104,16 @@ public class PlayerMovementLogic
         {
             float clampedGravity = Mathf.Max(0.1f, gravityScale);
             return basePower * (1.0f / clampedGravity);
+        }
+
+        /// <summary>
+        /// [기능]: 웅크리기 상태에 따른 캐릭터 컨트롤러의 높이와 중심점을 계산합니다.
+        /// </summary>
+        public (float height, Vector3 center) CalculateCrouchDimensions(bool isCrouching, float standHeight = 1.8f, float crouchHeight = 0.9f)
+        {
+            float height = isCrouching ? crouchHeight : standHeight;
+            Vector3 center = new Vector3(0, height * 0.5f, 0);
+            return (height, center);
         }
         #endregion
     }

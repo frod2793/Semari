@@ -10,8 +10,9 @@ namespace GW_Devpirot.Items
     {
         public int ItemID;
         public int Amount;
+        public int RecoveryCount;
 
-        public static InventoryItem Empty => new InventoryItem { ItemID = 0, Amount = 0 };
+        public static InventoryItem Empty => new InventoryItem { ItemID = 0, Amount = 0, RecoveryCount = 0 };
         public bool IsEmpty => ItemID == 0;
     }
 }

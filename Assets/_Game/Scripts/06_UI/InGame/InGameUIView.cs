@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.UI
 {
@@ -34,6 +35,7 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
         
         private InGameViewModel m_viewModel;
+        private NetworkManager m_networkManagerInjected;
         private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
         
         #endregion
@@ -47,14 +49,25 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
-        private void Awake()
+        /// <summary>
+        /// [설명]: VContainer에서 의존성이 주입된 후 호출됩니다.
+        /// </summary>
+        [Inject]
+        public void Construct(NetworkManager networkManager)
         {
-            // ViewModel 초기화
-            m_viewModel = new InGameViewModel();
+            m_networkManagerInjected = networkManager;
+            
+            // ViewModel 초기화 (주입된 객체 전달)
+            m_viewModel = new InGameViewModel(m_networkManagerInjected);
 
             // ViewModel 이벤트 구독 (Data Binding)
             m_viewModel.OnPlayerListToggleStateChanged += HandlePlayerListToggle;
             m_viewModel.OnPlayerListUpdated += RefreshPlayerListUI;
+        }
+
+        private void Awake()
+        {
+            // [Refactor]: VContainer [Inject]에 의해 Construct에서 초기화되므로 Awake 로직 제거
         }
 
         /// <summary>
@@ -66,6 +79,12 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void Start()
         {
+            if (m_viewModel == null)
+            {
+                Debug.LogError("[InGameUIView] ViewModel이 초기화되지 않았습니다. VContainer LifetimeScope 등록을 확인하세요.");
+                return;
+            }
+
             // 버튼 이벤트 연결
             if (m_leaveButton != null) m_leaveButton.onClick.AddListener(m_viewModel.LeaveGame);
             if (m_toggleListButton != null) m_toggleListButton.onClick.AddListener(m_viewModel.TogglePlayerList);
@@ -82,7 +101,7 @@ namespace GW_Devpirot.UI
         {
             if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
             {
-                Debug.Log("[UI] Tab Key Detected via Polling");
+                Debug.Log("[UI] 탭 키 감지됨 (폴링)");
                 m_viewModel.TogglePlayerList();
             }
         }
@@ -222,9 +241,9 @@ namespace GW_Devpirot.UI
             }
 
             // 입력 제어
-            if (NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+            if (m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
             {
-                var starterInput = NetworkManager.Instance.LocalInput;
+                var starterInput = m_networkManagerInjected.LocalInput;
                 var playerInputComponent = starterInput.GetComponent<PlayerInput>();
 
                 if (isOpen)
@@ -255,7 +274,11 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// </summary>
         /// <returns>활성화 상태</returns>
-        public bool IsPlayerListActive() => m_viewModel.IsPlayerListActive;
+        public bool IsPlayerListActive() 
+        {
+            if (m_viewModel == null) return false;
+            return m_viewModel.IsPlayerListActive;
+        }
         
         /// <summary>
         /// [기능]: 플레이어 이름을 갱신합니다.

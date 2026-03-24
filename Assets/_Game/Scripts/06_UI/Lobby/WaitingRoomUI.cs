@@ -9,16 +9,13 @@ using Cysharp.Threading.Tasks;
 
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
+using VContainer;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 대기실(Wait Room) UI를 관리하는 클래스입니다.
-    /// 플레이어 입장/퇴장 목록을 표시하고, 호스트의 게임 시작 및 클라이언트의 방 나가기를 처리합니다.
+    /// [설명]: 대기실(Wait Room) UI를 관리하며 플레이어 입장/퇴장을 처리합니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-02-11
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
 public class WaitingRoomUI : MonoBehaviour
 {
@@ -45,24 +42,36 @@ public class WaitingRoomUI : MonoBehaviour
     [SerializeField] private Button m_leaveButton;
     #endregion
 
-    #region 내부 필드 (Private Fields)
-    // 플레이어 UI 항목 캐싱 (Key: PlayerRef, Value: UI GameObject)
+    #region 내부 변수
+    /// <summary>
+    /// [설명]: 플레이어 UI 항목 캐싱 (Key: PlayerRef, Value: UI GameObject)
+    /// </summary>
     private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
     
-    // 현재 Runner 컨텍스트 캐싱 (멀티피어 환경 대응)
+    /// <summary>
+    /// [설명]: 현재 Runner 컨텍스트 캐싱 (멀티피어 환경 대응)
+    /// </summary>
     private NetworkRunner m_currentRunner;
 
-    // UI 자동 갱신을 위한 취소 토큰
+    /// <summary>
+    /// [설명]: UI 자동 갱신을 위한 취소 토큰
+    /// </summary>
     private System.Threading.CancellationTokenSource m_refreshCts;
 
-    // [Optimization] NetworkPlayerInfo 검색 최적화를 위한 캐시
-    // 매 프레임 FindObjectsByType을 호출하지 않고, 변경 시점에만 갱신하거나 주기적으로 갱신
+    /// <summary>
+    /// [설명]: NetworkPlayerInfo 검색 최적화를 위한 캐시
+    /// </summary>
     private Dictionary<PlayerRef, NetworkPlayerInfo> m_playerInfoCache = new Dictionary<PlayerRef, NetworkPlayerInfo>();
+
+    /// <summary>
+    /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+    /// </summary>
+    [Inject] private NetworkManager m_networkManagerInjected;
     #endregion
 
 
 
-    #region 유니티 생명주기 (Unity Lifecycle)
+    #region 유니티 생명주기
     private void Start()
     {
         InitializeButtons();
@@ -92,17 +101,17 @@ public class WaitingRoomUI : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (NetworkManager.Instance != null)
+        if (m_networkManagerInjected != null)
         {
-            NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
-            NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
+            m_networkManagerInjected.OnPlayerJoinedEvent -= OnPlayerJoined;
+            m_networkManagerInjected.OnPlayerLeftEvent -= OnPlayerLeft;
         }
     }
     #endregion
 
 
 
-    #region 초기화 (Initialization)
+    #region 초기화 및 바인딩 로직
     private void InitializeButtons()
     {
         // 게임 시작 버튼
@@ -124,17 +133,17 @@ public class WaitingRoomUI : MonoBehaviour
 
     private void InitializeEvents()
     {
-        if (NetworkManager.Instance != null)
+        if (m_networkManagerInjected != null)
         {
-            NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
-            NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
+            m_networkManagerInjected.OnPlayerJoinedEvent += OnPlayerJoined;
+            m_networkManagerInjected.OnPlayerLeftEvent += OnPlayerLeft;
         }
     }
     #endregion
 
 
 
-    #region 갱신 루프 (Update Loop - UniTask)
+    #region 내부 로직
     /// <summary>
     /// UI 갱신 루프를 시작합니다. (InvokeRepeating 대체)
     /// </summary>
@@ -164,11 +173,11 @@ public class WaitingRoomUI : MonoBehaviour
             
             if (token.IsCancellationRequested) break;
 
-            if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
+            if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
             {
                 // [Optimization] 정기적으로 PlayerInfo 캐시 갱신 (새로 들어온 플레이어 등)
                 CachePlayerInfos();
-                UpdatePlayerList(NetworkManager.Instance.Runner);
+                UpdatePlayerList(m_networkManagerInjected.Runner);
             }
         }
     }
@@ -176,14 +185,14 @@ public class WaitingRoomUI : MonoBehaviour
 
 
 
-    #region UI 로직 (UI Logic)
+    #region 비즈니스 로직
     /// <summary>
     /// UI 전체를 갱신합니다. (방 정보, 버튼 상태, 플레이어 목록)
     /// </summary>
     private void UpdateUI()
     {
-        if (NetworkManager.Instance == null || NetworkManager.Instance.Runner == null) return;
-        var runner = NetworkManager.Instance.Runner;
+        if (m_networkManagerInjected == null || m_networkManagerInjected.Runner == null) return;
+        var runner = m_networkManagerInjected.Runner;
 
         // 방 이름 표시
         if (m_roomNameText != null) m_roomNameText.text = runner.SessionInfo?.Name ?? "Staging Room";
@@ -319,11 +328,11 @@ public class WaitingRoomUI : MonoBehaviour
         // 1. 로컬 플레이어 우선 확인 (PlayerPrefs/NetworkManager)
         if (m_currentRunner != null && player == m_currentRunner.LocalPlayer)
         {
-            if (NetworkManager.Instance != null && 
-                NetworkManager.Instance.Runner == m_currentRunner && 
-                !string.IsNullOrEmpty(NetworkManager.Instance.LocalNickname))
+            if (m_networkManagerInjected != null && 
+                m_networkManagerInjected.Runner == m_currentRunner && 
+                !string.IsNullOrEmpty(m_networkManagerInjected.LocalNickname))
             {
-                displayName = NetworkManager.Instance.LocalNickname;
+                displayName = m_networkManagerInjected.LocalNickname;
                 foundNickname = true;
             }
         }
@@ -358,7 +367,7 @@ public class WaitingRoomUI : MonoBehaviour
 
 
 
-    #region 이벤트 핸들러 (Event Handlers)
+    #region UI 이벤트 핸들러
     private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         // [Fix] Multi-Peer 환경 대응: 이벤트가 발생한 Runner가 현재 UI의 Runner인지 확인 필요할 수 있음
@@ -375,9 +384,9 @@ public class WaitingRoomUI : MonoBehaviour
     {
         Debug.Log("[WaitingRoomUI] 'Start Game' 버튼 클릭.");
         
-        if (NetworkManager.Instance != null)
+        if (m_networkManagerInjected != null)
         {
-            NetworkManager.Instance.LoadGameScene(1);
+            m_networkManagerInjected.LoadGameScene(1);
         }
         else
         {
@@ -387,9 +396,9 @@ public class WaitingRoomUI : MonoBehaviour
 
     private void OnLeaveClicked()
     {
-        if (NetworkManager.Instance != null)
+        if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
         {
-            NetworkManager.Instance.Runner.Shutdown();
+            m_networkManagerInjected.Runner.Shutdown();
         }
     }
     #endregion

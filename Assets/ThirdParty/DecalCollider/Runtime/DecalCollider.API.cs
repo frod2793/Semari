@@ -123,6 +123,141 @@ namespace DecalCollider.Runtime
         public RebuildStats LastRebuildStats => m_LastStats;
 
         /// <summary>
+        /// [설명]: 데칼이 완전히 배치된 후, 모서리(Edge)나 날카로운 경계면에 부착되었는지 판별합니다.
+        /// 데칼의 4개 코너 방향에서 프로젝션 방향으로 레이캐스트를 수행하여,
+        /// 허공(낭떠러지)이거나 중심 법선과 각도 차이가 나는지 사후 검사합니다.
+        /// </summary>
+        /// <param name="angleThreshold">모서리로 판별할 법선 사이의 최소 각도 (기본 30도)</param>
+        /// <param name="cornerOffsetRatio">가장자리 기준 검사 위치 (0.0~1.0, 기본 0.8 즉 80% 외곽선)</param>
+        /// <returns>모서리나 낭떠러지에 걸쳐 있으면 true, 평면 안에 있으면 false</returns>
+        public bool HasEdgeBending(float angleThreshold = 30f, float cornerOffsetRatio = 0.95f)
+        {
+            return TryGetEdgeBendingInfo(out _, out _, angleThreshold, cornerOffsetRatio);
+        }
+
+        /// <summary>
+        /// [V4.1]: 현재 트랜스폼 정보를 기반으로 모서리 굽힘 정보를 추출합니다.
+        /// </summary>
+        public bool TryGetEdgeBendingInfo(out Quaternion bendRot, out Vector3 positionOffset, float angleThreshold = 30f, float cornerOffsetRatio = 0.95f)
+        {
+            positionOffset = Vector3.zero;
+            Transform tf = transform;
+            Vector3 worldPos = tf.TransformPoint(center);
+            Vector3 fwd = GetProjectionVector(tf).normalized;
+            if (fwd == Vector3.zero) fwd = -tf.up;
+
+            return TryGetEdgeBendingInfo(worldPos, fwd, out bendRot, out positionOffset, angleThreshold, cornerOffsetRatio);
+        }
+
+        /// <summary>
+        /// [V4.1]: 트랜스폼 동기화 여부와 상관없이 주입된 좌표와 방향을 기준으로 모서리를 검색하고 굽힘 보정용 쿼터니언과 위치 오프셋을 반환합니다.
+        /// </summary>
+        public bool TryGetEdgeBendingInfo(Vector3 worldPosition, Vector3 projectionForward, out Quaternion bendRot, out Vector3 positionOffset, float angleThreshold = 30f, float cornerOffsetRatio = 0.95f)
+        {
+            bendRot = Quaternion.identity;
+            positionOffset = Vector3.zero;
+            Transform tf = transform;
+            Vector3 fwd = projectionForward.normalized;
+            Vector3 worldStuckNormal = -fwd; // 원본 표면 법선 (가정)
+
+            // OrthogonalBasis 계산
+            Vector3 up = tf.up;
+            if (Mathf.Abs(Vector3.Dot(fwd, up)) > 0.99f) up = tf.forward;
+            Vector3 worldRight = Vector3.Cross(up, fwd).normalized;
+            Vector3 worldUp = Vector3.Cross(fwd, worldRight).normalized;
+            
+            // [Fix]: 데칼의 부모/자신의 스케일(lossyScale) 반영
+            float scaleX = Mathf.Abs(tf.lossyScale.x);
+            float scaleY = Mathf.Abs(tf.lossyScale.y);
+            
+            float width = ((decalMode == DecalMode.MeshProjection) ? Mathf.Min(size.x, meshScale.x) : size.x) * scaleX;
+            float height = ((decalMode == DecalMode.MeshProjection) ? Mathf.Min(size.y, meshScale.y) : size.y) * scaleY;
+            float halfW = width * 0.5f;
+            float halfH = height * 0.5f;
+
+            float rayLength = maxDistance * 3.0f;
+            
+            // 8방향 스캔
+            Vector3[] scanDirs = {
+                worldUp, -worldUp, worldRight, -worldRight,
+                (worldUp + worldRight).normalized, (worldUp - worldRight).normalized,
+                (-worldUp + worldRight).normalized, (-worldUp - worldRight).normalized
+            };
+
+            int scanIndex = 0;
+            foreach (var dir in scanDirs)
+            {
+                float distToEdge = (Mathf.Abs(Vector3.Dot(dir, worldRight)) * halfW + 
+                                   Mathf.Abs(Vector3.Dot(dir, worldUp)) * halfH) * cornerOffsetRatio;
+
+                float lift = 0.3f; 
+
+                // --- [A] Outer ---
+                Vector3 outerStart = worldPosition + dir * (distToEdge * 1.3f) + (-fwd * lift);
+                Vector3 outerTarget = worldPosition + dir * (distToEdge * 0.5f) + (fwd * 0.3f); // 확실하게 이면을 향해 파고들도록
+                if (CheckEdgeV4($"Outer_{scanIndex}", outerStart, (outerTarget - outerStart).normalized, fwd, angleThreshold, rayLength, out RaycastHit hit))
+                {
+                    // [Refine]: 외각 모서리는 타겟 벽면의 법선의 반대 방향(-hit.normal)으로 굽힘
+                    Vector3 targetDir = Vector3.Slerp(fwd, -hit.normal, 0.5f).normalized;
+                    bendRot = Quaternion.FromToRotation(fwd, targetDir);
+                    
+                    // [Depth Fix]: 외각 모서리 파고듦 방지를 위해 두 면의 중앙 방향으로 밀어냄
+                    Vector3 avgNormal = (worldStuckNormal + hit.normal).normalized;
+                    positionOffset = avgNormal * surfaceOffset * 2.0f; // 약간 더 넉넉히 밀어냄
+                    
+                    Debug.Log($"[DecalAPI-V4.1] Outer MATCH! Rot={bendRot.eulerAngles}, Offset={positionOffset}");
+                    return true;
+                }
+
+                // --- [B] Inner ---
+                Vector3 innerStart = worldPosition + (-fwd * lift);
+                Vector3 innerTarget = worldPosition + dir * (distToEdge * 1.3f) + (fwd * 0.3f); // 코너 안쪽으로 깊숙이
+                if (CheckEdgeV4($"Inner_{scanIndex}", innerStart, (innerTarget - innerStart).normalized, fwd, angleThreshold, rayLength, out hit))
+                {
+                    // [Refine]: 내각 모서리는 타겟 벽면의 법선 방향(hit.normal)으로 굽힘
+                    Vector3 targetDir = Vector3.Slerp(fwd, hit.normal, 0.5f).normalized;
+                    bendRot = Quaternion.FromToRotation(fwd, targetDir);
+                    
+                    // [Depth Fix]: 내각 모서리는 파고듦 방지를 위해 열린 공간 방향으로 살짝 이동
+                    Vector3 avgNormal = (worldStuckNormal + hit.normal).normalized;
+                    positionOffset = avgNormal * surfaceOffset * 2.0f;
+                    
+                    Debug.Log($"[DecalAPI-V4.1] Inner MATCH! Rot={bendRot.eulerAngles}, Offset={positionOffset}");
+                    return true;
+                }
+                
+                scanIndex++;
+            }
+
+            return false;
+        }
+
+        private bool CheckEdgeV4(string tag, Vector3 start, Vector3 dir, Vector3 projectionFwd, float threshold, float len, out RaycastHit hit)
+        {
+            if (Physics.Raycast(start, dir, out hit, len, wrapMask, QueryTriggerInteraction.Ignore))
+            {
+                float hitAngle = Vector3.Angle(-projectionFwd, hit.normal);
+                if (hitAngle > threshold)
+                {
+                    // Debug.Log($"<color=cyan>[DecalAPI-V4.1] {tag} HIT!</color> Obj={hit.collider.name}, Angle={hitAngle:F1}");
+                    Debug.DrawLine(start, hit.point, Color.green, 5f);
+                    return true;
+                }
+                else
+                {
+                    // 각도 불충분 (평면)
+                    Debug.DrawLine(start, hit.point, Color.yellow, 5f);
+                }
+            }
+            else
+            {
+                // 허공 (Miss)
+                Debug.DrawLine(start, start + dir * len, Color.red, 5f);
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Converts a local <see cref="Bounds"/> to world space, preserving size and orientation.
         /// </summary>
         /// <param name="b">Local-space bounds.</param>
@@ -669,8 +804,18 @@ namespace DecalCollider.Runtime
         /// <param name="hit">The <see cref="RaycastHit"/> to record.</param>
         private void RecordHit(RaycastHit hit)
         {
-            foreach (var filter in m_HitFilters)
-                if (!filter(hit)) return;
+            if (m_HitFilters.Count > 0)
+            {
+                foreach (var filter in m_HitFilters)
+                {
+                    if (!filter(hit))
+                    {
+                        Debug.Log($"[DecalCollider] RecordHit: Filtered out by a custom filter. (Hit: {hit.collider.name})");
+                        return;
+                    }
+                }
+            }
+            
             m_HitCache.Add(hit);
         }
 

@@ -13,8 +13,11 @@ namespace GW_Devpirot.Network
         Sprint = 1,
         Attack = 2,
         Interact = 3,
-        Drop = 4,    // 아이템 버리기
-        Throw = 5    // 이모지 카드 투척
+        Drop = 4,
+        Throw = 5,
+        Kick = 6,
+        Crouch = 7,
+        StrongKick = 8
     }
 
     /// <summary>

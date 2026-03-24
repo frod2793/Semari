@@ -5,68 +5,127 @@ using System.Linq;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using Cysharp.Threading.Tasks;
+using VContainer;
 
 namespace GW_Devpirot.Network
 {
     /// <summary>
-    /// [기능]: 게임 시작 시 플레이어 캐릭터(Avatar)를 스폰하고 관리하는 클래스입니다.
+    /// [설명]: 게임 시작 시 플레이어 캐릭터(Avatar)를 스폰하고 관리하는 네트워크 매니저 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class PlayerSpawner : NetworkBehaviour
     {
-        #region 네트워크 설정 및 참조 (Network Settings & References)
+        #region 에디터 설정
         [Header("프리팹 (Prefabs)")]
         [SerializeField] private NetworkPrefabRef m_playerPrefab;
 
         [Header("스폰 설정 (Spawn Settings)")]
         [SerializeField] private bool m_allowLateJoin = true;
-
-        [Networked] public bool GameStarted { get; set; }
-
-        private Dictionary<PlayerRef, NetworkObject> m_spawnedCharacters = new Dictionary<PlayerRef, NetworkObject>();
-        private bool m_isEventsSubscribed = false;
-
-        public event System.Action OnGameStartedEvent;
         #endregion
 
-        #region 프로퍼티 (Properties)
+        #region 내부 필드
         /// <summary>
-        /// [기능]: 현재 실행 중인 NetworkRunner를 반환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 문서화 작업
+        /// [설명]: 주입된 네트워크 매니저 참조입니다.
         /// </summary>
-        private NetworkRunner CurrentRunner => Runner != null ? Runner : (NetworkManager.Instance != null ? NetworkManager.Instance.Runner : null);
+        private NetworkManager m_networkManager;
 
         /// <summary>
-        /// [기능]: 현재 Runner가 서버인지 여부를 반환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 문서화 작업
+        /// [설명]: 스폰된 캐릭터들을 플레이어 참조별로 관리하는 딕셔너리입니다.
+        /// </summary>
+        private Dictionary<PlayerRef, NetworkObject> m_spawnedCharacters = new Dictionary<PlayerRef, NetworkObject>();
+
+        /// <summary>
+        /// [설명]: 이벤트 구독 여부를 나타내는 플래그입니다.
+        /// </summary>
+        private bool m_isEventsSubscribed = false;
+        #endregion
+
+        #region 네트워크 프로퍼티
+        /// <summary>
+        /// [설명]: 게임이 시작되었는지 여부를 동기화합니다.
+        /// </summary>
+        [Networked] public bool GameStarted { get; set; }
+        #endregion
+
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 현재 실행 중인 NetworkRunner를 반환합니다.
+        /// </summary>
+        private NetworkRunner CurrentRunner => Runner != null ? Runner : (m_networkManager != null ? m_networkManager.Runner : null);
+
+        /// <summary>
+        /// [설명]: 현재 Runner가 서버인지 여부를 반환합니다.
         /// </summary>
         private bool IsServer => CurrentRunner != null && (CurrentRunner.IsServer || CurrentRunner.GameMode == GameMode.Single);
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
+        #region 이벤트
         /// <summary>
-        /// [기능]: 게임 오브젝트가 시작될 때 호출되며, NetworkManager 이벤트를 구독합니다.
+        /// [설명]: 게임이 시작되었을 때 발생하는 이벤트입니다.
+        /// </summary>
+        public event System.Action OnGameStartedEvent;
+        #endregion
+
+        #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// [설명]: VContainer를 통한 의존성 주입 메서드입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        /// <param name="networkManager">네트워크 매니저</param>
+        [Inject]
+        public void Construct(NetworkManager networkManager)
+        {
+            m_networkManager = networkManager;
+        }
+
+        /// <summary>
+        /// [설명]: NetworkManager의 이벤트를 구독합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void TrySubscribeNetworkManagerEvents()
+        {
+            if (m_isEventsSubscribed) return;
+
+            if (m_networkManager != null)
+            {
+                m_networkManager.OnPlayerJoinedEvent += OnPlayerJoined;
+                m_networkManager.OnPlayerLeftEvent += OnPlayerLeft;
+                m_networkManager.OnSceneLoadDoneEvent += OnSceneLoadDone;
+                m_isEventsSubscribed = true;
+            }
+        }
+
+        /// <summary>
+        /// [설명]: NetworkManager의 이벤트 구독을 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UnsubscribeNetworkManagerEvents()
+        {
+            if (!m_isEventsSubscribed) return;
+
+            if (m_networkManager != null)
+            {
+                m_networkManager.OnPlayerJoinedEvent -= OnPlayerJoined;
+                m_networkManager.OnPlayerLeftEvent -= OnPlayerLeft;
+                m_networkManager.OnSceneLoadDoneEvent -= OnSceneLoadDone;
+            }
+            m_isEventsSubscribed = false;
+        }
+        #endregion
+
+        #region 유니티 생명주기
+        /// <summary>
+        /// [설명]: 게임 오브젝트가 시작될 때 호출되며, 이벤트를 구독합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         private void Start()
         {
-            // NetworkManager 이벤트 구독 시도
             TrySubscribeNetworkManagerEvents();
         }
 
         /// <summary>
-        /// [기능]: 게임 오브젝트가 파괴될 때 호출되며, NetworkManager 이벤트 구독을 해제합니다.
+        /// [설명]: 게임 오브젝트가 파괴될 때 호출되며, 이벤트를 해제합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         private void OnDestroy()
         {
@@ -74,20 +133,15 @@ namespace GW_Devpirot.Network
         }
         #endregion
 
-        #region 네트워크 생명주기 (Network Lifecycle)
+        #region 네트워크 생명주기
         /// <summary>
-        /// [기능]: 네트워크 오브젝트가 생성되었을 때 호출되며, 서버일 경우 기존 플레이어들을 스폰합니다.
+        /// [설명]: 네트워크 객체가 스폰되었을 때 초기화 로직을 수행합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         public override void Spawned()
         {
             if (IsServer)
             {
-                Debug.Log("[PlayerSpawner] 스포너 네트워크 초기화됨 (Spawned).");
-
-                // 이미 접속해 있는 플레이어들에 대한 스폰 처리
                 foreach (var player in CurrentRunner.ActivePlayers)
                 {
                     SpawnPlayer(player).Forget();
@@ -96,10 +150,8 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [기능]: 네트워크 오브젝트가 제거될 때 호출되며, 이벤트 구독을 해제합니다.
+        /// [설명]: 네트워크 객체가 데스폰될 때 호출됩니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
@@ -107,66 +159,10 @@ namespace GW_Devpirot.Network
         }
         #endregion
 
-        #region 내부 메서드 (Internal Methods)
+        #region 공개 메서드
         /// <summary>
-        /// [기능]: NetworkManager의 이벤트를 구독합니다.
+        /// [설명]: 현재 접속 중인 모든 플레이어를 스폰합니다. 서버 전용입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// </summary>
-        private void TrySubscribeNetworkManagerEvents()
-        {
-            if (m_isEventsSubscribed) return;
-
-            if (NetworkManager.Instance != null)
-            {
-                NetworkManager.Instance.OnPlayerJoinedEvent += OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent += OnPlayerLeft;
-                NetworkManager.Instance.OnSceneLoadDoneEvent += OnSceneLoadDone;
-                m_isEventsSubscribed = true;
-                Debug.Log("[PlayerSpawner] NetworkManager 이벤트 구독 완료.");
-            }
-        }
-
-        /// <summary>
-        /// [기능]: NetworkManager의 이벤트 구독을 해제합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// </summary>
-        private void UnsubscribeNetworkManagerEvents()
-        {
-            if (!m_isEventsSubscribed) return;
-
-            if (NetworkManager.Instance != null)
-            {
-                NetworkManager.Instance.OnPlayerJoinedEvent -= OnPlayerJoined;
-                NetworkManager.Instance.OnPlayerLeftEvent -= OnPlayerLeft;
-                NetworkManager.Instance.OnSceneLoadDoneEvent -= OnSceneLoadDone;
-            }
-            m_isEventsSubscribed = false;
-        }
-
-        /// <summary>
-        /// [기능]: 씬 로드가 완료되었을 때 호출되며, 모든 플레이어를 스폰합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// </summary>
-        private void OnSceneLoadDone(NetworkRunner runner)
-        {
-            if (IsServer)
-            {
-                Debug.Log("[PlayerSpawner] 씬 로드 완료 이벤트 수신. 전체 플레이어 스폰 시도.");
-                SpawnAllPlayers();
-            }
-        }
-
-        /// <summary>
-        /// [기능]: 모든 플레이어를 스폰합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         public void SpawnAllPlayers()
         {
@@ -182,38 +178,35 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [기능]: 특정 플레이어의 캐릭터를 스폰합니다.
+        /// [설명]: 특정 플레이어의 캐릭터를 스폰하거나 연결합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
+        /// <param name="player">대상 플레이어 참조</param>
         public async UniTaskVoid SpawnPlayer(PlayerRef player)
         {
             var runner = CurrentRunner;
             if (runner == null || !IsServer) return;
 
-            // 중복 스폰 방지
             if (m_spawnedCharacters.ContainsKey(player)) return;
 
-            // 에디터 테스트용: 씬에 배치된 플레이어 오브젝트 사용 여부 확인
             bool useScenePlayer = Application.isEditor && DevelopmentBootstrap.UseScenePlayer;
-
             if (useScenePlayer && player == runner.LocalPlayer)
             {
+                Debug.Log($"[PlayerSpawner] 씬 플레이어 모드 활성. 연결을 시도합니다. (PlayerRef: {player})");
                 if (await TryConnectToScenePlayer(player)) return;
+                Debug.LogWarning("[PlayerSpawner] 씬 플레이어 연결 실패. 일반 프리팹 스폰으로 전환합니다.");
             }
 
-            // 일반 프리팹 스폰
             if (m_playerPrefab.IsValid)
             {
                 Vector3 spawnPos = new Vector3((player.RawEncoded % 10) * 3, 1, 0);
                 var obj = runner.Spawn(m_playerPrefab, spawnPos, Quaternion.identity, player);
 
-                // [수정]: 스폰 직후 딕셔너리에 추가하기 전 다시 한 번 중복 체크 (Race Condition 방지)
                 if (!m_spawnedCharacters.ContainsKey(player))
                 {
                     m_spawnedCharacters.Add(player, obj);
-                    Debug.Log($"[PlayerSpawner] 플레이어 {player} 프리팹 스폰 완료.");
+                    // [Fix]: 서버가 GetPlayerObject(PlayerRef)로 캐릭터를 찾을 수 있도록 등록
+                    runner.SetPlayerObject(player, obj);
                 }
                 else
                 {
@@ -224,14 +217,26 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [기능]: 씬에 있는 플레이어 오브젝트와 연결 시도합니다.
+        /// [설명]: 게임 시작 RPC를 모든 클라이언트에 발송합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        public void StartGameRPC()
+        {
+            if (Object != null && Object.HasStateAuthority)
+            {
+                GameStarted = true;
+                RPC_StartGame();
+            }
+        }
+        #endregion
+
+        #region 내부 로직
+        /// <summary>
+        /// [설명]: 씬 내에 미리 배치된 플레이어 오브젝트와의 연결을 시도합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         private async UniTask<bool> TryConnectToScenePlayer(PlayerRef player)
         {
-            // 씬에 "Player" 태그가 있거나 NetworkCharacterBridge가 있는 오브젝트 검색
             GameObject scenePlayer = GameObject.FindGameObjectWithTag("Player");
 
             if (scenePlayer == null)
@@ -242,24 +247,19 @@ namespace GW_Devpirot.Network
 
             if (scenePlayer != null && scenePlayer.TryGetComponent<NetworkObject>(out var no))
             {
+                Debug.Log($"[PlayerSpawner] {scenePlayer.name} 오브젝트발견. NetworkObject ID 유효성 대기 중...");
                 try
                 {
-                    // NetworkObject ID 할당 대기
                     await UniTask.WaitUntil(() => no.Id.IsValid, cancellationToken: this.GetCancellationTokenOnDestroy())
                         .Timeout(System.TimeSpan.FromSeconds(2));
 
-                    // [수정]: 딕셔너리에 추가하기 전 중복 체크 (Await 이후 상태 변화 확인)
                     if (!m_spawnedCharacters.ContainsKey(player))
                     {
                         m_spawnedCharacters.Add(player, no);
-                        CurrentRunner.SetPlayerObject(player, no);
+                        CurrentRunner.SetPlayerObject(player, no); // [Fix]: 씬 플레이어 연결 시에도 SetPlayerObject 호출 누락 수정
                         no.AssignInputAuthority(player);
 
                         Debug.Log($"[PlayerSpawner] 씬 캐릭터 연결 성공: {scenePlayer.name}");
-                    }
-                    else
-                    {
-                        Debug.LogWarning($"[PlayerSpawner] 플레이어 {player}는 이미 등록된 캐릭터가 존재하여 씬 캐릭터 연결을 취소합니다.");
                     }
                     return true;
                 }
@@ -268,16 +268,29 @@ namespace GW_Devpirot.Network
                     Debug.LogWarning("[PlayerSpawner] 씬 캐릭터 연결 타임아웃.");
                 }
             }
+            else
+            {
+                Debug.LogWarning($"[PlayerSpawner] 씬 캐릭터를 찾지 못했거나 NetworkObject가 없습니다. (scenePlayer: {(scenePlayer != null ? scenePlayer.name : "NULL")})");
+            }
             return false;
         }
-        #endregion
 
-        #region 네트워크 이벤트 핸들러 (Network Event Handlers)
         /// <summary>
-        /// [기능]: 플레이어가 접속했을 때 호출됩니다.
+        /// [설명]: 씬 로드 완료 이벤트 핸들러입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        private void OnSceneLoadDone(NetworkRunner runner)
+        {
+            if (IsServer)
+            {
+                Debug.Log("[PlayerSpawner] 씬 로드 완료. 전체 플레이어 스폰을 시도합니다.");
+                SpawnAllPlayers();
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 플레이어 참가 이벤트 핸들러입니다.
+        /// [작성자]: 윤승종
         /// </summary>
         private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
@@ -288,10 +301,8 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [기능]: 플레이어가 나갔을 때 호출됩니다.
+        /// [설명]: 플레이어 퇴장 이벤트 핸들러입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
@@ -304,31 +315,14 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [기능]: 게임 시작 RPC를 수신합니다.
+        /// [설명]: 모든 클라이언트에서 실행되는 게임 시작 RPC입니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_StartGame()
         {
             Debug.Log("[PlayerSpawner] 게임 시작 RPC 수신.");
             OnGameStartedEvent?.Invoke();
-        }
-
-        /// <summary>
-        /// [기능]: 게임 시작 RPC를 발송합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-12
-        /// [마지막 수정 작성자]: 윤승종
-        /// </summary>
-        public void StartGameRPC()
-        {
-            if (Object != null && Object.HasStateAuthority)
-            {
-                GameStarted = true;
-                RPC_StartGame();
-            }
         }
         #endregion
     }
