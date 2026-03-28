@@ -69,7 +69,6 @@ namespace GW_Devpirot.UI
         /// [기능]: 표시되는 패널을 변경합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         public void ChangePanel(LobbyPanelType panelType)
@@ -114,7 +113,6 @@ namespace GW_Devpirot.UI
         /// [기능]: 호스트로서 게임 세션을 시작합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         public void StartHostGame()

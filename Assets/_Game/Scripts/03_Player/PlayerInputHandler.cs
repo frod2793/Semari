@@ -390,6 +390,7 @@ namespace GW_Devpirot.Player
             InteractInput = false;
             KickInput = false;
             StrongKickInput = false;
+            CrouchInput = false;
         }
         #endregion
     }
