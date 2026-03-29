@@ -2,19 +2,18 @@ using UnityEngine;
 using Fusion;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
+using GW_Devpirot.Projectiles;
+using VContainer;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 플레이어의 이모지 카드 투척 기능을 제어합니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
-    /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [설명]: 플레이어의 이모지 카드 투척 기능을 제어합니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class PlayerEmojiController : NetworkBehaviour
     {
-        #region 설정 및 참조 (Settings & References)
+        #region 에디터 설정
         [Header("투척 설정")]
         [SerializeField] private float m_throwForce = 15.0f;
         [SerializeField] private float m_throwUpwardForce = 2.0f;
@@ -23,17 +22,43 @@ namespace GW_Devpirot.Player
 
         [Header("테스트 데이터")]
         [SerializeField] private EmojiCardData m_defaultCard;
-
-        private PlayerInventory m_inventory;
-
-        [Networked] private TickTimer ThrowCooldown { get; set; }
-        [Networked] private NetworkButtons m_prevButtons { get; set; }
         #endregion
 
-        #region 네트워크 생명주기 (Network Lifecycle)
+        #region 내부 필드
+        /// <summary>
+        /// [설명]: 플레이어의 인벤토리 컴포넌트 참조입니다.
+        /// </summary>
+        private PlayerInventory m_inventory;
+
+        /// <summary>
+        /// [설명]: 투척 쿨타임을 관리하는 네트워크 타이머입니다.
+        /// </summary>
+        [Networked] private TickTimer m_throwCooldown { get; set; }
+
+        /// <summary>
+        /// [설명]: 이전 프레임의 버튼 입력 상태입니다.
+        /// </summary>
+        [Networked] private NetworkButtons m_prevButtons { get; set; }
+
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+        #endregion
+
+        #region 유니티 생명주기
         public override void Spawned()
         {
             m_inventory = GetComponent<PlayerInventory>();
+            EnsureDependencies();
+        }
+
+        private void EnsureDependencies()
+        {
+            if (m_networkManagerInjected == null)
+            {
+                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
+            }
         }
 
         public override void FixedUpdateNetwork()
@@ -49,10 +74,10 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 내부 투척 로직 (Internal Throw Logic)
+        #region 내부 로직
         private void TryThrowCard(NetworkInputData input)
         {
-            if (!ThrowCooldown.ExpiredOrNotRunning(Runner)) return;
+            if (!m_throwCooldown.ExpiredOrNotRunning(Runner)) return;
 
             if (m_inventory == null) m_inventory = GetComponent<PlayerInventory>();
             
@@ -61,31 +86,37 @@ namespace GW_Devpirot.Player
 
             if (item.IsEmpty)
             {
-                 Debug.LogWarning("[PlayerEmojiController] 선택된 슬롯이 비어있습니다.");
+                 // [Info]: 슬롯이 비어있을 때는 무음 처리하거나 일반 로그로만 기록합니다.
+                 // Debug.Log("[PlayerEmojiController] 선택된 슬롯이 비어있습니다.");
                  return;
             }
 
-            if (NetworkManager.Instance == null || NetworkManager.Instance.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null) EnsureDependencies();
             
-            ItemData data = NetworkManager.Instance.ItemDatabase.GetItem(item.ItemID);
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
+            {
+                Debug.LogError("[PlayerEmojiController] ItemDatabase에 접근할 수 없습니다!");
+                return;
+            }
+            ItemData data = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             var emojiCard = data as EmojiCardData;
 
             if (emojiCard == null || emojiCard.ProjectilePrefab == null)
             {
-                Debug.LogWarning($"[PlayerEmojiController] 선택된 아이템({data?.ItemName})은 이모지 카드가 아닙니다.");
+                Debug.LogWarning($"[PlayerEmojiController] 선택된 아이템({(data != null ? data.ItemName : "NULL")})은 이모지 카드가 아닙니다.");
                 return;
             }
 
             if (Runner.IsServer)
             {
-                SpawnProjectile(input, emojiCard);
+                SpawnProjectile(input, emojiCard, item.RecoveryCount);
                 m_inventory.RPC_ConsumeItem(selectedIndex, 1);
             }
 
-            ThrowCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+            m_throwCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
-        private void SpawnProjectile(NetworkInputData input, EmojiCardData card)
+        private void SpawnProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
         {
             Vector3 spawnPos = transform.position + (transform.rotation * m_spawnOffset);
             
@@ -93,17 +124,37 @@ namespace GW_Devpirot.Player
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
 
-            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority);
+            // [Request]: 투사체 프리펩 자체의 로테이션도 항상 0,0,0으로 초기화하여 생성
+            NetworkObject no = Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
+            {
+                if (obj.TryGetComponent(out EmojiProjectile projectile))
+                {
+                    projectile.Initialize(card.ID, throwDir, recoveryCount);
+                }
+
+                // [V30]: ItemPickup이 자식 오브젝트(예: world_card)에 있을 수 있으므로 InChildren으로 탐색합니다.
+                var pickup = obj.GetComponentInChildren<ItemPickup>(true);
+                if (pickup != null)
+                {
+                    pickup.SetItemID(card.ID);
+                    pickup.RecoveryCount = recoveryCount;
+                }
+                else
+                {
+                    // [Info]: 무음 처리를 원하셨으므로 경고 로그는 주석 처리하거나 제거합니다.
+                    // Debug.LogError("[PlayerEmojiController] Spawn 내부 진입 - ItemPickup을 찾을 수 없습니다!");
+                }
+            });
             
-            Rigidbody rb = no.GetComponent<Rigidbody>();
-            if (rb != null)
+            if (no.TryGetComponent(out Rigidbody rb))
             {
                 Vector3 force = (throwDir * m_throwForce) + (Vector3.up * m_throwUpwardForce);
                 rb.AddForce(force, ForceMode.Impulse);
                 rb.AddTorque(Random.insideUnitSphere * 10f, ForceMode.Impulse);
             }
             
-            Debug.Log($"[PlayerEmojiController] '{card.ItemName}' 투척 완료.");
+            
+            // Debug.Log($"[PlayerEmojiController] '{card.ItemName}'(ID: {card.ID}) 투척 완료.");
         }
         #endregion
     }

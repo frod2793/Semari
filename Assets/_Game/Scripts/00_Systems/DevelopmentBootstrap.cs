@@ -10,8 +10,11 @@ namespace GW_Devpirot.Systems
     /// [기능]: 에디터 환경에서 빠른 테스트를 위해 자동으로 호스트 모드로 게임을 시작합니다.
     /// [작성자]: 윤승종
     /// </summary>
+    using VContainer;
+
     public class DevelopmentBootstrap : MonoBehaviour
     {
+        [Inject] private NetworkManager m_networkManagerInjected;
         [Header("테스트 설정")]
         [SerializeField] private bool m_autoStartInEditor = true;
         [SerializeField] private GameMode m_autoStartMode = GameMode.Single;
@@ -49,8 +52,8 @@ namespace GW_Devpirot.Systems
                  return;
             }
             
-            // [Optimization] 씬 전체 검색은 비용이 크므로, NetworkManager 싱글톤이 있으면 이미 Runner가 있을 가능성이 높음
-            if (NetworkManager.Instance != null && NetworkManager.Instance.Runner != null)
+            // [Optimization] 씬 전체 검색은 비용이 크므로, NetworkManager 인스턴스가 있으면 이미 Runner가 있을 가능성이 높음
+            if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
             {
                  Debug.Log("[개발] NetworkManager와 Runner가 이미 존재하여 중단합니다.");
                  return;
@@ -66,14 +69,15 @@ namespace GW_Devpirot.Systems
             Debug.Log("[개발] 자동 부트스트랩 시퀀스 시작...");
 
             // NetworkManager 확인
-            if (NetworkManager.Instance == null)
+            if (m_networkManagerInjected == null)
             {
                 Debug.Log("[개발] NetworkManager 인스턴스가 없어 검색을 시도합니다.");
                 var existingNM = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
                 if (existingNM != null)
                 {
-                    Debug.Log("[개발] 비활성화된 NetworkManager를 발견하여 활성화합니다.");
+                    Debug.Log("[개발] 비활성화된 NetworkManager를 발견하여 활성화 및 할당합니다.");
                     existingNM.gameObject.SetActive(true);
+                    m_networkManagerInjected = existingNM;
                 }
                 else
                 {
@@ -91,16 +95,16 @@ namespace GW_Devpirot.Systems
                 await UniTask.Yield();
             }
 
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
                 Debug.Log($"[개발] 게임 시작 요청: {m_autoStartMode} (방 이름: {m_roomName})");
-                await NetworkManager.Instance.StartGameAsync(m_autoStartMode, m_roomName);
+                await m_networkManagerInjected.StartGameAsync(m_autoStartMode, m_roomName);
                 
                 Debug.Log("[개발] 게임 시작 요청 완료. Runner 준비 대기 중...");
                 
                 // [Optimization] 무한 대기 방지 (Timeout 추가 고려)
-                await UniTask.WaitUntil(() => NetworkManager.Instance.Runner != null && NetworkManager.Instance.Runner.IsRunning);
-                Debug.Log($"[개발] Runner 가동 완료. (Runner: {NetworkManager.Instance.Runner.name})");
+                await UniTask.WaitUntil(() => m_networkManagerInjected.Runner != null && m_networkManagerInjected.Runner.IsRunning);
+                Debug.Log($"[개발] Runner 가동 완료. (Runner: {m_networkManagerInjected.Runner.name})");
 
                 // [Fix] 테스트 환경을 위한 수동 스폰 트리거
                 // [Optimization] 이미 NetworkManager를 알고 있으므로 Spawner 접근을 최적화할 수 있으면 좋음
@@ -109,7 +113,7 @@ namespace GW_Devpirot.Systems
                 if (spawner != null)
                 {
                     Debug.Log("[개발] PlayerSpawner 발견. 수동 스폰을 요청합니다.");
-                    spawner.SpawnPlayer(NetworkManager.Instance.Runner.LocalPlayer).Forget();
+                    spawner.SpawnPlayer(m_networkManagerInjected.Runner.LocalPlayer).Forget();
                 }
                 else
                 {

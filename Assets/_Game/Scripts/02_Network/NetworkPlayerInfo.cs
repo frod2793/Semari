@@ -1,31 +1,38 @@
 using Fusion;
 using UnityEngine;
+using VContainer;
 
 namespace GW_Devpirot.Network
 {
     /// <summary>
-    /// [기능]: 플레이어의 영구적인 데이터(닉네임 등)를 관리하는 네트워크 객체입니다.
-    /// 캐릭터(Avatar)가 스폰되지 않은 로비/대기실에서도 존재해야 합니다.
+    /// [설명]: 플레이어의 영구적인 데이터(닉네임 등)를 관리하는 네트워크 객체입니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-01-19
-    /// [마지막 수정 작성자]: 윤승종
-    /// [수정 내용]: Fusion 1.x 호환성 패치 및 최적화(OnChanged 적용, 정적 리스트 도입)
     /// </summary>
     public class NetworkPlayerInfo : NetworkBehaviour
     {
-        #region 정적 필드 및 이벤트 (Static Fields & Events)
+        #region 정적 필드 및 이벤트
         // [최적화] 빠른 접근을 위한 전역 리스트 (FindObjectsByType 호출 방지)
         public static readonly System.Collections.Generic.List<NetworkPlayerInfo> SpawnedInstances = new System.Collections.Generic.List<NetworkPlayerInfo>();
 
         public static event System.Action<NetworkPlayerInfo> OnNicknameChanged;
         #endregion
 
-        #region 네트워크 프로퍼티 (Network Properties)
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 플레이어의 닉네임 데이터입니다.
+        /// </summary>
         [Networked, OnChangedRender(nameof(OnNicknameChangedCallback))]
         public NetworkString<_16> Nickname { get; set; }
         #endregion
 
-        #region 유니티 및 네트워크 생명주기 (Lifecycle)
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+        #endregion
+
+        #region 유니티 생명주기
         /// <summary>
         /// [기능]: 객체 스폰 시 초기화 및 정적 리스트 등록을 수행합니다.
         /// [작성자]: 윤승종
@@ -41,9 +48,9 @@ namespace GW_Devpirot.Network
             // 로컬 플레이어라면 즉시 닉네임 설정
             if (Object.HasInputAuthority)
             {
-                if (NetworkManager.Instance != null && !string.IsNullOrEmpty(NetworkManager.Instance.LocalNickname))
+                if (m_networkManagerInjected != null && !string.IsNullOrEmpty(m_networkManagerInjected.LocalNickname))
                 {
-                    string myNick = NetworkManager.Instance.LocalNickname;
+                    string myNick = m_networkManagerInjected.LocalNickname;
                     RPC_SetNickname(myNick);
                 }
             }
@@ -70,7 +77,7 @@ namespace GW_Devpirot.Network
         }
         #endregion
 
-        #region RPC 및 콜백 (RPCs & Callbacks)
+        #region 공개 메서드
         [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
         public void RPC_SetNickname(string name)
         {

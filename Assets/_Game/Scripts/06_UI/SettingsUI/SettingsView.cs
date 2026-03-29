@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 
 using GW_Devpirot.Systems;
+using VContainer;
 
 namespace GW_Devpirot.UI
 {
@@ -10,7 +11,6 @@ namespace GW_Devpirot.UI
     /// [기능]: 게임 설정을 표시하고 플레이어의 입력을 ViewModel로 전달하는 View 클래스입니다.
     /// [작성자]: 윤승종
     /// [수정 날짜]: 2026-02-11
-    /// [마지막 수정 작성자]: Antigravity
     /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class SettingsView : MonoBehaviour
@@ -23,8 +23,21 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 내부 필드 (Private Fields)
+        private GameSettingsManager m_settingsManager;
         private SettingsViewModel m_viewModel;
         private bool m_isInitialized = false;
+        #endregion
+
+        #region 초기화 및 바인딩 (DI)
+        /// <summary>
+        /// [기능]: 의존성을 주입합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Inject]
+        public void Construct(GameSettingsManager settingsManager)
+        {
+            m_settingsManager = settingsManager;
+        }
         #endregion
 
         #region 유니티 생명주기 (Unity Lifecycle)
@@ -32,9 +45,9 @@ namespace GW_Devpirot.UI
         {
             InitializeReferences();
             // 자가 초기화 (인스펙터 등에서 별도 초기화되지 않았을 경우)
-            if (!m_isInitialized && GameSettingsManager.Instance != null)
+            if (!m_isInitialized && m_settingsManager != null)
             {
-                var logic = new SettingsLogic(GameSettingsManager.Instance);
+                var logic = new SettingsLogic(m_settingsManager);
                 var vm = new SettingsViewModel(logic);
                 Initialize(vm);
             }
@@ -77,9 +90,9 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void OpenPanel()
         {
-            if (!m_isInitialized && GameSettingsManager.Instance != null)
+            if (!m_isInitialized && m_settingsManager != null)
             {
-                var logic = new SettingsLogic(GameSettingsManager.Instance);
+                var logic = new SettingsLogic(m_settingsManager);
                 var vm = new SettingsViewModel(logic);
                 Initialize(vm);
             }
@@ -185,8 +198,13 @@ namespace GW_Devpirot.UI
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0)
             {
                 bool otherPanelOpen = false;
-                var inGameUI = FindAnyObjectByType<InGameUIView>();
-                if (inGameUI != null && inGameUI.IsPlayerListActive()) otherPanelOpen = true;
+                var inGameUI = FindFirstObjectByType<InGameUIView>();
+
+                if (inGameUI != null)
+                {
+                    // ViewModel이 아직 초기화되지 않았을 경우를 대비한 안전한 접근
+                    otherPanelOpen = inGameUI.IsPlayerListActive();
+                }
 
                 if (!otherPanelOpen)
                 {

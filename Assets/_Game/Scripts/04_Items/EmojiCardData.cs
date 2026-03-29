@@ -9,10 +9,43 @@ namespace GW_Devpirot.Items
     [CreateAssetMenu(fileName = "NewEmojiCard", menuName = "GW_Devpirot/Emoji Card Data")]
     public class EmojiCardData : ItemData
     {
-        [Header("이모지 설정 (Emoji Settings)")]
-        [Tooltip("투척 시 생성될 투사체 프리팹")]
-        [SerializeField] private GameObject m_projectilePrefab;
+        #region 에디터 설정
+        [Header("이모지 전용 설정 (Emoji Specific)")]
+        [SerializeField, Tooltip("투척 시 생성될 투사체 프리팹 (Throw_Card)")]
+        private GameObject m_projectilePrefab;
 
+        [SerializeField, Tooltip("비행 중인 카드 메쉬에 적용할 매테리얼")]
+        private Material m_cardMeshMaterial;
+
+        [SerializeField, Tooltip("벽/바닥에 부착되었을 때 표시할 데칼 스프라이트")]
+        private Sprite m_decalSprite;
+
+        [SerializeField, Tooltip("부착 시 생성할 데칼 카드 프리펩 (Decal_card)")]
+        private GameObject m_decalPrefab;
+
+        [SerializeField, Tooltip("아이템 랜덤 획득 시 적용되는 확률 가중치")]
+        private int m_weight = 10;
+
+        [SerializeField, Tooltip("회수 가능한 최대 횟수 (0이면 제한 없음)")]
+        private int m_maxRecoveryCount = 0;
+        #endregion
+
+        #region 프로퍼티
         public GameObject ProjectilePrefab => m_projectilePrefab;
+        // 부모(ItemData)의 WorldPrefab (m_worldItemPrefab)을 사용합니다.
+        public GameObject WorldItemPrefab => WorldPrefab; 
+        public Material CardMeshMaterial => m_cardMeshMaterial;
+        public Sprite DecalSprite => m_decalSprite;
+        public GameObject DecalPrefab => m_decalPrefab;
+        /// <summary>
+        /// [설명]: 랜덤 획득 시 적용되는 확률 가중치입니다.
+        /// </summary>
+        public int Weight => m_weight;
+
+        /// <summary>
+        /// [설명]: 회수 가능한 최대 횟수입니다.
+        /// </summary>
+        public int MaxRecoveryCount => m_maxRecoveryCount;
+        #endregion
     }
 }

@@ -13,5 +13,5 @@ AssetOrigin:
   productId: 320572
   packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
   packageVersion: 1.1.3
-  assetPath: Assets/DecalCollider/Shader/DecalShader.shadergraph
+  assetPath: Assets/ThirdParty/DecalCollider/Shader/DecalShader.shadergraph
   uploadId: 853240

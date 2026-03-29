@@ -3,40 +3,65 @@ using UnityEngine;
 using System.Collections.Generic;
 using GW_Devpirot.Items;
 using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [기능]: 플레이어의 인벤토리를 관리하고 네트워크 동기화를 처리합니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
-    /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [설명]: 플레이어의 인벤토리를 관리하고 네트워크 동기화를 처리합니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class PlayerInventory : NetworkBehaviour
     {
-        #region 설정 및 참조 (Settings & References)
+        #region 에디터 설정
         [Header("인벤토리 설정")]
         [SerializeField] private int m_inventorySize = 20;
         
         // 네트워크 동기화되는 아이템 배열
+        /// <summary>
+        /// [설명]: 네트워크 동기화되는 아이템 배열입니다.
+        /// </summary>
         [Networked, Capacity(20)] 
+        [OnChangedRender(nameof(OnItemsChanged))]
         public NetworkArray<InventoryItem> Items => default;
 
-        // 선택된 슬롯 인덱스 (0~4 for 5 slots)
+        /// <summary>
+        /// [설명]: 현재 선택된 슬롯 인덱스입니다. (0부터 시작)
+        /// </summary>
         [Networked] public int SelectedSlotIndex { get; set; }
-        
-        [Networked] private NetworkButtons m_previousButtons { get; set; }
-
-        // 이벤트 및 델리게이트
-        public delegate void OnInventoryChanged();
-        public event OnInventoryChanged InventoryChangedEvent;
-        public event System.Action<int> OnSelectionChangedEvent;
-
-        private ChangeDetector m_changeDetector;
         #endregion
 
-        #region 네트워크 생명주기 (Network Lifecycle)
+        #region 내부 변수
+        /// <summary>
+        /// [설명]: 이전 네트워크 버튼 상태를 저장하여 버튼 입력 감지에 사용합니다.
+        /// </summary>
+        [Networked] private NetworkButtons m_previousButtons { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크 상태 변경 감지를 위한 객체입니다.
+        /// </summary>
+        private ChangeDetector m_changeDetector;
+
+        /// <summary>
+        /// [설명]: 의존성 주입된 네트워크 매니저입니다. 아이템 데이터베이스 접근 등에 사용됩니다.
+        /// </summary>
+        [Inject] private NetworkManager m_networkManagerInjected;
+        #endregion
+
+
+        #region 프로퍼티 및 이벤트
+        /// <summary>
+        /// [설명]: 인벤토리 아이템 변경 시 호출되는 이벤트입니다.
+        /// </summary>
+        public event System.Action InventoryChangedEvent;
+
+        /// <summary>
+        /// [설명]: 선택 슬롯 변경 시 호출되는 이벤트입니다.
+        /// </summary>
+        public event System.Action<int> OnSelectionChangedEvent;
+        #endregion
+
+        #region 유니티 생명주기
         public override void Spawned()
         {
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
@@ -64,21 +89,28 @@ namespace GW_Devpirot.Player
 
         public override void Render()
         {
+            // [V31]: ChangeDetector 대신 OnChangedRender 콜백을 사용하도록 구조 개선
+            // SelectedSlotIndex와 같은 단일 값은 여전히 ChangeDetector 또는 개별 OnChanged 사용 가능
             foreach (var change in m_changeDetector.DetectChanges(this))
             {
-                if (change == nameof(Items))
-                {
-                    InventoryChangedEvent?.Invoke();
-                }
-                else if (change == nameof(SelectedSlotIndex))
+                if (change == nameof(SelectedSlotIndex))
                 {
                     OnSelectionChangedEvent?.Invoke(SelectedSlotIndex);
                 }
             }
         }
+
+        /// <summary>
+        /// [설명]: 아이템 배열 변경 시 호출되는 네트워크 콜백입니다. (Fusion 2 인스턴스 메서드 방식)
+        /// UI 갱신 이벤트를 트리거합니다.
+        /// </summary>
+        public void OnItemsChanged()
+        {
+            InventoryChangedEvent?.Invoke();
+        }
         #endregion
 
-        #region 내부 인벤토리 로직 (Internal Inventory Logic)
+        #region 내부 로직
         private void DropCurrentItem()
         {
             if (SelectedSlotIndex < 0 || SelectedSlotIndex >= Items.Length) return;
@@ -86,13 +118,13 @@ namespace GW_Devpirot.Player
             var item = Items[SelectedSlotIndex];
             if (item.IsEmpty || item.ItemID == 0) return;
 
-            if (NetworkManager.Instance == null || NetworkManager.Instance.ItemDatabase == null)
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
             {
                 Debug.LogError("[PlayerInventory] ItemDatabase에 접근할 수 없습니다!");
                 return;
             }
 
-            var data = NetworkManager.Instance.ItemDatabase.GetItem(item.ItemID);
+            var data = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             if (data == null || data.WorldPrefab == null)
             {
                 Debug.LogWarning($"[PlayerInventory] 아이템 {item.ItemID}을 버릴 수 없습니다. 데이터 또는 프리팹이 누락되었습니다.");
@@ -123,17 +155,18 @@ namespace GW_Devpirot.Player
                 Items.Set(SelectedSlotIndex, InventoryItem.Empty);
             }
         }
-        #endregion
-
-        #region RPC (Remote Procedure Calls)
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_TryAddItem(int itemId, int amount)
+        /// <summary>
+        /// [설명]: 서버에서 직접 인벤토리에 아이템을 추가합니다 (RPC 오버헤드 없이 직접 호출용).
+        /// </summary>
+        public void Internal_AddItem(int itemId, int amount, int recoveryCount = 0)
         {
-            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}");
-            // 기존 스택 확인
+            Debug.Log($"[Inventory] Internal_AddItem 호출: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
+            if (itemId <= 0) return;
+            
+            // 기존 스택 확인 (회수 횟수가 같은 경우에만 병합 가능하도록 규칙 설정 가능하지만, 여기서는 일단 단순화)
             for (int i = 0; i < Items.Length; i++)
             {
-                if (Items[i].ItemID == itemId)
+                if (Items[i].ItemID == itemId && Items[i].RecoveryCount == recoveryCount)
                 {
                     var item = Items[i];
                     item.Amount += amount;
@@ -141,18 +174,28 @@ namespace GW_Devpirot.Player
                     return;
                 }
             }
-
+        
             // 빈 공간 확인
             for (int i = 0; i < Items.Length; i++)
             {
                 if (Items[i].IsEmpty)
                 {
-                    Items.Set(i, new InventoryItem { ItemID = itemId, Amount = amount });
+                    Items.Set(i, new InventoryItem { ItemID = itemId, Amount = amount, RecoveryCount = recoveryCount });
+                    Debug.Log($"[Inventory] 새 슬롯({i})에 아이템 추가 완료: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
                     return;
                 }
             }
+            Debug.LogWarning($"[Inventory] 인벤토리가 가득 차서 아이템을 추가할 수 없습니다: ID={itemId}");
+        }
+        #endregion
 
-            Debug.LogWarning("[PlayerInventory] 인벤토리가 가득 찼습니다.");
+        #region 공개 메서드
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_TryAddItem(int itemId, int amount, int recoveryCount = 0)
+        {
+            if (itemId <= 0) return;
+            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}, recovery={recoveryCount}");
+            Internal_AddItem(itemId, amount, recoveryCount);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

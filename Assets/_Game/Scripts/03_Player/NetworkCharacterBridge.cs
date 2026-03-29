@@ -1,110 +1,254 @@
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using GW_Devpirot.Network;
+using VContainer;
+using DG.Tweening;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
     /// [기능]: 네트워크 상태와 로컬 뷰(카메라, 애니메이션)를 연결하는 브릿지 클래스입니다.
-    /// [작성자]: 윤승종 (수정: Antigravity)
-    /// [수정 날짜]: 2026-02-12
-    /// [마지막 수정 작성자]: Antigravity
-    /// [수정 내용]: NetworkInputData 필드 변경 반영 및 코드 스타일 정리
+    /// [작성자]: 윤승종
     /// </summary>
     public class NetworkCharacterBridge : NetworkBehaviour
     {
-        #region 설정 변수 (Inspector)
+        #region 에디터 설정
         [Header("권한 설정")]
+        [Tooltip("[설명]: 클라이언트 권한(Prediction) 활성화 여부입니다.")]
         [SerializeField] private bool m_enableClientAuthority = true;
 
         [Header("카메라 설정")]
+        [Tooltip("[설명]: 카메라가 위치할 부모 트랜스폼입니다.")]
         [SerializeField] private Transform m_cameraRoot;
+
+        [Tooltip("[설명]: 캐릭터 발 기준 카메라 높이 오프셋입니다.")]
         [SerializeField] private float m_cameraYOffset = 1.6f;
+
+        [Tooltip("[설명]: IK 시선 처리를 위한 머리 본 참조입니다.")]
         [SerializeField] private Transform m_headBone;
         #endregion
 
-        #region 네트워크 프로퍼티 (Network Properties)
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 이동 벡터입니다.
+        /// </summary>
         [Networked] public Vector2 NetworkedMove { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 버튼 입력 상태입니다.
+        /// </summary>
         [Networked] public NetworkButtons NetworkedButtons { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 Yaw 회전 값입니다.
+        /// </summary>
         [Networked] public float NetworkedYaw { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 Pitch 회전 값입니다.
+        /// </summary>
+        [Networked] public float NetworkedPitch { get; set; }
+
+        /// <summary>
+        /// [설명]: 클라이언트 권한 사용 여부입니다.
+        /// </summary>
         [Networked] public NetworkBool UseClientAuth { get; set; }
+
+        /// <summary>
+        /// [설명]: 네트워크로 동기화되는 플레이어 닉네임입니다.
+        /// </summary>
         [Networked] public NetworkString<_16> Nickname { get; set; }
         #endregion
 
-        #region 내부 변수 (Internal Variables)
+        #region 내부 필드
         private PlayerNameDisplay m_nameDisplay;
         private Camera m_mainCamera;
         private Animator m_animator;
         private ChangeDetector m_changeDetector;
         private PlayerCameraLogic m_cameraLogic;
-        
+
         private bool m_isLocalSetupDone = false;
+        private SimpleNetworkPlayerController m_targetController;
+        private bool m_prevCrouchState = false;
+
+        // 원격 플레이어 IK 보간용 변수
+        private float m_interpolatedYaw;
+        private float m_interpolatedPitch;
+
+        [Inject] private NetworkManager m_networkManagerInjected;      
         #endregion
 
-        #region 정적 멤버 (Static Members)
+        #region 정적 필드 및 이벤트
         public static readonly System.Collections.Generic.List<NetworkCharacterBridge> ActiveInstances = new System.Collections.Generic.List<NetworkCharacterBridge>();
         public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
         #endregion
 
-        #region 상수 (Constants)
+        #region 내부 상수
         private const float k_RotationLimit = 90f;
         #endregion
 
-        #region 유니티 생명주기 (Unity Lifecycle)
+        #region 초기화
+        /// <summary>
+        /// [기능]: 주입된 의존성이 없는 경우 씬에서 직접 검색하여 할당합니다 (DI 폴백).
+        /// </summary>
+        private void EnsureDependencies()
+        {
+            if (m_networkManagerInjected == null)
+            {
+                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로컬 플레이어로서 필요한 카메라 및 입력 핸들러 설정을 관리합니다.
+        /// </summary>
+        private void SetupLocalPlayer()
+        {
+            if (m_networkManagerInjected != null)
+            {
+                var handler = GetComponent<PlayerInputHandler>();
+                if (handler != null)
+                {
+                    m_networkManagerInjected.LocalInput = handler;
+                    handler.SetInitialRotation(0f, transform.eulerAngles.y);
+                }
+            }
+            
+            var playerInput = GetComponent<PlayerInput>();
+            if (playerInput != null)
+            {
+                playerInput.enabled = true;
+            }
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            // [Optimization]: 로컬 플레이어의 머리 메시를 ShadowsOnly로 설정하여 
+            // 시야는 확보하면서도 그림자는 남깁니다. (Scale 0 방식 대체)
+            SetHeadVisibilityForLocal(false);
+        }
+
+        /// <summary>
+        /// [기능]: 머리 본 하위의 모든 렌더러의 렌더링 모드를 조정합니다.
+        /// [설명]: false 전달 시 ShadowsOnly 모드로 변경하여 카메라 시야를 최적화합니다.
+        /// '통 메쉬' 구조인 경우 본의 스케일을 0으로 조정하는 폴백을 사용합니다.
+        /// </summary>
+        private void SetHeadVisibilityForLocal(bool visible)
+        {
+            if (m_headBone == null) return;
+
+            // 1. 액세서리/분리된 메시 처리 (ShadowsOnly)
+            var renderers = m_headBone.GetComponentsInChildren<Renderer>(true);
+            foreach (var renderer in renderers)
+            {
+                renderer.shadowCastingMode = visible ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            }
+
+            // 2. 통 메쉬용 폴백: 머리 본 자체의 스케일을 0으로 조정 (로컬 한정)
+            // [주의]: 통 메쉬는 렌더링 모드만으로 부분 삭제가 불가능하므로 이 방식이 필요합니다.
+            if (!visible)
+            {
+                m_headBone.localScale = Vector3.zero;
+            }
+            else
+            {
+                m_headBone.localScale = Vector3.one;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 메인 카메라를 획득하고 플레이어의 카메라 루트에 연결합니다.
+        /// </summary>
+        private void SetupCamera()
+        {
+            if (m_mainCamera == null)
+            {
+                m_mainCamera = Camera.main;
+            }
+
+            if (m_mainCamera != null)
+            {
+                // [Fix]: m_cameraRoot가 인스펙터에서 자기 자신(루트)이나 애니메이션 본(Head, Spine 등)으로 설정되어 있는지 확인
+                // 애니메이션 본은 매 프레임 위치가 초기화되므로 전용 StableCameraRoot가 필수입니다.
+                // 부모가 transform(캐릭터 루트)이 아니거나 이름이 StableCameraRoot가 아니면 부적절한 루트로 간주합니다.
+                bool isInvalidRoot = m_cameraRoot == null || 
+                                     m_cameraRoot == transform || 
+                                     m_cameraRoot.parent != transform ||
+                                     !m_cameraRoot.name.Equals("StableCameraRoot", System.StringComparison.OrdinalIgnoreCase);
+
+                // [Extra Safety]: 만사 불여튼튼 - 카메라 루트가 혹시라도 본의 하위라면 무효화
+                if (!isInvalidRoot && m_cameraRoot != null)
+                {
+                    // 루트에서 2단계 이상 떨어진 경우(본 구조 속으로 들어간 경우) 체크
+                    if (m_cameraRoot.parent != transform) isInvalidRoot = true;
+                }
+                
+                if (isInvalidRoot)
+                {
+                    m_cameraRoot = transform.Find("StableCameraRoot") ?? CreateCameraRoot();
+                }
+
+                // [Fix]: m_cameraRoot가 이미 존재하더라도 m_cameraYOffset을 강제로 적용합니다. 
+                if (m_cameraRoot != null)
+                {
+                    m_cameraRoot.localPosition = new Vector3(0, m_cameraYOffset, 0);
+                    Debug.Log($"[Camera Diagnostics] SetupCamera Complete: Name={m_cameraRoot.name}, Parent={m_cameraRoot.parent.name}, LocalPos={m_cameraRoot.localPosition}, TargetY={m_cameraYOffset}");
+                }
+
+                m_mainCamera.transform.SetParent(null);
+                m_mainCamera.transform.SetPositionAndRotation(m_cameraRoot.position, m_cameraRoot.rotation);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 카메라 루트 오브젝트가 없는 경우 생성합니다.
+        /// </summary>
+        private Transform CreateCameraRoot()
+        {
+            GameObject stableRoot = new GameObject("StableCameraRoot");
+            stableRoot.transform.SetParent(transform);
+            stableRoot.transform.localPosition = new Vector3(0, m_cameraYOffset, 0);
+            stableRoot.transform.localRotation = Quaternion.identity;
+            return stableRoot.transform;
+        }
+        #endregion
+
+        #region 유니티 생명주기
         private void Awake()
         {
             m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
             m_animator = GetComponentInChildren<Animator>();
+            
+            if (m_animator != null)
+            {
+                var proxy = m_animator.gameObject.GetComponent<AnimatorIKProxy>();
+                if (proxy == null) proxy = m_animator.gameObject.AddComponent<AnimatorIKProxy>();
+                proxy.Initialize(this);
+            }
+
             m_cameraLogic = new PlayerCameraLogic();
 
             if (m_headBone == null)
             {
                 m_headBone = FindDeepChild(transform, "Head");
             }
+
+            m_targetController = GetComponent<SimpleNetworkPlayerController>();
         }
 
-        public override void Render()
-        {
-            // 1. 로컬 플레이어 초기 설정
-            if (Object.HasInputAuthority && !m_isLocalSetupDone)
-            {
-                SetupLocalPlayer();
-                SetupCamera();
-                m_isLocalSetupDone = true;
-            }
-
-            // 2. 카메라 회전 적용
-            if (Object != null && Object.IsValid && HasInputAuthority)
-            {
-                ApplyCameraRotation();
-            }
-
-            // 3. 상태 변경 감지
-            HandleNetworkChanges();
-        }
-
-        private void LateUpdate()
-        {
-            if (m_headBone == null) return;
-
-            // 로컬 클라이언트에서 즉각적인 머리 회전 피드백
-            if (HasInputAuthority && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
-            {
-                var input = NetworkManager.Instance.LocalInput;
-                float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
-                m_headBone.localRotation = Quaternion.Euler(input.ViewPitch, yawDiff, 0);
-            }
-        }
-        #endregion
-
-        #region 네트워크 시뮬레이션 (Network Simulation)
         public override void Spawned()
         {
             ActiveInstances.Add(this);
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
-            if (HasStateAuthority) UseClientAuth = m_enableClientAuthority;
+            EnsureDependencies();
+
+            if (HasStateAuthority)
+            {
+                UseClientAuth = m_enableClientAuthority;
+            }
 
             SetupNetworkTransform();
             UpdateNameDisplay();
@@ -121,23 +265,41 @@ namespace GW_Devpirot.Player
             }
         }
 
-        public override void Despawned(NetworkRunner runner, bool hasState)
+        public override void Render()
         {
-            ActiveInstances.Remove(this);
-            base.Despawned(runner, hasState);
+            EnsureDependencies();
+
+            if (Object.HasInputAuthority && !m_isLocalSetupDone)
+            {
+                SetupLocalPlayer();
+                SetupCamera();
+                SyncInitialNickname(); 
+                m_isLocalSetupDone = true;
+            }
+
+            if (Object != null && Object.IsValid && HasInputAuthority)
+            {
+                ApplyCameraRotation();
+                CheckCrouchCamera();
+            }
+
+            HandleNetworkChanges();
         }
 
         public override void FixedUpdateNetwork()
         {
-            if (HasStateAuthority) UseClientAuth = m_enableClientAuthority;
+            if (HasStateAuthority)
+            {
+                UseClientAuth = m_enableClientAuthority;
+            }
 
             if (GetInput(out NetworkInputData data))
             {
                 NetworkedMove = data.Move;
                 NetworkedButtons = data.Buttons;
                 NetworkedYaw = data.Yaw;
+                NetworkedPitch = data.Pitch;
 
-                // 클라이언트 사이드 예측 위치 보정
                 if (UseClientAuth && HasStateAuthority && !HasInputAuthority)
                 {
                     if (data.ClientPos != Vector3.zero && Vector3.Distance(transform.position, data.ClientPos) > 0.05f)
@@ -146,6 +308,12 @@ namespace GW_Devpirot.Player
                     }
                 }
             }
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            ActiveInstances.Remove(this);
+            base.Despawned(runner, hasState);
         }
 
         private void OnDestroy()
@@ -160,12 +328,76 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 카메라 및 뷰 제어 (Camera & View Control)
+        #region 공개 메서드
+        /// <summary>
+        /// [기능]: 프록시로부터 전달받는 Unity 애니메이터 IK 콜백입니다.
+        /// 시선 타겟을 계산하여 머리와 상체가 카메라 방향을 자연스럽게 따라가도록 제어합니다.
+        /// </summary>
+        /// <param name="layerIndex">애니메이터 레이어 인덱스</param>
+        public void OnAnimatorIKCallback(int layerIndex)
+        {
+            if (Object == null || !Object.IsValid || m_animator == null) return;
+
+            float currentYaw = 0f;
+            float currentPitch = 0f;
+
+            if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
+            {
+                var input = m_networkManagerInjected.LocalInput;
+                currentYaw = input.ViewYaw;
+                currentPitch = input.ViewPitch;
+                
+                m_interpolatedYaw = currentYaw;
+                m_interpolatedPitch = currentPitch;
+            }
+            else
+            {
+                m_interpolatedYaw = Mathf.LerpAngle(m_interpolatedYaw, NetworkedYaw, Time.deltaTime * 15f);
+                m_interpolatedPitch = Mathf.Lerp(m_interpolatedPitch, NetworkedPitch, Time.deltaTime * 15f);
+
+                currentYaw = m_interpolatedYaw;
+                currentPitch = m_interpolatedPitch;
+            }
+
+            Quaternion lookRotation = Quaternion.Euler(currentPitch, currentYaw, 0);
+            
+            // [Fix]: 헤드 회전 제한 (몸체 정면 기준 ±90도)
+            // m_animator.transform은 Visual Child이며, 이동 방향에 따라 부드럽게 회전합니다.
+            // 캐릭터 루트(transform)가 아닌 실제 모델의 정면을 기준으로 제한을 걸어야 자연스럽습니다.
+            float bodyYaw = m_animator.transform.eulerAngles.y;
+            float clampedYaw = bodyYaw;
+            
+            if (m_cameraLogic != null)
+            {
+                clampedYaw = bodyYaw + m_cameraLogic.CalculateRelativeYaw(bodyYaw, currentYaw, 90f);
+            }
+            else
+            {
+                float relativeYaw = Mathf.DeltaAngle(bodyYaw, currentYaw);
+                clampedYaw = bodyYaw + Mathf.Clamp(relativeYaw, -90f, 90f);
+            }
+            
+            lookRotation = Quaternion.Euler(currentPitch, clampedYaw, 0);
+            Vector3 lookDirection = lookRotation * Vector3.forward;
+
+            Transform headTransform = m_animator.GetBoneTransform(HumanBodyBones.Head);
+            if (headTransform != null)
+            {
+                Vector3 lookTarget = headTransform.position + lookDirection * 5f;
+                // [Optimization]: 몸체(bodyWeight)의 회전을 최소화하여 어깨가 과하게 돌아가는 것을 방지하고, 
+                // 클램핑 가중치(clampWeight)를 1.0으로 설정하여 180도 규칙을 더 엄격하게 강제합니다.
+                m_animator.SetLookAtWeight(1.0f, 0.05f, 1.0f, 1.0f, 1.0f);
+                m_animator.SetLookAtPosition(lookTarget);
+            }
+        }
+        #endregion
+
+        #region 내부 로직
         private void ApplyCameraRotation()
         {
-            if (m_mainCamera == null || NetworkManager.Instance == null || NetworkManager.Instance.LocalInput == null) return;
+            if (m_mainCamera == null || m_networkManagerInjected == null || m_networkManagerInjected.LocalInput == null) return;
 
-            var input = NetworkManager.Instance.LocalInput;
+            var input = m_networkManagerInjected.LocalInput;
             
             if (m_cameraRoot != null)
             {
@@ -174,75 +406,26 @@ namespace GW_Devpirot.Player
             }
         }
 
-        private void OnAnimatorIK(int layerIndex)
+        private void CheckCrouchCamera()
         {
-            if (m_animator == null) return;
+            if (m_targetController == null || m_cameraRoot == null) return;
 
-            if (HasInputAuthority && NetworkManager.Instance != null && NetworkManager.Instance.LocalInput != null)
+            bool currentCrouch = m_targetController.IsCrouching;
+            if (currentCrouch != m_prevCrouchState)
             {
-                var input = NetworkManager.Instance.LocalInput;
-                float yawDiff = m_cameraLogic.CalculateRelativeYaw(transform.eulerAngles.y, input.ViewYaw, k_RotationLimit);
-                
-                m_animator.SetBoneLocalRotation(HumanBodyBones.Head, Quaternion.Euler(input.ViewPitch, yawDiff, 0));
+                m_prevCrouchState = currentCrouch;
+                float targetY = currentCrouch ? m_cameraYOffset * 0.5f : m_cameraYOffset;
+                Debug.Log($"[Camera Diagnostics] Crouch State Changed: {currentCrouch}, Targeting Height: {targetY}");
+                m_cameraRoot.DOLocalMoveY(targetY, 0.2f).SetEase(Ease.OutQuad);
             }
         }
-        #endregion
 
-        #region 초기화 헬퍼 (Initialization Helpers)
         private void SetupNetworkTransform()
         {
             if (!TryGetComponent(out NetworkTransform nt))
             {
                 nt = gameObject.AddComponent<NetworkTransform>();
             }
-        }
-
-        private void SetupLocalPlayer()
-        {
-            if (NetworkManager.Instance != null)
-            {
-                var handler = GetComponent<PlayerInputHandler>();
-                if (handler != null)
-                {
-                    NetworkManager.Instance.LocalInput = handler;
-                    handler.SetInitialRotation(0f, transform.eulerAngles.y);
-                    Debug.Log("[Bridge] LocalInput assigned to NetworkManager");
-                }
-            }
-            
-            var playerInput = GetComponent<PlayerInput>();
-            if (playerInput != null)
-            {
-                playerInput.enabled = true;
-                
-                // [수정]: Invalid user 예외 방지를 위해 수동 스킴 전환 제거. 
-                // PlayerInput의 Default Control Scheme 설정을 따르도록 합니다.
-                Debug.Log($"[Bridge] PlayerInput enabled. Current Scheme: {playerInput.currentControlScheme}");
-            }
-        }
-
-        private void SetupCamera()
-        {
-            if (m_mainCamera == null) m_mainCamera = Camera.main;
-            if (m_mainCamera != null)
-            {
-                if (m_cameraRoot == null)
-                {
-                    m_cameraRoot = transform.Find("StableCameraRoot") ?? CreateCameraRoot();
-                }
-
-                m_mainCamera.transform.SetParent(null);
-                m_mainCamera.transform.SetPositionAndRotation(m_cameraRoot.position, m_cameraRoot.rotation);
-            }
-        }
-
-        private Transform CreateCameraRoot()
-        {
-            GameObject stableRoot = new GameObject("StableCameraRoot");
-            stableRoot.transform.SetParent(transform);
-            stableRoot.transform.localPosition = new Vector3(0, m_cameraYOffset, 0);
-            stableRoot.transform.localRotation = Quaternion.identity;
-            return stableRoot.transform;
         }
 
         private void DisableRemoteComponents()
@@ -255,16 +438,20 @@ namespace GW_Devpirot.Player
 
         private void SyncInitialNickname()
         {
-            if (NetworkManager.Instance != null)
+            if (m_networkManagerInjected != null)
             {
-                string myNick = NetworkManager.Instance.LocalNickname;
-                if (HasStateAuthority) Nickname = myNick;
-                else RPC_SetNickname(myNick);
+                string myNick = m_networkManagerInjected.LocalNickname;
+                if (HasStateAuthority)
+                {
+                    Nickname = myNick;
+                }
+                else
+                {
+                    RPC_SetNickname(myNick);
+                }
             }
         }
-        #endregion
 
-        #region 네트워크 이벤트 핸들링 (Network Event Handling)
         private void HandleNetworkChanges()
         {
             if (m_changeDetector == null) return;
@@ -281,20 +468,29 @@ namespace GW_Devpirot.Player
 
         private void UpdateNameDisplay()
         {
-            if (m_nameDisplay == null) m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
-            if (m_nameDisplay != null) m_nameDisplay.SetPlayerName(Nickname.ToString());
+            if (m_nameDisplay == null)
+            {
+                m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
+            }
+
+            if (m_nameDisplay != null)
+            {
+                m_nameDisplay.SetPlayerName(Nickname.ToString());
+            }
         }
 
         [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
-        private void RPC_SetNickname(string name) => Nickname = name;
-        #endregion
+        private void RPC_SetNickname(string name)
+        {
+            Nickname = name;
+        }
 
-        #region 유틸리티 (Utilities)
         private Transform FindDeepChild(Transform parent, string name)
         {
             foreach (Transform child in parent)
             {
                 if (child.name.Equals(name, System.StringComparison.OrdinalIgnoreCase)) return child;
+
                 var result = FindDeepChild(child, name);
                 if (result != null) return result;
             }
@@ -303,5 +499,3 @@ namespace GW_Devpirot.Player
         #endregion
     }
 }
-
-

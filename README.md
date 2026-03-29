@@ -15,33 +15,32 @@
 
 ## 📂 폴더 구조 (Folder Structure)
 
-프로젝트의 에셋은 **서드 파티 라이브러리**와 **게임 고유 에셋**을 명확히 분리하여 관리합니다.
+프로젝트의 에셋은 **서드 파티 라이브러리**와 **게임 고유 에셋**을 명확히 분리하여 관리하며, SOLID 원칙과 MVVM 패턴을 기반으로 인덱싱된 구조를 따릅니다.
 
-### 📦 Assets Root
+### 📦 핵심 폴더 구조 (Assets/_Game)
 ```text
 Assets/
-├── _Game/                  # 🏠 프로젝트 고유 리소스 (팀 작업 공간)
-│   ├── Animations/         # 🕺 애니메이션 파일
-│   ├── Art/                # 🎨 아트 리소스 (폰트, 텍스처, 스프라이트)
-│   ├── Docs/               # 📄 프로젝트 문서 (진행 상황, 기획서)
-│   ├── Input/              # 🎮 Input System 액션 (.inputactions, .cs)
-│   ├── Prefabs/            # 🧱 게임 프리팹 (플레이어, UI 등)
-│   ├── Resources/          # 🔄 동적 로드용 리소스
-│   ├── Scenes/             # 🎬 게임 씬 파일
-│   ├── Scripts/            # 📜 게임 로직 (00~99 인덱싱 폴더)
-│   │   ├── 00_Systems/
-│   │   ├── 01_Managers/
-│   │   ├── 02_Network/
-│   │   ├── 03_Player/
-│   │   └── ...
-│   └── Settings/           # ⚙ 게임 설정 및 Scriptable Object
-│
-└── ThirdParty/             # 🧩 외부 플러그인 및 에셋 (수정 금지)
-    ├── DecalCollider/
-    ├── Photon/             # 🌐 Photon Fusion SDK
-    ├── TextMesh Pro/
-    └── vHierarchy/
+└── _Game/                     # 🏠 메인 프로젝트 루트 (팀 작업 공간)
+    ├── _DesignSource/         # 🎨 기획 및 원천 디자인 리소스 (Mesh, Texture 등)
+    ├── Art/                   # ✨ 인게임용 가공 리소스 (Animations, Fonts)
+    ├── Scripts/               # 📜 게임 로직 (구조화된 C#)
+    │   ├── 00_Systems/        # 코어 시스템 (모듈 관리)
+    │   ├── 01_Managers/       # 도메인별 매니저 (DI 주입 대상)
+    │   ├── 02_Network/        # Fusion 기반 동기화 로직
+    │   ├── 03_Player/         # 플레이어 행동 및 물리 제어
+    │   ├── 04_Items/          # 데이터 위주의 DTO 클래스
+    │   ├── 05_Interfaces/     # 추상화 및 결합도 감소를 위한 규격
+    │   └── 06_UI/             # UI View & ViewModel (MVVM)
+    ├── Prefabs/               # 🧱 게임 프리팹 (EmojiCards, 캐릭터 등)
+    ├── Scenes/                # 🎬 빌드용 인게임 씬 (Lobby, Battle)
+    └── Settings/              # ⚙ URP Asset 및 프로젝트 전역 설정
 ```
+
+### 🛠️ 외부 플러그인 (Assets/ThirdParty)
+| 폴더 명 | 역할 및 설명 |
+| :--- | :--- |
+| **Plugins** | DOTween 등 런타임 최적화 플러그인 |
+| **ThirdParty** | 외부 라이브러리 (Fusion, TextMesh Pro, UniTask 등) |
 
 ---
 
