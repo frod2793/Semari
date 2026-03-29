@@ -37,10 +37,6 @@ namespace GW_Devpirot.Items
             if (m_networkManagerInjected == null)
             {
                 m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-                if (m_networkManagerInjected != null)
-                {
-                    Debug.Log($"[ItemPickup] NetworkManager 수동 할당 성공 (DI 폴백) - Object: {gameObject.name}");
-                }
             }
         }
         #endregion
@@ -98,15 +94,10 @@ namespace GW_Devpirot.Items
                 if (projectile != null && projectile.CardItemID != 0 && m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
                 {
                     var fallbackData = m_networkManagerInjected.ItemDatabase.GetItem(projectile.CardItemID);
-                    if (fallbackData != null)
-                    {
-                        Debug.Log($"[ItemPickup] 아이템 데이터 폴백 성공: 상위 투사체로부터 ID={projectile.CardItemID} 획득");
-                    }
                     return fallbackData;
                 }
 
-                if (m_isSpawned && ItemID == 0 && Time.frameCount % 300 == 0) // 로그 빈도 줄임
-                    Debug.LogWarning($"[ItemPickup] ItemData 요청됨 - ItemID는 0입니다. (Object: {gameObject.name})");
+                // ItemID가 0일 경우 조용히 기본값 반환
 
                 return m_itemData;
             }
@@ -125,7 +116,6 @@ namespace GW_Devpirot.Items
         /// </summary>
         public void Interact(NetworkRunner runner, PlayerRef player)
         {
-            Debug.Log($"[ItemPickup] 상호작용 호출됨: 플레이어={player}, 오브젝트={gameObject.name}");
             if (!CanInteract()) 
             {
                 Debug.LogWarning($"[ItemPickup] CanInteract 실패: Object={gameObject.name}");
@@ -159,7 +149,6 @@ namespace GW_Devpirot.Items
         {
             if (m_isSpawned)
             {
-                Debug.Log($"[ItemPickup] SetItemID 호출됨: Old={ItemID}, New={id}");
                 ItemID = id;
             }
             else
@@ -168,7 +157,6 @@ namespace GW_Devpirot.Items
                 m_pendingItemID = id;
             }
         }
-
         #endregion
 
         #region 네트워크 로직 (RPC)
@@ -178,8 +166,6 @@ namespace GW_Devpirot.Items
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         public void RPC_Collect(PlayerRef sourcePlayer)
         {
-            Debug.Log($"[ItemPickup] RPC_Collect 서버 수신: 플레이어={sourcePlayer}, 현재ID={ItemID}, 현재회수={RecoveryCount}");
-
             // 1. 발신자(플레이어) 식별
             var playerObj = Runner.GetPlayerObject(sourcePlayer);
             if (playerObj != null && playerObj.TryGetComponent(out GW_Devpirot.Player.PlayerInventory inventory))
@@ -205,17 +191,14 @@ namespace GW_Devpirot.Items
                         if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
                         {
                             Debug.Log($"[ItemPickup] 회수 횟수 초과로 아이템 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
-                            // 인벤토리에 지급하지 않고 통과 (나중에 Despawn됨)
                         }
                         else
                         {
-                            Debug.Log($"[ItemPickup] 인벤토리에 아이템 지급 요청 (RPC): ItemID={finalID}, Recovery={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
                             inventory.RPC_TryAddItem(finalID, m_amount, nextRecoveryCount);
                         }
                     }
                     else
                     {
-                        Debug.Log($"[ItemPickup] 인벤토리에 일반 아이템 지급 요청 (RPC): ItemID={finalID}, Amount={m_amount}");
                         inventory.RPC_TryAddItem(finalID, m_amount, RecoveryCount);
                     }
                 }

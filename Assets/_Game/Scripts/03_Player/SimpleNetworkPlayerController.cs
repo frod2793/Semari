@@ -275,10 +275,25 @@ namespace GW_Devpirot.Player
                     }
                 }
             }
+            else
+            {
+                // [Fix]: 정지 상태에서는 시각적 모델(Visual Child)을 부드럽게 캐릭터 정면(root)으로 복구시킵니다.
+                // 이를 통해 정지 상태에서 방향 전환 시 머리와 몸의 상대 각도가 꼬이는 현상을 방지합니다.
+                if (m_visualChild != null)
+                {
+                    m_visualChild.localRotation = Quaternion.Slerp(m_visualChild.localRotation, Quaternion.identity, Runner.DeltaTime * 10f);
+                }
+            }
 
-            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed);
+            // [Optimization]: 실제 이동 속도에 맞춰 애니메이션 재생 배속을 조절합니다.
+            // 기본 이동 속도와의 비율을 계산하여 속도 파라미터를 결정함으로써 발 미끄러짐 현상을 억제합니다.
+            float speedRatio = (m_moveSpeed > 0.01f) ? (speed / m_moveSpeed) : 0f;
+            m_animator.SetFloat(m_animIDVelocityZ, speedRatio, k_AnimDampingTime, Runner.DeltaTime);
+            
+            // [Fix]: m_animIDAnimSpeed는 방향(-1, 1)에 속도 비율을 곱하여 최종 배속을 결정합니다.
+            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed * (speedRatio > 0.1f ? speedRatio : 1.0f));
+            
             m_animator.SetFloat(m_animIDVelocityX, 0f); // 2D 트리를 1D처럼 사용하거나 제거 예정
-            m_animator.SetFloat(m_animIDVelocityZ, speed / m_moveSpeed, k_AnimDampingTime, Runner.DeltaTime);
             
             // 디버그 로깅 (블렌드 트리 입력 확인용)
             // Debug.Log($"[Animator] Speed: {speed:F2}, NormalizedVZ: {speed / m_moveSpeed:F2}");

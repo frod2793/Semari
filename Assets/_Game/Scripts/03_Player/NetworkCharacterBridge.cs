@@ -1,6 +1,7 @@
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using GW_Devpirot.Network;
 using VContainer;
 using DG.Tweening;
@@ -123,6 +124,38 @@ namespace GW_Devpirot.Player
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+
+            // [Optimization]: 로컬 플레이어의 머리 메시를 ShadowsOnly로 설정하여 
+            // 시야는 확보하면서도 그림자는 남깁니다. (Scale 0 방식 대체)
+            SetHeadVisibilityForLocal(false);
+        }
+
+        /// <summary>
+        /// [기능]: 머리 본 하위의 모든 렌더러의 렌더링 모드를 조정합니다.
+        /// [설명]: false 전달 시 ShadowsOnly 모드로 변경하여 카메라 시야를 최적화합니다.
+        /// '통 메쉬' 구조인 경우 본의 스케일을 0으로 조정하는 폴백을 사용합니다.
+        /// </summary>
+        private void SetHeadVisibilityForLocal(bool visible)
+        {
+            if (m_headBone == null) return;
+
+            // 1. 액세서리/분리된 메시 처리 (ShadowsOnly)
+            var renderers = m_headBone.GetComponentsInChildren<Renderer>(true);
+            foreach (var renderer in renderers)
+            {
+                renderer.shadowCastingMode = visible ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            }
+
+            // 2. 통 메쉬용 폴백: 머리 본 자체의 스케일을 0으로 조정 (로컬 한정)
+            // [주의]: 통 메쉬는 렌더링 모드만으로 부분 삭제가 불가능하므로 이 방식이 필요합니다.
+            if (!visible)
+            {
+                m_headBone.localScale = Vector3.zero;
+            }
+            else
+            {
+                m_headBone.localScale = Vector3.one;
+            }
         }
 
         /// <summary>
@@ -137,9 +170,31 @@ namespace GW_Devpirot.Player
 
             if (m_mainCamera != null)
             {
-                if (m_cameraRoot == null)
+                // [Fix]: m_cameraRoot가 인스펙터에서 자기 자신(루트)이나 애니메이션 본(Head, Spine 등)으로 설정되어 있는지 확인
+                // 애니메이션 본은 매 프레임 위치가 초기화되므로 전용 StableCameraRoot가 필수입니다.
+                // 부모가 transform(캐릭터 루트)이 아니거나 이름이 StableCameraRoot가 아니면 부적절한 루트로 간주합니다.
+                bool isInvalidRoot = m_cameraRoot == null || 
+                                     m_cameraRoot == transform || 
+                                     m_cameraRoot.parent != transform ||
+                                     !m_cameraRoot.name.Equals("StableCameraRoot", System.StringComparison.OrdinalIgnoreCase);
+
+                // [Extra Safety]: 만사 불여튼튼 - 카메라 루트가 혹시라도 본의 하위라면 무효화
+                if (!isInvalidRoot && m_cameraRoot != null)
+                {
+                    // 루트에서 2단계 이상 떨어진 경우(본 구조 속으로 들어간 경우) 체크
+                    if (m_cameraRoot.parent != transform) isInvalidRoot = true;
+                }
+                
+                if (isInvalidRoot)
                 {
                     m_cameraRoot = transform.Find("StableCameraRoot") ?? CreateCameraRoot();
+                }
+
+                // [Fix]: m_cameraRoot가 이미 존재하더라도 m_cameraYOffset을 강제로 적용합니다. 
+                if (m_cameraRoot != null)
+                {
+                    m_cameraRoot.localPosition = new Vector3(0, m_cameraYOffset, 0);
+                    Debug.Log($"[Camera Diagnostics] SetupCamera Complete: Name={m_cameraRoot.name}, Parent={m_cameraRoot.parent.name}, LocalPos={m_cameraRoot.localPosition}, TargetY={m_cameraYOffset}");
                 }
 
                 m_mainCamera.transform.SetParent(null);
@@ -305,13 +360,33 @@ namespace GW_Devpirot.Player
             }
 
             Quaternion lookRotation = Quaternion.Euler(currentPitch, currentYaw, 0);
+            
+            // [Fix]: 헤드 회전 제한 (몸체 정면 기준 ±90도)
+            // m_animator.transform은 Visual Child이며, 이동 방향에 따라 부드럽게 회전합니다.
+            // 캐릭터 루트(transform)가 아닌 실제 모델의 정면을 기준으로 제한을 걸어야 자연스럽습니다.
+            float bodyYaw = m_animator.transform.eulerAngles.y;
+            float clampedYaw = bodyYaw;
+            
+            if (m_cameraLogic != null)
+            {
+                clampedYaw = bodyYaw + m_cameraLogic.CalculateRelativeYaw(bodyYaw, currentYaw, 90f);
+            }
+            else
+            {
+                float relativeYaw = Mathf.DeltaAngle(bodyYaw, currentYaw);
+                clampedYaw = bodyYaw + Mathf.Clamp(relativeYaw, -90f, 90f);
+            }
+            
+            lookRotation = Quaternion.Euler(currentPitch, clampedYaw, 0);
             Vector3 lookDirection = lookRotation * Vector3.forward;
 
             Transform headTransform = m_animator.GetBoneTransform(HumanBodyBones.Head);
             if (headTransform != null)
             {
                 Vector3 lookTarget = headTransform.position + lookDirection * 5f;
-                m_animator.SetLookAtWeight(1.0f, 0.3f, 1.0f, 1.0f, 0.5f);
+                // [Optimization]: 몸체(bodyWeight)의 회전을 최소화하여 어깨가 과하게 돌아가는 것을 방지하고, 
+                // 클램핑 가중치(clampWeight)를 1.0으로 설정하여 180도 규칙을 더 엄격하게 강제합니다.
+                m_animator.SetLookAtWeight(1.0f, 0.05f, 1.0f, 1.0f, 1.0f);
                 m_animator.SetLookAtPosition(lookTarget);
             }
         }
@@ -340,6 +415,7 @@ namespace GW_Devpirot.Player
             {
                 m_prevCrouchState = currentCrouch;
                 float targetY = currentCrouch ? m_cameraYOffset * 0.5f : m_cameraYOffset;
+                Debug.Log($"[Camera Diagnostics] Crouch State Changed: {currentCrouch}, Targeting Height: {targetY}");
                 m_cameraRoot.DOLocalMoveY(targetY, 0.2f).SetEase(Ease.OutQuad);
             }
         }
@@ -423,5 +499,3 @@ namespace GW_Devpirot.Player
         #endregion
     }
 }
-
-

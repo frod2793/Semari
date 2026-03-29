@@ -319,7 +319,7 @@ namespace DecalCollider.Runtime
         
         public void RebuildSafe()
         {
-            Debug.Log($"[DecalCollider] RebuildSafe 호출됨. (Name: {gameObject.name})");
+         //   Debug.Log($"[DecalCollider] RebuildSafe 호출됨. (Name: {gameObject.name})");
             ClampParameters();
             if (!this || !enabled || !gameObject.activeInHierarchy) { ClearMeshes(); return; }
     
@@ -1246,7 +1246,7 @@ namespace DecalCollider.Runtime
         /// </summary>
         private void Rebuild()
         {
-            Debug.Log($"[DecalCollider] Rebuild 내부 진입. (Mode: {decalMode})");
+         //   Debug.Log($"[DecalCollider] Rebuild 내부 진입. (Mode: {decalMode})");
             // [New]: Clear hit cache before starting a fresh projection/rebuild
             ClearHitCache();
 

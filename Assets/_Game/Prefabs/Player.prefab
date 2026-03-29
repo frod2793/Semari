@@ -151,9 +151,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
   m_enableClientAuthority: 1
-  m_cameraRoot: {fileID: 0}
+  m_cameraRoot: {fileID: 8333479356781133658}
   m_cameraYOffset: 1.6
-  m_headBone: {fileID: 0}
+  m_headBone: {fileID: 8333479356781133658}
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedYaw: 0
   _NetworkedPitch: 0
@@ -235,7 +235,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e39b652a9091747438fabdd628cef52f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
-  m_handTransform: {fileID: 0}
+  m_handTransform: {fileID: 8333479356781133658}
   m_inventory: {fileID: 6495626557239694138}
 --- !u!114 &7305773857849304181
 MonoBehaviour:
@@ -318,5 +318,10 @@ PrefabInstance:
 --- !u!4 &7770569775362459920 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5784911851671085600, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+  m_PrefabInstance: {fileID: 4296080722198833968}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &8333479356781133658 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5204131424586552426, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
   m_PrefabInstance: {fileID: 4296080722198833968}
   m_PrefabAsset: {fileID: 0}
