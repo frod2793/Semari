@@ -58,6 +58,7 @@ namespace GW_Devpirot.Player
         #region 내부 필드
         private CharacterController m_controller;
         private Animator m_animator;
+        private Transform m_visualChild;
         private GlobalPhysicsManager m_physicsManager;
         private PlayerMovementLogic m_movementLogic;
         private PlayerKickLogic m_kickLogic;
@@ -72,6 +73,9 @@ namespace GW_Devpirot.Player
         private int m_animIDKick;
         private int m_animIDStrongKick;
         private int m_animIDPickUp;
+        private int m_animIDVelocityX;
+        private int m_animIDVelocityZ;
+        private int m_animIDAnimSpeed;
 
         private NetworkButtons m_prevButtons;
         private const float k_RotationThreshold = 0.01f;
@@ -140,6 +144,9 @@ namespace GW_Devpirot.Player
             m_animIDKick = Animator.StringToHash("Kick");
             m_animIDStrongKick = Animator.StringToHash("StrongKick");
             m_animIDPickUp = Animator.StringToHash("PickUp");
+            m_animIDVelocityX = Animator.StringToHash("VelocityX");
+            m_animIDVelocityZ = Animator.StringToHash("VelocityZ");
+            m_animIDAnimSpeed = Animator.StringToHash("AnimSpeed");
         }
 
         /// <summary>
@@ -169,6 +176,13 @@ namespace GW_Devpirot.Player
             if (m_networkBridge == null)
             {
                 m_networkBridge = GetComponent<NetworkCharacterBridge>();
+            }
+
+            if (m_animator != null)
+            {
+                m_animator.applyRootMotion = false;
+                // [기능]: 비주얼 메시가 담긴 자식 객체를 자동으로 찾아 할당합니다.
+                m_visualChild = m_animator.transform;
             }
 
             AssignAnimationIDs();
@@ -209,19 +223,80 @@ namespace GW_Devpirot.Player
         public override void Render()
         {
             if (m_animator == null) return;
+            m_animator.applyRootMotion = false;
+
+            if (m_animator.runtimeAnimatorController == null)
+            {
+                Debug.LogError($"[Animator Error] ({gameObject.name}) Animator on {m_animator.gameObject.name} has no runtimeAnimatorController at {Time.time}");
+                return;
+            }
 
             Vector3 flatVel = Velocity;
             flatVel.y = 0;
             float speed = flatVel.magnitude;
 
+            // [Fix]: 아주 미세한 속도(지터)로 인한 걷기 애니메이션 방지 및 0점 고정
+            if (speed < 0.1f) speed = 0f;
+
             m_animator.SetFloat(m_animIDSpeed, speed, k_AnimDampingTime, Runner.DeltaTime);
             m_animator.SetFloat(m_animIDMotionSpeed, 1.0f);
             m_animator.SetBool(m_animIDGrounded, IsGrounded);
-            
+
             bool isJumping = !IsGrounded && Velocity.y > 0.1f;
             m_animator.SetBool(m_animIDJump, isJumping);
             m_animator.SetBool(m_animIDFreeFall, !IsGrounded && Velocity.y <= 0);
             m_animator.SetBool(m_animIDCrouch, IsCrouching);
+
+            // [Fix]: 로컬 속도를 계산하여 2D 블렌드 트리 구동 (8방향 애니메이션 정합성)
+            // 비주얼 회전 방식을 사용하므로 파라미터를 단순Magnitude 위주로 전달합니다.
+            
+            // [Fix]: 8방향 비주얼 구현 - 자식 오브젝트(Visual Child)를 이동 방향으로 회전시킵니다.
+            float animSpeed = 1.0f;
+            if (speed > 0.1f)
+            {
+                Vector3 moveDir = flatVel.normalized;
+                
+                // [Fix]: 후진 시 몸체 회전 제한 및 역재생 (정면 기준 내적 계산)
+                float dot = Vector3.Dot(moveDir, transform.forward);
+                
+                if (dot < -0.5f)
+                {
+                    // 방향이 뒤쪽임: 회전하지 않고 역재생 설정
+                    animSpeed = -1.0f;
+                }
+                else
+                {
+                    // 방향이 앞/옆임: 정상 회전 및 정재생
+                    animSpeed = 1.0f;
+                    Quaternion targetRot = Quaternion.LookRotation(moveDir);
+                    if (m_visualChild != null)
+                    {
+                        m_visualChild.rotation = Quaternion.Slerp(m_visualChild.rotation, targetRot, Runner.DeltaTime * 10f);
+                    }
+                }
+            }
+            else
+            {
+                // [Fix]: 정지 상태에서는 시각적 모델(Visual Child)을 부드럽게 캐릭터 정면(root)으로 복구시킵니다.
+                // 이를 통해 정지 상태에서 방향 전환 시 머리와 몸의 상대 각도가 꼬이는 현상을 방지합니다.
+                if (m_visualChild != null)
+                {
+                    m_visualChild.localRotation = Quaternion.Slerp(m_visualChild.localRotation, Quaternion.identity, Runner.DeltaTime * 10f);
+                }
+            }
+
+            // [Optimization]: 실제 이동 속도에 맞춰 애니메이션 재생 배속을 조절합니다.
+            // 기본 이동 속도와의 비율을 계산하여 속도 파라미터를 결정함으로써 발 미끄러짐 현상을 억제합니다.
+            float speedRatio = (m_moveSpeed > 0.01f) ? (speed / m_moveSpeed) : 0f;
+            m_animator.SetFloat(m_animIDVelocityZ, speedRatio, k_AnimDampingTime, Runner.DeltaTime);
+            
+            // [Fix]: m_animIDAnimSpeed는 방향(-1, 1)에 속도 비율을 곱하여 최종 배속을 결정합니다.
+            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed * (speedRatio > 0.1f ? speedRatio : 1.0f));
+            
+            m_animator.SetFloat(m_animIDVelocityX, 0f); // 2D 트리를 1D처럼 사용하거나 제거 예정
+            
+            // 디버그 로깅 (블렌드 트리 입력 확인용)
+            // Debug.Log($"[Animator] Speed: {speed:F2}, NormalizedVZ: {speed / m_moveSpeed:F2}");
         }
         #endregion
 
@@ -282,7 +357,7 @@ namespace GW_Devpirot.Player
             CurrentGravity = currentGravity;
             HandleCrouch(data);
 
-            float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
+            float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
             if (data.Move == Vector2.zero) targetSpeed = 0.0f;
 
@@ -329,21 +404,32 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 웅크리기 입력을 처리하고 콜라이더 높이를 조절합니다.
+        /// [C] 키를 누를 때마다 상태가 반전(Toggle)됩니다.
         /// </summary>
         private void HandleCrouch(NetworkInputData data)
         {
-            bool wantsToCrouch = data.Buttons.IsSet(MyButtons.Crouch);
-            
-            if (IsCrouching && !wantsToCrouch)
+            // 웅크리기 키가 눌렸을 때 토글 처리
+            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Crouch))
             {
-                if (!CanStandUp())
+                if (IsCrouching)
                 {
-                    wantsToCrouch = true;
+                    // 일어서려고 할 때 머리 위 공간 확인
+                    if (CanStandUp())
+                    {
+                        IsCrouching = false;
+                    }
+                    else
+                    {
+                        Debug.Log("[Player] 머리 위 공간이 부족하여 일어설 수 없습니다.");
+                    }
+                }
+                else
+                {
+                    IsCrouching = true;
                 }
             }
 
-            IsCrouching = wantsToCrouch;
-
+            // 상태에 따른 캐릭터 컨트롤러 높이 및 중심점 갱신
             var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
             if (m_controller != null)
             {

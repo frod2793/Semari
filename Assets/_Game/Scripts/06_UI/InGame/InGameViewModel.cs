@@ -12,7 +12,6 @@ namespace GW_Devpirot.UI
     /// [기능]: 인게임 UI의 비즈니스 로직을 담당하는 뷰모델 클래스입니다.
     /// [작성자]: 윤승종
     /// [수정 날짜]: 2026-02-11
-    /// [마지막 수정 작성자]: Antigravity
     /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class InGameViewModel : IDisposable

@@ -46,7 +46,6 @@ namespace GW_Devpirot.UI
         /// [기능]: Awake 메서드입니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         /// <summary>
@@ -74,7 +73,6 @@ namespace GW_Devpirot.UI
         /// [기능]: Start 메서드입니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         private void Start()

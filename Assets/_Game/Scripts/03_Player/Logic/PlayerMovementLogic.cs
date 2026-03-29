@@ -34,12 +34,11 @@ public class PlayerMovementLogic
         /// <summary>
         /// [기능]: 상태(질주, 웅크리기 등)를 고려하여 최종 이동 속도를 계산합니다.
         /// </summary>
-        public float CalculateMoveSpeed(float baseSpeed, bool isSprinting, bool isCrouching, float sprintMultiplier = 1.6f, float crouchMultiplier = 0.5f)
+        public float CalculateMoveSpeed(float baseSpeed, float sprintSpeed, bool isSprinting, bool isCrouching, float crouchMultiplier = 0.5f)
         {
-            float speed = baseSpeed;
-            if (isCrouching) speed *= crouchMultiplier;
-            else if (isSprinting) speed *= sprintMultiplier;
-            return speed;
+            if (isCrouching) return baseSpeed * crouchMultiplier;
+            if (isSprinting) return sprintSpeed;
+            return baseSpeed;
         }
 
         /// <summary>

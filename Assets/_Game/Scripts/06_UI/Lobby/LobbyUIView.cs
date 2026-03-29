@@ -90,12 +90,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnNicknameChanged += UpdateNicknameUI;
             m_viewModel.OnLoadingStateChanged += HandleLoadingState;
         }
-
-        private void Awake()
-        {
-            // [Refactor]: VContainer Construct에서 초기화되므로 Awake 로직 제거
-        }
-
+        
         private void Start()
         {
             InitializeButtons();
@@ -124,7 +119,6 @@ namespace GW_Devpirot.UI
         /// [기능]: 버튼 클릭 이벤트를 초기화합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         private void InitializeButtons()
@@ -198,7 +192,6 @@ namespace GW_Devpirot.UI
         /// [기능]: 세션 목록 UI를 업데이트합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-02-11
-        /// [마지막 수정 작성자]: Antigravity
         /// [수정 내용]: README 규칙에 따른 주석 업데이트
         /// </summary>
         private void UpdateSessionListUI(List<SessionInfo> sessions)

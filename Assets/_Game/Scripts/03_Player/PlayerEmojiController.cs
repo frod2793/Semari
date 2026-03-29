@@ -51,7 +51,6 @@ namespace GW_Devpirot.Player
         {
             m_inventory = GetComponent<PlayerInventory>();
             EnsureDependencies();
-            Debug.Log($"[PlayerEmojiController] Spawned: Inventory={(m_inventory != null ? "OK" : "NULL")}, NetManager={(m_networkManagerInjected != null ? "OK" : "NULL")}");
         }
 
         private void EnsureDependencies()
@@ -59,10 +58,6 @@ namespace GW_Devpirot.Player
             if (m_networkManagerInjected == null)
             {
                 m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-                if (m_networkManagerInjected != null)
-                {
-                    Debug.Log("[PlayerEmojiController] NetworkManager 수동 할당 성공 (DI 폴백)");
-                }
             }
         }
 
@@ -72,7 +67,6 @@ namespace GW_Devpirot.Player
             {
                 if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Throw))
                 {
-                    Debug.Log($"[PlayerEmojiController] Throw 버튼 입력 감지 (Authority: {Object.HasStateAuthority})");
                     TryThrowCard(data);
                 }
                 m_prevButtons = data.Buttons;
@@ -92,7 +86,8 @@ namespace GW_Devpirot.Player
 
             if (item.IsEmpty)
             {
-                 Debug.LogWarning("[PlayerEmojiController] 선택된 슬롯이 비어있습니다.");
+                 // [Info]: 슬롯이 비어있을 때는 무음 처리하거나 일반 로그로만 기록합니다.
+                 // Debug.Log("[PlayerEmojiController] 선택된 슬롯이 비어있습니다.");
                  return;
             }
 
@@ -135,20 +130,19 @@ namespace GW_Devpirot.Player
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(card.ID, throwDir, recoveryCount);
-                    Debug.Log($"[PlayerEmojiController] Initializing Projectile: ID={card.ID}, Recovery={recoveryCount}");
                 }
 
                 // [V30]: ItemPickup이 자식 오브젝트(예: world_card)에 있을 수 있으므로 InChildren으로 탐색합니다.
                 var pickup = obj.GetComponentInChildren<ItemPickup>(true);
                 if (pickup != null)
                 {
-                    Debug.Log($"[PlayerEmojiController] Spawn 내부 진입 - ItemPickup 발견. ID 주입 시도: {card.ID}, Recovery: {recoveryCount}");
                     pickup.SetItemID(card.ID);
                     pickup.RecoveryCount = recoveryCount;
                 }
                 else
                 {
-                    Debug.LogError("[PlayerEmojiController] Spawn 내부 진입 - ItemPickup을 찾을 수 없습니다!");
+                    // [Info]: 무음 처리를 원하셨으므로 경고 로그는 주석 처리하거나 제거합니다.
+                    // Debug.LogError("[PlayerEmojiController] Spawn 내부 진입 - ItemPickup을 찾을 수 없습니다!");
                 }
             });
             
@@ -159,7 +153,8 @@ namespace GW_Devpirot.Player
                 rb.AddTorque(Random.insideUnitSphere * 10f, ForceMode.Impulse);
             }
             
-            Debug.Log($"[PlayerEmojiController] '{card.ItemName}'(ID: {card.ID}) 투척 완료.");
+            
+            // Debug.Log($"[PlayerEmojiController] '{card.ItemName}'(ID: {card.ID}) 투척 완료.");
         }
         #endregion
     }

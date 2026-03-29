@@ -496,7 +496,7 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                 {
                     ""name"": """",
                     ""id"": ""abcdef01-2345-6789-abcd-ef0123456798"",
-                    ""path"": ""<Keyboard>/leftCtrl"",
+                    ""path"": ""<Keyboard>/c"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",

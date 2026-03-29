@@ -111,10 +111,6 @@ namespace GW_Devpirot.Projectiles
             if (m_networkManagerInjected == null)
             {
                 m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-                if (m_networkManagerInjected != null)
-                {
-                    Debug.Log($"[EmojiProjectile] NetworkManager 수동 할당 성공 (DI 폴백) - Object: {gameObject.name}");
-                }
             }
         }
         #endregion
@@ -127,7 +123,6 @@ namespace GW_Devpirot.Projectiles
         /// <param name="forward">투사체의 초기 투척 방향</param>
         public void Initialize(int itemID, Vector3 forward, int recoveryCount)
         {
-            Debug.Log($"[EmojiProjectile] Initialize() 호출됨: ID={itemID}, forward={forward}, recovery={recoveryCount}");
             CardItemID = itemID;
             InitialForward = forward;
             RecoveryCount = recoveryCount;
@@ -138,7 +133,6 @@ namespace GW_Devpirot.Projectiles
             {
                 pickup.SetItemID(itemID);
                 pickup.RecoveryCount = recoveryCount;
-                Debug.Log($"[EmojiProjectile] Initialize() 중 ItemPickup 데이터 즉시 주입: ID={itemID}, Recovery={recoveryCount}");
             }
             else
             {
@@ -252,8 +246,6 @@ namespace GW_Devpirot.Projectiles
                 Runner.Despawn(Object);
                 return;
             }
-
-            Debug.Log($"[EmojiProjectile] 충돌 감지! 대상: {collision.gameObject.name} (Layer: {collision.gameObject.layer})");
 
             // 위치 및 회전 보정 (v28: 메서드 추출)
              AdjustAlignmentToSurface(collision);
@@ -405,7 +397,6 @@ namespace GW_Devpirot.Projectiles
             if (projDirection != Vector3.zero)
             {
                 transform.rotation = Quaternion.LookRotation(projDirection, upVector);
-                Debug.Log($"[EmojiProjectile] 표면 정렬 적용 완료: Normal={surfaceNormal}, Rot={transform.rotation.eulerAngles}");
             }
 
             // 부모 설정 (움직이는 물체 대응)
@@ -454,7 +445,6 @@ namespace GW_Devpirot.Projectiles
             if (collision.rigidbody != null)
             {
                 transform.SetParent(collision.transform, true);
-                Debug.Log($"[EmojiProjectile] 부모 설정 완료: {collision.gameObject.name}");
             }
             else
             {
@@ -529,7 +519,6 @@ namespace GW_Devpirot.Projectiles
             decalComp.projectionDirection = DecalCollider.Runtime.ProjectionDirection.Forward;
 
             // [Request]: 데칼 콜라이더 리빌드 및 모서리 보정 (Collider Safety 포함)
-            Debug.Log($"[EmojiProjectile] 2단계: 데칼 리빌드 및 모서리 보정 시퀀스 시작... (ID: {CardItemID})");
             
             // 자신의 콜라이더를 끄고 작업하여 레이캐스트 간섭을 방지합니다.
             Collider[] myColliders = GetComponentsInChildren<Collider>(true);
@@ -546,10 +535,8 @@ namespace GW_Devpirot.Projectiles
 
                 // 2. 모서리 굽힘(Bending) 보정 로직
                 // [V4.1]: 이분법(Bisection) 기반의 신규 로테이션 계산 API 사용 (위치 보정 Offset 포함)
-                Debug.Log($"[EmojiProjectile] 모서리 인식 사후 검사 시작... (Pos: {StuckPosition}, Fwd: {-StuckNormal}, Mask: {decalComp.wrapMask.value})");
                 if (decalComp.TryGetEdgeBendingInfo(StuckPosition, -StuckNormal, out Quaternion bendRot, out Vector3 positionOffset))
                 {
-                    Debug.Log($"<color=yellow>[EmojiProjectile] 모서리 감지 및 굽힘 보정 적용:</color> 회전={bendRot.eulerAngles}, 보정={positionOffset} (ID: {CardItemID})");
                     
                     if (m_decalGraphic != null)
                     {
@@ -573,14 +560,11 @@ namespace GW_Devpirot.Projectiles
                 // 콜라이더 상태 복구
                 for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = colliderStates[i];
             }
-            
-            Debug.Log($"[EmojiProjectile] 2단계 시퀀스 종료. (ID: {CardItemID})");
 
             // [Request]: 최적화 및 간섭 방지를 위해 원본 스프라이트 렌더러 비활성화
             if (m_decalSpriteRenderer != null) 
             {
                 m_decalSpriteRenderer.enabled = false;
-                Debug.Log($"[EmojiProjectile] 3단계: 스프라이트 렌더러 비활성화 (최적화). 부착 시퀀스 완료.");
             }
 
             // [Final Verification]: 부착 완료 1초 후 지연 로그 출력 (네트워크 동기화 대기)
@@ -595,8 +579,6 @@ namespace GW_Devpirot.Projectiles
             await UniTask.Delay(1000); // 1000ms (1초) 대기
             
             if (this == null || gameObject == null) return;
-            
-            Debug.Log($"[EmojiProjectile] 최종 검증 (1초 지연) -> 부모회전: {transform.rotation.eulerAngles}, 데칼로컬회전: {m_decalGraphic.transform.localRotation.eulerAngles}, 부착상태: {IsStuck}, 물리상태: {m_rb != null && m_rb.isKinematic}");
         }
 
         // GetBestProjectionDirection 제거 (V31에서 로컬 Forward 고정 방식으로 변경됨)
@@ -641,7 +623,6 @@ namespace GW_Devpirot.Projectiles
                     {
                         pickup.SetItemID(CardItemID);
                         pickup.RecoveryCount = RecoveryCount;
-                        Debug.Log($"[EmojiProjectile] SetStuckState(true) 데이터 재주입: ID={CardItemID}, Recovery={RecoveryCount}, PickupName={pickup.gameObject.name}");
                     }
                     else if (pickup == null)
                     {
