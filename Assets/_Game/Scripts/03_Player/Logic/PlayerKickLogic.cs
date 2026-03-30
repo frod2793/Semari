@@ -11,29 +11,34 @@ namespace GW_Devpirot.Player
     {
         #region 내부 필드
         private readonly LayerMask m_kickLayer;
-        
-        // 발차기 범위 설정
+
+        // 발차기 설정 (생성 시 주입됨)
+        private readonly float m_normalPushForce;
+        private readonly float m_strongPushForce;
+        private readonly float m_normalDamage;
+        private readonly float m_strongDamage;
+
+        // 발차기 범위 설정 (필요 시 주입 가능하도록 확장성 유지)
         private const float k_KickRadius = 1.0f;
         private const float k_KickDistance = 1.5f;
         
         // 쿨다운 설정
         private float m_lastKickTime;
         private const float k_KickCooldown = 0.5f;
-
-        // 밀어내기 힘
-        private const float k_NormalPushForce = 500f;
-        private const float k_StrongPushForce = 1000f;
         #endregion
 
         #region 초기화
         /// <summary>
-        /// [기능]: 생성자를 통해 발차기에 영향을 받을 레이어를 주입받습니다.
+        /// [기능]: 생성자를 통해 발차기에 영향을 받을 레이어와 물리 수치를 주입받습니다.
         /// </summary>
-        /// <param name="kickLayer">밀어낼 수 있는 레이어 마스크</param>
-        public PlayerKickLogic(LayerMask kickLayer)
+        public PlayerKickLogic(LayerMask kickLayer, float normalForce, float strongForce, float normalDamage, float strongDamage)
         {
             m_kickLayer = kickLayer;
-            m_lastKickTime = -k_KickCooldown; // 즉시 발차기 가능하도록 초기화
+            m_normalPushForce = normalForce;
+            m_strongPushForce = strongForce;
+            m_normalDamage = normalDamage;
+            m_strongDamage = strongDamage;
+            m_lastKickTime = -k_KickCooldown; 
         }
         #endregion
 
@@ -49,7 +54,7 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 발차기를 실행하여 범위 내의 물리 객체를 밀어냅니다.
+        /// [기능]: 발차기를 실행하여 범위 내의 물리 객체를 밀어내거나 파괴 가능한 오브젝트에 피해를 입힙니다.
         /// </summary>
         /// <param name="origin">발차기 시작 위치 (보통 플레이어의 가슴 높이)</param>
         /// <param name="direction">발차기 방향</param>
@@ -65,10 +70,11 @@ namespace GW_Devpirot.Player
             // 판정 중심점 계산
             Vector3 hitCenter = origin + direction * k_KickDistance;
             
-            // 힘 결정
-            float appliedForce = isStrongKick ? k_StrongPushForce : k_NormalPushForce;
+            // 힘 및 피해량 결정 (주입된 값 사용)
+            float appliedForce = isStrongKick ? m_strongPushForce : m_normalPushForce;
+            float damageAmount = isStrongKick ? m_strongDamage : m_normalDamage;
 
-            // 오버랩 구체를 위한 배열 (가비지 최소화를 위해 정적 배열 사용을 권장하지만, 임시 구현)
+            // 오버랩 구체를 위한 배열
             Collider[] hits = new Collider[10];
             int hitCount = runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, hits, m_kickLayer, QueryTriggerInteraction.Ignore);
 
@@ -77,24 +83,29 @@ namespace GW_Devpirot.Player
                 Collider hit = hits[i];
                 
                 // 자기 자신은 제외
-                if (hit != null && hit.transform.root == playerTransform.root) continue;
+                if (hit == null || hit.transform.root == playerTransform.root) continue;
 
-                if (hit != null)
+                // 1. 물리적 충격 적용 (Rigidbody)
+                Rigidbody rb = hit.attachedRigidbody;
+                if (rb != null && !rb.isKinematic)
                 {
-                    Rigidbody rb = hit.attachedRigidbody;
-                    if (rb != null && !rb.isKinematic)
-                    {
-                        // 수평 방향으로만 힘 적용
-                        Vector3 pushDirection = direction;
-                        pushDirection.y = 0; // 수직 힘 제거
-                        pushDirection.Normalize();
+                    // 수평 방향으로만 힘 적용
+                    Vector3 pushDirection = direction;
+                    pushDirection.y = 0; 
+                    pushDirection.Normalize();
 
-                        // 약간의 띄우는 힘 추가 (원한다면)
-                        pushDirection += Vector3.up * 0.2f;
+                    // 약간의 띄우는 힘 추가
+                    pushDirection += Vector3.up * 0.2f;
 
-                        // 힘 적용
-                        rb.AddForce(pushDirection * appliedForce, ForceMode.Impulse);
-                    }
+                    // 힘 적용 (질량 고려)
+                    rb.AddForce(pushDirection * appliedForce, ForceMode.Impulse);
+                }
+
+                // 2. 파괴 가능한 오브젝트 처리 (IDestructible)
+                IDestructible destructible = hit.GetComponentInParent<IDestructible>();
+                if (destructible != null)
+                {
+                    destructible.OnDamage(damageAmount, hit.ClosestPoint(hitCenter), direction);
                 }
             }
         }

@@ -51,8 +51,11 @@ namespace GW_Devpirot.Player
         [SerializeField] private NetworkCharacterBridge m_networkBridge;
 
         [Header("발차기 설정")]
-        [Tooltip("[설명]: 발차기로 밀어낼 수 있는 레이어입니다.")]
         [SerializeField] private LayerMask m_kickLayer;
+        [SerializeField] private float m_kickNormalForce = 5.0f;
+        [SerializeField] private float m_kickStrongForce = 12.0f;
+        [SerializeField] private float m_kickNormalDamage = 25.0f;
+        [SerializeField] private float m_kickStrongDamage = 50.0f;
         #endregion
 
         #region 내부 필드
@@ -171,7 +174,7 @@ namespace GW_Devpirot.Player
             m_controller = GetComponent<CharacterController>();
             m_animator = GetComponentInChildren<Animator>();
             m_movementLogic = new PlayerMovementLogic();
-            m_kickLogic = new PlayerKickLogic(m_kickLayer);
+            m_kickLogic = new PlayerKickLogic(m_kickLayer, m_kickNormalForce, m_kickStrongForce, m_kickNormalDamage, m_kickStrongDamage);
 
             if (m_networkBridge == null)
             {
