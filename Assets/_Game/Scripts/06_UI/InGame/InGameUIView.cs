@@ -8,16 +8,12 @@ namespace GW_Devpirot.UI
 {
     /// <summary>
     /// [기능]: 인게임 HUD 및 기본 UI 제어를 담당합니다. 
-    /// 기존의 플레이어 리스트 및 일시 정지 로직은 PauseMenuView로 이관되었습니다.
-    /// [작성자]: 윤승종 (Updated by Gemini)
     /// </summary>
     public class InGameUIView : MonoBehaviour
     {
-        #region UI 참조 (Inspector)
+        #region 에디터 설정
         [Header("버튼 및 컨트롤")]
-        [FormerlySerializedAs("m_toggleListButton")]
-        [SerializeField] private Button m_togglePauseButton; // 기존 m_toggleListButton 역할을 수행
-        
+        [SerializeField] private Button m_togglePauseButton;
         [SerializeField] private Button m_settingsButton;
         #endregion
 
@@ -38,7 +34,6 @@ namespace GW_Devpirot.UI
         #region 유니티 생명주기
         private void Start()
         {
-            // 버튼 이벤트 연결
             if (m_togglePauseButton != null) 
                 m_togglePauseButton.onClick.AddListener(OnTogglePauseClicked);
                 
@@ -48,10 +43,14 @@ namespace GW_Devpirot.UI
 
         private void Update()
         {
-            // TAB 키로 일시 정지(플레이어 리스트) 토글 (PC 대응)
-            if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
+            // [설명]: ESC 키로 일시 정지 메뉴 토글 (설정창이 닫혀 있을 때만)
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                OnTogglePauseClicked();
+                bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
+                if (!isSettingsOpen)
+                {
+                    OnTogglePauseClicked();
+                }
             }
         }
 
@@ -68,18 +67,12 @@ namespace GW_Devpirot.UI
         #region 내부 로직
         private void OnTogglePauseClicked()
         {
-            if (m_pauseMenuView != null)
-            {
-                m_pauseMenuView.ToggleMenu();
-            }
+            if (m_pauseMenuView != null) m_pauseMenuView.ToggleMenu();
         }
 
         private void OnSettingsClicked()
         {
-            if (m_settingsView != null)
-            {
-                if (m_settingsView != null) m_settingsView.OpenPanel();
-            }
+            if (m_settingsView != null) m_settingsView.OpenPanel();
         }
         #endregion
     }

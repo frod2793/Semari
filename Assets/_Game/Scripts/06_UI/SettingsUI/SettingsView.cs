@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
 using GW_Devpirot.Systems;
+using UnityEngine.InputSystem;
 using VContainer;
 
 namespace GW_Devpirot.UI
@@ -47,6 +48,10 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
+        #region 프로퍼티 (Properties)
+        public bool IsPanelOpen => m_settingPanel != null ? m_settingPanel.activeSelf : gameObject.activeSelf;
+        #endregion
+
         #region 유니티 생명주기 (Unity Lifecycle)
         private void Awake()
         {
@@ -61,7 +66,7 @@ namespace GW_Devpirot.UI
         private void Update()
         {
             bool isActive = m_settingPanel != null ? m_settingPanel.activeSelf : gameObject.activeSelf;
-            if (isActive && Input.GetKeyDown(KeyCode.Escape))
+            if (isActive && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 ClosePanel();
             }
@@ -232,9 +237,9 @@ namespace GW_Devpirot.UI
             {
                 bool otherPanelOpen = false;
 
-                // 일시 정지 메뉴 및 플레이어 리스트 확인 (통합됨)
-                var pauseMenu = Object.FindFirstObjectByType<PauseMenuView>();
-                if (pauseMenu != null && pauseMenu.gameObject.activeInHierarchy)
+                // 일시 정지 메뉴가 열려 있는지 프로퍼티로 확인
+                var pauseMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuView>();
+                if (pauseMenu != null && pauseMenu.IsPanelOpen)
                 {
                     otherPanelOpen = true;
                 }

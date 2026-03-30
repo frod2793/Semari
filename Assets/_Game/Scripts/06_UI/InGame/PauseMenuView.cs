@@ -8,8 +8,7 @@ using VContainer;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 일시 정지 메뉴 UI를 관리하며, 플레이어 리스트 표시 및 사용자 입력을 처리합니다.
-    /// [작성자]: 윤승종 (Updated by Gemini)
+    /// [기능]: 일시 정지 메뉴 UI를 관리하며, 플레이어 리스트 및 사용자 입력을 처리합니다.
     /// </summary>
     public class PauseMenuView : MonoBehaviour
     {
@@ -36,7 +35,14 @@ namespace GW_Devpirot.UI
         private bool m_isInitialized = false;
         #endregion
 
-        #region 초기화 및 바인딩 (DI)
+        #region 프로퍼티
+        /// <summary>
+        /// [설명]: 현재 퍼즈 패널이 활성화되어 있는지 여부를 반환합니다.
+        /// </summary>
+        public bool IsPanelOpen => m_pausePanel != null && m_pausePanel.activeSelf;
+        #endregion
+
+        #region 초기화 (DI)
         [Inject]
         public void Construct(PauseMenuViewModel viewModel, SettingsView settingsView)
         {
@@ -51,21 +57,6 @@ namespace GW_Devpirot.UI
             if (m_viewModel != null) Initialize(m_viewModel);
         }
 
-        private void Update()
-        {
-            // PC ESC 키 입력 처리
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                // 설정창이 열려 있으면 설정창이 먼저 닫힘 (SettingsView에서 처리)
-                bool isSettingsOpen = m_settingsView != null && m_settingsView.gameObject.activeInHierarchy;
-                
-                if (!isSettingsOpen)
-                {
-                    m_viewModel.TogglePause();
-                }
-            }
-        }
-
         private void OnDestroy()
         {
             UnbindViewModel();
@@ -73,9 +64,6 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 공개 메서드
-        /// <summary>
-        /// [기능]: 외부(예: 모바일 버튼)에서 메뉴를 토글하기 위한 인터페이스입니다.
-        /// </summary>
         public void ToggleMenu()
         {
             if (m_viewModel != null) m_viewModel.TogglePause();
@@ -94,7 +82,6 @@ namespace GW_Devpirot.UI
         private void BindViewModel()
         {
             if (m_viewModel == null) return;
-
             m_viewModel.OnPauseStateChanged += UpdateUIState;
             m_viewModel.OnPlayerListUpdated += RefreshPlayerListUI;
 
@@ -111,36 +98,45 @@ namespace GW_Devpirot.UI
                 m_viewModel.OnPlayerListUpdated -= RefreshPlayerListUI;
                 m_viewModel.Dispose();
             }
-
-            if (m_resumeButton != null) m_resumeButton.onClick.RemoveAllListeners();
-            if (m_settingsButton != null) m_settingsButton.onClick.RemoveAllListeners();
-            if (m_quitButton != null) m_quitButton.onClick.RemoveAllListeners();
         }
 
         private void OnResumeButtonClicked() => m_viewModel.Resume();
-
-        private void OnSettingsButtonClicked()
-        {
-            if (m_settingsView != null) m_settingsView.OpenPanel();
-        }
-
+        private void OnSettingsButtonClicked() => m_settingsView?.OpenPanel();
         private void OnQuitButtonClicked() => m_viewModel.QuitGame();
 
         private void UpdateUIState(bool isPaused)
         {
-            if (m_pausePanel != null)
+            if (m_pausePanel == null) return;
+
+            m_pausePanel.SetActive(isPaused);
+
+            if (isPaused)
             {
-                m_pausePanel.SetActive(isPaused);
-                if (isPaused) RefreshPlayerListUI();
+                RefreshPlayerListUI();
+                
+                // [설명]: 마우스 포인터 활성화 및 조작 모드 변경
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+
+                // [설명]: 버튼 강제 포커싱 (UI 조작 환경 확보)
+                if (m_resumeButton != null) m_resumeButton.Select();
+            }
+            else
+            {
+                // [설명]: 퍼즈 창이 닫힐 때 설정창이 열려 있지 않다면 다시 마우스 포인터 비활성화
+                bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
+                if (!isSettingsOpen)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
             }
         }
 
-        #region 플레이어 리스트 업데이트
         private void RefreshPlayerListUI()
         {
             if (m_playerListContent == null || m_playerListItemPrefab == null || m_viewModel == null) return;
 
-            // 제거된 플레이어 정리
             var playersInModel = new HashSet<PlayerRef>();
             foreach (var info in m_viewModel.PlayerList) playersInModel.Add(info.PlayerRef);
 
@@ -159,7 +155,6 @@ namespace GW_Devpirot.UI
                 }
             }
 
-            // 플레이어 추가 및 업데이트
             foreach (var info in m_viewModel.PlayerList)
             {
                 if (!m_playerListEntries.ContainsKey(info.PlayerRef))
@@ -167,7 +162,6 @@ namespace GW_Devpirot.UI
                     GameObject entry = Instantiate(m_playerListItemPrefab, m_playerListContent);
                     m_playerListEntries.Add(info.PlayerRef, entry);
                 }
-
                 UpdateEntryText(info, m_playerListEntries[info.PlayerRef]);
             }
         }
@@ -175,22 +169,10 @@ namespace GW_Devpirot.UI
         private void UpdateEntryText(InGamePlayerInfo info, GameObject entry)
         {
             if (entry == null) return;
-
-            string displayName = info.Nickname;
-            if (info.IsLocal) displayName += " (You)";
-
+            string displayName = info.Nickname + (info.IsLocal ? " (You)" : "");
             var tmpText = entry.GetComponentInChildren<TMP_Text>();
-            if (tmpText != null)
-            {
-                tmpText.text = displayName;
-            }
-            else
-            {
-                var legacyText = entry.GetComponentInChildren<Text>();
-                if (legacyText != null) legacyText.text = displayName;
-            }
+            if (tmpText != null) tmpText.text = displayName;
         }
-        #endregion
         #endregion
     }
 }
