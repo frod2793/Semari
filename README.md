@@ -125,4 +125,3 @@ public class WaitingRoomUI : MonoBehaviour
     *   `[Feat] 로비 UI 구현`
     *   `[Fix] 네트워크 연결 오류 수정`
     *   `[Refactor] 플레이어 이동 로직 최적화`
-    *   `[Docs] README 업데이트`

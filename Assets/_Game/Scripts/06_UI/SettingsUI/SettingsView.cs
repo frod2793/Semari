@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-
+using System.Collections.Generic;
 using GW_Devpirot.Systems;
 using VContainer;
 
@@ -10,16 +10,27 @@ namespace GW_Devpirot.UI
     /// <summary>
     /// [기능]: 게임 설정을 표시하고 플레이어의 입력을 ViewModel로 전달하는 View 클래스입니다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-02-11
-    /// [수정 내용]: README 규칙에 따른 주석 및 리전 정리
     /// </summary>
     public class SettingsView : MonoBehaviour
     {
         #region UI 참조 (Inspector)
+        [Header("Common")]
+        [SerializeField] private GameObject m_settingPanel;
+        [SerializeField] private Button m_closeButton;
+
+        [Header("General")]
         [SerializeField] private Slider m_sensitivitySlider;
         [SerializeField] private TextMeshProUGUI m_sensitivityValueText;
-        [SerializeField] private Button m_closeButton;
-        [SerializeField] private GameObject m_settingPanel;
+
+        [Header("Audio")]
+        [SerializeField] private Slider m_masterVolumeSlider;
+        [SerializeField] private Slider m_bgmVolumeSlider;
+        [SerializeField] private Slider m_sfxVolumeSlider;
+
+        [Header("Graphics")]
+        [SerializeField] private TMP_Dropdown m_resolutionDropdown;
+        [SerializeField] private TMP_Dropdown m_qualityDropdown;
+        [SerializeField] private Toggle m_fullScreenToggle;
         #endregion
 
         #region 내부 필드 (Private Fields)
@@ -29,10 +40,6 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화 및 바인딩 (DI)
-        /// <summary>
-        /// [기능]: 의존성을 주입합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         [Inject]
         public void Construct(GameSettingsManager settingsManager)
         {
@@ -43,8 +50,6 @@ namespace GW_Devpirot.UI
         #region 유니티 생명주기 (Unity Lifecycle)
         private void Awake()
         {
-            InitializeReferences();
-            // 자가 초기화 (인스펙터 등에서 별도 초기화되지 않았을 경우)
             if (!m_isInitialized && m_settingsManager != null)
             {
                 var logic = new SettingsLogic(m_settingsManager);
@@ -55,7 +60,6 @@ namespace GW_Devpirot.UI
 
         private void Update()
         {
-            // ESC 키로 닫기
             bool isActive = m_settingPanel != null ? m_settingPanel.activeSelf : gameObject.activeSelf;
             if (isActive && Input.GetKeyDown(KeyCode.Escape))
             {
@@ -65,29 +69,11 @@ namespace GW_Devpirot.UI
 
         private void OnDestroy()
         {
-            if (m_isInitialized && m_viewModel != null)
-            {
-                m_viewModel.OnSensitivityChanged -= UpdateSliderValue;
-                m_viewModel.OnPanelStateChanged -= UpdatePanelVisibility;
-            }
-            
-            if (m_sensitivitySlider != null)
-            {
-                m_sensitivitySlider.onValueChanged.RemoveListener(OnSensitivityChanged);
-            }
-            
-            if (m_closeButton != null)
-            {
-                m_closeButton.onClick.RemoveListener(OnCloseButtonClicked);
-            }
+            UnbindViewModel();
         }
         #endregion
 
         #region 공개 메서드 (Public Methods)
-        /// <summary>
-        /// [기능]: 설정 패널을 엽니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void OpenPanel()
         {
             if (!m_isInitialized && m_settingsManager != null)
@@ -97,83 +83,130 @@ namespace GW_Devpirot.UI
                 Initialize(vm);
             }
 
-            if (m_settingPanel != null)
-            {
-                m_settingPanel.SetActive(true);
-            }
-            // 스크립트가 실행되려면 GameObject가 활성화되어 있어야 함 (기존 로직 유지)
+            if (m_settingPanel != null) m_settingPanel.SetActive(true);
             if (!gameObject.activeSelf) gameObject.SetActive(true);
             
             m_viewModel?.OpenPanel();
         }
 
-        /// <summary>
-        /// [기능]: 설정 패널을 닫습니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void ClosePanel()
         {
             m_viewModel?.ClosePanel();
         }
 
-        /// <summary>
-        /// [기능]: ViewModel을 초기화하고 이벤트를 바인딩합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void Initialize(SettingsViewModel viewModel)
         {
+            if (m_isInitialized) UnbindViewModel();
+
             m_viewModel = viewModel;
-            
-            // UI 데이터 바인딩
-            m_viewModel.OnSensitivityChanged += UpdateSliderValue;
-            m_viewModel.OnPanelStateChanged += UpdatePanelVisibility;
-            
-            // 이벤트 리스너 등록
-            if (m_sensitivitySlider != null)
-            {
-                m_sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
-            }
-            
-            if (m_closeButton != null)
-            {
-                m_closeButton.onClick.AddListener(OnCloseButtonClicked);
-            }
-            
-            // 초기 상태 설정
-            UpdateSliderValue(m_viewModel.Sensitivity);
-            UpdatePanelVisibility(m_viewModel.IsPanelOpen);
+            BindViewModel();
+            SetupInitialUI();
             
             m_isInitialized = true;
         }
         #endregion
 
         #region 내부 메서드 (Private Methods)
-        private void InitializeReferences()
+        private void BindViewModel()
         {
-            if (m_sensitivitySlider == null) m_sensitivitySlider = GetComponentInChildren<Slider>();
-            if (m_sensitivityValueText == null) m_sensitivityValueText = GetComponentInChildren<TextMeshProUGUI>();
-            if (m_closeButton == null) m_closeButton = GetComponentInChildren<Button>();
+            m_viewModel.OnSensitivityChanged += UpdateSensitivityUI;
+            m_viewModel.OnAudioSettingsChanged += UpdateAudioUI;
+            m_viewModel.OnGraphicsSettingsChanged += UpdateGraphicsUI;
+            m_viewModel.OnPanelStateChanged += UpdatePanelVisibility;
+
+            if (m_sensitivitySlider != null) m_sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
+            if (m_masterVolumeSlider != null) m_masterVolumeSlider.onValueChanged.AddListener(_ => OnAudioVolumeChanged());
+            if (m_bgmVolumeSlider != null) m_bgmVolumeSlider.onValueChanged.AddListener(_ => OnAudioVolumeChanged());
+            if (m_sfxVolumeSlider != null) m_sfxVolumeSlider.onValueChanged.AddListener(_ => OnAudioVolumeChanged());
+            
+            if (m_resolutionDropdown != null) m_resolutionDropdown.onValueChanged.AddListener(_ => OnGraphicsChanged());
+            if (m_qualityDropdown != null) m_qualityDropdown.onValueChanged.AddListener(_ => OnGraphicsChanged());
+            if (m_fullScreenToggle != null) m_fullScreenToggle.onValueChanged.AddListener(_ => OnGraphicsChanged());
+
+            if (m_closeButton != null) m_closeButton.onClick.AddListener(OnCloseButtonClicked);
         }
 
-        private void OnSensitivityChanged(float value)
+        private void UnbindViewModel()
         {
-            m_viewModel.SetSensitivity(value);
-            UpdateValueText(value);
+            if (m_viewModel != null)
+            {
+                m_viewModel.OnSensitivityChanged -= UpdateSensitivityUI;
+                m_viewModel.OnAudioSettingsChanged -= UpdateAudioUI;
+                m_viewModel.OnGraphicsSettingsChanged -= UpdateGraphicsUI;
+                m_viewModel.OnPanelStateChanged -= UpdatePanelVisibility;
+                m_viewModel.Dispose();
+            }
+
+            if (m_sensitivitySlider != null) m_sensitivitySlider.onValueChanged.RemoveAllListeners();
+            if (m_masterVolumeSlider != null) m_masterVolumeSlider.onValueChanged.RemoveAllListeners();
+            if (m_bgmVolumeSlider != null) m_bgmVolumeSlider.onValueChanged.RemoveAllListeners();
+            if (m_sfxVolumeSlider != null) m_sfxVolumeSlider.onValueChanged.RemoveAllListeners();
+            if (m_resolutionDropdown != null) m_resolutionDropdown.onValueChanged.RemoveAllListeners();
+            if (m_qualityDropdown != null) m_qualityDropdown.onValueChanged.RemoveAllListeners();
+            if (m_fullScreenToggle != null) m_fullScreenToggle.onValueChanged.RemoveAllListeners();
+            if (m_closeButton != null) m_closeButton.onClick.RemoveAllListeners();
         }
 
-        private void OnCloseButtonClicked()
+        private void SetupInitialUI()
         {
-            ClosePanel();
+            // Resolution Dropdown Setup
+            if (m_resolutionDropdown != null)
+            {
+                m_resolutionDropdown.ClearOptions();
+                List<string> options = new List<string>();
+                foreach (var res in Screen.resolutions)
+                {
+                    options.Add($"{res.width} x {res.height}");
+                }
+                m_resolutionDropdown.AddOptions(options);
+            }
+
+            UpdateSensitivityUI(m_viewModel.Sensitivity);
+            UpdateAudioUI(m_viewModel.Audio.MasterVolume, m_viewModel.Audio.BGMVolume, m_viewModel.Audio.SFXVolume);
+            UpdateGraphicsUI(m_viewModel.Graphics.ResolutionIndex, m_viewModel.Graphics.QualityIndex, m_viewModel.Graphics.IsFullScreen);
+            UpdatePanelVisibility(m_viewModel.IsPanelOpen);
         }
 
-        private void UpdateSliderValue(float value)
+        private void OnSensitivityChanged(float value) => m_viewModel.SetSensitivity(value);
+
+        private void OnAudioVolumeChanged()
+        {
+            m_viewModel.SetAudioVolume(
+                m_masterVolumeSlider ? m_masterVolumeSlider.value : 1f,
+                m_bgmVolumeSlider ? m_bgmVolumeSlider.value : 1f,
+                m_sfxVolumeSlider ? m_sfxVolumeSlider.value : 1f
+            );
+        }
+
+        private void OnGraphicsChanged()
+        {
+            m_viewModel.SetGraphics(
+                m_resolutionDropdown ? m_resolutionDropdown.value : 0,
+                m_qualityDropdown ? m_qualityDropdown.value : 0,
+                m_fullScreenToggle ? m_fullScreenToggle.isOn : true
+            );
+        }
+
+        private void OnCloseButtonClicked() => ClosePanel();
+
+        private void UpdateSensitivityUI(float value)
         {
             if (m_sensitivitySlider != null) m_sensitivitySlider.value = value;
+            if (m_sensitivityValueText != null) m_sensitivityValueText.text = value.ToString("F2");
         }
 
-        private void UpdateValueText(float value)
+        private void UpdateAudioUI(float master, float bgm, float sfx)
         {
-            if (m_sensitivityValueText != null) m_sensitivityValueText.text = value.ToString("F2");
+            if (m_masterVolumeSlider != null) m_masterVolumeSlider.value = master;
+            if (m_bgmVolumeSlider != null) m_bgmVolumeSlider.value = bgm;
+            if (m_sfxVolumeSlider != null) m_sfxVolumeSlider.value = sfx;
+        }
+
+        private void UpdateGraphicsUI(int res, int quality, bool full)
+        {
+            if (m_resolutionDropdown != null) m_resolutionDropdown.value = res;
+            if (m_qualityDropdown != null) m_qualityDropdown.value = quality;
+            if (m_fullScreenToggle != null) m_fullScreenToggle.isOn = full;
         }
 
         private void UpdatePanelVisibility(bool isVisible)
@@ -183,7 +216,6 @@ namespace GW_Devpirot.UI
             
             if (isVisible)
             {
-                UpdateSliderValue(m_viewModel.Sensitivity);
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
@@ -195,15 +227,16 @@ namespace GW_Devpirot.UI
 
         private void RestoreCursorState()
         {
+            // 로비(빌드 인덱스 0)가 아닌 경우에만 커서 잠금 처리
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0)
             {
                 bool otherPanelOpen = false;
-                var inGameUI = FindFirstObjectByType<InGameUIView>();
 
-                if (inGameUI != null)
+                // 일시 정지 메뉴 및 플레이어 리스트 확인 (통합됨)
+                var pauseMenu = Object.FindFirstObjectByType<PauseMenuView>();
+                if (pauseMenu != null && pauseMenu.gameObject.activeInHierarchy)
                 {
-                    // ViewModel이 아직 초기화되지 않았을 경우를 대비한 안전한 접근
-                    otherPanelOpen = inGameUI.IsPlayerListActive();
+                    otherPanelOpen = true;
                 }
 
                 if (!otherPanelOpen)

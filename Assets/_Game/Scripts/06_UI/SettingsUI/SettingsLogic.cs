@@ -1,4 +1,7 @@
 using GW_Devpirot.Systems; 
+using UnityEngine;
+using UnityEngine.InputSystem;
+using System;
 
 namespace GW_Devpirot.UI  
 {    
@@ -10,7 +13,6 @@ namespace GW_Devpirot.UI
     {        
         #region 내부 필드 (Private Fields)        
         private readonly GameSettingsManager m_settingsManager;        
-        private float m_currentSensitivity;        
         #endregion         
       
         #region 초기화 (Initialization)        
@@ -23,65 +25,102 @@ namespace GW_Devpirot.UI
         public SettingsLogic(GameSettingsManager settingsManager)        
         {            
             m_settingsManager = settingsManager;            
-            m_currentSensitivity = m_settingsManager.MouseSensitivity;        
         }        
         #endregion         
       
+        #region 공개 이벤트
+        public event Action<float> OnSensitivityChanged;
+        public event Action<float, float, float> OnAudioSettingsChanged;
+        public event Action<int, int, bool> OnGraphicsSettingsChanged;
+        public event Action<bool> OnPanelStateChanged;
+        #endregion
+
+        #region 프로퍼티
+        public float Sensitivity => m_settingsManager.MouseSensitivity;
+        public AudioSettingsDTO Audio => m_settingsManager.Audio;
+        public GraphicsSettingsDTO Graphics => m_settingsManager.Graphics;
+        #endregion
+
         #region 공개 메서드 (Public Methods)        
-        /// <summary>
-        /// 마우스 감도 변경 이벤트
-        /// [작성자]: 윤승종
-        /// [기능]: 마우스 감도가 변경되었을 때 호출되는 이벤트
-        /// </summary>
-        public event System.Action<float> OnSensitivityChanged;        
-        
-        /// <summary>
-        /// 설정 패널 상태 변경 이벤트
-        /// [작성자]: 윤승종
-        /// [기능]: 설정 패널이 열렸거나 닫혔을 때 호출되는 이벤트
-        /// </summary>
-        public event System.Action<bool> OnPanelStateChanged;        
-        
-        /// <summary>
-        /// 현재 마우스 감도 값
-        /// [작성자]: 윤승종
-        /// [기능]: 현재 설정된 마우스 감도 값을 반환
-        /// </summary>
-        public float Sensitivity => m_currentSensitivity;         
-        
-        /// <summary>
-        /// 마우스 감도 설정
-        /// [작성자]: 윤승종
-        /// [기능]: 마우스 감도를 설정하고 변경 이벤트를 발생시킴
-        /// [파라미터]: value - 설정할 마우스 감도 값
-        /// </summary>
-        /// <param name="value">설정할 마우스 감도</param>
         public void SetSensitivity(float value)        
         {            
-            m_currentSensitivity = value;            
-            m_settingsManager.MouseSensitivity = value;            
+            m_settingsManager.MouseSensitivity = value;
+            m_settingsManager.SaveSettings();
             OnSensitivityChanged?.Invoke(value);        
         }         
-        
-        /// <summary>
-        /// 설정 패널 열기
-        /// [작성자]: 윤승종
-        /// [기능]: 설정 패널을 열고 상태 변경 이벤트를 발생시킴
-        /// </summary>
+
+        public void SetAudioVolume(float master, float bgm, float sfx)
+        {
+            var audio = m_settingsManager.Audio;
+            audio.MasterVolume = master;
+            audio.BGMVolume = bgm;
+            audio.SFXVolume = sfx;
+            
+            // 실제 볼륨 적용 로직 (AudioMixer 등) - 여기서는 데이터만 갱신
+            m_settingsManager.SaveSettings();
+            OnAudioSettingsChanged?.Invoke(master, bgm, sfx);
+        }
+
+        public void SetGraphics(int resIndex, int qualityIndex, bool isFull)
+        {
+            var graphics = m_settingsManager.Graphics;
+            graphics.ResolutionIndex = resIndex;
+            graphics.QualityIndex = qualityIndex;
+            graphics.IsFullScreen = isFull;
+
+            // 실제 그래픽 적용
+            QualitySettings.SetQualityLevel(qualityIndex);
+            Screen.fullScreen = isFull;
+            
+            m_settingsManager.SaveSettings();
+            OnGraphicsSettingsChanged?.Invoke(resIndex, qualityIndex, isFull);
+        }
+
         public void OpenPanel()        
         {            
             OnPanelStateChanged?.Invoke(true);        
         }         
         
-        /// <summary>
-        /// 설정 패널 닫기
-        /// [작성자]: 윤승종
-        /// [기능]: 설정 패널을 닫고 상태 변경 이벤트를 발생시킴
-        /// </summary>
         public void ClosePanel()        
         {            
+            m_settingsManager.SaveSettings();
             OnPanelStateChanged?.Invoke(false);        
-        }        
+        }
+
+        /// <summary>
+        /// [기능]: 특정 액션의 키 바인딩을 변경합니다.
+        /// </summary>
+        public void RebindAction(InputAction action, int bindingIndex, Action onComplete)
+        {
+            action.Disable();
+            
+            var operation = action.PerformInteractiveRebinding(bindingIndex)
+                .WithControlsExcluding("Mouse")
+                .OnMatchWaitForAnother(0.1f)
+                .OnComplete(op => 
+                {
+                    op.Dispose();
+                    action.Enable();
+                    UpdateInputBindings(action);
+                    onComplete?.Invoke();
+                })
+                .Start();
+        }
+
+        private void UpdateInputBindings(InputAction action)
+        {
+            var bindings = m_settingsManager.SettingsData.InputBindings;
+            var binding = bindings.Find(b => b.ActionName == action.name);
+            
+            if (binding == null)
+            {
+                binding = new InputBindingDTO { ActionName = action.name };
+                bindings.Add(binding);
+            }
+            
+            binding.BindingPath = action.bindings[0].effectivePath;
+            m_settingsManager.SaveSettings();
+        }
         #endregion     
     } 
 }
