@@ -98,7 +98,13 @@ namespace GW_Devpirot.Systems
         public override void FixedUpdateNetwork()
         {
             if (m_rigidbody == null) return;
-            if (m_physicsManager == null) return;
+            
+            // [Safety]: 의존성 주입이 누락되었을 경우 폴백으로 직접 찾아냅니다.
+            if (m_physicsManager == null)
+            {
+                m_physicsManager = FindFirstObjectByType<GlobalPhysicsManager>();
+                if (m_physicsManager == null) return;
+            }
 
             float finalGravityY;
 

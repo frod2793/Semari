@@ -16,9 +16,8 @@ GameObject:
   - component: {fileID: 7297148514234650017}
   - component: {fileID: 3151927387974833628}
   - component: {fileID: 6495626557239694138}
-  - component: {fileID: 7721088991187929070}
   - component: {fileID: 8504775049877333056}
-  - component: {fileID: 7305773857849304181}
+  - component: {fileID: 1671928198094787895}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -93,7 +92,7 @@ MonoBehaviour:
   m_networkBridge: {fileID: 7297148514234650017}
   m_kickLayer:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 64
   _GravityScale: 0
   _IsCrouching:
     _value: 0
@@ -117,9 +116,8 @@ MonoBehaviour:
   - {fileID: 6506524405771454374}
   - {fileID: 7297148514234650017}
   - {fileID: 6495626557239694138}
-  - {fileID: 7721088991187929070}
   - {fileID: 8504775049877333056}
-  - {fileID: 7305773857849304181}
+  - {fileID: 1671928198094787895}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &3914529464059069781
 MonoBehaviour:
@@ -152,7 +150,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
   m_enableClientAuthority: 1
   m_cameraRoot: {fileID: 8333479356781133658}
-  m_cameraYOffset: 1.6
+  m_cameraYOffset: 1.2
   m_headBone: {fileID: 8333479356781133658}
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedYaw: 0
@@ -207,22 +205,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
   m_inventorySize: 20
   _SelectedSlotIndex: 0
---- !u!114 &7721088991187929070
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8a230d04f28cd5a49a1652acbf3d7825, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteraction
-  m_interactionRange: 3
-  m_interactionLayer:
-    serializedVersion: 2
-    m_Bits: 2
 --- !u!114 &8504775049877333056
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -237,7 +219,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
   m_handTransform: {fileID: 8333479356781133658}
   m_inventory: {fileID: 6495626557239694138}
---- !u!114 &7305773857849304181
+--- !u!114 &1671928198094787895
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -246,14 +228,19 @@ MonoBehaviour:
   m_GameObject: {fileID: 811267475721789371}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f7391c61acc154b9b8b054b1b4fb9a8a, type: 3}
+  m_Script: {fileID: 11500000, guid: 847345553c4cb41889ff3cf1f5c29ea2, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEmojiController
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteractionController
+  m_interactionRange: 2
+  m_interactionLayer:
+    serializedVersion: 2
+    m_Bits: 64
+  m_holdPoint: {fileID: 673067350099084876}
   m_throwForce: 15
   m_throwUpwardForce: 2
   m_cooldown: 0.5
-  m_spawnOffset: {x: 0, y: 1.5, z: 0.5}
-  m_defaultCard: {fileID: 11400000, guid: 9016323ba11a74baf93a12c33c8c6815, type: 2}
+  m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
+  m_defaultCard: {fileID: 0}
 --- !u!1001 &4296080722198833968
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -315,6 +302,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+--- !u!4 &673067350099084876 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3659607457698770300, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+  m_PrefabInstance: {fileID: 4296080722198833968}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7770569775362459920 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5784911851671085600, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}

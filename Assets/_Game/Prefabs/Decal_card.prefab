@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 7245716703813039977}
   - component: {fileID: 3883962409771550734}
   - component: {fileID: 7936102512647727617}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Decal_card
   m_TagString: Untagged
   m_Icon: {fileID: 0}

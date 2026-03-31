@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEngine;
 using Fusion;
@@ -91,3 +92,4 @@ namespace GW_Devpirot.Editor
         }
     }
 }
+#endif

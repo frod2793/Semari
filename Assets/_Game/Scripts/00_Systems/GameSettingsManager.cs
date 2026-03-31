@@ -1,5 +1,7 @@
 using UnityEngine;
 using System;
+using System.IO;
+using Newtonsoft.Json;
 
 namespace GW_Devpirot.Systems
 {
@@ -9,44 +11,92 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public class GameSettingsManager : MonoBehaviour
     {
-#region 내부 필드
-        private const string k_MouseSensitivityKey = "MouseSensitivity";
-        private const float k_DefaultSensitivity = 1.0f;
+        #region 내부 필드
+        private const string k_SettingsFileName = "GameSettings.json";
+        private string m_settingsPath;
 
-        [SerializeField] private float m_mouseSensitivity = k_DefaultSensitivity;
-#endregion
+        private GameSettingsDTO m_settingsData;
+        #endregion
 
-#region 프로퍼티
+        #region 프로퍼티
         public float MouseSensitivity
         {
-            get => m_mouseSensitivity;
+            get => m_settingsData.MouseSensitivity;
             set
             {
-                m_mouseSensitivity = value;
-                PlayerPrefs.SetFloat(k_MouseSensitivityKey, m_mouseSensitivity);
+                m_settingsData.MouseSensitivity = value;
                 OnSettingsChanged?.Invoke();
             }
         }
 
-        public event Action OnSettingsChanged;
-#endregion
+        public AudioSettingsDTO Audio => m_settingsData.Audio;
+        public GraphicsSettingsDTO Graphics => m_settingsData.Graphics;
+        public GameSettingsDTO SettingsData => m_settingsData;
 
-#region 유니티 생명주기
+        public event Action OnSettingsChanged;
+        #endregion
+
+        #region 유니티 생명주기
         private void Awake()
         {
+            m_settingsPath = Path.Combine(Application.persistentDataPath, k_SettingsFileName);
             LoadSettings();
         }
-#endregion
+        #endregion
 
-        private void LoadSettings()
+        #region 공개 메서드
+        /// <summary>
+        /// [기능]: 설정을 로드합니다. 파일이 없으면 기본값을 생성합니다.
+        /// </summary>
+        public void LoadSettings()
         {
-            m_mouseSensitivity = PlayerPrefs.GetFloat(k_MouseSensitivityKey, k_DefaultSensitivity);
+            if (File.Exists(m_settingsPath))
+            {
+                try
+                {
+                    string json = File.ReadAllText(m_settingsPath);
+                    m_settingsData = JsonConvert.DeserializeObject<GameSettingsDTO>(json);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[GameSettingsManager] Failed to load settings: {e.Message}");
+                    m_settingsData = new GameSettingsDTO();
+                }
+            }
+            else
+            {
+                m_settingsData = new GameSettingsDTO();
+                SaveSettings();
+            }
+            
+            OnSettingsChanged?.Invoke();
         }
 
+        /// <summary>
+        /// [기능]: 현재 설정을 JSON 파일로 저장합니다.
+        /// </summary>
         public void SaveSettings()
         {
-            PlayerPrefs.SetFloat(k_MouseSensitivityKey, m_mouseSensitivity);
-            PlayerPrefs.Save();
+            try
+            {
+                string json = JsonConvert.SerializeObject(m_settingsData, Formatting.Indented);
+                File.WriteAllText(m_settingsPath, json);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[GameSettingsManager] Failed to save settings: {e.Message}");
+            }
         }
+
+        /// <summary>
+        /// [기능]: 설정을 기본값으로 초기화합니다.
+        /// </summary>
+        public void ResetSettings()
+        {
+            m_settingsData = new GameSettingsDTO();
+            SaveSettings();
+            OnSettingsChanged?.Invoke();
+        }
+        #endregion
     }
 }

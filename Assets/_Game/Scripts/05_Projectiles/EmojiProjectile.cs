@@ -23,6 +23,12 @@ namespace GW_Devpirot.Projectiles
         [SerializeField, Tooltip("충돌 검사 레이어")]
         private LayerMask m_collisionLayer;
 
+        [Tooltip("중력 계수 (0~100)")]
+        [SerializeField, Range(0f, 100f)] private float m_gravityRatio = 1.0f;
+
+        [Tooltip("충돌 사용 여부 (0: 비충돌, 1: 충돌)")]
+        [SerializeField] private bool m_useCollision = true;
+
         [Header("시각적 설정 (Visual Settings)")]
         [SerializeField, Tooltip("비행 중인 3D 모델 오브젝트")]
         private GameObject m_flyingGraphic;
@@ -56,6 +62,16 @@ namespace GW_Devpirot.Projectiles
         /// [설명]: 투사체의 초기 투척 방향입니다.
         /// </summary>
         [Networked] public Vector3 InitialForward { get; set; }
+
+        /// <summary>
+        /// [설명]: 투사체의 초기 투척 힘입니다.
+        /// </summary>
+        [Networked] public float ThrowForce { get; set; }
+
+        /// <summary>
+        /// [설명]: 투사체의 초기 상향 힘입니다.
+        /// </summary>
+        [Networked] public float UpwardForce { get; set; }
 
         /// <summary>
         /// [설명]: 카드의 현재 회수 횟수입니다.
@@ -121,11 +137,15 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         /// <param name="itemID">할당할 아이템 ID</param>
         /// <param name="forward">투사체의 초기 투척 방향</param>
-        public void Initialize(int itemID, Vector3 forward, int recoveryCount)
+        /// <param name="throwForce">투척 전방 힘</param>
+        /// <param name="upwardForce">투척 상향 힘</param>
+        public void Initialize(int itemID, Vector3 forward, int recoveryCount, float throwForce, float upwardForce)
         {
             CardItemID = itemID;
             InitialForward = forward;
             RecoveryCount = recoveryCount;
+            ThrowForce = throwForce;
+            UpwardForce = upwardForce;
 
             // [New]: 생성 시점에 자식 ItemPickup에게 즉시 데이터를 전달하여 유실을 방지합니다.
             var pickup = GetComponentInChildren<ItemPickup>(true);
@@ -171,6 +191,14 @@ namespace GW_Devpirot.Projectiles
             {
                 m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 m_rb.isKinematic = false; // 풀링 복구 시 물리 상태 초기화
+                m_rb.useGravity = false; // 커스텀 중력 사용
+
+                // [New]: 투척 시 초기 물리 충격 적용 (Authority 기반)
+                if (HasStateAuthority && !IsStuck && ThrowForce > 0)
+                {
+                    Vector3 force = (InitialForward * ThrowForce) + (Vector3.up * UpwardForce);
+                    m_rb.AddForce(force, ForceMode.Impulse);
+                }
             }
 
             // 초기 상태 동기화
@@ -183,6 +211,12 @@ namespace GW_Devpirot.Projectiles
             if (CardItemID != 0)
             {
                 UpdateVisuals();
+            }
+
+            // 충돌 설정 반영
+            if (m_flyingCollider != null)
+            {
+                m_flyingCollider.isTrigger = !m_useCollision;
             }
         }
 
@@ -209,6 +243,14 @@ namespace GW_Devpirot.Projectiles
                 {
                     transform.localPosition = TargetLocalPos;
                     transform.localRotation = TargetLocalRot;
+                }
+            }
+            else
+            {
+                // [New]: 서버 권한으로 커스텀 중력 적용 (비행 상태일 때)
+                if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
+                {
+                    m_rb.AddForce(Physics.gravity * m_gravityRatio, ForceMode.Acceleration);
                 }
             }
         }
@@ -363,6 +405,7 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private bool IsValidCollision(Collision collision)
         {
+            if (!m_useCollision) return false;
             if (collision.gameObject.CompareTag("Player")) return false;
             if (collision.collider != null && collision.collider.isTrigger) return false;
             if (((1 << collision.gameObject.layer) & m_collisionLayer) == 0) return false;
@@ -613,6 +656,13 @@ namespace GW_Devpirot.Projectiles
                     m_rb.linearVelocity = Vector3.zero;
                     m_rb.angularVelocity = Vector3.zero;
                     m_rb.isKinematic = true;
+                }
+
+                // [Fix]: 부착 시점에 상호작용 가능한 레이어로 변경하여 회수를 보장합니다.
+                int interactionLayer = LayerMask.NameToLayer("Interaction");
+                if (interactionLayer != -1)
+                {
+                    gameObject.layer = interactionLayer;
                 }
 
                 // [V30]: 서버 권한일 경우, 부착 시점에 자식 ItemPickup에게 ID를 재확인 주입하여 유실을 방지합니다.
