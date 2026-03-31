@@ -35,6 +35,15 @@
 2. **InteractableProp 설정**:
     - `Max Health`: 사물의 내구도.
     - `Destroy Effect Prefab`: 파괴 시 생성될 **Debris(파편)** 프리팹 할당. (IndieKit의 `_debris` 프리팹 권장)
+    - **중력 계수 (Gravity Ratio)**: `0~100` (기본 1.0). 유니티 기본 중력을 끄고 이 값에 비례하여 커스텀 중력이 적용됩니다.
+    - **충돌 사용 (Collision)**: 체크 시 물리 충돌, 해제 시 `isTrigger`로 동작 (상호작용 가능).
+    - **잡기 가능 (Grabable)**: 체크 시 `E` 키로 들어 올리기 가능.
+    - **파괴 가능 (Breakable)**: 체크 시 공격에 의해 파괴 및 아이템 드롭 실행.
+    - **드롭 높이 보정 (Drop Spawn Height)**: 아이템이 스폰될 높이 오프셋입니다. 바닥 아래로 꺼지는 경우 이 값을 늘리십시오 (기본 1.0).
+    - **드롭 아이템 (Drops)**: `Drop Table Key` 필드에 **파일 이름** 입력 (예: `Prop_Box_Wood`). 해당 파일은 `Assets/_Game/Resources/Data/Props/` 경로에 있어야 합니다.
+    - **정보 설정 (Info Settings)**:
+        - **Object Name Key**: 이름 로컬라이징 키 (예: `{object_name_box}`)
+        - **Object Desc Key**: 설명 로컬라이징 키 (예: `{object_desc_box}`)
 
 ### 2.2. 파편(Debris) 프리팹 구성
 파워 오브젝트 파괴 시 생성될 잔재물 프리팹(예: `crate_01_debris`)은 다음 조건을 갖추어야 합니다.

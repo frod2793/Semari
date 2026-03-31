@@ -13,6 +13,11 @@ namespace GW_Devpirot
         bool IsPicked { get; }
 
         /// <summary>
+        /// [설명]: 현재 오브젝트를 잡을 수 있는 상태인지 여부입니다. (Grabable 설정 반영)
+        /// </summary>
+        bool CanPick { get; }
+
+        /// <summary>
         /// [설명]: 오브젝트를 집었을 때 호출됩니다.
         /// </summary>
         /// <param name="parent">부착될 부모 트랜스폼 (보통 플레이어의 손)</param>

@@ -23,6 +23,12 @@ namespace GW_Devpirot.Projectiles
         [SerializeField, Tooltip("충돌 검사 레이어")]
         private LayerMask m_collisionLayer;
 
+        [Tooltip("중력 계수 (0~100)")]
+        [SerializeField, Range(0f, 100f)] private float m_gravityRatio = 1.0f;
+
+        [Tooltip("충돌 사용 여부 (0: 비충돌, 1: 충돌)")]
+        [SerializeField] private bool m_useCollision = true;
+
         [Header("시각적 설정 (Visual Settings)")]
         [SerializeField, Tooltip("비행 중인 3D 모델 오브젝트")]
         private GameObject m_flyingGraphic;
@@ -185,6 +191,7 @@ namespace GW_Devpirot.Projectiles
             {
                 m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 m_rb.isKinematic = false; // 풀링 복구 시 물리 상태 초기화
+                m_rb.useGravity = false; // 커스텀 중력 사용
 
                 // [New]: 투척 시 초기 물리 충격 적용 (Authority 기반)
                 if (HasStateAuthority && !IsStuck && ThrowForce > 0)
@@ -204,6 +211,12 @@ namespace GW_Devpirot.Projectiles
             if (CardItemID != 0)
             {
                 UpdateVisuals();
+            }
+
+            // 충돌 설정 반영
+            if (m_flyingCollider != null)
+            {
+                m_flyingCollider.isTrigger = !m_useCollision;
             }
         }
 
@@ -230,6 +243,14 @@ namespace GW_Devpirot.Projectiles
                 {
                     transform.localPosition = TargetLocalPos;
                     transform.localRotation = TargetLocalRot;
+                }
+            }
+            else
+            {
+                // [New]: 서버 권한으로 커스텀 중력 적용 (비행 상태일 때)
+                if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
+                {
+                    m_rb.AddForce(Physics.gravity * m_gravityRatio, ForceMode.Acceleration);
                 }
             }
         }
@@ -384,6 +405,7 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private bool IsValidCollision(Collision collision)
         {
+            if (!m_useCollision) return false;
             if (collision.gameObject.CompareTag("Player")) return false;
             if (collision.collider != null && collision.collider.isTrigger) return false;
             if (((1 << collision.gameObject.layer) & m_collisionLayer) == 0) return false;

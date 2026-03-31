@@ -29,8 +29,8 @@ namespace GW_Devpirot.Player
         [SerializeField] private float m_baseGravity = -15.0f;
 
         [Header("중력 시스템")]
-        [Tooltip("[설명]: 초기 중력 계수 (1.0 = 100%, 0 = 무중력)입니다.")]
-        [Range(0f, 5f)]
+        [Tooltip("[설명]: 초기 중력 계수 (1.0 = 기본, 0 = 무중력, 100 = 초고중력)입니다.")]
+        [Range(0f, 100f)]
         [SerializeField] private float m_initialGravityScale = 1.0f;
 
         [Tooltip("[설명]: 고정 중력 사용 여부입니다.")]

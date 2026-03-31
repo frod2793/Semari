@@ -6672,6 +6672,10 @@ PrefabInstance:
       propertyPath: m_throwForce
       value: 15
       objectReference: {fileID: 0}
+    - target: {fileID: 1671928198094787895, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
+      propertyPath: m_interactionRange
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 3439216830721197381, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -9338,7 +9342,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 2732566085063128815, guid: ba38c29459097cf4caa71688f424c0e9, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: Prop_Box_Wood
+  m_dropSpawnHeight: 3
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &3084820372342036845
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -9620,7 +9638,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 6629971194052481647, guid: f437e8600d583a04eb12da182fda608c, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &4805219395848349815
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -9835,7 +9867,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 6629971194052481647, guid: f437e8600d583a04eb12da182fda608c, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &6569500498918840660
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10277,7 +10323,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 4214787666867792323, guid: 04f5ebbb33af3ea40b5350d0f6c68366, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &8796850073945195002
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10389,7 +10449,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 2732566085063128815, guid: 5013269072194e54293927655b5be675, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &8810129535673315166
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10467,7 +10541,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 6629971194052481647, guid: 0e4190f32e0237548bf63b0d29eb9ef9, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &8997501444435991809
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10552,7 +10640,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 4214787666867792323, guid: c16c7c0302df42a4dbf9b75a9ee24a39, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &9104992119546608009
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10636,7 +10738,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 2732566085063128815, guid: 317accc62212a9240ab3522c392ad8d9, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 1
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &9131303693983634428
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10714,7 +10830,21 @@ MonoBehaviour:
   m_destroyEffectPrefab: {fileID: 2732566085063128815, guid: 3654c0eedd3308044beb07914a142839, type: 3}
   m_explosionForce: 4
   m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 1
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
 --- !u!54 &9160142103343011407
 Rigidbody:
   m_ObjectHideFlags: 0

@@ -1,0 +1,12 @@
+[
+    {
+        "item": 201,
+        "probability": 0.5,
+        "quantity": 1
+    },
+    {
+        "item": 200,
+        "probability": 0.3,
+        "quantity": 2
+    }
+]

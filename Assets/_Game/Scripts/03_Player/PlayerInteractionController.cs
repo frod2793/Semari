@@ -186,7 +186,7 @@ namespace GW_Devpirot.Player
                 var pickable = hit.collider.GetComponentInParent<IPickable>();
                 if (pickable == null) pickable = hit.collider.GetComponentInChildren<IPickable>();
 
-                if (pickable != null && !pickable.IsPicked)
+                if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
