@@ -8,41 +8,43 @@ using UnityEngine;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 로비 UI의 비즈니스 로직을 처리하는 ViewModel 클래스입니다.
-    /// 네트워크 매니저와의 상호작용 및 UI 상태 관리를 담당합니다.
-    /// [작성자]: 윤승종
+    /// [설명]: 로비 UI의 비즈니스 로직 및 상태 관리를 담당하는 뷰모델 클래스입니다.
+    /// 타이틀 화면 진입부터 로비 내 메뉴 제어까지 통합적으로 관리합니다.
     /// </summary>
     public class LobbyViewModel : IDisposable
     {
-        #region 내부 필드 (Private Fields)
+        #region 내부 필드
         private readonly LobbyUIModel m_model;
         private readonly NetworkManager m_networkManager;
-        
-        // UI 이벤트를 위한 Action
+        #endregion
+
+        #region 이벤트
         public event Action<LobbyPanelType> OnPanelChanged;
         public event Action<List<SessionInfo>> OnSessionListUpdated;
         public event Action<string> OnNicknameChanged;
-        public event Action<bool> OnLoadingStateChanged; // 로딩 화면 표시 여부
-
-        public string CurrentNickname => m_model.Nickname;
-        public List<SessionInfo> CurrentSessionList => m_model.SessionList;
+        public event Action<bool> OnLoadingStateChanged;
         #endregion
 
-        #region 초기화 (Initialization)
+        #region 프로퍼티
+        public string CurrentNickname => m_model.Nickname;
+        public List<SessionInfo> CurrentSessionList => m_model.SessionList;
+        public LobbyPanelType CurrentPanel => m_model != null ? m_model.CurrentPanel : LobbyPanelType.Title;
+        #endregion
+
+        #region 초기화 및 해제 로직
         public LobbyViewModel(NetworkManager networkManager)
         {
             m_model = new LobbyUIModel();
             m_networkManager = networkManager;
+            
             Initialize();
         }
 
         private void Initialize()
         {
-            // 초기 닉네임 로드
             string savedName = PlayerPrefs.GetString("PlayerNickname", "Player" + UnityEngine.Random.Range(1000, 9999));
             UpdateNickname(savedName);
 
-            // 네트워크 이벤트 구독
             if (m_networkManager != null)
             {
                 m_networkManager.OnSessionListUpdatedEvent += HandleSessionListUpdated;
@@ -50,39 +52,64 @@ namespace GW_Devpirot.UI
                 m_networkManager.OnConnectFailedEvent += HandleConnectFailed;
                 m_networkManager.OnShutdownEvent += HandleShutdown;
                 
-                // 이미 연결된 상태라면 대기실로 이동
                 if (m_networkManager.Runner != null && m_networkManager.Runner.IsRunning)
                 {
                     ChangePanel(LobbyPanelType.WaitingRoom);
                 }
                 else
                 {
-                    ChangePanel(LobbyPanelType.Main);
+                    // [설명]: 최초 시작은 타이틀 화면으로 설정합니다.
+                    ChangePanel(LobbyPanelType.Title);
                     m_networkManager.JoinLobbyAsync().Forget();
                 }
             }
         }
+
+        public void Dispose()
+        {
+            if (m_networkManager != null)
+            {
+                m_networkManager.OnSessionListUpdatedEvent -= HandleSessionListUpdated;
+                m_networkManager.OnJoinedSessionEvent -= HandleJoinedSession;
+                m_networkManager.OnConnectFailedEvent -= HandleConnectFailed;
+                m_networkManager.OnShutdownEvent -= HandleShutdown;
+            }
+        }
         #endregion
 
-        #region 공개 메서드 (Public Methods)
+        #region 공개 명령 (Commands)
         /// <summary>
-        /// [기능]: 표시되는 패널을 변경합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-11
-        /// [수정 내용]: README 규칙에 따른 주석 업데이트
+        /// [설명]: 타이틀 화면에서 로비 메인 화면으로 진입합니다.
         /// </summary>
+        public void EnterLobby()
+        {
+            ChangePanel(LobbyPanelType.Main);
+        }
+
+        /// <summary>
+        /// [설명]: 게임 프로그램을 종료합니다.
+        /// </summary>
+        public void RequestExitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
         public void ChangePanel(LobbyPanelType panelType)
         {
+            if (m_model == null) return;
+
             m_model.CurrentPanel = panelType;
             OnPanelChanged?.Invoke(panelType);
         }
 
-        /// <summary>
-        /// [기능]: 닉네임을 변경하고 저장합니다.
-        /// </summary>
         public void UpdateNickname(string newName)
         {
             if (string.IsNullOrEmpty(newName)) return;
+            if (m_model == null) return;
 
             m_model.Nickname = newName;
             
@@ -97,9 +124,6 @@ namespace GW_Devpirot.UI
             OnNicknameChanged?.Invoke(newName);
         }
 
-        /// <summary>
-        /// [기능]: 랜덤 매칭을 시작합니다.
-        /// </summary>
         public void StartMatchmaking()
         {
             if (m_networkManager != null)
@@ -109,15 +133,9 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 호스트로서 게임 세션을 시작합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-11
-        /// [수정 내용]: README 규칙에 따른 주석 업데이트
-        /// </summary>
         public void StartHostGame()
         {
-            if (m_networkManager != null)
+            if (m_networkManager != null && m_model != null)
             {
                 string quickName = "Host_" + UnityEngine.Random.Range(1000, 9999);
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
@@ -127,26 +145,20 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 선택한 세션에 참가합니다.
-        /// </summary>
         public void JoinSession(SessionInfo session)
         {
-            if (m_networkManager != null)
+            if (m_networkManager != null && session != null)
             {
                 OnLoadingStateChanged?.Invoke(true);
                 m_networkManager.StartGameAsync(GameMode.Client, session.Name).Forget();
             }
         }
 
-        /// <summary>
-        /// [기능]: 방을 생성합니다.
-        /// </summary>
         public void CreateRoom(string roomName)
         {
             string finalRoomName = string.IsNullOrEmpty(roomName) ? "Room_" + UnityEngine.Random.Range(1000, 9999) : roomName;
             
-            if (m_networkManager != null)
+            if (m_networkManager != null && m_model != null)
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
@@ -156,9 +168,10 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 네트워크 콜백 (Network Callbacks)
+        #region 내부 로직
         private void HandleSessionListUpdated(List<SessionInfo> sessions)
         {
+            if (m_model == null) return;
             m_model.UpdateSessionList(sessions);
             OnSessionListUpdated?.Invoke(sessions);
         }
@@ -180,19 +193,6 @@ namespace GW_Devpirot.UI
         {
             OnLoadingStateChanged?.Invoke(false);
             ChangePanel(LobbyPanelType.Main);
-        }
-        #endregion
-
-        #region 인터페이스 구현 (Interface Implementations)
-        public void Dispose()
-        {
-            if (m_networkManager != null)
-            {
-                m_networkManager.OnSessionListUpdatedEvent -= HandleSessionListUpdated;
-                m_networkManager.OnJoinedSessionEvent -= HandleJoinedSession;
-                m_networkManager.OnConnectFailedEvent -= HandleConnectFailed;
-                m_networkManager.OnShutdownEvent -= HandleShutdown;
-            }
         }
         #endregion
     }

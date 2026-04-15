@@ -7,17 +7,24 @@ using Fusion;
 using Cysharp.Threading.Tasks;
 using VContainer;
 using GW_Devpirot.Network;
+using UnityEngine.Serialization;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [설명]: 로비 UI의 View 클래스입니다. ViewModel과 상호작용하여 UI를 업데이트합니다.
-    /// [작성자]: 윤승종
+    /// [설명]: 로비 UI의 데이터 시각화와 사용자 입력을 담당하는 뷰(View) 클래스입니다.
+    /// 타이틀 화면과 로비 화면을 통합하여 관리합니다.
     /// </summary>
     public class LobbyUIView : MonoBehaviour
     {
         #region 에디터 설정
-        [Header("메인 메뉴 버튼")]
+        [Header("타이틀 UI")]
+        [SerializeField] private GameObject m_titlePanel;
+        [SerializeField] private Button m_titlePlayButton;
+        [SerializeField] private Button m_titleSettingsButton;
+        [SerializeField] private Button m_titleExitButton;
+
+        [Header("로비 메인 메뉴 버튼")]
         [SerializeField] private Button m_matchingButton;
         [SerializeField] private Button m_hostButton;
         [SerializeField] private Button m_roomListButton;
@@ -25,7 +32,7 @@ namespace GW_Devpirot.UI
         [SerializeField] private Button m_settingsButton;
 
         [Header("패널")]
-        [SerializeField] private GameObject m_mainPanel;
+        [SerializeField, FormerlySerializedAs("m_mainPanel")] private GameObject m_lobbyMainPanel;
         [SerializeField] private GameObject m_roomListPanel;
         [SerializeField] private GameObject m_createRoomPanel;
         [SerializeField] private GameObject m_waitingRoomPanel;
@@ -43,61 +50,46 @@ namespace GW_Devpirot.UI
         [SerializeField] private Button m_confirmCreateButton;
         [SerializeField] private Button m_cancelCreateButton;
 
-        [Header("설정")]
+        [Header("설정 및 닉네임")]
         [SerializeField] private TMP_InputField m_nicknameInput;
         #endregion
 
-        #region 내부 변수
-        /// <summary>
-        /// [설명]: 뷰와 연결된 뷰모델 인스턴스입니다.
-        /// </summary>
+        #region 내부 필드
         private LobbyViewModel m_viewModel;
-
-        /// <summary>
-        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
-        /// </summary>
-        [Inject] private NetworkManager m_networkManagerInjected;
-
-        /// <summary>
-        /// [설명]: 로딩 애니메이션 취소 토큰입니다.
-        /// </summary>
         private System.Threading.CancellationTokenSource m_loadingCts;
-        
-        /// <summary>
-        /// [설명]: 세션 항목 풀링을 위한 큐입니다.
-        /// </summary>
         private Queue<SessionEntryUI> m_entryPool = new Queue<SessionEntryUI>();
-
-        /// <summary>
-        /// [설명]: 현재 활성화된 세션 UI 항목 리스트입니다.
-        /// </summary>
         private List<SessionEntryUI> m_activeEntries = new List<SessionEntryUI>();
         #endregion
 
         #region 초기화 및 바인딩 로직
-        /// <summary>
-        /// [설명]: VContainer 의존성 주입 후 호출됩니다.
-        /// </summary>
         [Inject]
-        public void Construct(NetworkManager networkManager)
+        public void Construct(LobbyViewModel viewModel)
         {
-            m_networkManagerInjected = networkManager;
-            m_viewModel = new LobbyViewModel(m_networkManagerInjected);
+            m_viewModel = viewModel;
             
-            // ViewModel 이벤트 바인딩
-            m_viewModel.OnPanelChanged += UpdatePanelVisibility;
-            m_viewModel.OnSessionListUpdated += UpdateSessionListUI;
-            m_viewModel.OnNicknameChanged += UpdateNicknameUI;
-            m_viewModel.OnLoadingStateChanged += HandleLoadingState;
+            if (m_viewModel != null)
+            {
+                m_viewModel.OnPanelChanged += UpdatePanelVisibility;
+                m_viewModel.OnSessionListUpdated += UpdateSessionListUI;
+                m_viewModel.OnNicknameChanged += UpdateNicknameUI;
+                m_viewModel.OnLoadingStateChanged += HandleLoadingState;
+
+                // 초기 상태 동기화
+                UpdatePanelVisibility(m_viewModel.CurrentPanel);
+            }
         }
         
         private void Start()
         {
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
             InitializeButtons();
             
-            // 초기 닉네임 설정
-            if (m_nicknameInput != null)
+            if (m_nicknameInput != null && m_viewModel != null)
+            {
                 m_nicknameInput.text = m_viewModel.CurrentNickname;
+            }
         }
 
         private void OnDestroy()
@@ -108,105 +100,165 @@ namespace GW_Devpirot.UI
                 m_viewModel.OnSessionListUpdated -= UpdateSessionListUI;
                 m_viewModel.OnNicknameChanged -= UpdateNicknameUI;
                 m_viewModel.OnLoadingStateChanged -= HandleLoadingState;
-                m_viewModel.Dispose();
             }
             StopLoadingAnimation();
         }
         #endregion
 
-        #region 비즈니스 로직
-        /// <summary>
-        /// [기능]: 버튼 클릭 이벤트를 초기화합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-11
-        /// [수정 내용]: README 규칙에 따른 주석 업데이트
-        /// </summary>
+        #region 버튼 핸들러 로직
         private void InitializeButtons()
         {
-            // 메인 메뉴
-            m_matchingButton?.onClick.AddListener(() => OnButtonClick(m_matchingButton, m_viewModel.StartMatchmaking));
-            m_hostButton?.onClick.AddListener(() => OnButtonClick(m_hostButton, m_viewModel.StartHostGame));
-            
-            m_roomListButton?.onClick.AddListener(() => 
-                OnButtonClick(m_roomListButton, () => m_viewModel.ChangePanel(LobbyPanelType.RoomList)));
-            
-            m_createRoomButton?.onClick.AddListener(() => 
-                OnButtonClick(m_createRoomButton, () => m_viewModel.ChangePanel(LobbyPanelType.CreateRoom)));
-            
-            m_settingsButton?.onClick.AddListener(() => 
-                OnButtonClick(m_settingsButton, () => m_settingsUI?.OpenPanel()));
+            if (m_viewModel == null) return;
 
-            // 서브 패널
-            m_closeListButton?.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
-            m_cancelCreateButton?.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
-            
-            m_confirmCreateButton?.onClick.AddListener(() => 
-                OnButtonClick(m_confirmCreateButton, () => m_viewModel.CreateRoom(m_roomNameInput.text)));
+            // 타이틀 버튼
+            if (m_titlePlayButton != null)
+            {
+                m_titlePlayButton.onClick.AddListener(() => OnButtonClick(m_titlePlayButton, m_viewModel.EnterLobby));
+            }
 
-            // 닉네임 입력
-            m_nicknameInput?.onValueChanged.AddListener(m_viewModel.UpdateNickname);
+            if (m_titleSettingsButton != null)
+            {
+                m_titleSettingsButton.onClick.AddListener(() => 
+                    OnButtonClick(m_titleSettingsButton, () => { if (m_settingsUI != null) m_settingsUI.OpenPanel(); }));
+            }
+
+            if (m_titleExitButton != null)
+            {
+                m_titleExitButton.onClick.AddListener(() => OnButtonClick(m_titleExitButton, m_viewModel.RequestExitGame));
+            }
+
+            // 로비 메인 메뉴 버튼
+            if (m_matchingButton != null) 
+            {
+                m_matchingButton.onClick.AddListener(() => OnButtonClick(m_matchingButton, m_viewModel.StartMatchmaking));
+            }
+
+            if (m_hostButton != null) 
+            {
+                m_hostButton.onClick.AddListener(() => OnButtonClick(m_hostButton, m_viewModel.StartHostGame));
+            }
+            
+            if (m_roomListButton != null)
+            {
+                m_roomListButton.onClick.AddListener(() => 
+                    OnButtonClick(m_roomListButton, () => m_viewModel.ChangePanel(LobbyPanelType.RoomList)));
+            }
+            
+            if (m_createRoomButton != null)
+            {
+                m_createRoomButton.onClick.AddListener(() => 
+                    OnButtonClick(m_createRoomButton, () => m_viewModel.ChangePanel(LobbyPanelType.CreateRoom)));
+            }
+            
+            if (m_settingsButton != null)
+            {
+                m_settingsButton.onClick.AddListener(() => 
+                    OnButtonClick(m_settingsButton, () => { if (m_settingsUI != null) m_settingsUI.OpenPanel(); }));
+            }
+
+            // 서브 패널 제어 버튼
+            if (m_closeListButton != null) 
+            {
+                m_closeListButton.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
+            }
+
+            if (m_cancelCreateButton != null) 
+            {
+                m_cancelCreateButton.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
+            }
+            
+            if (m_confirmCreateButton != null)
+            {
+                m_confirmCreateButton.onClick.AddListener(() => 
+                    OnButtonClick(m_confirmCreateButton, () => 
+                    {
+                        if (m_roomNameInput != null) m_viewModel.CreateRoom(m_roomNameInput.text);
+                    }));
+            }
+
+            if (m_nicknameInput != null)
+            {
+                m_nicknameInput.onValueChanged.AddListener((value) => m_viewModel.UpdateNickname(value));
+            }
         }
 
         private void OnButtonClick(Button button, System.Action action)
         {
+            if (button == null) return;
+
             button.transform.DOPunchScale(Vector3.one * 0.1f, 0.2f, 10, 1)
                 .OnComplete(() => action?.Invoke());
         }
         #endregion
 
-        #region 공개 메서드
+        #region UI 업데이트 로직 (View Logic)
         private void UpdatePanelVisibility(LobbyPanelType panelType)
         {
-            // 모든 패널 비활성화
-            m_mainPanel?.SetActive(false);
-            m_roomListPanel?.SetActive(false);
-            m_createRoomPanel?.SetActive(false);
-            m_waitingRoomPanel?.SetActive(false);
-            m_loadingPanel?.SetActive(false); // 로딩 패널은 별도 제어지만 상태 초기화 차원
+            // 모든 패널 기본 비활성화
+            if (m_titlePanel != null) m_titlePanel.SetActive(false);
+            if (m_lobbyMainPanel != null) m_lobbyMainPanel.SetActive(false);
+            if (m_roomListPanel != null) m_roomListPanel.SetActive(false);
+            if (m_createRoomPanel != null) m_createRoomPanel.SetActive(false);
+            if (m_waitingRoomPanel != null) m_waitingRoomPanel.SetActive(false);
+            if (m_loadingPanel != null) m_loadingPanel.SetActive(false);
 
-            // 선택된 패널 활성화
+            // 지정된 패널 활성화
             switch (panelType)
             {
+                case LobbyPanelType.Title:
+                    if (m_titlePanel != null) m_titlePanel.SetActive(true);
+                    break;
+
                 case LobbyPanelType.Main:
-                    m_mainPanel?.SetActive(true);
+                    if (m_lobbyMainPanel != null) m_lobbyMainPanel.SetActive(true);
                     break;
+
                 case LobbyPanelType.RoomList:
-                    m_roomListPanel?.SetActive(true);
-                    AnimatePanel(m_roomListPanel);
+                    if (m_roomListPanel != null)
+                    {
+                        m_roomListPanel.SetActive(true);
+                        PlayPanelBounceAnimation(m_roomListPanel);
+                    }
                     break;
+
                 case LobbyPanelType.CreateRoom:
-                    m_createRoomPanel?.SetActive(true);
-                    AnimatePanel(m_createRoomPanel);
+                    if (m_createRoomPanel != null)
+                    {
+                        m_createRoomPanel.SetActive(true);
+                        PlayPanelBounceAnimation(m_createRoomPanel);
+                    }
                     break;
+
                 case LobbyPanelType.WaitingRoom:
-                    m_waitingRoomPanel?.SetActive(true);
-                    AnimatePanel(m_waitingRoomPanel);
+                    if (m_waitingRoomPanel != null)
+                    {
+                        m_waitingRoomPanel.SetActive(true);
+                        PlayPanelBounceAnimation(m_waitingRoomPanel);
+                    }
                     break;
+
                 case LobbyPanelType.Loading:
                     HandleLoadingState(true);
                     break;
             }
         }
 
-        /// <summary>
-        /// [기능]: 세션 목록 UI를 업데이트합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-02-11
-        /// [수정 내용]: README 규칙에 따른 주석 업데이트
-        /// </summary>
         private void UpdateSessionListUI(List<SessionInfo> sessions)
         {
             if (m_sessionListContent == null) return;
 
-            // 1. 활성 항목 반환 (Object Pooling)
             foreach (var entry in m_activeEntries)
             {
-                entry.gameObject.SetActive(false);
-                m_entryPool.Enqueue(entry);
+                if (entry != null)
+                {
+                    entry.gameObject.SetActive(false);
+                    m_entryPool.Enqueue(entry);
+                }
             }
             m_activeEntries.Clear();
 
-            // 2. 항목 재사용 또는 생성
+            if (sessions == null) return;
+
             foreach (var session in sessions)
             {
                 if (session.IsVisible && session.IsOpen)
@@ -216,8 +268,11 @@ namespace GW_Devpirot.UI
                     if (m_entryPool.Count > 0)
                     {
                         entry = m_entryPool.Dequeue();
-                        entry.gameObject.SetActive(true);
-                        entry.transform.SetAsLastSibling();
+                        if (entry != null)
+                        {
+                            entry.gameObject.SetActive(true);
+                            entry.transform.SetAsLastSibling();
+                        }
                     }
                     else if (m_sessionEntryPrefab != null)
                     {
@@ -235,7 +290,6 @@ namespace GW_Devpirot.UI
 
         private void UpdateNicknameUI(string nickname)
         {
-            // 뷰모델 상태 반영 (Input field는 이미 업데이트 되었을 수 있음)
             if (m_nicknameInput != null && m_nicknameInput.text != nickname)
             {
                 m_nicknameInput.text = nickname;
@@ -249,22 +303,25 @@ namespace GW_Devpirot.UI
             m_loadingPanel.SetActive(isLoading);
             
             if (isLoading)
-                PlayLoadingAnimation();
-            else
-                StopLoadingAnimation();
-        }
-
-        private void AnimatePanel(GameObject panel)
-        {
-            if (panel != null)
             {
-                panel.transform.localScale = Vector3.zero;
-                panel.transform.DOScale(1f, 0.3f).SetEase(Ease.OutBack);
+                PlayLoadingAnimation();
+            }
+            else
+            {
+                StopLoadingAnimation();
             }
         }
         #endregion
 
-        #region 내부 로직
+        #region 내부 연출 로직
+        private void PlayPanelBounceAnimation(GameObject panel)
+        {
+            if (panel == null) return;
+
+            panel.transform.localScale = Vector3.zero;
+            panel.transform.DOScale(1f, 0.3f).SetEase(Ease.OutBack);
+        }
+
         private void PlayLoadingAnimation()
         {
             if (m_loadingText == null) return;
@@ -293,15 +350,15 @@ namespace GW_Devpirot.UI
             {
                 while (!token.IsCancellationRequested)
                 {
-                    m_loadingText.text = baseText + new string('.', dotCount);
+                    if (m_loadingText != null)
+                    {
+                        m_loadingText.text = baseText + new string('.', dotCount);
+                    }
                     dotCount = (dotCount + 1) % 4;
                     await UniTask.Delay(500, cancellationToken: token);
                 }
             }
-            catch (System.OperationCanceledException)
-            {
-                // 애니메이션 취소됨
-            }
+            catch (System.OperationCanceledException) { }
         }
         #endregion
     }
