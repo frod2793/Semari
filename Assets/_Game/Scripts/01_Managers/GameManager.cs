@@ -16,7 +16,7 @@ namespace GW_Devpirot.Managers
         [Tooltip("[설명]: 한 라운드의 지속 시간(초)입니다.")]
         [SerializeField] private float m_roundTime = 180f;
 
-        [Tooltip("[설명]: 테스트 모드 여부입니다. true일 경우 방 생성/참가 대기 없이 즉시 게임을 시작합니다.")]
+        [Tooltip("활성화 시 서버 시작 즉시 게임을 시작하고, 플레이어에게 초기 아이템을 지급합니다.")]
         [SerializeField] private bool m_isTestMode = false;
         #endregion
 
@@ -58,6 +58,13 @@ namespace GW_Devpirot.Managers
         {
             if (Runner.IsServer)
             {
+                // [설명]: 세션 속성에서 테스트 모드 설정을 가져와 동기화합니다.
+                if (Runner.SessionInfo.Properties.TryGetValue("TestMode", out var testModeProp))
+                {
+                    m_isTestMode = (int)testModeProp == 1;
+                    Debug.Log($"[GameManager] 세션 속성으로부터 테스트 모드 설정 로드: {m_isTestMode}");
+                }
+
                 if (m_isTestMode)
                 {
                     Debug.Log("[GameManager] 테스트 모드 활성화됨. 즉시 게임을 시작합니다.");

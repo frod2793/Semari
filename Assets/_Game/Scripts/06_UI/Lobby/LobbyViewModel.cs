@@ -29,6 +29,7 @@ namespace GW_Devpirot.UI
         public string CurrentNickname => m_model.Nickname;
         public List<SessionInfo> CurrentSessionList => m_model.SessionList;
         public LobbyPanelType CurrentPanel => m_model != null ? m_model.CurrentPanel : LobbyPanelType.Title;
+        public bool IsTestMode => m_model != null && m_model.IsTestMode;
         #endregion
 
         #region 초기화 및 해제 로직
@@ -153,6 +154,17 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 테스트 모드 활성화 여부를 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void UpdateTestMode(bool isTestMode)
+        {
+            if (m_model == null) return;
+            m_model.IsTestMode = isTestMode;
+            Debug.Log($"[LobbyViewModel] 테스트 모드 설정 변경: {isTestMode}");
+        }
+
         public void StartMatchmaking()
         {
             if (m_networkManager != null)
@@ -176,7 +188,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
-                m_networkManager.StartGameAsync(GameMode.Host, quickName, props).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, quickName, props, 1, m_model.IsTestMode).Forget();
             }
         }
 
@@ -204,7 +216,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
-                m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, 1, m_model.IsTestMode).Forget();
             }
         }
         #endregion

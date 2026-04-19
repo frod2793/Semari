@@ -67,7 +67,8 @@
         "Assembly-CSharp",
         "Assembly-CSharp-firstpass",
         "Fusion.Addons.Physics",
-        "Fusion.Addons.FSM"
+        "Fusion.Addons.FSM",
+        "GW_Devpirot.Main"
     ],
     "UseSerializableDictionary": true,
     "NullChecksForNetworkedProperties": true,

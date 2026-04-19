@@ -38,9 +38,33 @@ public class GameLifetimeScope : LifetimeScope
         if (m_physicsManager != null) builder.RegisterComponent(m_physicsManager);
         else builder.RegisterComponentInHierarchy<GlobalPhysicsManager>();
 
-        // NetworkManager 등록
-        if (m_networkManager != null) builder.RegisterComponent(m_networkManager);
-        else builder.RegisterComponentInHierarchy<NetworkManager>();
+        // NetworkManager 등록 (중복 인스턴스 제외 필터링)
+        NetworkManager validManager = m_networkManager;
+        var managers = FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
+        
+        foreach (var manager in managers)
+        {
+            if (manager != null && !manager.IsDuplicate)
+            {
+                // DDOL 씬에 있는 매니저를 찾으면 즉시 확정
+                if (manager.gameObject.scene.name == "DontDestroyOnLoad")
+                {
+                    validManager = manager;
+                    break;
+                }
+                validManager = manager; // 일단 유효한 후보로 저장
+            }
+        }
+
+        if (validManager != null)
+        {
+            builder.RegisterComponent(validManager).AsSelf().AsImplementedInterfaces();
+            Debug.Log($"[GameLifetimeScope] 유효한 NetworkManager 등록 완료: {validManager.gameObject.name} (Scene: {validManager.gameObject.scene.name}, Hash: {validManager.GetHashCode()})");
+        }
+        else
+        {
+            Debug.LogError("[GameLifetimeScope] 유효한 NetworkManager를 찾을 수 없습니다!");
+        }
 
         // PlayerSpawner 등록
         if (m_playerSpawner != null) builder.RegisterComponent(m_playerSpawner);

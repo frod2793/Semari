@@ -13,6 +13,7 @@ namespace GW_Devpirot.Network
     /// [설명]: Fusion NetworkRunner를 관리하고 세션 생성, 참가, 플레이어 이벤트를 처리하는 핵심 매니저입니다.
     /// [작성자]: 윤승종
     /// </summary>
+    [DefaultExecutionOrder(-150)]
     public class NetworkManager : MonoBehaviour, INetworkRunnerCallbacks
     {
         #region 에디터 설정
@@ -21,6 +22,10 @@ namespace GW_Devpirot.Network
 
         [Header("데이터베이스 (Databases)")]
         [SerializeField] private Items.ItemDatabase m_itemDatabase; // 중앙화된 아이템 DB
+
+        [Header("기본 세션 설정")]
+        [SerializeField] private int m_gameSceneIndex = 1; // 기본 게임 씬 인덱스
+        [SerializeField] private string m_defaultSessionName = "QuickStartRoom"; // 기본 세션 이름
         #endregion
 
         #region 내부 필드
@@ -65,6 +70,11 @@ namespace GW_Devpirot.Network
         /// [설명]: 로컬 플레이어의 입력 핸들러 참조입니다.
         /// </summary>
         public PlayerInputHandler LocalInput { get; set; }
+
+        /// <summary>
+        /// [설명]: 중복 인스턴스 여부를 반환합니다.
+        /// </summary>
+        public bool IsDuplicate { get; private set; } = false;
         #endregion
 
         #region 공개 API
@@ -80,6 +90,22 @@ namespace GW_Devpirot.Network
         #region 유니티 생명주기
         private void Awake()
         {
+            // [Fix]: 중복 인스턴스 방지 (DontDestroyOnLoad 객체 관리)
+            var existingManagers = FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
+            if (existingManagers.Length > 1)
+            {
+                foreach (var manager in existingManagers)
+                {
+                    if (manager != this)
+                    {
+                        IsDuplicate = true;
+                        Debug.Log($"[NetworkManager] 중복 인스턴스 감지됨. 새로 생성된 객체를 파괴합니다. (InstanceId: {gameObject.GetInstanceID()})");
+                        Destroy(gameObject);
+                        return;
+                    }
+                }
+            }
+
             // [Refactor]: 싱글톤 로직 제거. LifetimeScope에서 파괴 여부 관리.
             LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
             
@@ -89,6 +115,7 @@ namespace GW_Devpirot.Network
                 transform.SetParent(null);
             }
             DontDestroyOnLoad(gameObject);
+            Debug.Log($"[NetworkManager] NetworkManager Awake 완료. (InstanceId: {gameObject.GetInstanceID()})");
         }
         #endregion
 
@@ -108,21 +135,31 @@ namespace GW_Devpirot.Network
             }
         }
 
-        public async UniTask StartGameAsync(GameMode mode, string sessionName = "TestRoom", Dictionary<string, SessionProperty> sessionProperties = null)
+        public async UniTask StartGameAsync(GameMode mode, string sessionName = null, Dictionary<string, SessionProperty> sessionProperties = null, int? sceneIndex = null, bool isTestMode = false)
         {
-            Debug.Log($"[네트워크] StartGameAsync 시작 (Mode: {mode}, Session: {sessionName})");
+            string finalSessionName = string.IsNullOrEmpty(sessionName) ? m_defaultSessionName : sessionName;
+            int finalSceneIndex = sceneIndex ?? m_gameSceneIndex;
+
+            Debug.Log($"[네트워크] StartGameAsync 시작 (Mode: {mode}, Session: {finalSessionName}, Scene: {finalSceneIndex}, TestMode: {isTestMode})");
             await InitializeRunnerAsync();
 
             var sceneManager = GetOrCreateSceneManager();
 
             try
             {
+                // [설명]: 세션 속성에 테스트 모드 상태 추가
+                if (sessionProperties == null) sessionProperties = new Dictionary<string, SessionProperty>();
+                if (!sessionProperties.ContainsKey("TestMode"))
+                {
+                    sessionProperties.Add("TestMode", (SessionProperty)(isTestMode ? 1 : 0));
+                }
+
                 var args = new StartGameArgs()
                 {
                     GameMode = mode,
-                    SessionName = sessionName,
+                    SessionName = finalSessionName,
                     SessionProperties = sessionProperties,
-                    Scene = SceneRef.FromIndex(SceneManager.GetActiveScene().buildIndex),
+                    Scene = SceneRef.FromIndex(finalSceneIndex),
                     SceneManager = sceneManager
                 };
 

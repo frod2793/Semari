@@ -4,7 +4,9 @@ using UnityEngine.InputSystem;
 
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
+using GW_Devpirot.Network;
 using VContainer;
+using Cysharp.Threading.Tasks;
 
 namespace GW_Devpirot.Player
 {
@@ -29,6 +31,11 @@ namespace GW_Devpirot.Player
         
         [Inject] private GameSettingsManager m_settingsManager;
         [Inject] private PauseMenuLogic m_pauseMenuLogic;
+        
+        /// <summary>
+        /// [설명]: 입력을 전달할 네트워크 매니저 참조입니다.
+        /// </summary>
+        private NetworkManager m_networkManager;
         #endregion
 
         #region 프로퍼티
@@ -59,17 +66,49 @@ namespace GW_Devpirot.Player
         {
             SetCursorState(m_cursorLocked);
             
-            if (m_settingsManager != null)
-            {
-                SensitivityMultiplier = m_settingsManager.MouseSensitivity;
-                m_settingsManager.OnSettingsChanged += UpdateSensitivity;
-            }
-
-            // DI 주입 실패 대비 백업
+            // [Safety]: 의존성 주입 실패 시 (런타임 스폰 객체) 백업 검색 수행
+            if (m_settingsManager == null) m_settingsManager = UnityEngine.Object.FindAnyObjectByType<GameSettingsManager>();
             if (m_pauseMenuLogic == null)
             {
                 var lifetimeScope = UnityEngine.Object.FindAnyObjectByType<VContainer.Unity.LifetimeScope>();
-                if (lifetimeScope != null) m_pauseMenuLogic = lifetimeScope.Container.Resolve<PauseMenuLogic>();
+                if (lifetimeScope != null && lifetimeScope.Container != null)
+                {
+                    m_pauseMenuLogic = lifetimeScope.Container.Resolve<PauseMenuLogic>();
+                }
+            }
+
+            // 비동기로 NetworkManager 확보 및 로컬 핸들러 등록 시작
+            RegisterToNetworkManagerAsync().Forget();
+        }
+
+        private async Cysharp.Threading.Tasks.UniTaskVoid RegisterToNetworkManagerAsync()
+        {
+            // 1. NetworkManager 확보 대기
+            while (m_networkManager == null)
+            {
+                m_networkManager = UnityEngine.Object.FindAnyObjectByType<NetworkManager>();
+                if (m_networkManager != null) break;
+                await Cysharp.Threading.Tasks.UniTask.Delay(500, cancellationToken: this.GetCancellationTokenOnDestroy());
+            }
+
+            // 2. NetworkObject 권한 확보 대기
+            if (TryGetComponent<Fusion.NetworkObject>(out var no))
+            {
+                while (no != null && no.IsValid && !no.HasInputAuthority)
+                {
+                    await Cysharp.Threading.Tasks.UniTask.Yield(this.GetCancellationTokenOnDestroy());
+                }
+
+                if (no != null && no.HasInputAuthority)
+                {
+                    m_networkManager.LocalInput = this;
+                    Debug.Log($"[PlayerInputHandler] 로컬 입력 핸들러가 NetworkManager에 등록되었습니다. (Obj: {name})");
+                }
+            }
+            else
+            {
+                // NetworkObject가 없는 경우(테스트용 등)에도 백업으로 등록
+                m_networkManager.LocalInput = this;
             }
         }
 

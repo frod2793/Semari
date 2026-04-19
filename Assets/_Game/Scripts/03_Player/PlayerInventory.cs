@@ -7,6 +7,13 @@ using VContainer;
 
 namespace GW_Devpirot.Player
 {
+    [System.Serializable]
+    public struct TestItemConfig
+    {
+        public int ItemID;
+        public int Amount;
+    }
+
     /// <summary>
     /// [설명]: 플레이어의 인벤토리를 관리하고 네트워크 동기화를 처리합니다.
     /// [작성자]: 윤승종
@@ -16,6 +23,13 @@ namespace GW_Devpirot.Player
         #region 에디터 설정
         [Header("인벤토리 설정")]
         [SerializeField] private int m_inventorySize = 20;
+
+        [Header("테스트 설정")]
+        [SerializeField] private List<TestItemConfig> m_testItems = new List<TestItemConfig>
+        {
+            new TestItemConfig { ItemID = 200, Amount = 10 }, // Exclamation
+            new TestItemConfig { ItemID = 201, Amount = 10 }  // Question
+        };
         
         // 네트워크 동기화되는 아이템 배열
         /// <summary>
@@ -65,6 +79,21 @@ namespace GW_Devpirot.Player
         public override void Spawned()
         {
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
+
+            // [설명]: 테스트 모드일 경우 서버에서 로컬 플레이어에게 초기 아이템 지급
+            if (Runner.IsServer)
+            {
+                var gameManager = FindFirstObjectByType<Managers.GameManager>();
+                if (gameManager != null && gameManager.IsTestMode)
+                {
+                    Debug.Log("[PlayerInventory] 테스트 모드 확인됨. 초기 아이템을 추가합니다.");
+                    
+                    foreach (var config in m_testItems)
+                    {
+                        Internal_AddItem(config.ItemID, config.Amount);
+                    }
+                }
+            }
         }
 
         public override void FixedUpdateNetwork()
@@ -100,12 +129,15 @@ namespace GW_Devpirot.Player
             }
         }
 
-        /// <summary>
-        /// [설명]: 아이템 배열 변경 시 호출되는 네트워크 콜백입니다. (Fusion 2 인스턴스 메서드 방식)
-        /// UI 갱신 이벤트를 트리거합니다.
-        /// </summary>
         public void OnItemsChanged()
         {
+            string summary = "";
+            for (int i = 0; i < Items.Length; i++)
+            {
+                if (!Items[i].IsEmpty) summary += $"[{i}: ID={Items[i].ItemID}, Qty={Items[i].Amount}] ";
+            }
+            
+            Debug.Log($"[PlayerInventory] 인벤토리 동기화 완료: {summary}");
             InventoryChangedEvent?.Invoke();
         }
         #endregion
@@ -160,10 +192,9 @@ namespace GW_Devpirot.Player
         /// </summary>
         public void Internal_AddItem(int itemId, int amount, int recoveryCount = 0)
         {
-            Debug.Log($"[Inventory] Internal_AddItem 호출: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
             if (itemId <= 0) return;
             
-            // 기존 스택 확인 (회수 횟수가 같은 경우에만 병합 가능하도록 규칙 설정 가능하지만, 여기서는 일단 단순화)
+            // 기존 스택 확인
             for (int i = 0; i < Items.Length; i++)
             {
                 if (Items[i].ItemID == itemId && Items[i].RecoveryCount == recoveryCount)
@@ -171,21 +202,36 @@ namespace GW_Devpirot.Player
                     var item = Items[i];
                     item.Amount += amount;
                     Items.Set(i, item);
+                    Debug.Log($"[PlayerInventory] 기존 슬롯 {i}에 아이템 추가: ID={itemId}, NewAmount={item.Amount}");
                     return;
                 }
             }
         
-            // 빈 공간 확인
+            // 빈 공간 확인 (현재 선택된 슬롯부터 순환 탐색)
             for (int i = 0; i < Items.Length; i++)
             {
-                if (Items[i].IsEmpty)
+                int targetIndex = (SelectedSlotIndex + i) % Items.Length;
+                if (Items[targetIndex].IsEmpty)
                 {
-                    Items.Set(i, new InventoryItem { ItemID = itemId, Amount = amount, RecoveryCount = recoveryCount });
-                    Debug.Log($"[Inventory] 새 슬롯({i})에 아이템 추가 완료: ID={itemId}, Amount={amount}, Recovery={recoveryCount}");
+                    Items.Set(targetIndex, new InventoryItem { ItemID = itemId, Amount = amount, RecoveryCount = recoveryCount });
+                    
+                    // 로그 보강: 아이템 데이터베이스에서 이름 가져오기
+                    string itemName = "Unknown";
+                    if (m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
+                    {
+                        var data = m_networkManagerInjected.ItemDatabase.GetItem(itemId);
+                        if (data != null)
+                        {
+                            itemName = data.ItemName;
+                        }
+                    }
+
+                    Debug.Log($"[PlayerInventory] 슬롯 {targetIndex}에 새 아이템 추가 (우선순위 적용): {itemName} (ID:{itemId}), Amount:{amount}");
                     return;
                 }
             }
-            Debug.LogWarning($"[Inventory] 인벤토리가 가득 차서 아이템을 추가할 수 없습니다: ID={itemId}");
+            
+            Debug.LogWarning($"[PlayerInventory] 인벤토리가 가득 차서 아이템을 추가할 수 없습니다! (ID: {itemId})");
         }
         #endregion
 

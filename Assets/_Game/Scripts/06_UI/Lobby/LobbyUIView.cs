@@ -52,6 +52,7 @@ namespace GW_Devpirot.UI
 
         [Header("설정 및 닉네임")]
         [SerializeField] private TMP_InputField m_nicknameInput;
+        [SerializeField] private bool m_initialTestMode = false;
         #endregion
 
         #region 내부 필드
@@ -67,10 +68,16 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// </summary>
         [Inject]
-        public void Construct(LobbyViewModel viewModel)
+        public virtual void Initialize(LobbyViewModel viewModel)
         {
             m_viewModel = viewModel;
             
+            // [설명]: 인스펙터에 설정된 초기 테스트 모드 값을 모델에 적용합니다.
+            if (m_viewModel != null)
+            {
+                m_viewModel.UpdateTestMode(m_initialTestMode);
+            }
+
             if (m_viewModel != null)
             {
                 m_viewModel.OnPanelChanged += UpdatePanelVisibility;

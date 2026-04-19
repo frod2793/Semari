@@ -74,14 +74,26 @@ namespace GW_Devpirot.UI
 
             if (m_iconImage != null)
             {
+                if (data.Icon == null)
+                {
+                    Debug.LogWarning($"[인벤토리슬롯] {data.ItemName}의 아이콘이 NULL입니다.");
+                }
+
                 m_iconImage.sprite = data.Icon;
+                m_iconImage.color = Color.white; // [Fix]: 투명도 문제 방지
                 m_iconImage.enabled = true;
+                m_iconImage.gameObject.SetActive(true); // [Fix]: 오브젝트 활성화 보장
+            }
+            else
+            {
+                Debug.LogError($"[인벤토리슬롯] m_iconImage 레퍼런스가 누락되었습니다! (슬롯 인덱스: {m_slotIndex})");
             }
 
             if (m_amountText != null)
             {
                 m_amountText.text = amount > 1 ? amount.ToString() : "";
                 m_amountText.enabled = true;
+                m_amountText.gameObject.SetActive(true);
             }
         }
 
@@ -94,11 +106,13 @@ namespace GW_Devpirot.UI
             {
                 m_iconImage.sprite = null;
                 m_iconImage.enabled = false;
+                m_iconImage.gameObject.SetActive(false);
             }
 
             if (m_amountText != null)
             {
                 m_amountText.enabled = false;
+                m_amountText.gameObject.SetActive(false);
             }
 
             // 슬롯 초기화 시 선택 상태도 함께 초기화합니다.

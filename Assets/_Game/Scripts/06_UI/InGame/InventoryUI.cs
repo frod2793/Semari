@@ -1,11 +1,14 @@
 using UnityEngine;
+using UnityEngine.UI;
 using System.Collections.Generic;
 using Fusion;
 using GW_Devpirot.Player;
 using GW_Devpirot.Items;
 using VContainer;
-
 using GW_Devpirot.Network;
+using Cysharp.Threading.Tasks;
+using System.Threading;
+using System;
 
 namespace GW_Devpirot.UI
 {
@@ -43,31 +46,33 @@ namespace GW_Devpirot.UI
         [Inject] private NetworkManager m_networkManagerInjected;
 
         /// <summary>
+        /// [설명]: 비동기 초기화를 위한 취소 토큰입니다.
+        /// </summary>
+        private CancellationTokenSource m_cts;
+
+        /// <summary>
         /// [설명]: HUD에 표시할 최대 슬롯 개수입니다.
         /// </summary>
         private const int k_MaxHudSlots = 5;
         #endregion
 
         #region 유니티 생명주기
-        /// <summary>
-        /// MonoBehaviour의 Start 메서드.
-        /// UI 패널을 활성화하고 로컬 인벤토리 연결을 시도합니다.
-        /// </summary>
         private void Start()
         {
-            // Panel은 항상 활성화
             if (m_mainPanel != null) m_mainPanel.SetActive(true);
             
-            // 시작 시 로컬 인벤토리 연결 시도
-            Invoke(nameof(FindLocalInventory), 0.5f); // 딜레이 연결 (네트워크 초기화 대기)
+            m_cts = new CancellationTokenSource();
+            InitializeAsync(m_cts.Token).Forget();
         }
 
-        /// <summary>
-        /// MonoBehaviour의 OnDestroy 메서드.
-        /// 인벤토리 변경 이벤트 구독을 해제하여 메모리 누수를 방지합니다.
-        /// </summary>
         private void OnDestroy()
         {
+            if (m_cts != null)
+            {
+                m_cts.Cancel();
+                m_cts.Dispose();
+            }
+
             if (m_viewModel != null)
             {
                 m_viewModel.OnInventoryUpdated -= RefreshUI;
@@ -78,117 +83,129 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 비즈니스 로직
-        /// <summary>
-        /// 로컬 플레이어의 인벤토리를 찾아 연결합니다.
-        /// 네트워크 초기화 대기를 위해 Invoke로 호출됩니다.
-        /// </summary>
-        private void FindLocalInventory()
+        private async UniTaskVoid InitializeAsync(CancellationToken token)
         {
-            if (m_targetInventory != null) return;
-
-            // NetworkManager를 통해 로컬 플레이어 객체 찾기
-            if (m_networkManagerInjected != null && m_networkManagerInjected.Runner != null)
+            try
             {
-                var inventories = Object.FindObjectsByType<PlayerInventory>(FindObjectsSortMode.None);
+                Debug.Log("[인벤토리UI] 비동기 초기화 시작...");
                 
-                // [진단]: 검색된 인벤토리 수 출력
-                if (inventories.Length > 0)
+                await UniTask.WaitUntil(() => m_networkManagerInjected != null, cancellationToken: token);
+                
+                if (m_networkManagerInjected.IsDuplicate)
                 {
-                    // Debug.Log($"[인벤토리UI] 탐색 중... 검색된 인벤토리 수: {inventories.Length}");
+                    Debug.LogError("[인벤토리UI] 중복 NetworkManager 감지. 초기화 중단.");
+                    return;
                 }
 
-                foreach (var inv in inventories)
+                await UniTask.WaitUntil(() => m_networkManagerInjected.Runner != null && m_networkManagerInjected.Runner.IsRunning, cancellationToken: token)
+                            .Timeout(TimeSpan.FromSeconds(10));
+
+                GameObject localPlayerObj = null;
+                int retryCount = 0;
+                while (localPlayerObj == null && retryCount < 100)
                 {
-                    // HasInputAuthority는 네트워크 동기화가 필요함
-                    if (inv.Object != null && inv.Object.IsValid && inv.HasInputAuthority)
+                    localPlayerObj = m_networkManagerInjected.Runner.GetPlayerObject(m_networkManagerInjected.Runner.LocalPlayer)?.gameObject;
+                    if (localPlayerObj == null)
                     {
-                        m_targetInventory = inv;
-                        
-                        // [MVVM]: 뷰모델 생성 및 바인딩
-                        m_viewModel = new InventoryViewModel(m_targetInventory, m_networkManagerInjected);
-                        m_viewModel.OnInventoryUpdated += RefreshUI;
-                        m_viewModel.OnSelectionChanged += OnSelectionChanged;
-                        
-                        Debug.Log($"[인벤토리UI] 성공: 로컬 인벤토리 바인딩됨. (ObjId: {m_targetInventory.Object.Id})");
-                        RefreshUI();
-                        OnSelectionChanged(m_viewModel.SelectedSlotIndex); 
-                        return;
+                        var allNOs = FindObjectsByType<NetworkObject>(FindObjectsSortMode.None);
+                        foreach (var no in allNOs)
+                        {
+                            if (no.InputAuthority == m_networkManagerInjected.Runner.LocalPlayer)
+                            {
+                                localPlayerObj = no.gameObject;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (localPlayerObj == null)
+                    {
+                        retryCount++;
+                        await UniTask.Delay(100, cancellationToken: token);
                     }
                 }
+
+                if (localPlayerObj == null) return;
+
+                var inventory = localPlayerObj.GetComponentInChildren<PlayerInventory>();
+                if (inventory != null)
+                {
+                    m_targetInventory = inventory;
+                    m_viewModel = new InventoryViewModel(m_targetInventory, m_networkManagerInjected);
+                    m_viewModel.OnInventoryUpdated += RefreshUI;
+                    m_viewModel.OnSelectionChanged += OnSelectionChanged;
+                    
+                    RefreshUI();
+                    OnSelectionChanged(m_viewModel.SelectedSlotIndex);
+                }
             }
-            
-            // 아직 못 찾았으면 재시도 (로그는 너무 자주 찍히지 않도록 주의)
-            if (gameObject.activeInHierarchy)
+            catch (Exception ex)
             {
-                CancelInvoke(nameof(FindLocalInventory));
-                Invoke(nameof(FindLocalInventory), 1.0f);
+                if (!(ex is OperationCanceledException))
+                    Debug.LogError($"[인벤토리UI] InitializeAsync 예외: {ex.Message}");
             }
         }
 
         private void RefreshUI()
         {
-            if (m_viewModel == null) return;
-            
-            Debug.Log($"[인벤토리UI] RefreshUI 실행: 데이터 변경 감지");
-
-            // [HUD] 최대 5칸까지만 표시
-            var items = m_viewModel.Items;
-            int targetCount = Mathf.Min(items.Length, k_MaxHudSlots);
-            
-            while (m_slots.Count < targetCount)
+            try
             {
-                var go = Instantiate(m_slotPrefab, m_slotParent);
-                var slot = go.GetComponent<InventorySlotUI>();
-                slot.Initialize(m_slots.Count, this);
-                m_slots.Add(slot);
-            }
+                if (m_viewModel == null) return;
 
-            // 각 슬롯 갱신
-            for (int i = 0; i < targetCount; i++)
+                var items = m_viewModel.Items;
+                int targetCount = Mathf.Min(items.Length, k_MaxHudSlots);
+
+                while (m_slots.Count < targetCount)
+                {
+                    if (m_slotPrefab == null) break;
+                    var go = Instantiate(m_slotPrefab, m_slotParent);
+                    var slot = go.GetComponent<InventorySlotUI>();
+                    if (slot != null)
+                    {
+                        slot.Initialize(m_slots.Count, this);
+                        m_slots.Add(slot);
+                    }
+                }
+
+                for (int i = 0; i < targetCount; i++)
+                {
+                    if (i >= m_slots.Count || m_slots[i] == null) continue;
+
+                    var netItem = items[i];
+                    if (netItem.IsEmpty)
+                    {
+                        m_slots[i].ClearSlot();
+                    }
+                    else
+                    {
+                        var data = m_viewModel.GetItemData(netItem.ItemID);
+                        m_slots[i].UpdateSlot(data, netItem.Amount);
+                    }
+                }
+
+                if (m_slotParent != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(m_slotParent as RectTransform);
+
+                OnSelectionChanged(m_viewModel.SelectedSlotIndex);
+            }
+            catch (Exception ex)
             {
-                var netItem = items[i];
-                
-                // [Debug] ID가 0인데 수량이 있는 경우 경고 (데이터 설정 실수 감지)
-                if (netItem.ItemID == 0 && netItem.Amount > 0)
-                {
-                    Debug.LogWarning($"[인벤토리UI] 슬롯 {i}: 수량이 {netItem.Amount}이지만 ItemID가 0입니다! (데이터 유실 의심)");
-                }
-                else if (netItem.ItemID != 0)
-                {
-                    Debug.Log($"[인벤토리UI] 슬롯 {i} 갱신 시도: ID={netItem.ItemID}, Amount={netItem.Amount}");
-                }
-
-                if (netItem.IsEmpty)
-                {
-                    m_slots[i].ClearSlot();
-                }
-                else
-                {
-                    // [MVVM]: 뷰모델을 통해 데이터 요청
-                    var data = m_viewModel.GetItemData(netItem.ItemID);
-                    m_slots[i].UpdateSlot(data, netItem.Amount);
-                }
+                Debug.LogError($"[인벤토리UI] RefreshUI 예외: {ex.Message}\n{ex.StackTrace}");
             }
-            
-            // 선택 상태 갱신
-            OnSelectionChanged(m_viewModel.SelectedSlotIndex);
         }
 
         private void OnSelectionChanged(int selectedIndex)
         {
             for (int i = 0; i < m_slots.Count; i++)
             {
-                // [Requirement] 선택된 슬롯 강조 (구현 필요: InventorySlotUI에 SetSelected 메서드 추가)
-                m_slots[i].SetSelected(i == selectedIndex);
+                if (m_slots[i] != null)
+                    m_slots[i].SetSelected(i == selectedIndex);
             }
         }
 
         public void OnSlotClicked(int index)
         {
-            if (m_viewModel != null)
-            {
-                m_viewModel.SelectSlot(index);
-            }
+            if (m_viewModel != null) m_viewModel.SelectSlot(index);
         }
         #endregion
     }

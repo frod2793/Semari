@@ -30,6 +30,7 @@ namespace GW_Devpirot.UI
         private List<SessionInfo> m_sessionList = new List<SessionInfo>();
         private string m_nickname = "Player";
         private string m_roomNameInput = string.Empty;
+        private bool m_isTestMode = false;
         #endregion
 
         #region 프로퍼티
@@ -91,6 +92,15 @@ namespace GW_Devpirot.UI
             {
                 m_roomNameInput = value;
             }
+        }
+
+        /// <summary>
+        /// [설명]: 테스트 모드 활성화 여부를 관리합니다.
+        /// </summary>
+        public bool IsTestMode
+        {
+            get => m_isTestMode;
+            set => m_isTestMode = value;
         }
         #endregion
 

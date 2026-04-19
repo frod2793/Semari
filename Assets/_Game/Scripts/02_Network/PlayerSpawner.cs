@@ -298,7 +298,40 @@ namespace GW_Devpirot.Network
             {
                 SpawnPlayer(player).Forget();
             }
+            // [Fix]: 클라이언트 측에서도 자신의 캐릭터를 인지하고 등록할 수 있도록 합니다.
+            else if (player == runner.LocalPlayer)
+            {
+                TryRegisterLocalPlayerCharacter(runner, player).Forget();
+            }
         }
+
+        /// <summary>
+        /// [설명]: 클라이언트 측에서 자신의 캐릭터를 찾아 NetworkRunner에 등록합니다.
+        /// </summary>
+        private async UniTaskVoid TryRegisterLocalPlayerCharacter(NetworkRunner runner, PlayerRef player)
+        {
+            int retryCount = 0;
+            while (retryCount < 20)
+            {
+                var existingObj = runner.GetPlayerObject(player);
+                if (existingObj != null) break;
+
+                var allNetworkObjects = FindObjectsByType<NetworkObject>(FindObjectsSortMode.None);
+                foreach (var no in allNetworkObjects)
+                {
+                    if (no.InputAuthority == player)
+                    {
+                        Debug.Log($"[PlayerSpawner] 클라이언트 로컬 캐릭터 등록 성공: {no.name}");
+                        runner.SetPlayerObject(player, no);
+                        return;
+                    }
+                }
+
+                retryCount++;
+                await UniTask.Delay(System.TimeSpan.FromSeconds(0.5f));
+            }
+        }
+
 
         /// <summary>
         /// [설명]: 플레이어 퇴장 이벤트 핸들러입니다.
