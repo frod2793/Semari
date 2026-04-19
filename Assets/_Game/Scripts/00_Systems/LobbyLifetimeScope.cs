@@ -7,8 +7,8 @@ using GW_Devpirot.Network;
 namespace GW_Devpirot.Systems
 {
     /// <summary>
-    /// [설명]: 로비 및 타이틀 통합 UI 시스템의 레이어별 의존성을 관리하는 스코프 클래스입니다.
-    /// VContainer를 사용하여 뷰모델과 뷰 간의 결합도를 낮춥니다.
+    /// [기능]: 로비 및 타이틀 통합 UI 시스템의 레이어별 의존성을 관리하는 스코프 클래스입니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class LobbyLifetimeScope : LifetimeScope
     {
@@ -18,6 +18,10 @@ namespace GW_Devpirot.Systems
         [SerializeField] private SettingsView m_settingsView;
         #endregion
 
+        /// <summary>
+        /// [기능]: 의존성 주입 컨테이너를 설정하고 클래스별 수명을 등록합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         protected override void Configure(IContainerBuilder builder)
         {
             Debug.Log("[LobbyLifetimeScope] 통합 UI 구성 시작");
@@ -29,10 +33,13 @@ namespace GW_Devpirot.Systems
             // 상위 GameLifetimeScope로부터 주입받거나, Hierarchy에서 찾습니다.
             builder.RegisterComponentInHierarchy<NetworkManager>().AsSelf();
 
-            // [뷰모델]
+            // [뷰모델 및 모델]
+            builder.Register<LobbyUIModel>(Lifetime.Scoped);
             builder.Register<LobbyViewModel>(Lifetime.Scoped);
+            builder.Register<WaitingRoomViewModel>(Lifetime.Scoped);
             
             // [뷰]
+            builder.RegisterComponentInHierarchy<WaitingRoomUI>().AsSelf();
             if (m_lobbyUIView != null) 
             {
                 builder.RegisterComponent(m_lobbyUIView).AsSelf();

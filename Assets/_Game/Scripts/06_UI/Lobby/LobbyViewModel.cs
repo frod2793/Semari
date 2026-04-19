@@ -8,8 +8,8 @@ using UnityEngine;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [설명]: 로비 UI의 비즈니스 로직 및 상태 관리를 담당하는 뷰모델 클래스입니다.
-    /// 타이틀 화면 진입부터 로비 내 메뉴 제어까지 통합적으로 관리합니다.
+    /// [기능]: 로비 UI의 비즈니스 로직 및 상태 관리를 담당하는 뷰모델 클래스입니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class LobbyViewModel : IDisposable
     {
@@ -32,14 +32,22 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화 및 해제 로직
-        public LobbyViewModel(NetworkManager networkManager)
+        /// <summary>
+        /// [기능]: 뷰모델을 생성하고 초기화 로직을 실행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public LobbyViewModel(LobbyUIModel model, NetworkManager networkManager)
         {
-            m_model = new LobbyUIModel();
+            m_model = model;
             m_networkManager = networkManager;
             
             Initialize();
         }
 
+        /// <summary>
+        /// [기능]: 저장된 닉네임을 로드하고 네트워크 매니저 이벤트를 구독합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void Initialize()
         {
             string savedName = PlayerPrefs.GetString("PlayerNickname", "Player" + UnityEngine.Random.Range(1000, 9999));
@@ -65,6 +73,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 뷰모델 해제 시 네트워크 매니저 이벤트 구독을 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public void Dispose()
         {
             if (m_networkManager != null)
@@ -79,7 +91,8 @@ namespace GW_Devpirot.UI
 
         #region 공개 명령 (Commands)
         /// <summary>
-        /// [설명]: 타이틀 화면에서 로비 메인 화면으로 진입합니다.
+        /// [기능]: 타이틀 화면에서 로비 메인 화면으로 진입합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         public void EnterLobby()
         {
@@ -87,7 +100,8 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [설명]: 게임 프로그램을 종료합니다.
+        /// [기능]: 게임 프로그램을 종료합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         public void RequestExitGame()
         {
@@ -100,12 +114,24 @@ namespace GW_Devpirot.UI
 
         public void ChangePanel(LobbyPanelType panelType)
         {
-            if (m_model == null) return;
+            if (m_model == null)
+            {
+                return;
+            }
 
+            Debug.Log($"[LobbyViewModel] 패널 변경 요청: {panelType}");
             m_model.CurrentPanel = panelType;
-            OnPanelChanged?.Invoke(panelType);
+            
+            if (OnPanelChanged != null)
+            {
+                OnPanelChanged.Invoke(panelType);
+            }
         }
 
+        /// <summary>
+        /// [기능]: 사용자의 닉네임을 변경하고 로컬에 저장합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public void UpdateNickname(string newName)
         {
             if (string.IsNullOrEmpty(newName)) return;
@@ -121,14 +147,20 @@ namespace GW_Devpirot.UI
             PlayerPrefs.SetString("PlayerNickname", newName);
             PlayerPrefs.Save();
             
-            OnNicknameChanged?.Invoke(newName);
+            if (OnNicknameChanged != null)
+            {
+                OnNicknameChanged.Invoke(newName);
+            }
         }
 
         public void StartMatchmaking()
         {
             if (m_networkManager != null)
             {
-                OnLoadingStateChanged?.Invoke(true);
+                if (OnLoadingStateChanged != null)
+                {
+                    OnLoadingStateChanged.Invoke(true);
+                }
                 m_networkManager.JoinRandomSession().Forget();
             }
         }
@@ -140,7 +172,10 @@ namespace GW_Devpirot.UI
                 string quickName = "Host_" + UnityEngine.Random.Range(1000, 9999);
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                OnLoadingStateChanged?.Invoke(true);
+                if (OnLoadingStateChanged != null)
+                {
+                    OnLoadingStateChanged.Invoke(true);
+                }
                 m_networkManager.StartGameAsync(GameMode.Host, quickName, props).Forget();
             }
         }
@@ -149,7 +184,10 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null && session != null)
             {
-                OnLoadingStateChanged?.Invoke(true);
+                if (OnLoadingStateChanged != null)
+                {
+                    OnLoadingStateChanged.Invoke(true);
+                }
                 m_networkManager.StartGameAsync(GameMode.Client, session.Name).Forget();
             }
         }
@@ -162,7 +200,10 @@ namespace GW_Devpirot.UI
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                OnLoadingStateChanged?.Invoke(true);
+                if (OnLoadingStateChanged != null)
+                {
+                    OnLoadingStateChanged.Invoke(true);
+                }
                 m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props).Forget();
             }
         }
@@ -171,14 +212,24 @@ namespace GW_Devpirot.UI
         #region 내부 로직
         private void HandleSessionListUpdated(List<SessionInfo> sessions)
         {
-            if (m_model == null) return;
+            if (m_model == null)
+            {
+                return;
+            }
             m_model.UpdateSessionList(sessions);
-            OnSessionListUpdated?.Invoke(sessions);
+            
+            if (OnSessionListUpdated != null)
+            {
+                OnSessionListUpdated.Invoke(sessions);
+            }
         }
 
         private void HandleJoinedSession()
         {
-            OnLoadingStateChanged?.Invoke(false);
+            if (OnLoadingStateChanged != null)
+            {
+                OnLoadingStateChanged.Invoke(false);
+            }
             ChangePanel(LobbyPanelType.WaitingRoom);
         }
 

@@ -12,8 +12,8 @@ using UnityEngine.Serialization;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [설명]: 로비 UI의 데이터 시각화와 사용자 입력을 담당하는 뷰(View) 클래스입니다.
-    /// 타이틀 화면과 로비 화면을 통합하여 관리합니다.
+    /// [기능]: 로비의 각 패널 가시성을 제어하고 사용자 입력을 ViewModel로 전달하는 최상위 View 클래스입니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class LobbyUIView : MonoBehaviour
     {
@@ -62,6 +62,10 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화 및 바인딩 로직
+        /// <summary>
+        /// [기능]: VContainer로부터 뷰모델을 주입받고 이벤트를 바인딩합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         [Inject]
         public void Construct(LobbyViewModel viewModel)
         {
@@ -79,6 +83,10 @@ namespace GW_Devpirot.UI
             }
         }
         
+        /// <summary>
+        /// [기능]: 커서 설정을 초기화하고 버튼 리스너를 등록합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void Start()
         {
             Cursor.visible = true;
@@ -92,6 +100,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 뷰 파괴 시 뷰모델 이벤트 구독을 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void OnDestroy()
         {
             if (m_viewModel != null)
@@ -106,6 +118,10 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 버튼 핸들러 로직
+        /// <summary>
+        /// [기능]: 모든 UI 버튼의 클릭 이벤트를 연결합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void InitializeButtons()
         {
             if (m_viewModel == null) return;
@@ -159,12 +175,24 @@ namespace GW_Devpirot.UI
             // 서브 패널 제어 버튼
             if (m_closeListButton != null) 
             {
-                m_closeListButton.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
+                m_closeListButton.onClick.AddListener(() => 
+                {
+                    if (m_viewModel != null)
+                    {
+                        m_viewModel.ChangePanel(LobbyPanelType.Main);
+                    }
+                });
             }
 
             if (m_cancelCreateButton != null) 
             {
-                m_cancelCreateButton.onClick.AddListener(() => m_viewModel.ChangePanel(LobbyPanelType.Main));
+                m_cancelCreateButton.onClick.AddListener(() => 
+                {
+                    if (m_viewModel != null)
+                    {
+                        m_viewModel.ChangePanel(LobbyPanelType.Main);
+                    }
+                });
             }
             
             if (m_confirmCreateButton != null)
@@ -182,18 +210,36 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 버튼 클릭 시 스케일 연출을 재생하고 지정된 동작을 실행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void OnButtonClick(Button button, System.Action action)
         {
-            if (button == null) return;
+            if (button == null)
+            {
+                return;
+            }
 
             button.transform.DOPunchScale(Vector3.one * 0.1f, 0.2f, 10, 1)
-                .OnComplete(() => action?.Invoke());
+                .OnComplete(() => 
+                {
+                    if (action != null)
+                    {
+                        action.Invoke();
+                    }
+                });
         }
         #endregion
 
         #region UI 업데이트 로직 (View Logic)
+        /// <summary>
+        /// [기능]: 요청된 패널 타입에 따라 패널들의 가시성을 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdatePanelVisibility(LobbyPanelType panelType)
         {
+            Debug.Log($"[LobbyUIView] 패널 가시성 업데이트: {panelType}");
             // 모든 패널 기본 비활성화
             if (m_titlePanel != null) m_titlePanel.SetActive(false);
             if (m_lobbyMainPanel != null) m_lobbyMainPanel.SetActive(false);
@@ -243,6 +289,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 세션 리스트 데이터를 기반으로 UI 리스트 항목을 갱신합니다. (오브젝트 풀링 사용)
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdateSessionListUI(List<SessionInfo> sessions)
         {
             if (m_sessionListContent == null) return;
@@ -288,6 +338,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 뷰모델의 닉네임 상태 변화에 따라 입력 필드의 텍스트를 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdateNicknameUI(string nickname)
         {
             if (m_nicknameInput != null && m_nicknameInput.text != nickname)
@@ -296,6 +350,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 로딩 상태에 따라 로딩 패널을 활성화/비활성화하고 애니메이션을 제어합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void HandleLoadingState(bool isLoading)
         {
             if (m_loadingPanel == null) return;
@@ -314,6 +372,10 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 내부 연출 로직
+        /// <summary>
+        /// [기능]: 패널 활성화 시 팝업되는 바운스 애니메이션을 DOTween으로 재생합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void PlayPanelBounceAnimation(GameObject panel)
         {
             if (panel == null) return;
@@ -322,6 +384,10 @@ namespace GW_Devpirot.UI
             panel.transform.DOScale(1f, 0.3f).SetEase(Ease.OutBack);
         }
 
+        /// <summary>
+        /// [기능]: 연결 중 텍스트 애니메이션 루프를 시작합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void PlayLoadingAnimation()
         {
             if (m_loadingText == null) return;
@@ -331,6 +397,10 @@ namespace GW_Devpirot.UI
             AnimateLoadingTextAsync(m_loadingCts.Token).Forget();
         }
 
+        /// <summary>
+        /// [기능]: 로딩 텍스트 애니메이션을 중단하고 리소스를 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void StopLoadingAnimation()
         {
             if (m_loadingCts != null)
@@ -341,6 +411,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: "Connecting..." 텍스트의 점(.) 개수를 비동기적으로 변경하는 애니메이션 루프입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private async UniTaskVoid AnimateLoadingTextAsync(System.Threading.CancellationToken token)
         {
             string baseText = "Connecting";

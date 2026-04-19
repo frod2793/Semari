@@ -38,8 +38,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         public LobbyPanelType CurrentPanel
         {
-            get => m_currentPanel;
-            set => m_currentPanel = value;
+            get
+            {
+                return m_currentPanel;
+            }
+            set
+            {
+                m_currentPanel = value;
+            }
         }
 
         /// <summary>
@@ -47,8 +53,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         public List<SessionInfo> SessionList 
         { 
-            get => m_sessionList; 
-            private set => m_sessionList = value; 
+            get
+            {
+                return m_sessionList;
+            }
+            private set
+            {
+                m_sessionList = value;
+            }
         }
 
         /// <summary>
@@ -56,8 +68,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         public string Nickname
         {
-            get => m_nickname;
-            set => m_nickname = value;
+            get
+            {
+                return m_nickname;
+            }
+            set
+            {
+                m_nickname = value;
+            }
         }
 
         /// <summary>
@@ -65,8 +83,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         public string RoomNameInput
         {
-            get => m_roomNameInput;
-            set => m_roomNameInput = value;
+            get
+            {
+                return m_roomNameInput;
+            }
+            set
+            {
+                m_roomNameInput = value;
+            }
         }
         #endregion
 
