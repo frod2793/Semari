@@ -29,16 +29,6 @@ namespace GW_Devpirot.Items
 
         private bool m_isSpawned = false;
 
-        /// <summary>
-        /// [설명]: 필요한 의존성을 확보합니다. 주입이 실패했을 경우 폴백으로 직접 찾아냅니다.
-        /// </summary>
-        private void EnsureDependencies()
-        {
-            if (m_networkManagerInjected == null)
-            {
-                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-            }
-        }
         #endregion
 
         #region 유니티 생명주기
@@ -81,8 +71,6 @@ namespace GW_Devpirot.Items
         {
             get
             {
-                EnsureDependencies();
-
                 // [Safety]: Spawned() 호출 이후에만 네트워크 변수에 접근 가능합니다.
                 if (m_isSpawned && Object != null && Object.IsValid && ItemID != 0 && m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
                 {
@@ -98,7 +86,6 @@ namespace GW_Devpirot.Items
                 }
 
                 // ItemID가 0일 경우 조용히 기본값 반환
-
                 return m_itemData;
             }
         }

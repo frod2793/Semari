@@ -95,13 +95,18 @@ namespace GW_Devpirot.UI
 
         public void QuitGame()
         {
+            int lobbyIndex = 0;
             // 네트워크 연결 종료 및 씬 이동 로직
-            if (m_networkManager != null && m_networkManager.Runner != null)
+            if (m_networkManager != null)
             {
-                m_networkManager.Runner.Shutdown();
+                lobbyIndex = m_networkManager.LobbySceneIndex;
+                if (m_networkManager.Runner != null)
+                {
+                    m_networkManager.Runner.Shutdown();
+                }
             }
             
-            UnityEngine.SceneManagement.SceneManager.LoadScene(0); // 로비 씬으로 이동
+            UnityEngine.SceneManagement.SceneManager.LoadScene(lobbyIndex); // 로비 씬으로 이동
         }
 
         public void RefreshPlayerList()

@@ -152,20 +152,6 @@ namespace GW_Devpirot.Player
             m_animIDAnimSpeed = Animator.StringToHash("AnimSpeed");
         }
 
-        /// <summary>
-        /// [기능]: 주입된 의존성이 없는 경우 씬에서 직접 검색하여 할당합니다 (DI 폴백).
-        /// </summary>
-        private void EnsureDependencies()
-        {
-            if (m_physicsManager == null)
-            {
-                m_physicsManager = FindFirstObjectByType<GlobalPhysicsManager>(FindObjectsInactive.Include);
-                if (m_physicsManager != null)
-                {
-                    Debug.Log($"[Player] ({gameObject.name}) GlobalPhysicsManager 수동 할당 성공");
-                }
-            }
-        }
         #endregion
 
         #region 유니티 생명주기
@@ -196,7 +182,6 @@ namespace GW_Devpirot.Player
         /// </summary>
         public override void Spawned()
         {
-            EnsureDependencies();
             m_finalGroundMask = m_groundLayer | (1 << 0);
 
             if (HasStateAuthority)
@@ -210,8 +195,6 @@ namespace GW_Devpirot.Player
         /// </summary>
         public override void FixedUpdateNetwork()
         {
-            EnsureDependencies();
-
             if (GetInput(out NetworkInputData data))
             {
                 ProcessMovement(data);

@@ -6,6 +6,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
 
 namespace GW_Devpirot.UI
 {
@@ -17,6 +18,7 @@ namespace GW_Devpirot.UI
     {
         #region 내부 필드
         private readonly NetworkManager m_networkManager;
+        private readonly SessionContextService m_sessionService;
         private System.Threading.CancellationTokenSource m_refreshCts;
         private Dictionary<PlayerRef, NetworkPlayerInfo> m_playerInfoCache = new Dictionary<PlayerRef, NetworkPlayerInfo>();
         #endregion
@@ -32,9 +34,10 @@ namespace GW_Devpirot.UI
         /// [기능]: 뷰모델을 초기화하고 네트워크 이벤트 및 닉네임 변경 이벤트를 구독합니다.
         /// [작성자]: 윤승종
         /// </summary>
-        public WaitingRoomViewModel(NetworkManager networkManager)
+        public WaitingRoomViewModel(NetworkManager networkManager, SessionContextService sessionService)
         {
             m_networkManager = networkManager;
+            m_sessionService = sessionService;
             
             if (m_networkManager != null)
             {
@@ -97,7 +100,7 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null)
             {
-                m_networkManager.LoadGameScene(1);
+                m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
             }
         }
 
@@ -128,11 +131,6 @@ namespace GW_Devpirot.UI
                     UpdateRoomState();
                     
                     await UniTask.Delay(1000, cancellationToken: token);
-                    
-                    if (token.IsCancellationRequested)
-                    {
-                        break;
-                    }
                 }
             }
             catch (OperationCanceledException)
@@ -144,19 +142,14 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [기능]: 현재 네트워크 상태를 확인하여 방 정보 및 플레이어 명단을 갱신합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-04-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 로컬 플레이어 강제 포함 로직 및 널 안정성 강화
         /// </summary>
         public void UpdateRoomState()
         {
             if (m_networkManager == null || m_networkManager.Runner == null || !m_networkManager.Runner.IsRunning)
             {
-                // Debug.Log("[WaitingRoom] Runner가 준비되지 않아 상태 갱신을 스킵합니다.");
                 return;
             }
 
-            // Debug.Log("[WaitingRoom] UpdateRoomState 실행 중...");
             var runner = m_networkManager.Runner;
 
             // 방 정보 취합
@@ -178,13 +171,10 @@ namespace GW_Devpirot.UI
             // 플레이어 리스트 갱신
             CachePlayerInfos(runner);
             
-            // 현재 명단 리스트 생성
             var activePlayers = runner.ActivePlayers.ToList();
             
-            // [보강]: 만약 ActivePlayers에 본인이 아직 없더라도, IsRunning 중이면 강제로 본인을 포함시켜 UI 누락 방지
             if (!activePlayers.Contains(runner.LocalPlayer) && !runner.LocalPlayer.IsNone)
             {
-                Debug.Log("[WaitingRoom] LocalPlayer가 명단에 없어 강제 포함합니다.");
                 activePlayers.Add(runner.LocalPlayer);
             }
 
@@ -197,8 +187,6 @@ namespace GW_Devpirot.UI
             {
                 string displayName = GetPlayerDisplayName(player, runner);
                 bool isLocal = (player == runner.LocalPlayer);
-                
-                Debug.Log($"[WaitingRoom] 플레이어 UI 갱신 항목: {player.PlayerId} (Name: {displayName}, Local: {isLocal})");
                 
                 if (OnPlayerItemUpdated != null)
                 {
@@ -217,7 +205,12 @@ namespace GW_Devpirot.UI
 
             if (player == runner.LocalPlayer)
             {
-                if (m_networkManager != null && !string.IsNullOrEmpty(m_networkManager.LocalNickname))
+                // [Refactor]: SessionContextService에서 닉네임을 최우선으로 가져오며, 폴백으로 NetworkManager를 사용합니다.
+                if (m_sessionService != null && !string.IsNullOrEmpty(m_sessionService.LocalSession.Nickname))
+                {
+                    name = m_sessionService.LocalSession.Nickname;
+                }
+                else if (m_networkManager != null && !string.IsNullOrEmpty(m_networkManager.LocalNickname))
                 {
                     name = m_networkManager.LocalNickname;
                 }
@@ -236,9 +229,6 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [기능]: 플레이어 정보를 캐싱하고 UI 데이터를 구성합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-04-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 닉네임 및 상태 데이터 바인딩 로직 개선
         /// </summary>
         private void CachePlayerInfos(NetworkRunner currentRunner)
         {

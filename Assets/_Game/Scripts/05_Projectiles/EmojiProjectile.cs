@@ -122,12 +122,19 @@ namespace GW_Devpirot.Projectiles
 
         [Inject] private NetworkManager m_networkManagerInjected;
 
-        private void EnsureDependencies()
+        #endregion
+
+        #region 정적 필드
+        /// <summary>
+        /// [설명]: 현재 월드에 부착된 모든 이모지 투사체들을 정적으로 관리합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static readonly System.Collections.Generic.HashSet<EmojiProjectile> s_stuckProjectiles = new System.Collections.Generic.HashSet<EmojiProjectile>();
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearStaticFields()
         {
-            if (m_networkManagerInjected == null)
-            {
-                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-            }
+            s_stuckProjectiles.Clear();
         }
         #endregion
 
@@ -168,7 +175,6 @@ namespace GW_Devpirot.Projectiles
         public override void Spawned()
         {
             m_rb = GetComponent<Rigidbody>();
-            EnsureDependencies();
 
             // [Request]: 투사체 자체의 로테이션 초기화 (0,0,0)
             transform.rotation = Quaternion.identity;
@@ -313,17 +319,7 @@ namespace GW_Devpirot.Projectiles
         {
             if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!IsStuck);
             if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
-
-            if (m_networkManagerInjected == null) EnsureDependencies();
             
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
-            {
-                // 너무 잦은 로그 방지를 위해 조건부 출력
-                if (Time.frameCount % 60 == 0) 
-                    Debug.LogWarning($"[EmojiProjectile] UpdateVisuals 중단: 매니저 유실 (ID: {CardItemID})");
-                return;
-            }
-
             if (CardItemID == 0) return;
 
             var itemData = m_networkManagerInjected.ItemDatabase.GetItem(CardItemID);
@@ -389,9 +385,9 @@ namespace GW_Devpirot.Projectiles
         private bool CheckExceedsLimit()
         {
             int attachedCount = 0;
-            foreach (var projectile in Runner.GetAllBehaviours<EmojiProjectile>())
+            foreach (var projectile in s_stuckProjectiles)
             {
-                if (projectile.Object.InputAuthority == Object.InputAuthority && projectile.IsStuck)
+                if (projectile != null && projectile.Object != null && projectile.Object.InputAuthority == Object.InputAuthority)
                 {
                     attachedCount++;
                 }
@@ -668,6 +664,9 @@ namespace GW_Devpirot.Projectiles
                 // [V30]: 서버 권한일 경우, 부착 시점에 자식 ItemPickup에게 ID를 재확인 주입하여 유실을 방지합니다.
                 if (HasStateAuthority)
                 {
+                    // [Optimization]: 정적 부착물 목록에 등록
+                    s_stuckProjectiles.Add(this);
+
                     var pickup = GetComponentInChildren<ItemPickup>(true);
                     if (pickup != null && CardItemID != 0)
                     {
@@ -690,6 +689,11 @@ namespace GW_Devpirot.Projectiles
                 m_flyingCollider.enabled = true;
                 m_flyingCollider.isTrigger = isStuck; 
             }
+        }
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            s_stuckProjectiles.Remove(this);
+            base.Despawned(runner, hasState);
         }
         #endregion
     }

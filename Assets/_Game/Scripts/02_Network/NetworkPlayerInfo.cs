@@ -1,6 +1,8 @@
 using Fusion;
 using UnityEngine;
 using VContainer;
+using GW_Devpirot.Systems;
+
 
 namespace GW_Devpirot.Network
 {
@@ -13,6 +15,10 @@ namespace GW_Devpirot.Network
         #region 정적 필드 및 이벤트
         // [최적화] 빠른 접근을 위한 전역 리스트 (FindObjectsByType 호출 방지)
         public static readonly System.Collections.Generic.List<NetworkPlayerInfo> SpawnedInstances = new System.Collections.Generic.List<NetworkPlayerInfo>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void OnDomainReload() => SpawnedInstances.Clear();
+
 
         public static event System.Action<NetworkPlayerInfo> OnNicknameChanged;
         #endregion
@@ -30,6 +36,8 @@ namespace GW_Devpirot.Network
         /// [설명]: 의존성 주입된 네트워크 매니저입니다.
         /// </summary>
         [Inject] private NetworkManager m_networkManagerInjected;
+        [Inject] private SessionContextService m_sessionContext;
+
         #endregion
 
         #region 유니티 생명주기
@@ -48,11 +56,19 @@ namespace GW_Devpirot.Network
             // 로컬 플레이어라면 즉시 닉네임 설정
             if (Object.HasInputAuthority)
             {
-                if (m_networkManagerInjected != null && !string.IsNullOrEmpty(m_networkManagerInjected.LocalNickname))
+                string myNick = "Player";
+
+                // [Refactor]: SessionContextService에서 닉네임을 최우선으로 가져옵니다.
+                if (m_sessionContext != null && !string.IsNullOrEmpty(m_sessionContext.LocalSession.Nickname))
                 {
-                    string myNick = m_networkManagerInjected.LocalNickname;
-                    RPC_SetNickname(myNick);
+                    myNick = m_sessionContext.LocalSession.Nickname;
                 }
+                else if (m_networkManagerInjected != null && !string.IsNullOrEmpty(m_networkManagerInjected.LocalNickname))
+                {
+                    myNick = m_networkManagerInjected.LocalNickname;
+                }
+
+                RPC_SetNickname(myNick);
             }
             
             // 씬 전환 시 유지
@@ -61,6 +77,7 @@ namespace GW_Devpirot.Network
             // 로컬 UI 업데이트를 위한 초기 콜백
             OnNicknameChanged?.Invoke(this);
         }
+
 
         /// <summary>
         /// [기능]: 객체 파괴 시 정적 리스트에서 제거합니다.

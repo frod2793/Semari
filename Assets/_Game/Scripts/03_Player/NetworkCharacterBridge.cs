@@ -81,7 +81,25 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 정적 필드 및 이벤트
-        public static readonly System.Collections.Generic.List<NetworkCharacterBridge> ActiveInstances = new System.Collections.Generic.List<NetworkCharacterBridge>();
+        /// <summary>
+        /// [설명]: 생성된 모든 네트워크 캐릭터 브리지 인스턴스를 추적합니다.
+        ///              HashSet 사용으로 O(1) Contain 검색 성능을 보장하며,
+        ///              [RuntimeInitializeOnLoadMethod]로 도메인 리로드 시 자동 초기화됩니다.
+        /// </summary>
+        public static readonly System.Collections.Generic.HashSet<NetworkCharacterBridge> ActiveInstances
+            = new System.Collections.Generic.HashSet<NetworkCharacterBridge>();
+
+        /// <summary>
+        /// [설명]: 도메인 리로드(Enter Play Mode 등) 시 ActiveInstances를 자동 정리합니다.
+        ///              정적 필드는 도메인 리로드에 자동 인스턴스화되지 않아 누적 위험이 있어
+        ///              명시적 오버라이드로 안전성을 보장합니다.
+        /// </summary>
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearActiveInstancesOnDomainReload()
+        {
+            ActiveInstances.Clear();
+        }
+
         public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
         #endregion
 
@@ -91,29 +109,23 @@ namespace GW_Devpirot.Player
 
         #region 초기화
         /// <summary>
-        /// [기능]: 주입된 의존성이 없는 경우 씬에서 직접 검색하여 할당합니다 (DI 폴백).
-        /// </summary>
-        private void EnsureDependencies()
-        {
-            if (m_networkManagerInjected == null)
-            {
-                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>(FindObjectsInactive.Include);
-            }
-        }
-
-        /// <summary>
         /// [기능]: 로컬 플레이어로서 필요한 카메라 및 입력 핸들러 설정을 관리합니다.
         /// </summary>
         private void SetupLocalPlayer()
         {
-            if (m_networkManagerInjected != null)
+            var handler = GetComponent<PlayerInputHandler>();
+            if (handler != null)
             {
-                var handler = GetComponent<PlayerInputHandler>();
-                if (handler != null)
+                // 1. NetworkManager에 로컬 입력 핸들러 등록
+                if (m_networkManagerInjected != null)
                 {
                     m_networkManagerInjected.LocalInput = handler;
-                    handler.SetInitialRotation(0f, transform.eulerAngles.y);
                 }
+
+                // 2. 카메라 설정 및 입력 핸들러에 전달
+                SetupCamera();
+                handler.SetCamera(m_mainCamera, m_cameraRoot);
+                handler.SetInitialRotation(0f, transform.eulerAngles.y);
             }
             
             var playerInput = GetComponent<PlayerInput>();
@@ -218,6 +230,29 @@ namespace GW_Devpirot.Player
         #region 유니티 생명주기
         private void Awake()
         {
+            // [Safety]: 에디터 직접 실행(Scene Player) 또는 런타임 스폰 시 의존성 주입 확인 및 보강
+            if (m_networkManagerInjected == null || m_networkManagerInjected.IsDuplicate)
+            {
+                var lifetimeScope = UnityEngine.Object.FindAnyObjectByType<VContainer.Unity.LifetimeScope>();
+                if (lifetimeScope != null && lifetimeScope.Container != null)
+                {
+                    m_networkManagerInjected = lifetimeScope.Container.Resolve<NetworkManager>();
+                }
+                
+                if (m_networkManagerInjected == null || m_networkManagerInjected.IsDuplicate)
+                {
+                    var managers = UnityEngine.Object.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
+                    foreach (var manager in managers)
+                    {
+                        if (manager != null && !manager.IsDuplicate)
+                        {
+                            m_networkManagerInjected = manager;
+                            break;
+                        }
+                    }
+                }
+            }
+
             m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
             m_animator = GetComponentInChildren<Animator>();
             
@@ -243,8 +278,6 @@ namespace GW_Devpirot.Player
             ActiveInstances.Add(this);
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
-            EnsureDependencies();
-
             if (HasStateAuthority)
             {
                 UseClientAuth = m_enableClientAuthority;
@@ -256,8 +289,8 @@ namespace GW_Devpirot.Player
             if (HasInputAuthority)
             {
                 SetupLocalPlayer();
-                SetupCamera();
                 SyncInitialNickname();
+                m_isLocalSetupDone = true;
             }
             else
             {
@@ -267,19 +300,15 @@ namespace GW_Devpirot.Player
 
         public override void Render()
         {
-            EnsureDependencies();
-
             if (Object.HasInputAuthority && !m_isLocalSetupDone)
             {
                 SetupLocalPlayer();
-                SetupCamera();
                 SyncInitialNickname(); 
                 m_isLocalSetupDone = true;
             }
 
             if (Object != null && Object.IsValid && HasInputAuthority)
             {
-                ApplyCameraRotation();
                 CheckCrouchCamera();
             }
 
@@ -393,18 +422,7 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 내부 로직
-        private void ApplyCameraRotation()
-        {
-            if (m_mainCamera == null || m_networkManagerInjected == null || m_networkManagerInjected.LocalInput == null) return;
 
-            var input = m_networkManagerInjected.LocalInput;
-            
-            if (m_cameraRoot != null)
-            {
-                m_mainCamera.transform.position = m_cameraRoot.position;
-                m_mainCamera.transform.rotation = Quaternion.Euler(input.ViewPitch, input.ViewYaw, 0);
-            }
-        }
 
         private void CheckCrouchCamera()
         {

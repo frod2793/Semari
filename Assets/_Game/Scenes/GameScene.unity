@@ -1002,7 +1002,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameLifetimeScope
   parentReference:
-    TypeName: 
+    TypeName: GW_Devpirot.RootLifetimeScope
   autoRun: 1
   autoInjectGameObjects: []
   m_physicsManager: {fileID: 1312140497}

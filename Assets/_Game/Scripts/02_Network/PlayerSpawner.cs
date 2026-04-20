@@ -1,7 +1,6 @@
 using UnityEngine;
 using Fusion;
 using System.Collections.Generic;
-using System.Linq;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using Cysharp.Threading.Tasks;
@@ -28,6 +27,16 @@ namespace GW_Devpirot.Network
         /// [설명]: 주입된 네트워크 매니저 참조입니다.
         /// </summary>
         private NetworkManager m_networkManager;
+
+        /// <summary>
+        /// [설명]: 네트워크 스폰 객체에 VContainer 의존성을 주입하는 인젝터입니다.
+        /// </summary>
+        private NetworkObjectInjector m_injector;
+
+        /// <summary>
+        /// [설명]: 세션 컨텍스트 서비스입니다.
+        /// </summary>
+        private SessionContextService m_sessionContext;
 
         /// <summary>
         /// [설명]: 스폰된 캐릭터들을 플레이어 참조별로 관리하는 딕셔너리입니다.
@@ -70,12 +79,17 @@ namespace GW_Devpirot.Network
         /// <summary>
         /// [설명]: VContainer를 통한 의존성 주입 메서드입니다.
         /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-04-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: NetworkObjectInjector 추가 — 스폰 시 자동 DI 주입 지원
         /// </summary>
         /// <param name="networkManager">네트워크 매니저</param>
+        /// <param name="injector">네트워크 객체 DI 주입기</param>
         [Inject]
-        public void Construct(NetworkManager networkManager)
+        public void Construct(NetworkManager networkManager, NetworkObjectInjector injector)
         {
             m_networkManager = networkManager;
+            m_injector = injector;
         }
 
         /// <summary>
@@ -169,7 +183,14 @@ namespace GW_Devpirot.Network
             var runner = CurrentRunner;
             if (runner == null || !IsServer) return;
 
-            Debug.Log($"[PlayerSpawner] 전체 플레이어 스폰 시작 (접속자 수: {runner.ActivePlayers.Count()})");
+            // [Optimization]: LINQ Count() GC 할당 방지 — 수동 카운팅 사용
+            int playerCount = 0;
+            for (var it = runner.ActivePlayers.GetEnumerator(); it.MoveNext();)
+            {
+                playerCount++;
+            }
+
+            Debug.Log($"[PlayerSpawner] 전체 플레이어 스폰 시작 (접속자 수: {playerCount})");
 
             foreach (var player in runner.ActivePlayers)
             {
@@ -200,7 +221,21 @@ namespace GW_Devpirot.Network
             if (m_playerPrefab.IsValid)
             {
                 Vector3 spawnPos = new Vector3((player.RawEncoded % 10) * 3, 1, 0);
-                var obj = runner.Spawn(m_playerPrefab, spawnPos, Quaternion.identity, player);
+
+                // [DI]: onBeforeSpawned 콜백에서 VContainer 의존성을 네트워크 객체에 주입합니다.
+                // 이를 통해 스폰된 객체의 [Inject] 필드가 FixedUpdateNetwork 이전에 해소됩니다.
+                var obj = runner.Spawn(m_playerPrefab, spawnPos, Quaternion.identity, player,
+                    onBeforeSpawned: (r, networkObject) =>
+                    {
+                        if (m_injector != null)
+                        {
+                            m_injector.InjectNetworkObject(r, networkObject);
+                        }
+                        else
+                        {
+                            Debug.LogWarning("[PlayerSpawner] NetworkObjectInjector가 주입되지 않았습니다. DI 주입을 건너뜁니다.");
+                        }
+                    });
 
                 if (!m_spawnedCharacters.ContainsKey(player))
                 {
@@ -247,7 +282,7 @@ namespace GW_Devpirot.Network
 
             if (scenePlayer != null && scenePlayer.TryGetComponent<NetworkObject>(out var no))
             {
-                Debug.Log($"[PlayerSpawner] {scenePlayer.name} 오브젝트발견. NetworkObject ID 유효성 대기 중...");
+                Debug.Log($"[PlayerSpawner] {scenePlayer.name} 오브젝트 발견. NetworkObject ID 유효성 대기 중...");
                 try
                 {
                     await UniTask.WaitUntil(() => no.Id.IsValid, cancellationToken: this.GetCancellationTokenOnDestroy())
@@ -255,8 +290,14 @@ namespace GW_Devpirot.Network
 
                     if (!m_spawnedCharacters.ContainsKey(player))
                     {
+                        // [DI]: 씬 플레이어에 의존성 주입
+                        if (m_injector != null)
+                        {
+                            m_injector.InjectGameObject(no.gameObject);
+                        }
+
                         m_spawnedCharacters.Add(player, no);
-                        CurrentRunner.SetPlayerObject(player, no); // [Fix]: 씬 플레이어 연결 시에도 SetPlayerObject 호출 누락 수정
+                        CurrentRunner.SetPlayerObject(player, no);
                         no.AssignInputAuthority(player);
 
                         Debug.Log($"[PlayerSpawner] 씬 캐릭터 연결 성공: {scenePlayer.name}");

@@ -47,6 +47,11 @@ namespace GW_Devpirot.Player
 
         [Inject] private NetworkManager m_networkManagerInjected;
 
+        /// <summary>
+        /// [설명]: 상호작용 UI의 상태를 관리하는 뷰모델입니다.
+        /// </summary>
+        [Inject] private GW_Devpirot.UI.InteractionViewModel m_interactionViewModel;
+
         // 상수 정의 (매직 넘버 방지)
         private const float k_DefaultRaycastHeight = 1.5f;
         private const float k_SphereRadius = 0.25f;
@@ -56,16 +61,10 @@ namespace GW_Devpirot.Player
         public override void Spawned()
         {
             m_inventory = GetComponent<PlayerInventory>();
-            Internal_EnsureDependencies();
         }
 
-        private void Internal_EnsureDependencies()
-        {
-            if (m_networkManagerInjected == null)
-            {
-                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-            }
-        }
+        // [변경 이력 2026-04-20]: Internal_EnsureDependencies() 및 FindFirstObjectByType 폴백 제거.
+        // NetworkObjectInjector가 Spawned() 이전에 [Inject] 필드를 해소하므로 폴백 불필요.
 
         public override void FixedUpdateNetwork()
         {
@@ -125,7 +124,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void UpdateInteractionUI()
         {
-            if (GW_Devpirot.UI.InteractionUI.Instance == null) return;
+            if (m_interactionViewModel == null) return;
 
             IInteractable currentInteractable = GetLookInteractable();
 
@@ -134,13 +133,13 @@ namespace GW_Devpirot.Player
                 if (m_lastDetectedInteractable != currentInteractable)
                 {
                     m_lastDetectedInteractable = currentInteractable;
-                    GW_Devpirot.UI.InteractionUI.Instance.Show(currentInteractable.GetInteractText());
+                    m_interactionViewModel.Show(currentInteractable.GetInteractText());
                 }
             }
             else if (m_lastDetectedInteractable != null)
             {
                 m_lastDetectedInteractable = null;
-                GW_Devpirot.UI.InteractionUI.Instance.Hide();
+                m_interactionViewModel.Hide();
             }
         }
 
@@ -267,7 +266,7 @@ namespace GW_Devpirot.Player
 
             if (item.IsEmpty) return;
 
-            if (m_networkManagerInjected == null) Internal_EnsureDependencies();
+            // [DI]: NetworkObjectInjector가 [Inject] 해소를 보장하므로 폴백 불필요.
             if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
 
             ItemData itemData = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);

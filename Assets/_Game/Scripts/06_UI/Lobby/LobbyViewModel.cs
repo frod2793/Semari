@@ -188,7 +188,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
-                m_networkManager.StartGameAsync(GameMode.Host, quickName, props, 1, m_model.IsTestMode).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, quickName, props, null, m_model.IsTestMode).Forget();
             }
         }
 
@@ -200,7 +200,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
-                m_networkManager.StartGameAsync(GameMode.Client, session.Name).Forget();
+                m_networkManager.StartGameAsync(GameMode.Client, session.Name, null, null).Forget();
             }
         }
 
@@ -216,7 +216,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
-                m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, 1, m_model.IsTestMode).Forget();
+                m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, null, m_model.IsTestMode).Forget();
             }
         }
         #endregion

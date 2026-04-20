@@ -6,6 +6,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using NUnit.Framework;
+using GW_Devpirot.Systems;
 using UnityEngine;
 using UnityEngine.TestTools;
 using VContainer;
@@ -36,8 +37,10 @@ namespace GW_Devpirot.Tests
             var nm = nmGO.AddComponent<NetworkManager>();
             
             var builder = new ContainerBuilder();
+            builder.RegisterInstance(new SessionContextService()); // 세션 서비스 추가
             builder.RegisterComponent(nm);
             var container = builder.Build();
+            container.Inject(nm); // 의존성 주입 (Construct 호출)
 
             // 2. NetworkRunner 시작 (Single 모드)
             m_runner = m_env.AddComponent<NetworkRunner>();

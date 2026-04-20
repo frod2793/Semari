@@ -26,8 +26,17 @@
 
 ---
 
-## 📅 업데이트 이력 (Update History)
-- **[2026-03-29]**: 백로그 생성 및 로드맵 구체화 (작성자: Senior Client Developer Agent)
+## 🔧 3. 아키텍처 리팩토링 (Architecture Refactoring)
+- **[ ] EmojiProjectile 클래스 분리 리팩토링**
+    - **상세**: 697줄의 거대 클래스를 SRP 원칙에 따라 물리/데칼/시각 동기화 모듈로 분리.
+    - **참고**: [Refactoring_EmojiProjectile.md](Refactoring_EmojiProjectile.md) 상세 계획서 참조.
+    - **전제 조건**: 네트워크 객체 DI 인프라(Phase 1-A) 완료 후 진행.
 
 ---
-*Created by: Senior Client Developer Agent*
+
+## 📅 업데이트 이력 (Update History)
+- **[2026-04-20]**: 아키텍처 리팩토링 섹션 추가 — EmojiProjectile 분리 계획 기록 (작성자: 윤승종)
+- **[2026-03-29]**: 백로그 생성 및 로드맵 구체화 (작성자: 윤승종)
+
+---
+*Created by: 윤승종*

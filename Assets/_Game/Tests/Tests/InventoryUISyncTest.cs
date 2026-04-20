@@ -6,9 +6,12 @@ using Fusion;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.UI;
+using GW_Devpirot.Systems;
 using Cysharp.Threading.Tasks;
 using UnityEngine.SceneManagement;
 using System.Reflection;
+using VContainer;
+using VContainer.Unity;
 
 namespace GW_Devpirot.Tests
 {
@@ -22,11 +25,14 @@ namespace GW_Devpirot.Tests
         private NetworkManager m_networkManager;
         private GameObject m_uiInstance;
         private InventoryUI m_inventoryUI;
+        private SessionContextService m_sessionService;
+        private GameObject m_env;
 
         [UnitySetUp]
         public IEnumerator SetUp() => UniTask.ToCoroutine(async () =>
         {
             Debug.Log("[테스트] SetUp 시작...");
+            m_env = new GameObject("TestEnv");
 
             // 1. 기존 전역 객체 정리 (테스트 간 간섭 방지)
             var oldManagers = GameObject.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
@@ -34,55 +40,69 @@ namespace GW_Devpirot.Tests
 
             // 2. NetworkManager 생성 및 설정
             var managerGo = new GameObject("NetworkManager_Test");
+            managerGo.transform.SetParent(m_env.transform);
             m_networkManager = managerGo.AddComponent<NetworkManager>();
             
-            // ItemDatabase 필드 주입
+            // 데이터베이스 로드 (에디터 전용)
             var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Prefabs/ItemDatabase.asset");
+            
+            // 3. DI 컨테이너 빌드
+            var builder = new ContainerBuilder();
+            m_sessionService = new SessionContextService();
+            
+            builder.RegisterInstance(m_sessionService);
+            builder.RegisterComponent(m_networkManager);
+            
+            // 임시: ItemDatabase는 아직 DI 주입 대상이 아니므로 리플렉션 유지 (필요 시 추후 갱신)
             var dbField = typeof(NetworkManager).GetField("m_itemDatabase", BindingFlags.NonPublic | BindingFlags.Instance);
             if (dbField != null) dbField.SetValue(m_networkManager, db);
 
-            // 3. NetworkRunner 생성 및 시작
+            var container = builder.Build();
+            container.Inject(m_networkManager); // Construct(SessionContextService) 호출
+
+            // 4. NetworkRunner 시작
             var runnerGo = new GameObject("NetworkRunner_Test");
+            runnerGo.transform.SetParent(m_env.transform);
             m_runner = runnerGo.AddComponent<NetworkRunner>();
             m_runner.ProvideInput = true;
             
-            // NetworkManager에 Runner 등록
+            // NetworkManager에 Runner 등록 (내부 필드)
             var runnerField = typeof(NetworkManager).GetField("m_runner", BindingFlags.NonPublic | BindingFlags.Instance);
             if (runnerField != null) runnerField.SetValue(m_networkManager, m_runner);
 
-            var startArgs = new StartGameArgs 
+            await m_runner.StartGame(new StartGameArgs 
             { 
                 GameMode = GameMode.Single, 
                 Scene = SceneRef.FromIndex(SceneManager.GetActiveScene().buildIndex) 
-            };
-            await m_runner.StartGame(startArgs);
-            Debug.Log("[테스트] NetworkRunner 시작 완료.");
+            });
 
-            // 4. UI 프리팹 인스턴스화
-            var uiPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/InventoryUI.prefab");
-            m_uiInstance = Object.Instantiate(uiPrefab);
-            m_inventoryUI = m_uiInstance.GetComponent<InventoryUI>();
-
-            // 5. UI 의존성 주입 (리플렉션)
-            var slotPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Slot Prefab.prefab");
+            // 5. UI 동적 생성 및 DI 주입 (프리팹 로드 대신)
+            m_uiInstance = new GameObject("InventoryUI_Test", typeof(RectTransform));
+            m_uiInstance.transform.SetParent(m_env.transform);
+            m_inventoryUI = m_uiInstance.AddComponent<InventoryUI>();
             
+            // Layout Group 유지를 위한 MainPanel 가상 생성
+            var mainPanelGo = new GameObject("MainPanel", typeof(RectTransform));
+            mainPanelGo.transform.SetParent(m_uiInstance.transform);
+            var slotParentGo = new GameObject("SlotParent", typeof(RectTransform));
+            slotParentGo.transform.SetParent(mainPanelGo.transform);
+            
+            // VContainer를 통한 UI 의존성 주입 (필드 주입 방식)
+            container.Inject(m_inventoryUI);
+            
+            // 필수 에셋/컴포넌트 리플렉션 설정 (프리팹 참조 등)
+            var slotPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Slot Prefab.prefab");
+            var slotParent = slotParentGo.transform;
+            var mainPanel = mainPanelGo.transform;
+
             void SetPrivateField(object target, string name, object value)
             {
                 var field = target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
-                if (field != null)
-                {
-                    field.SetValue(target, value);
-                    Debug.Log($"[테스트] 필드 주입: {name}");
-                }
+                if (field != null) field.SetValue(target, value);
             }
 
-            SetPrivateField(m_inventoryUI, "m_networkManagerInjected", m_networkManager);
             SetPrivateField(m_inventoryUI, "m_slotPrefab", slotPrefab);
-            
-            var slotParent = m_uiInstance.transform.Find("MainPanel/SlotParent");
             SetPrivateField(m_inventoryUI, "m_slotParent", slotParent != null ? slotParent : m_uiInstance.transform);
-            
-            var mainPanel = m_uiInstance.transform.Find("MainPanel");
             SetPrivateField(m_inventoryUI, "m_mainPanel", mainPanel != null ? mainPanel.gameObject : m_uiInstance);
 
             Debug.Log("[테스트] SetUp 완료.");
@@ -91,11 +111,9 @@ namespace GW_Devpirot.Tests
         [UnityTearDown]
         public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
         {
-            if (m_runner != null)
-            {
-                await m_runner.Shutdown();
-            }
+            if (m_runner != null) await m_runner.Shutdown();
             if (m_uiInstance != null) Object.DestroyImmediate(m_uiInstance);
+            if (m_env != null) Object.DestroyImmediate(m_env);
             
             var managers = GameObject.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
             foreach (var m in managers) Object.DestroyImmediate(m.gameObject);
@@ -107,24 +125,19 @@ namespace GW_Devpirot.Tests
         public IEnumerator Test_InventoryUI_Automatic_Binding() => UniTask.ToCoroutine(async () =>
         {
             // 1. 플레이어 스폰
-            var playerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/PlayerPrefab.prefab");
-            var player = m_runner.Spawn(playerPrefab, Vector3.zero, Quaternion.identity, m_runner.LocalPlayer);
+            var playerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            var playerObj = m_runner.Spawn(playerPrefab, Vector3.zero, Quaternion.identity, m_runner.LocalPlayer);
             
-            // Input Authority 설정 확인
-            NUnit.Framework.Assert.IsNotNull(player, "플레이어 스폰 실패");
-            Debug.Log($"[테스트] 플레이어 스폰 성공: {player.name}");
+            NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 스폰 실패");
 
-            // 2. UI 초기화 대기 (비동기 루틴 완료 시간 확보)
-            Debug.Log("[테스트] UI 초기화 대기 중 (2초)...");
+            // 2. UI 초기화 대기
             await UniTask.Delay(2000); 
 
-            // 3. 내부 상태 검증 (리플렉션 사용)
+            // 3. 내부 상태 검증 (ViewModel 바인딩 확인)
             var viewModelField = typeof(InventoryUI).GetField("m_viewModel", BindingFlags.NonPublic | BindingFlags.Instance);
             var viewModel = viewModelField?.GetValue(m_inventoryUI);
 
-            NUnit.Framework.Assert.IsNotNull(viewModel, "InventoryUI가 플레이어 인벤토리를 바인딩하지 못했습니다. (ViewModel is null)");
-            
-            Debug.Log("[테스트] 검증 성공: ViewModel 바인딩 확인됨.");
+            NUnit.Framework.Assert.IsNotNull(viewModel, "InventoryUI가 플레이어 인벤토리를 바인딩하지 못했습니다.");
         });
     }
 }

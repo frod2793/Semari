@@ -101,8 +101,9 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null && m_networkManager.Runner != null)
             {
+                int lobbyIndex = m_networkManager.LobbySceneIndex;
                 m_networkManager.Runner.Shutdown();
-                SceneManager.LoadScene(0);
+                SceneManager.LoadScene(lobbyIndex);
             }
         }
 

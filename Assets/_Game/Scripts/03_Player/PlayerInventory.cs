@@ -52,6 +52,11 @@ namespace GW_Devpirot.Player
         [Networked] private NetworkButtons m_previousButtons { get; set; }
 
         /// <summary>
+        /// [설명]: 이전 핫바 입력 상태를 저장하여 상태 변경 감지 및 UI (RPC) 충돌을 방지합니다.
+        /// </summary>
+        private int m_previousHotbarSlot = -1;
+
+        /// <summary>
         /// [설명]: 네트워크 상태 변경 감지를 위한 객체입니다.
         /// </summary>
         private ChangeDetector m_changeDetector;
@@ -100,13 +105,21 @@ namespace GW_Devpirot.Player
         {
             if (GetInput(out NetworkInputData data))
             {
-                // 핫바 슬롯 선택 입력 처리 (1~5 -> 0~4)
+                // [Fix]: 핫바 입력(HotbarSlot)이 패킷 유실 방지를 위해 지속(Stateful) 데이터로 들어옵니다.
+                // 따라서 이전 입력값과 비교하여 "변경되었을 때"만 SelectedSlotIndex에 반영하도록 하여
+                // UI에서 마우스 클릭(RPC)으로 슬롯을 변경하는 로직과 충돌하지 않게 개선합니다.
                 if (data.HotbarSlot > 0 && data.HotbarSlot <= 5)
                 {
-                    SelectedSlotIndex = data.HotbarSlot - 1;
+                    if (data.HotbarSlot != m_previousHotbarSlot)
+                    {
+                        SelectedSlotIndex = data.HotbarSlot - 1;
+                    }
                 }
                 
-                // 아이템 버리기 (Drop)
+                // 이번 틱의 HotbarSlot 상태 저장
+                m_previousHotbarSlot = data.HotbarSlot;
+
+                // 아이템 버리기 (Drop) - 1틱 입력 유지되도록 
                 if (data.Buttons.IsSet(MyButtons.Drop) && !m_previousButtons.IsSet(MyButtons.Drop))
                 {
                     DropCurrentItem();

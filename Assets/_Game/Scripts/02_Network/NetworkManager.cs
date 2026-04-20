@@ -6,6 +6,8 @@ using Fusion;
 using Fusion.Sockets;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
+using VContainer;
 
 namespace GW_Devpirot.Network
 {
@@ -24,7 +26,8 @@ namespace GW_Devpirot.Network
         [SerializeField] private Items.ItemDatabase m_itemDatabase; // 중앙화된 아이템 DB
 
         [Header("기본 세션 설정")]
-        [SerializeField] private int m_gameSceneIndex = 1; // 기본 게임 씬 인덱스
+        [SerializeField] private int m_lobbySceneIndex = 0; // 로비/대기실 씬 인덱스
+        [SerializeField] private int m_gameSceneIndex = 1; // 실제 인게임 씬 인덱스
         [SerializeField] private string m_defaultSessionName = "QuickStartRoom"; // 기본 세션 이름
         #endregion
 
@@ -45,6 +48,11 @@ namespace GW_Devpirot.Network
         private List<SessionInfo> m_sessions = new List<SessionInfo>();
 
         /// <summary>
+        /// [설명]: 세션 컨텍스트 서비스 참조입니다.
+        /// </summary>
+        private SessionContextService m_sessionContext;
+
+        /// <summary>
         /// [설명]: OnInput 경고 로그 중복 출력 방지를 위한 플래그입니다.
         /// </summary>
         private bool m_hasLoggedInputNull = false;
@@ -62,9 +70,29 @@ namespace GW_Devpirot.Network
         public Items.ItemDatabase ItemDatabase => m_itemDatabase;
 
         /// <summary>
-        /// [설명]: 로컬 플레이어의 닉네임입니다.
+        /// [설명]: 실제 인게임 씬의 빌드 인덱스를 반환합니다.
         /// </summary>
-        public string LocalNickname { get; set; } = "Player";
+        public int GameSceneIndex => m_gameSceneIndex;
+
+        /// <summary>
+        /// [설명]: 로비/대기실 씬의 빌드 인덱스를 반환합니다.
+        /// </summary>
+        public int LobbySceneIndex => m_lobbySceneIndex;
+
+        /// <summary>
+        /// [설명]: 로컬 플레이어의 닉네임입니다. SessionContextService와 동기화됩니다.
+        /// </summary>
+        public string LocalNickname 
+        { 
+            get => (m_sessionContext != null && !string.IsNullOrEmpty(m_sessionContext.LocalSession.Nickname)) 
+                ? m_sessionContext.LocalSession.Nickname : m_localNicknameFallback;
+            set 
+            {
+                if (m_sessionContext != null) m_sessionContext.SetLocalNickname(value);
+                else m_localNicknameFallback = value;
+            }
+        }
+        private string m_localNicknameFallback = "Player";
 
         /// <summary>
         /// [설명]: 로컬 플레이어의 입력 핸들러 참조입니다.
@@ -87,26 +115,38 @@ namespace GW_Devpirot.Network
         public event Action<NetworkRunner> OnSceneLoadDoneEvent;
         #endregion
 
+        #region 초기화 (DI)
+        /// <summary>
+        /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
+        /// </summary>
+        [Inject]
+        public void Construct(SessionContextService sessionContext)
+        {
+            m_sessionContext = sessionContext;
+        }
+        #endregion
+
         #region 유니티 생명주기
         private void Awake()
         {
-            // [Fix]: 중복 인스턴스 방지 (DontDestroyOnLoad 객체 관리)
+            // [Fix]: 중복 인스턴스 방지 로직을 Awake 최상단으로 이동하고 필터링 성능을 개선합니다.
             var existingManagers = FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
             if (existingManagers.Length > 1)
             {
                 foreach (var manager in existingManagers)
                 {
-                    if (manager != this)
+                    // 자신보다 먼저 생성되어 이미 DontDestroyOnLoad 상태인 정품 매니저를 찾습니다.
+                    if (manager != this && !manager.IsDuplicate && manager.gameObject.scene.name == "DontDestroyOnLoad")
                     {
                         IsDuplicate = true;
-                        Debug.Log($"[NetworkManager] 중복 인스턴스 감지됨. 새로 생성된 객체를 파괴합니다. (InstanceId: {gameObject.GetInstanceID()})");
+                        Debug.Log($"[NetworkManager] 중복 인스턴스 감지됨 (InstanceId: {gameObject.GetInstanceID()}). 정품(InstanceId: {manager.gameObject.GetInstanceID()})이 존재하므로 자가 파괴를 예약합니다.");
                         Destroy(gameObject);
                         return;
                     }
                 }
             }
 
-            // [Refactor]: 싱글톤 로직 제거. LifetimeScope에서 파괴 여부 관리.
+            // [Fix]: 중복이 아님이 확신될 때만 초기화 및 DontDestroyOnLoad를 설정합니다.
             LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
             
             // [Fix]: DontDestroyOnLoad는 루트 객체에서만 동작하므로, 부모가 있다면 해제합니다.
@@ -138,7 +178,9 @@ namespace GW_Devpirot.Network
         public async UniTask StartGameAsync(GameMode mode, string sessionName = null, Dictionary<string, SessionProperty> sessionProperties = null, int? sceneIndex = null, bool isTestMode = false)
         {
             string finalSessionName = string.IsNullOrEmpty(sessionName) ? m_defaultSessionName : sessionName;
-            int finalSceneIndex = sceneIndex ?? m_gameSceneIndex;
+            // [Fix]: 씬 인덱스가 지정되지 않은 경우, 현재 활성화된 씬을 유지하는 것을 기본값으로 하여 
+            // 로비에서 시작 시 대기실을 건너뛰는 문제를 방지하고 개발 부트스트랩 호환성을 유지합니다.
+            int finalSceneIndex = sceneIndex ?? SceneManager.GetActiveScene().buildIndex;
 
             Debug.Log($"[네트워크] StartGameAsync 시작 (Mode: {mode}, Session: {finalSessionName}, Scene: {finalSceneIndex}, TestMode: {isTestMode})");
             await InitializeRunnerAsync();
@@ -266,7 +308,7 @@ namespace GW_Devpirot.Network
         {
             if (LocalInput == null)
             {
-                Debug.LogWarning("[네트워크] PopulateInputData 실패: LocalInput이 NULL입니다.");
+                Debug.LogWarning($"[네트워크] PopulateInputData 실패 (ID: {gameObject.GetInstanceID()}): LocalInput이 NULL입니다.");
                 return;
             }
 
@@ -285,6 +327,12 @@ namespace GW_Devpirot.Network
             data.Pitch = LocalInput.ViewPitch;
             data.ClientPos = LocalInput.transform.position;
             data.HotbarSlot = LocalInput.HotbarInput;
+
+            // [진단]: 핫바 입력 발생 시 로그 출력하여 데이터 전송 확인
+            if (data.HotbarSlot != 0)
+            {
+                Debug.Log($"[네트워크] 핫바 입력 감지됨 (ID: {gameObject.GetInstanceID()}): Slot={data.HotbarSlot}");
+            }
 
             // [진단]: 특정 입력 발생 시 로그 출력 (필요 시 주석 해제)
             // if (data.Move != Vector2.zero || data.Buttons.IsSet(MyButtons.Jump))
@@ -358,7 +406,13 @@ namespace GW_Devpirot.Network
                 PopulateInputData(ref data);
                 input.Set(data);
 
-                // [Fix]: 네트워크가 데이터를 가져간 직후에 입력을 리셋하여 프레임-네트워크 틱 불일치로 인한 입력 소실(더블 클릭 현상)을 해결합니다.
+                // [Diagnosis]: 핫바 입력 전송 시 더 구체적인 로그 출력
+                if (data.HotbarSlot != 0)
+                {
+                    Debug.Log($"[NetworkManager] Tick {runner.Tick}에서 핫바 슬롯 {data.HotbarSlot} 전송 완료 및 리셋 수행");
+                }
+
+                // [Fix]: 리셋 로직은 OnInput 내부에서 데이터가 성공적으로 Set된 직후 수행되어야 누락을 방지합니다.
                 LocalInput.ResetOneShotInputs();
             }
             else

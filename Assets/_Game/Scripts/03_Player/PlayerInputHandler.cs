@@ -32,10 +32,6 @@ namespace GW_Devpirot.Player
         [Inject] private GameSettingsManager m_settingsManager;
         [Inject] private PauseMenuLogic m_pauseMenuLogic;
         
-        /// <summary>
-        /// [설명]: 입력을 전달할 네트워크 매니저 참조입니다.
-        /// </summary>
-        private NetworkManager m_networkManager;
         #endregion
 
         #region 프로퍼티
@@ -54,6 +50,9 @@ namespace GW_Devpirot.Player
         public float SensitivityMultiplier { get; set; } = 1.0f;
         public float ViewPitch { get; private set; }
         public float ViewYaw { get; private set; }
+
+        private Camera m_mainCamera;
+        private Transform m_cameraRoot;
         #endregion
 
         #region 유니티 생명주기
@@ -73,57 +72,26 @@ namespace GW_Devpirot.Player
                 var lifetimeScope = UnityEngine.Object.FindAnyObjectByType<VContainer.Unity.LifetimeScope>();
                 if (lifetimeScope != null && lifetimeScope.Container != null)
                 {
-                    m_pauseMenuLogic = lifetimeScope.Container.Resolve<PauseMenuLogic>();
+                    if (m_pauseMenuLogic == null) m_pauseMenuLogic = lifetimeScope.Container.Resolve<PauseMenuLogic>();
                 }
             }
-
-            // 비동기로 NetworkManager 확보 및 로컬 핸들러 등록 시작
-            RegisterToNetworkManagerAsync().Forget();
         }
 
-        private async Cysharp.Threading.Tasks.UniTaskVoid RegisterToNetworkManagerAsync()
-        {
-            // 1. NetworkManager 확보 대기
-            while (m_networkManager == null)
-            {
-                m_networkManager = UnityEngine.Object.FindAnyObjectByType<NetworkManager>();
-                if (m_networkManager != null) break;
-                await Cysharp.Threading.Tasks.UniTask.Delay(500, cancellationToken: this.GetCancellationTokenOnDestroy());
-            }
 
-            // 2. NetworkObject 권한 확보 대기
-            if (TryGetComponent<Fusion.NetworkObject>(out var no))
-            {
-                while (no != null && no.IsValid && !no.HasInputAuthority)
-                {
-                    await Cysharp.Threading.Tasks.UniTask.Yield(this.GetCancellationTokenOnDestroy());
-                }
-
-                if (no != null && no.HasInputAuthority)
-                {
-                    m_networkManager.LocalInput = this;
-                    Debug.Log($"[PlayerInputHandler] 로컬 입력 핸들러가 NetworkManager에 등록되었습니다. (Obj: {name})");
-                }
-            }
-            else
-            {
-                // NetworkObject가 없는 경우(테스트용 등)에도 백업으로 등록
-                m_networkManager.LocalInput = this;
-            }
-        }
 
         private void Update()
         {
-            // [설명]: 퍼즈 메뉴가 열려 있으면 모든 플레이어 조작 차단
-            if (m_pauseMenuLogic != null && m_pauseMenuLogic.IsPaused)
+            // [Fix]: 퍼즈 메뉴가 열려 있어도 시점 데이터 누적(AccumulateLookInput)은 항상 수행되어야 합니다.
+            // AccumulateLookInput 내부에서 IsInputBlocked()를 체크하여 회전 적용 여부를 결정합니다.
+            AccumulateLookInput();
+            
+            // [New]: 계산된 시점을 즉시 카메라에 적용합니다. (브릿지 콜백 의존성 제거)
+            ApplyCameraRotationInternal();
+
+            if (IsInputBlocked())
             {
                 MoveInput = Vector2.zero;
-                LookInput = Vector2.zero;
-                ResetOneShotInputs();
-                return;
             }
-
-            AccumulateLookInput();
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -182,8 +150,18 @@ namespace GW_Devpirot.Player
 
         public void OnLook(InputValue value)
         {
-            if (IsInputBlocked()) { LookInput = Vector2.zero; return; }
-            LookInput = value.Get<Vector2>();
+            // [Fix]: 퍼즈 상태여도 데이터 누적을 위해 조기 리턴을 제거합니다.
+            // 입력 유실 없이 다음 프레임에서 소모될 수 있도록 합니다.
+            Vector2 delta = value.Get<Vector2>();
+            
+            // [Fix]: 대입(=)이 아닌 누적(+=) 방식을 사용하여 고주사율 마우스 입력 누락 방지
+            LookInput += delta;
+
+            // [Fix]: 카메라 회전이 안 먹는 상황에서 커서가 풀려있는지 자동 복구합니다.
+            if (m_cursorLocked && Cursor.lockState != CursorLockMode.Locked && !IsInputBlocked())
+            {
+                SetCursorState(true);
+            }
         }
 
         public void OnJump(InputValue value)
@@ -260,9 +238,18 @@ namespace GW_Devpirot.Player
         #region 내부 로직
         private void AccumulateLookInput()
         {
+            // [Fix]: 입력이 차단된 상태(퍼즈 등)에서는 누적된 델타만 비우고 회전값은 갱신하지 않습니다.
+            if (IsInputBlocked())
+            {
+                LookInput = Vector2.zero;
+                return;
+            }
+
             float finalSensitivity = m_lookSensitivity * SensitivityMultiplier;
             ViewPitch = Mathf.Clamp(ViewPitch - LookInput.y * finalSensitivity, m_bottomClamp, m_topClamp);
             ViewYaw += LookInput.x * finalSensitivity;
+            
+            // 누적 데이터 초기화
             LookInput = Vector2.zero;
         }
 
@@ -285,8 +272,39 @@ namespace GW_Devpirot.Player
             ViewYaw = yaw;
         }
 
+        /// <summary>
+        /// [기능]: 사용 중인 메인 카메라를 설정합니다.
+        /// </summary>
+        public void SetCamera(Camera cam)
+        {
+            m_mainCamera = cam;
+        }
+
+        /// <summary>
+        /// [기능]: 제어할 카메라와 기준이 되는 루트 트랜스폼을 설정합니다.
+        /// </summary>
+        public void SetCamera(Camera cam, Transform root)
+        {
+            m_mainCamera = cam;
+            m_cameraRoot = root;
+        }
+
+        /// <summary>
+        /// [기능]: 현재의 ViewPitch/ViewYaw를 기반으로 카메라의 위치와 회전을 직접 제어합니다.
+        /// [내부 호출]: Update 루프의 마지막 단계에서 실행됩니다.
+        /// </summary>
+        private void ApplyCameraRotationInternal()
+        {
+            if (m_mainCamera == null || m_cameraRoot == null) return;
+
+            m_mainCamera.transform.position = m_cameraRoot.position;
+            m_mainCamera.transform.rotation = Quaternion.Euler(ViewPitch, ViewYaw, 0);
+        }
+
         public void ResetOneShotInputs()
         {
+            // [Fix]: One-Shot 정책을 다시 적용하여 입력 소모 후 클리어합니다.
+            // PlayerInventory에서 엣지 트리거(이전값과 비교)를 통해 처리하므로 틱 타이밍 문제를 방지합니다.
             HotbarInput = 0;
             DropInput = false;
             ThrowInput = false;
