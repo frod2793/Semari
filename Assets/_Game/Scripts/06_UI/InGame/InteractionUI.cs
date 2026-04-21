@@ -47,6 +47,12 @@ namespace GW_Devpirot.UI
                 // 초기 상태 반영
                 UpdateText(m_viewModel.InteractionText);
                 SetPanelActive(m_viewModel.IsVisible);
+                
+                Debug.Log("[InteractionUI] InteractionViewModel 주입 및 이벤트 바인딩 성공");
+            }
+            else
+            {
+                Debug.LogError("[InteractionUI] InteractionViewModel 주입 실패!");
             }
         }
 
@@ -74,6 +80,7 @@ namespace GW_Devpirot.UI
             if (m_promptText != null)
             {
                 m_promptText.text = text;
+                Debug.Log($"[InteractionUI] 텍스트 갱신: {text}");
             }
         }
 
@@ -86,6 +93,7 @@ namespace GW_Devpirot.UI
             if (m_panel != null)
             {
                 m_panel.SetActive(isActive);
+                Debug.Log($"[InteractionUI] 패널 가시성 변경: {isActive}");
             }
         }
         #endregion

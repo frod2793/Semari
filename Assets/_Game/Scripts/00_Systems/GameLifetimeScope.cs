@@ -15,11 +15,17 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public class GameLifetimeScope : LifetimeScope
     {
+        protected override void Awake()
+        {
+            base.Awake();
+            Debug.Log("[GameLifetimeScope] Awake 완료 (base.Awake 호출됨)");
+        }
         #region 에디터 설정
         [Header("물리/네트워크 서비스")]
         [SerializeField] private GlobalPhysicsManager m_physicsManager;
         [SerializeField] private NetworkManager m_networkManager;
         [SerializeField] private PlayerSpawner m_playerSpawner;
+        [SerializeField] private NetworkObjectInjector m_networkObjectInjector;
 
         [Header("인게임 UI")]
         [SerializeField] private InGameUIView m_inGameUIView;
@@ -45,99 +51,116 @@ namespace GW_Devpirot.Systems
         /// </summary>
         protected override void Configure(IContainerBuilder builder)
         {
-            // ----- GlobalPhysicsManager -----
+            Debug.Log("[GameLifetimeScope] Configure 시작");
+
+            // ----- 필수 서비스 레이어 등록 -----
+            // GlobalPhysicsManager
             if (m_physicsManager != null)
             {
-                builder.RegisterComponent(m_physicsManager);
+                builder.RegisterComponent(m_physicsManager).AsImplementedInterfaces().AsSelf();
+                Debug.Log("[GameLifetimeScope] GlobalPhysicsManager 등록 완료");
             }
             else
             {
+                Debug.LogError("[GameLifetimeScope] GlobalPhysicsManager 참조가 누락되었습니다!");
                 builder.RegisterComponentInHierarchy<GlobalPhysicsManager>();
             }
 
-            // ----- NetworkManager -----
-            // Parent(RootLifetimeScope)가 있다면 자동 해소됩니다.
-            // 없는 경우(단독 씬 진입, 에디터 직접 Play 등)에만 직접 등록합니다.
-            if (Parent == null)
-            {
-                RegisterNetworkManagerFallback(builder);
-            }
+            // [NetworkManager]: 상위 RootLifetimeScope로부터 자동 주입받는 것을 기본으로 하되, 
+            // 씬 전환 시의 안전성 및 단독 테스트 환경을 위해 항상 직접 등록(Fallback/Override)을 시도합니다.
+            RegisterNetworkManagerFallback(builder);
 
-            // ----- PlayerSpawner -----
+            // PlayerSpawner
             if (m_playerSpawner != null)
             {
                 builder.RegisterComponent(m_playerSpawner);
+                Debug.Log("[GameLifetimeScope] PlayerSpawner 등록 완료");
             }
             else
             {
-                builder.RegisterComponentInHierarchy<PlayerSpawner>();
+                Debug.LogError("[GameLifetimeScope] PlayerSpawner 참조가 누락되었습니다!");
             }
 
-            // ----- InGameUIView -----
-            if (m_inGameUIView != null)
+            // NetworkObjectInjector
+            if (m_networkObjectInjector != null)
+            {
+                builder.RegisterComponent(m_networkObjectInjector);
+                Debug.Log("[GameLifetimeScope] NetworkObjectInjector 등록 완료");
+            }
+            else
+            {
+                Debug.LogError("[GameLifetimeScope] NetworkObjectInjector 참조가 누락되었습니다!");
+            }
+
+            // ----- UI 레이어 등록 (Safe Search) -----
+            
+            // InGameUIView
+            if (m_inGameUIView == null) m_inGameUIView = FindAnyObjectByType<InGameUIView>(FindObjectsInactive.Include);
+            if (m_inGameUIView != null) 
             {
                 builder.RegisterComponent(m_inGameUIView);
+                Debug.Log("[GameLifetimeScope] InGameUIView 등록 완료");
             }
-            else
-            {
-                builder.RegisterComponentInHierarchy<InGameUIView>();
-            }
+            else Debug.LogWarning("[GameLifetimeScope] InGameUIView를 씬에서 찾을 수 없습니다.");
 
-            // ----- InventoryUI -----
-            if (m_inventoryUI != null)
+            // InventoryUI
+            if (m_inventoryUI == null) m_inventoryUI = FindAnyObjectByType<InventoryUI>(FindObjectsInactive.Include);
+            if (m_inventoryUI != null) 
             {
                 builder.RegisterComponent(m_inventoryUI);
+                Debug.Log("[GameLifetimeScope] InventoryUI 등록 완료");
             }
-            else
-            {
-                builder.RegisterComponentInHierarchy<InventoryUI>();
-            }
+            else Debug.LogError("[GameLifetimeScope] InventoryUI를 씬에서 찾을 수 없습니다!");
 
-            // ----- Interaction System (MVVM) -----
+            // Interaction System (MVVM)
             builder.Register<InteractionViewModel>(Lifetime.Scoped);
-            if (m_interactionUI != null)
+            if (m_interactionUI == null) m_interactionUI = FindAnyObjectByType<InteractionUI>(FindObjectsInactive.Include);
+            if (m_interactionUI != null) 
             {
                 builder.RegisterComponent(m_interactionUI);
+                Debug.Log("[GameLifetimeScope] InteractionUI 등록 완료");
             }
-            else
-            {
-                builder.RegisterComponentInHierarchy<InteractionUI>();
-            }
+            else Debug.LogWarning("[GameLifetimeScope] InteractionUI를 씬에서 찾을 수 없습니다.");
 
-            // ----- GameSettingsManager -----
-            if (m_settingsManager != null)
+            // GameSettingsManager
+            if (m_settingsManager == null) m_settingsManager = FindAnyObjectByType<GameSettingsManager>(FindObjectsInactive.Include);
+            if (m_settingsManager != null) 
             {
                 builder.RegisterComponent(m_settingsManager);
             }
-            else
-            {
-                builder.RegisterComponentInHierarchy<GameSettingsManager>();
-            }
 
-            // ----- SettingsView -----
-            if (m_settingsView != null)
+            // SettingsView
+            if (m_settingsView == null) m_settingsView = FindAnyObjectByType<SettingsView>(FindObjectsInactive.Include);
+            if (m_settingsView != null) 
             {
                 builder.RegisterComponent(m_settingsView);
             }
-            else
-            {
-                builder.RegisterComponentInHierarchy<SettingsView>();
-            }
 
-            // ----- NetworkObjectInjector (네트워크 스폰 객체 DI 주입 인프라) -----
-            builder.RegisterComponentInHierarchy<NetworkObjectInjector>();
-
-            // ----- PauseMenu -----
+            // PauseMenu
             builder.Register<PauseMenuLogic>(Lifetime.Scoped);
             builder.Register<PauseMenuViewModel>(Lifetime.Scoped);
-            if (m_pauseMenuView != null)
+            if (m_pauseMenuView == null) m_pauseMenuView = FindAnyObjectByType<PauseMenuView>(FindObjectsInactive.Include);
+            if (m_pauseMenuView != null) 
             {
                 builder.RegisterComponent(m_pauseMenuView);
             }
-            else
+
+            // [Fix]: 씬에 이미 존재하는 인스턴스들에 대해 명시적으로 의존성 주입을 실행합니다.
+            builder.RegisterBuildCallback(resolver =>
             {
-                builder.RegisterComponentInHierarchy<PauseMenuView>();
-            }
+                Debug.Log("[GameLifetimeScope] Build 완료 - 명시적 Inject 시작");
+                if (m_physicsManager != null) resolver.Inject(m_physicsManager);
+                if (m_playerSpawner != null) resolver.Inject(m_playerSpawner);
+                if (m_networkObjectInjector != null) resolver.Inject(m_networkObjectInjector);
+                
+                if (m_inGameUIView != null) resolver.Inject(m_inGameUIView);
+                if (m_inventoryUI != null) resolver.Inject(m_inventoryUI);
+                if (m_interactionUI != null) resolver.Inject(m_interactionUI);
+                if (m_settingsManager != null) resolver.Inject(m_settingsManager);
+                if (m_settingsView != null) resolver.Inject(m_settingsView);
+                if (m_pauseMenuView != null) resolver.Inject(m_pauseMenuView);
+                Debug.Log("[GameLifetimeScope] 명시적 Inject 완료");
+            });
         }
         #endregion
 
@@ -177,7 +200,10 @@ namespace GW_Devpirot.Systems
                         break;
                     }
 
-                    target = candidate;
+                    if (target == null)
+                    {
+                        target = candidate;
+                    }
                 }
             }
 

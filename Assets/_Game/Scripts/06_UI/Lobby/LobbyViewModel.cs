@@ -42,6 +42,7 @@ namespace GW_Devpirot.UI
             m_model = model;
             m_networkManager = networkManager;
             
+            Debug.Log($"[LobbyViewModel] 생성 및 의존성 주입 완료: Model={(m_model != null)}, NetworkManager={(m_networkManager != null)}");
             Initialize();
         }
 
@@ -181,13 +182,11 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null && m_model != null)
             {
+                Debug.Log("[LobbyViewModel] 호스트 게임 시작 요청 (Quick Start)");
                 string quickName = "Host_" + UnityEngine.Random.Range(1000, 9999);
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                if (OnLoadingStateChanged != null)
-                {
-                    OnLoadingStateChanged.Invoke(true);
-                }
+                OnLoadingStateChanged?.Invoke(true);
                 m_networkManager.StartGameAsync(GameMode.Host, quickName, props, null, m_model.IsTestMode).Forget();
             }
         }
@@ -207,15 +206,14 @@ namespace GW_Devpirot.UI
         public void CreateRoom(string roomName)
         {
             string finalRoomName = string.IsNullOrEmpty(roomName) ? "Room_" + UnityEngine.Random.Range(1000, 9999) : roomName;
-            
+            Debug.Log($"[LobbyViewModel] 방 생성 요청: {finalRoomName}");
+
             if (m_networkManager != null && m_model != null)
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                if (OnLoadingStateChanged != null)
-                {
-                    OnLoadingStateChanged.Invoke(true);
-                }
+                Debug.Log($"[LobbyViewModel] 로딩 화면 활성화 및 StartGameAsync 호출 (Room: {finalRoomName})");
+                OnLoadingStateChanged?.Invoke(true);
                 m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, null, m_model.IsTestMode).Forget();
             }
         }

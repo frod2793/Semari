@@ -72,6 +72,8 @@ namespace GW_Devpirot.UI
         {
             m_viewModel = viewModel;
             
+            Debug.Log($"[LobbyUIView] Initialize 완료: ViewModel={(m_viewModel != null)}");
+
             // [설명]: 인스펙터에 설정된 초기 테스트 모드 값을 모델에 적용합니다.
             if (m_viewModel != null)
             {

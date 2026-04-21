@@ -47,6 +47,8 @@ namespace GW_Devpirot.UI
             m_inventory = inventory;
             m_networkManager = networkManager;
 
+            Debug.Log($"[InventoryViewModel] 생성 및 의존성 주입 완료: Inventory={(m_inventory != null)}, NetworkManager={(m_networkManager != null)}");
+
             if (m_inventory != null)
             {
                 m_inventory.InventoryChangedEvent += HandleInventoryChanged;
@@ -79,13 +81,21 @@ namespace GW_Devpirot.UI
 
         /// <summary>
         /// [설명]: 특정 아이템 ID에 대한 정보를 데이터베이스에서 가져옵니다.
+        /// [작성자]: 윤승종
         /// </summary>
         public ItemData GetItemData(int itemId)
         {
             if (m_networkManager != null && m_networkManager.ItemDatabase != null)
             {
-                return m_networkManager.ItemDatabase.GetItem(itemId);
+                var data = m_networkManager.ItemDatabase.GetItem(itemId);
+                if (data == null)
+                {
+                    Debug.LogWarning($"[InventoryViewModel] ID {itemId}인 아이템을 DB에서 찾을 수 없습니다. Registry 확인 필요.");
+                }
+                return data;
             }
+            
+            if (m_networkManager == null) Debug.LogError("[InventoryViewModel] NetworkManager가 누락되었습니다.");
             return null;
         }
         #endregion

@@ -39,6 +39,8 @@ namespace GW_Devpirot.UI
             m_networkManager = networkManager;
             m_sessionService = sessionService;
             
+            Debug.Log($"[WaitingRoomViewModel] 생성 및 의존성 주입 완료: NetworkManager={(m_networkManager != null)}, SessionService={(m_sessionService != null)}");
+
             if (m_networkManager != null)
             {
                 m_networkManager.OnPlayerJoinedEvent += OnPlayerJoined;

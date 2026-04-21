@@ -7,12 +7,7 @@ using VContainer;
 
 namespace GW_Devpirot.Player
 {
-    [System.Serializable]
-    public struct TestItemConfig
-    {
-        public int ItemID;
-        public int Amount;
-    }
+
 
     /// <summary>
     /// [설명]: 플레이어의 인벤토리를 관리하고 네트워크 동기화를 처리합니다.
@@ -24,12 +19,7 @@ namespace GW_Devpirot.Player
         [Header("인벤토리 설정")]
         [SerializeField] private int m_inventorySize = 20;
 
-        [Header("테스트 설정")]
-        [SerializeField] private List<TestItemConfig> m_testItems = new List<TestItemConfig>
-        {
-            new TestItemConfig { ItemID = 200, Amount = 10 }, // Exclamation
-            new TestItemConfig { ItemID = 201, Amount = 10 }  // Question
-        };
+
         
         // 네트워크 동기화되는 아이템 배열
         /// <summary>
@@ -85,20 +75,7 @@ namespace GW_Devpirot.Player
         {
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
-            // [설명]: 테스트 모드일 경우 서버에서 로컬 플레이어에게 초기 아이템 지급
-            if (Runner.IsServer)
-            {
-                var gameManager = FindFirstObjectByType<Managers.GameManager>();
-                if (gameManager != null && gameManager.IsTestMode)
-                {
-                    Debug.Log("[PlayerInventory] 테스트 모드 확인됨. 초기 아이템을 추가합니다.");
-                    
-                    foreach (var config in m_testItems)
-                    {
-                        Internal_AddItem(config.ItemID, config.Amount);
-                    }
-                }
-            }
+
         }
 
         public override void FixedUpdateNetwork()

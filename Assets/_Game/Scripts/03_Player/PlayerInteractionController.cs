@@ -51,6 +51,10 @@ namespace GW_Devpirot.Player
         /// [설명]: 상호작용 UI의 상태를 관리하는 뷰모델입니다.
         /// </summary>
         [Inject] private GW_Devpirot.UI.InteractionViewModel m_interactionViewModel;
+        
+        private Transform m_cameraTransform;
+        private GameObject m_lastHitObject;
+        private IInteractable m_currentInteractable;
 
         // 상수 정의 (매직 넘버 방지)
         private const float k_DefaultRaycastHeight = 1.5f;
@@ -113,7 +117,12 @@ namespace GW_Devpirot.Player
             // 로컬 클라이언트에서만 UI 피드백을 위해 대상을 상시 감지합니다.
             if (Object != null && Object.HasInputAuthority)
             {
-                UpdateInteractionUI();
+                if (m_cameraTransform == null && Camera.main != null)
+                {
+                    m_cameraTransform = Camera.main.transform;
+                }
+                
+                UpdateInteraction();
             }
         }
         #endregion
@@ -122,25 +131,86 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 현재 바라보고 있는 방향의 상호작용 대상을 탐색하여 UI를 갱신합니다.
         /// </summary>
-        private void UpdateInteractionUI()
+        [Inject]
+        public void Construct(GW_Devpirot.UI.InteractionViewModel interactionViewModel)
         {
-            if (m_interactionViewModel == null) return;
-
-            IInteractable currentInteractable = GetLookInteractable();
-
-            if (currentInteractable != null)
+            m_interactionViewModel = interactionViewModel;
+            if (m_interactionViewModel != null)
             {
-                if (m_lastDetectedInteractable != currentInteractable)
+                Debug.Log("[PlayerInteractionController] InteractionViewModel 주입 성공");
+            }
+            else
+            {
+                Debug.LogError("[PlayerInteractionController] InteractionViewModel 주입 실패!");
+            }
+        }
+
+        private void UpdateInteraction()
+        {
+            if (!HasInputAuthority) return;
+            if (m_interactionViewModel == null) return;
+            if (m_cameraTransform == null) return;
+
+            Vector3 origin = m_cameraTransform.position;
+            Vector3 direction = m_cameraTransform.forward;
+
+            // [Diagnostic]: SphereCast를 사용하여 상호작용 대상을 탐색합니다.
+            bool isHit = Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, out var hit, m_interactionRange, m_interactionLayer, QueryTriggerInteraction.Collide);
+            
+            if (isHit)
+            {
+                GameObject hitObj = hit.collider.gameObject;
+                if (m_lastHitObject != hitObj)
                 {
-                    m_lastDetectedInteractable = currentInteractable;
-                    m_interactionViewModel.Show(currentInteractable.GetInteractText());
+                    m_lastHitObject = hitObj;
+                    Debug.Log($"[PlayerInteractionController] 객체 감지: {hitObj.name} (Layer: {LayerMask.LayerToName(hitObj.layer)}, Tag: {hitObj.tag})");
+                }
+
+                // 부모 또는 자식에서 IInteractable 탐색
+                var interactable = hitObj.GetComponentInParent<IInteractable>();
+                if (interactable == null) interactable = hitObj.GetComponentInChildren<IInteractable>();
+
+                if (interactable != null)
+                {
+                    m_currentInteractable = interactable;
+                    m_interactionViewModel.Show(interactable.GetInteractText());
+                }
+                else
+                {
+                    ClearInteraction();
                 }
             }
-            else if (m_lastDetectedInteractable != null)
+            else
             {
-                m_lastDetectedInteractable = null;
+                if (m_lastHitObject != null)
+                {
+                    Debug.Log("[PlayerInteractionController] 감지 해제");
+                }
+                ClearInteraction();
+            }
+        }
+
+        private void ClearInteraction()
+        {
+            m_currentInteractable = null;
+            m_lastHitObject = null;
+            if (m_interactionViewModel != null)
+            {
                 m_interactionViewModel.Hide();
             }
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            if (m_cameraTransform == null) return;
+
+            Gizmos.color = Color.yellow;
+            Vector3 origin = m_cameraTransform.position;
+            Vector3 direction = m_cameraTransform.forward;
+            Vector3 end = origin + direction * m_interactionRange;
+
+            Gizmos.DrawLine(origin, end);
+            Gizmos.DrawWireSphere(end, k_SphereRadius);
         }
 
         /// <summary>
@@ -158,6 +228,15 @@ namespace GW_Devpirot.Player
                 // [Fix]: 부모 또는 자식에서 IInteractable을 찾습니다. (이모지 카드 회수 대응)
                 var target = hit.collider.GetComponentInParent<IInteractable>();
                 if (target == null) target = hit.collider.GetComponentInChildren<IInteractable>();
+                
+                if (target != null)
+                {
+                    // Debug.Log($"[상호작용탐지] 대상 히트: {hit.collider.gameObject.name}, Interactable 발견");
+                }
+                else
+                {
+                    // Debug.Log($"[상호작용탐지] 대상 히트: {hit.collider.gameObject.name}, Interactable 없음 (Layer: {LayerMask.LayerToName(hit.collider.gameObject.layer)})");
+                }
                 
                 return target;
             }
@@ -261,18 +340,42 @@ namespace GW_Devpirot.Player
         {
             if (m_inventory == null) m_inventory = GetComponent<PlayerInventory>();
             
+            // [Safety]: NetworkManager 주입 수동 확인 및 복구
+            if (m_networkManagerInjected == null)
+            {
+                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
+                if (m_networkManagerInjected != null) Debug.Log("[PlayerInteractionController] NetworkManager 주입 수동 복구 성공");
+            }
+
             int selectedIndex = m_inventory.SelectedSlotIndex;
             InventoryItem item = m_inventory.Items[selectedIndex];
 
-            if (item.IsEmpty) return;
+            if (item.IsEmpty)
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 선택된 슬롯({selectedIndex})이 비어있어 이모지를 투척할 수 없습니다.");
+                return;
+            }
 
             // [DI]: NetworkObjectInjector가 [Inject] 해소를 보장하므로 폴백 불필요.
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
+            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
+            {
+                Debug.LogError("[PlayerInteractionController] NetworkManager 또는 ItemDatabase가 유효하지 않습니다.");
+                return;
+            }
 
             ItemData itemData = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             var emojiCard = itemData as EmojiCardData;
 
-            if (emojiCard == null || emojiCard.ProjectilePrefab == null) return;
+            if (emojiCard == null)
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 아이템 ID({item.ItemID})가 EmojiCardData 형식이 아닙니다.");
+                return;
+            }
+            if (emojiCard.ProjectilePrefab == null)
+            {
+                Debug.LogError($"[PlayerInteractionController] {emojiCard.name}의 ProjectilePrefab이 설정되지 않았습니다.");
+                return;
+            }
 
             if (Runner.IsServer)
             {

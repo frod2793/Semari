@@ -13,6 +13,13 @@ namespace GW_Devpirot.UI
         private bool m_isVisible = false;
         #endregion
 
+        #region 초기화
+        public InteractionViewModel()
+        {
+            UnityEngine.Debug.Log("[InteractionViewModel] 생성 및 의존성 주입 확인됨.");
+        }
+        #endregion
+
         #region 이벤트 (Events)
         /// <summary>
         /// [설명]: 상호작용 안내 텍스트가 변경되었을 때 발생합니다.

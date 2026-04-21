@@ -8,6 +8,7 @@ using Cysharp.Threading.Tasks;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using VContainer;
+using VContainer.Unity;
 
 namespace GW_Devpirot.Network
 {
@@ -51,6 +52,11 @@ namespace GW_Devpirot.Network
         /// [설명]: 세션 컨텍스트 서비스 참조입니다.
         /// </summary>
         private SessionContextService m_sessionContext;
+
+        /// <summary>
+        /// [설명]: VContainer 의존성 해소를위한 컨테이너 참조입니다.
+        /// </summary>
+        private IObjectResolver m_container;
 
         /// <summary>
         /// [설명]: OnInput 경고 로그 중복 출력 방지를 위한 플래그입니다.
@@ -120,9 +126,11 @@ namespace GW_Devpirot.Network
         /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
         /// </summary>
         [Inject]
-        public void Construct(SessionContextService sessionContext)
+        public void Construct(SessionContextService sessionContext, IObjectResolver container)
         {
             m_sessionContext = sessionContext;
+            m_container = container;
+            Debug.Log($"[NetworkManager] 의존성 주입 완료: SessionContextService={(m_sessionContext != null)}, IObjectResolver={(m_container != null)}");
         }
         #endregion
 
@@ -357,7 +365,15 @@ namespace GW_Devpirot.Network
             {
                 if (!m_spawnedPlayerInfos.ContainsKey(player))
                 {
-                    var obj = runner.Spawn(m_playerInfoPrefab, Vector3.zero, Quaternion.identity, player);
+                    // [Fix]: 스폰 전에 의존성을 주입하도록 콜백을 사용하여 NetworkPlayerInfo의 [Inject] 필드를 해소합니다.
+                    var obj = runner.Spawn(m_playerInfoPrefab, Vector3.zero, Quaternion.identity, player, (runner, spawnedObj) => 
+                    {
+                        if (m_container != null)
+                        {
+                            VContainer.Unity.ObjectResolverUnityExtensions.InjectGameObject(m_container, spawnedObj.gameObject);
+                        }
+                    });
+
                     m_spawnedPlayerInfos.Add(player, obj);
                     Debug.Log($"[NetworkManager] PlayerInfo 스폰됨: {player}");
                 }

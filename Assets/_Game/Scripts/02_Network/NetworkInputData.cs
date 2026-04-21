@@ -35,9 +35,6 @@ namespace GW_Devpirot.Network
         public float Pitch;          // 세로 회전값
         public Vector3 ClientPos;    // 클라이언트 권한 위치 동기화용
         public int HotbarSlot;       // 활성화된 핫바 슬롯 인덱스
-
-        [System.Obsolete("Direction 필드는 레거시입니다. Move 필드를 사용하세요.")]
-        public Vector3 Direction;
         #endregion
     }
 }

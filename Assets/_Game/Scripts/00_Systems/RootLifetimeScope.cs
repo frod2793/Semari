@@ -11,6 +11,18 @@ namespace GW_Devpirot
         {
             // [Service]: 씬 전환 시에도 유지되어야 하는 세션 컨텍스트 서비스를 싱글톤으로 등록합니다.
             builder.Register<SessionContextService>(Lifetime.Singleton);
+
+            // [Network]: 전역에서 공유되는 NetworkManager를 찾아서 등록합니다.
+            var netManager = UnityEngine.Object.FindAnyObjectByType<GW_Devpirot.Network.NetworkManager>();
+            if (netManager != null)
+            {
+                builder.RegisterComponent(netManager).AsSelf().AsImplementedInterfaces();
+                UnityEngine.Debug.Log($"[RootLifetimeScope] NetworkManager 전역 등록 성공: {netManager.name}");
+            }
+            else
+            {
+                UnityEngine.Debug.LogWarning("[RootLifetimeScope] 현재 씬에서 NetworkManager를 찾을 수 없습니다. 하위 스코프에서 폴백이 필요할 수 있습니다.");
+            }
         }
 
     }

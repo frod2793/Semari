@@ -30,8 +30,8 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<GameSettingsManager>().AsSelf();
 
             // [네트워크 서비스]
-            // 상위 GameLifetimeScope로부터 주입받거나, Hierarchy에서 찾습니다.
-            builder.RegisterComponentInHierarchy<NetworkManager>().AsSelf();
+            // RootLifetimeScope(Parent)로부터 전역 NetworkManager를 주입받습니다.
+            // (중복 등록 방지를 위해 로컬 등록 로직 제거)
 
             // [뷰모델 및 모델]
             builder.Register<LobbyUIModel>(Lifetime.Scoped);

@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 3931538817675949611}
   - component: {fileID: 3730099980492468801}
   m_Layer: 0
-  m_Name: 'RootLifetimeScope '
+  m_Name: RootLifetimeScope
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
