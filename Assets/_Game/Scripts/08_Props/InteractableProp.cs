@@ -101,7 +101,11 @@ namespace GW_Devpirot.Props
         private Collider[] m_colliders;
         private bool m_localExplosionDone = false;
 
-        [Inject] private NetworkManager m_networkManager;
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
+        /// </summary>
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
         #endregion
 
         #region 유니티 생명주기
@@ -109,6 +113,9 @@ namespace GW_Devpirot.Props
         {
             m_rigidbody = GetComponent<Rigidbody>();
             m_colliders = GetComponentsInChildren<Collider>(true);
+
+            // [Diagnostic]: 런타임 레이어 설정 확인
+            Debug.Log($"[InteractableProp] Spawned: {gameObject.name} (Layer: {gameObject.layer})");
 
             if (HasStateAuthority)
             {
@@ -195,11 +202,14 @@ namespace GW_Devpirot.Props
         /// </summary>
         public string GetInteractText()
         {
+            string displayName = string.IsNullOrEmpty(ObjectNameKey) ? gameObject.name : ObjectNameKey;
+            
             if (CanGrab)
             {
-                return $"[E] {ObjectNameKey} 들기";
+                return $"[E] {displayName} 들기";
             }
-            return ObjectNameKey.ToString();
+            
+            return $"[E] {displayName}";
         }
 
         /// <summary>
@@ -328,14 +338,9 @@ namespace GW_Devpirot.Props
 
                 if (table == null || table.drops == null) return;
 
-                if (m_networkManager == null)
+                if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
                 {
-                    m_networkManager = FindFirstObjectByType<NetworkManager>();
-                }
-
-                if (m_networkManager == null || m_networkManager.ItemDatabase == null)
-                {
-                    Debug.LogWarning("[InteractableProp] NetworkManager 또는 ItemDatabase를 찾을 수 없어 아이템을 드롭할 수 없습니다.");
+                    Debug.LogError("[InteractableProp] NetworkManager 또는 ItemDatabase가 주입되지 않아 아이템을 드롭할 수 없습니다. DI 컨테이너 설정을 확인하십시오.");
                     return;
                 }
 
@@ -344,7 +349,7 @@ namespace GW_Devpirot.Props
                     float rand = Random.value;
                     if (rand <= entry.probability)
                     {
-                        var itemData = m_networkManager.ItemDatabase.GetItem(entry.item);
+                        var itemData = NetworkManagerInjected.ItemDatabase.GetItem(entry.item);
                         if (itemData != null && itemData.WorldPrefab != null)
                         {
                             for (int i = 0; i < entry.quantity; i++)

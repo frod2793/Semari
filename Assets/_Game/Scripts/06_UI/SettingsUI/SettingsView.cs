@@ -34,17 +34,35 @@ namespace GW_Devpirot.UI
         [SerializeField] private Toggle m_fullScreenToggle;
         #endregion
 
-        #region 내부 필드 (Private Fields)
+        # region 내부 필드 (Private Fields)
         private GameSettingsManager m_settingsManager;
         private SettingsViewModel m_viewModel;
+        private PauseMenuView m_pauseMenuView;
+        private IObjectResolver m_container;
         private bool m_isInitialized = false;
         #endregion
 
         #region 초기화 및 바인딩 (DI)
         [Inject]
-        public void Construct(GameSettingsManager settingsManager)
+        public void Construct(GameSettingsManager settingsManager, VContainer.IObjectResolver container)
         {
             m_settingsManager = settingsManager;
+            m_container = container;
+        }
+
+        /// <summary>
+        /// [기능]: PauseMenuView를 지연 해소(Lazy Resolve)하여 순환 에러를 방지합니다.
+        /// </summary>
+        private PauseMenuView PauseMenuViewInjected
+        {
+            get
+            {
+                if (m_pauseMenuView == null && m_container != null)
+                {
+                    m_pauseMenuView = m_container.ResolveOrDefault<PauseMenuView>();
+                }
+                return m_pauseMenuView;
+            }
         }
         #endregion
 
@@ -237,9 +255,8 @@ namespace GW_Devpirot.UI
             {
                 bool otherPanelOpen = false;
 
-                // 일시 정지 메뉴가 열려 있는지 프로퍼티로 확인
-                var pauseMenu = UnityEngine.Object.FindAnyObjectByType<PauseMenuView>();
-                if (pauseMenu != null && pauseMenu.IsPanelOpen)
+                // [Strict DI]: FindAnyObjectByType 제거. 주입된 m_pauseMenuView를 활용합니다.
+                if (PauseMenuViewInjected != null && PauseMenuViewInjected.IsPanelOpen)
                 {
                     otherPanelOpen = true;
                 }

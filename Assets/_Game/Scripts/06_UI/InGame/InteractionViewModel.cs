@@ -60,6 +60,7 @@ namespace GW_Devpirot.UI
                 if (m_isVisible != value)
                 {
                     m_isVisible = value;
+                    UnityEngine.Debug.Log($"[InteractionViewModel] 가시성 변경: {m_isVisible}");
                     OnVisibilityChanged?.Invoke(m_isVisible);
                 }
             }

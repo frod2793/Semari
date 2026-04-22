@@ -5,6 +5,8 @@ using GW_Devpirot.Player;
 using GW_Devpirot.Items;
 using GW_Devpirot.Network;
 using UnityEngine;
+using Cysharp.Threading.Tasks;
+using System.Threading;
 
 namespace GW_Devpirot.UI
 {
@@ -17,6 +19,7 @@ namespace GW_Devpirot.UI
         #region 내부 필드
         private PlayerInventory m_inventory;
         private NetworkManager m_networkManager;
+        private bool m_isInitialized;
         #endregion
 
         #region 프로퍼티 및 이벤트
@@ -31,6 +34,11 @@ namespace GW_Devpirot.UI
         public event Action<int> OnSelectionChanged;
 
         /// <summary>
+        /// [설명]: 초기화 완료 여부를 반환합니다.
+        /// </summary>
+        public bool IsInitialized => m_isInitialized;
+
+        /// <summary>
         /// [설명]: 인벤토리 아이템 배열을 반환합니다.
         /// </summary>
         public NetworkArray<InventoryItem> Items => m_inventory != null ? m_inventory.Items : default;
@@ -42,17 +50,90 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화
-        public InventoryViewModel(PlayerInventory inventory, NetworkManager networkManager)
+        /// <summary>
+        /// [기능]: 뷰모델을 생성합니다. 의존성은 VContainer를 통해 주입됩니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public InventoryViewModel(NetworkManager networkManager)
         {
-            m_inventory = inventory;
             m_networkManager = networkManager;
-
-            Debug.Log($"[InventoryViewModel] 생성 및 의존성 주입 완료: Inventory={(m_inventory != null)}, NetworkManager={(m_networkManager != null)}");
-
-            if (m_inventory != null)
+            
+            // [Strict DI]: 주입 시점에 정품 인스턴스 여부를 검증합니다.
+            if (m_networkManager == null || m_networkManager.gameObject == null)
             {
-                m_inventory.InventoryChangedEvent += HandleInventoryChanged;
-                m_inventory.OnSelectionChangedEvent += HandleSelectionChanged;
+                Debug.LogError("[InventoryViewModel] 유효하지 않은 NetworkManager가 주입되었습니다! (Shadowing 또는 Fake Null 리스크)");
+            }
+            else
+            {
+                Debug.Log($"[InventoryViewModel] 생성 완료: NetworkManager={m_networkManager.gameObject.name} (ID: {m_networkManager.gameObject.GetInstanceID()})");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로컬 플레이어의 인벤토리를 탐색하고 데이터 바인딩을 시작합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public async UniTask InitializeAsync(CancellationToken token)
+        {
+            if (m_isInitialized) return;
+
+            try
+            {
+                if (m_networkManager == null)
+                {
+                    Debug.LogError("[InventoryViewModel] NetworkManager가 주입되지 않았습니다.");
+                    return;
+                }
+
+                // 1. Runner 대기
+                await UniTask.WaitUntil(() => m_networkManager.Runner != null && m_networkManager.Runner.IsRunning, cancellationToken: token);
+
+                // 2. 로컬 플레이어 오브젝트 대기
+                NetworkObject localPlayerNO = null;
+                while (localPlayerNO == null && !token.IsCancellationRequested)
+                {
+                    localPlayerNO = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
+                    if (localPlayerNO == null)
+                    {
+                        // GetPlayerObject가 null일 경우 수동 검색 (폴백)
+                        foreach (var no in m_networkManager.Runner.ActivePlayers)
+                        {
+                            var obj = m_networkManager.Runner.GetPlayerObject(no);
+                            if (obj != null && obj.InputAuthority == m_networkManager.Runner.LocalPlayer)
+                            {
+                                localPlayerNO = obj;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (localPlayerNO == null)
+                    {
+                        await UniTask.Delay(100, cancellationToken: token);
+                    }
+                }
+
+                if (localPlayerNO == null) return;
+
+                // 3. 인벤토리 컴포넌트 획득
+                m_inventory = localPlayerNO.GetComponentInChildren<PlayerInventory>();
+                if (m_inventory != null)
+                {
+                    m_inventory.InventoryChangedEvent += HandleInventoryChanged;
+                    m_inventory.OnSelectionChangedEvent += HandleSelectionChanged;
+                    m_isInitialized = true;
+                    
+                    Debug.Log($"[InventoryViewModel] 초기화 완료: Player={localPlayerNO.name}");
+                    
+                    // 초기 상태 로드
+                    HandleInventoryChanged();
+                    HandleSelectionChanged(m_inventory.SelectedSlotIndex);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[InventoryViewModel] InitializeAsync 예외: {ex.Message}");
             }
         }
 

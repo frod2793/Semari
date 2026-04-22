@@ -18,6 +18,18 @@ namespace GW_Devpirot
             {
                 builder.RegisterComponent(netManager).AsSelf().AsImplementedInterfaces();
                 UnityEngine.Debug.Log($"[RootLifetimeScope] NetworkManager 전역 등록 성공: {netManager.name}");
+
+                // [New]: 동일한 오브젝트에 부착된 NetworkObjectInjector도 함께 전역 등록합니다.
+                var injector = netManager.GetComponent<NetworkObjectInjector>();
+                if (injector != null)
+                {
+                    builder.RegisterComponent(injector).AsSelf();
+                    UnityEngine.Debug.Log($"[RootLifetimeScope] NetworkObjectInjector 전역 등록 성공: {injector.name}");
+                }
+                else
+                {
+                    UnityEngine.Debug.LogError("[RootLifetimeScope] NetworkManager와 동일한 오브젝트에서 NetworkObjectInjector를 찾을 수 없습니다!");
+                }
             }
             else
             {

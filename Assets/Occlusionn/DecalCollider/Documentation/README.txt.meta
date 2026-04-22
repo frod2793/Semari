@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: f4161de5bc24c04468091df05324032d
+TextScriptImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.4
+  assetPath: Assets/ThirdParty/DecalCollider/Documentation/README.txt
+  uploadId: 898674

@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 1353e199eb041124fa27e49249e712c1
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.4
+  assetPath: Assets/ThirdParty/DecalCollider/Examples/Material/Country/Kenya.mat
+  uploadId: 898674

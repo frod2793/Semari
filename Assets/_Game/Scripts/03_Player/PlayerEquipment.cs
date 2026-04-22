@@ -39,9 +39,10 @@ namespace GW_Devpirot.Player
         private int m_currentEquippedItemID = -1;
 
         /// <summary>
-        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
         /// </summary>
-        [Inject] private NetworkManager m_networkManagerInjected;
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
         #endregion
 
         #region 유니티 생명주기
@@ -97,7 +98,7 @@ namespace GW_Devpirot.Player
             if (m_inventory == null || m_handTransform == null) return;
             
             // [Optimization] DB 참조 확인
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null) return;
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null) return;
 
             int selectedIndex = m_inventory.SelectedSlotIndex;
             
@@ -133,7 +134,7 @@ namespace GW_Devpirot.Player
             UnequipCurrent();
 
             // 데이터 조회 [Optimization]
-            var data = m_networkManagerInjected.ItemDatabase.GetItem(itemID);
+            var data = NetworkManagerInjected.ItemDatabase.GetItem(itemID);
             if (data == null || data.EquipPrefab == null)
             {
                 // 데이터가 없거나 장착 모델이 없으면 빈손 처리

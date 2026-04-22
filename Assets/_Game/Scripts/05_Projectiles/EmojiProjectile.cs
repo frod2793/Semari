@@ -4,6 +4,7 @@ using Cysharp.Threading.Tasks;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
 using VContainer;
+using DecalCollider.Runtime;
 
 namespace GW_Devpirot.Projectiles
 {
@@ -35,6 +36,7 @@ namespace GW_Devpirot.Projectiles
         
         [SerializeField, Tooltip("부착된 데칼 그래픽 (신규 Decal_card 프리팹용)")]
         private GameObject m_decalGraphic;
+
 
         [SerializeField, Tooltip("데칼용 이모지 스프라이트 렌더러")]
         private SpriteRenderer m_decalSpriteRenderer;
@@ -120,21 +122,34 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private Quaternion m_appliedBendRot = Quaternion.identity;
 
-        [Inject] private NetworkManager m_networkManagerInjected;
+        // [Optimization]: 시각적 갱신 최적화를 위한 Dirty Flag 필드
+        private int m_lastSyncedItemID = -1;
+        private bool m_lastSyncedStuckState = false;
+
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
+        /// </summary>
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
 
         #endregion
 
-        #region 정적 필드
+        #region 정적 필드 및 버퍼 (Optimization)
         /// <summary>
         /// [설명]: 현재 월드에 부착된 모든 이모지 투사체들을 정적으로 관리합니다.
-        /// [작성자]: 윤승종
         /// </summary>
         private static readonly System.Collections.Generic.HashSet<EmojiProjectile> s_stuckProjectiles = new System.Collections.Generic.HashSet<EmojiProjectile>();
+
+        // [Optimization]: Zero Allocation을 위한 재사용 버퍼
+        private static readonly System.Collections.Generic.List<Collider> s_colliderBuffer = new System.Collections.Generic.List<Collider>(10);
+        private static readonly System.Collections.Generic.List<bool> s_stateBuffer = new System.Collections.Generic.List<bool>(10);
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearStaticFields()
         {
             s_stuckProjectiles.Clear();
+            s_colliderBuffer.Clear();
+            s_stateBuffer.Clear();
         }
         #endregion
 
@@ -317,23 +332,29 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void UpdateVisuals()
         {
+            // [Optimization]: 상태 변화가 없을 경우 조기 리턴 (Dirty Check)
+            bool stateChanged = (m_lastSyncedItemID != CardItemID) || (m_lastSyncedStuckState != IsStuck);
+            if (!stateChanged && m_isDecalGenerated == IsStuck) return;
+
+            m_lastSyncedItemID = CardItemID;
+            m_lastSyncedStuckState = IsStuck;
+
+            // [Optimization]: 매 프레임 SetActive 호출 방지
             if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!IsStuck);
             if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
             
             if (CardItemID == 0) return;
 
-            var itemData = m_networkManagerInjected.ItemDatabase.GetItem(CardItemID);
-            if (itemData == null || !(itemData is EmojiCardData emojiData))
+            // [Strict DI]: [Project Optimization Plan]에 따라 Render 루프 내의 폴백 및 Find 검색을 제거합니다.
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
             {
-                if (Time.frameCount % 60 == 0)
-                    Debug.LogWarning($"[EmojiProjectile] 아이템 데이터를 찾을 수 없음: ID={CardItemID}");
                 return;
             }
 
-            // 데이터 확인 성공 로그 (최초 1회 또는 상태 변경 시)
-            if (!m_isDecalGenerated || !IsStuck)
+            var itemData = NetworkManagerInjected.ItemDatabase.GetItem(CardItemID);
+            if (itemData == null || !(itemData is EmojiCardData emojiData))
             {
-                // Debug.Log($"[EmojiProjectile] 비주얼 업데이트 진행: Item={emojiData.ItemName}, IsStuck={IsStuck}");
+                return;
             }
 
             // 1. 비행 중인 카드 메쉬 마테리얼 설정
@@ -342,14 +363,11 @@ namespace GW_Devpirot.Projectiles
                 m_cardMeshRenderer.sharedMaterial = emojiData.CardMeshMaterial;
             }
 
-            // 2. 부착된 데칼 설정 (v28: 별도 메서드 InitializeDecalGraphic으로 분리)
+            // 2. 부착된 데칼 설정
             if (IsStuck && m_decalGraphic != null && !m_isDecalGenerated)
             {
-                // [Fix]: 네트워크로 공유된 StuckNormal이 0이 아닐 때만 초기화 진행
                 if (StuckNormal.sqrMagnitude > 0.01f)
                 {
-                    // [V33]: NetworkTransform이 보간(Interpolation) 중일 때 생성된 데칼 메쉬는 잘못된 방향으로 구워지게 됩니다.
-                    // 생성 직전, 부모의 월드 회전을 수학적 정답(StuckNormal 기준)으로 임시 강제 고정하여 데칼 메쉬가 완벽한 기준에서 구워지도록 합니다.
                     Vector3 projDirection = -StuckNormal;
                     Vector3 upVector = Mathf.Abs(StuckNormal.y) > 0.8f ? InitialForward : Vector3.up;
                     if (projDirection != Vector3.zero)
@@ -359,21 +377,6 @@ namespace GW_Devpirot.Projectiles
 
                     InitializeDecalGraphic(emojiData, StuckNormal);
                     m_isDecalGenerated = true;
-                }
-            }
-            else if (m_isDecalGenerated && IsStuck && m_decalGraphic != null)
-            {
-                // [Monitor]: 로테이션 강제 초기화 감시
-                // 굽힘 보정이 적용되었음에도 identity로 돌아갔다면 외부 간섭(Animation 등)이 의심됩니다.
-                if (m_appliedBendRot != Quaternion.identity && 
-                    Quaternion.Angle(m_decalGraphic.transform.localRotation, m_appliedBendRot) > 0.1f)
-                {
-                    if (Time.frameCount % 60 == 0) // 로그 폭주 방지
-                    {
-                        Debug.LogWarning($"<color=orange>[EmojiProjectile] 로테이션 변동 감지!</color> 예상: {m_appliedBendRot.eulerAngles}, 현재: {m_decalGraphic.transform.localRotation.eulerAngles}. (외부 리셋 의심)");
-                        // 강제 복구
-                        m_decalGraphic.transform.localRotation = m_appliedBendRot;
-                    }
                 }
             }
         }
@@ -457,19 +460,28 @@ namespace GW_Devpirot.Projectiles
             accuratePoint = contact.point;
             Vector3 normal = contact.normal;
 
-            // 투사체 자신의 콜라이더를 잠시 끄고 레이캐스트
-            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
-            bool[] states = new bool[myColliders.Length];
-            for (int i = 0; i < myColliders.Length; i++) { states[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
+            // [Optimization]: 정적 버퍼를 사용하여 가비지 할당 없이 콜라이더 상태 제어
+            s_colliderBuffer.Clear();
+            s_stateBuffer.Clear();
+            GetComponentsInChildren<Collider>(true, s_colliderBuffer);
 
-            Vector3 impactDir = transform.forward; // 현재 진행 방향 활용
+            for (int i = 0; i < s_colliderBuffer.Count; i++) 
+            { 
+                s_stateBuffer.Add(s_colliderBuffer[i].enabled); 
+                s_colliderBuffer[i].enabled = false; 
+            }
+
+            Vector3 impactDir = transform.forward; 
             if (Physics.Raycast(contact.point - impactDir * 0.5f, impactDir, out RaycastHit hit, 1.0f, m_collisionLayer))
             {
                 normal = hit.normal;
                 accuratePoint = hit.point;
             }
 
-            for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = states[i];
+            for (int i = 0; i < s_colliderBuffer.Count; i++) 
+            {
+                s_colliderBuffer[i].enabled = s_stateBuffer[i];
+            }
 
             return normal;
         }
@@ -496,7 +508,13 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void InitializeDecalGraphic(EmojiCardData emojiData, Vector3 surfaceNormal)
         {
-            if (m_decalGraphic == null) return;
+            Debug.Log($"[EmojiProjectile] InitializeDecalGraphic 호출됨. StuckPos: {StuckPosition}, Main: {m_decalGraphic != null}");
+
+            if (m_decalGraphic == null)
+            {
+                Debug.LogWarning("[EmojiProjectile] 메인 데칼 그래픽(m_decalGraphic)이 할당되지 않았습니다.");
+                return;
+            }
 
             // [V3]: 동기화 지연으로 인해 트랜스폼이 (0,0,0)에 있는 경우를 대비해 스냅 강제 수행
             if (StuckPosition != Vector3.zero)
@@ -557,48 +575,38 @@ namespace GW_Devpirot.Projectiles
             decalComp.surfaceOffset = 0.02f;        // Z-Fighting 방지
             decalComp.projectionDirection = DecalCollider.Runtime.ProjectionDirection.Forward;
 
-            // [Request]: 데칼 콜라이더 리빌드 및 모서리 보정 (Collider Safety 포함)
-            
-            // 자신의 콜라이더를 끄고 작업하여 레이캐스트 간섭을 방지합니다.
-            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
-            bool[] colliderStates = new bool[myColliders.Length];
-            for (int i = 0; i < myColliders.Length; i++) { colliderStates[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
-            
-            try 
+            // [Step 3]: 단일 데칼 엣지 정렬 및 트랜스폼 보정
+            // 엣지 감지를 통해 최종 위치/회전을 결정합니다.
+            if (DecalColliderExtensions.TryGetEdgeBendingInfo(decalComp, StuckPosition, -StuckNormal, out Vector3 bisectorNormal, out Vector3 positionOffset))
             {
-                // [Sync]: 데칼의 프로젝션 레이어 마스크를 투사체의 충돌 레이어와 동기화
-                decalComp.wrapMask = m_collisionLayer;
-
-                // 1. 최초 빌드 (표면 정보 획득을 위함)
-                decalComp.RebuildSafe();
-
-                // 2. 모서리 굽힘(Bending) 보정 로직
-                // [V4.1]: 이분법(Bisection) 기반의 신규 로테이션 계산 API 사용 (위치 보정 Offset 포함)
-                if (decalComp.TryGetEdgeBendingInfo(StuckPosition, -StuckNormal, out Quaternion bendRot, out Vector3 positionOffset))
+                Debug.Log($"[EmojiProjectile] 엣지 감지 성공! 정밀 수학적 정렬 적용. Bisector: {bisectorNormal}");
+                
+                // 1. 오프셋 적용 (데칼의 정중앙을 도출된 수학적 엣지에 일치시킴)
+                m_decalGraphic.transform.localPosition = positionOffset;
+                
+                // 2. 모서리 정중앙(이등분선)을 향하도록 월드 회전 적용 (카드의 Up 벡터 유지)
+                if (bisectorNormal.sqrMagnitude > 0.01f)
                 {
-                    
-                    if (m_decalGraphic != null)
-                    {
-                        m_appliedBendRot = bendRot;
-                        m_decalGraphic.transform.localRotation = bendRot;
-                        
-                        // [Fix]: 굽힘 시 모서리에 파고드는 현상을 방지하기 위해 위치 보정 적용
-                        m_decalGraphic.transform.localPosition = positionOffset;
-                    }
-                    
-                    // 회전/위치 적용 후 최종 재빌드
-                    decalComp.RebuildSafe();
+                    m_decalGraphic.transform.rotation = Quaternion.LookRotation(-bisectorNormal, transform.up);
                 }
-                else
-                {
-                    m_appliedBendRot = Quaternion.identity;
-                }
+                
+                // 3. 투영 설정 (박스 크기는 데이터 원본 유지, 깊이와 오프셋만 최적화)
+                decalComp.maxDistance = 2.0f;
+                decalComp.center = new Vector3(0, 0, -0.1f); 
             }
-            finally
+            else
             {
-                // 콜라이더 상태 복구
-                for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = colliderStates[i];
+                m_decalGraphic.transform.localPosition = Vector3.zero;
+                m_decalGraphic.transform.localRotation = Quaternion.identity;
+                decalComp.center = new Vector3(0, 0, -0.1f);
+                decalComp.maxDistance = 1.5f;
             }
+
+            // [Finalize]: 데칼 속성 적용 및 리빌드
+            decalComp.wrapMask = m_collisionLayer;
+            decalComp.RebuildSafe();
+
+            Debug.Log($"[EmojiProjectile] 데칼 오브젝트 정렬 완료: {m_decalGraphic.transform.rotation.eulerAngles}");
 
             // [Request]: 최적화 및 간섭 방지를 위해 원본 스프라이트 렌더러 비활성화
             if (m_decalSpriteRenderer != null) 
@@ -620,21 +628,8 @@ namespace GW_Devpirot.Projectiles
             if (this == null || gameObject == null) return;
         }
 
-        // GetBestProjectionDirection 제거 (V31에서 로컬 Forward 고정 방식으로 변경됨)
 
-        /// <summary>
-        /// [설명]: 데칼 메쉬 생성 시 자신의 콜라이더에 레이캐스트가 막히지 않도록 처리합니다.
-        /// </summary>
-        private void ExecuteDecalRebuildWithSafety(DecalCollider.Runtime.DecalCollider decalComp)
-        {
-            Collider[] myColliders = GetComponentsInChildren<Collider>(true);
-            bool[] states = new bool[myColliders.Length];
-            for (int i = 0; i < myColliders.Length; i++) { states[i] = myColliders[i].enabled; myColliders[i].enabled = false; }
-
-            decalComp.RebuildSafe();
-
-            for (int i = 0; i < myColliders.Length; i++) myColliders[i].enabled = states[i];
-        }
+        // [Strike]: Internal_EnsureDependencies 제거됨 (Project Optimization Plan 준수)
         #endregion
 
         /// <summary>

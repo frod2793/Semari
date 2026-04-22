@@ -899,7 +899,6 @@ GameObject:
   - component: {fileID: 328666925}
   - component: {fileID: 328666924}
   - component: {fileID: 328666927}
-  - component: {fileID: 328666928}
   - component: {fileID: 328666929}
   - component: {fileID: 328666930}
   m_Layer: 0
@@ -975,20 +974,6 @@ MonoBehaviour:
   NetworkedBehaviours:
   - {fileID: 328666925}
   ForceRemoteRenderTimeframe: 0
---- !u!114 &328666928
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 328666923}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 57bdf208fb9a74848bc0d69b97c1c944, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.UI.InteractionUI
-  m_panel: {fileID: 913078870}
-  m_promptText: {fileID: 913078872}
 --- !u!114 &328666929
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1005,15 +990,16 @@ MonoBehaviour:
     TypeName: GW_Devpirot.RootLifetimeScope
   autoRun: 1
   autoInjectGameObjects: []
-  m_physicsManager: {fileID: 1312140497}
   m_networkManager: {fileID: 428334605}
   m_playerSpawner: {fileID: 104652016}
+  m_networkObjectInjector: {fileID: 0}
   m_inGameUIView: {fileID: 1377829905}
   m_inventoryUI: {fileID: 1377829907}
-  m_interactionUI: {fileID: 328666928}
+  m_interactionUI: {fileID: 913078874}
   m_settingsManager: {fileID: 328666930}
   m_settingsView: {fileID: 1377829908}
   m_pauseMenuView: {fileID: 1377829909}
+  m_playerInputHandler: {fileID: 1531033425}
 --- !u!114 &328666930
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3746,13 +3732,15 @@ GameObject:
   - component: {fileID: 913078871}
   - component: {fileID: 913078873}
   - component: {fileID: 913078872}
+  - component: {fileID: 913078875}
+  - component: {fileID: 913078874}
   m_Layer: 5
   m_Name: InteractionPanel_text
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &913078871
 RectTransform:
   m_ObjectHideFlags: 0
@@ -3872,6 +3860,30 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 913078870}
   m_CullTransparentMesh: 1
+--- !u!114 &913078874
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 913078870}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 57bdf208fb9a74848bc0d69b97c1c944, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.InteractionUI
+--- !u!225 &913078875
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 913078870}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &970516019
 GameObject:
   m_ObjectHideFlags: 0
@@ -6391,7 +6403,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1507089013
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6730,6 +6742,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 3439216830721197381, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
   m_PrefabInstance: {fileID: 1531033423}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1531033425 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3914529464059069781, guid: 4f6278506903fc14f873eb62985e212d, type: 3}
+  m_PrefabInstance: {fileID: 1531033423}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8985cf09eabb23845857358080db2297, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInputHandler
 --- !u!1 &1555931604
 GameObject:
   m_ObjectHideFlags: 0
@@ -6965,7 +6988,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1679519265
 RectTransform:
   m_ObjectHideFlags: 0
@@ -8758,7 +8781,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 151711604}
   m_HandleRect: {fileID: 151711603}
   m_Direction: 0
-  m_Value: 1
+  m_Value: 0
   m_Size: 1
   m_NumberOfSteps: 0
   m_OnValueChanged:

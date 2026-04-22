@@ -272,20 +272,27 @@ namespace GW_Devpirot.Network
         /// </summary>
         private async UniTask<bool> TryConnectToScenePlayer(PlayerRef player)
         {
-            GameObject scenePlayer = GameObject.FindGameObjectWithTag("Player");
-
-            if (scenePlayer == null)
+            // [Strict DI]: FindGameObjectWithTag 및 FindFirstObjectByType 제거.
+            // 씬 플레이어 연결이 필요한 경우, NetworkManager의 Runner를 통해 이미 등록된 객체를 탐색하거나
+            // 개발용 프리셋에서 명시적으로 참조를 전달해야 합니다.
+            
+            // 대체 로직: Runner에 등록된 모든 네트워크 객체 중 InputAuthority가 없는 로컬 가능 객체 검색
+            NetworkObject sceneObject = null;
+            foreach (var no in CurrentRunner.GetAllNetworkObjects())
             {
-                var bridge = FindFirstObjectByType<NetworkCharacterBridge>(FindObjectsInactive.Include);
-                if (bridge != null) scenePlayer = bridge.gameObject;
+                if (no.gameObject.CompareTag("Player") || no.GetComponent<NetworkCharacterBridge>() != null)
+                {
+                    sceneObject = no;
+                    break;
+                }
             }
 
-            if (scenePlayer != null && scenePlayer.TryGetComponent<NetworkObject>(out var no))
+            if (sceneObject != null)
             {
-                Debug.Log($"[PlayerSpawner] {scenePlayer.name} 오브젝트 발견. NetworkObject ID 유효성 대기 중...");
+                Debug.Log($"[PlayerSpawner] {sceneObject.name} 오브젝트 발견. NetworkObject ID 유효성 대기 중...");
                 try
                 {
-                    await UniTask.WaitUntil(() => no.Id.IsValid, cancellationToken: this.GetCancellationTokenOnDestroy())
+                    await UniTask.WaitUntil(() => sceneObject.Id.IsValid, cancellationToken: this.GetCancellationTokenOnDestroy())
                         .Timeout(System.TimeSpan.FromSeconds(2));
 
                     if (!m_spawnedCharacters.ContainsKey(player))
@@ -293,14 +300,14 @@ namespace GW_Devpirot.Network
                         // [DI]: 씬 플레이어에 의존성 주입
                         if (m_injector != null)
                         {
-                            m_injector.InjectGameObject(no.gameObject);
+                            m_injector.InjectGameObject(sceneObject.gameObject);
                         }
 
-                        m_spawnedCharacters.Add(player, no);
-                        CurrentRunner.SetPlayerObject(player, no);
-                        no.AssignInputAuthority(player);
+                        m_spawnedCharacters.Add(player, sceneObject);
+                        CurrentRunner.SetPlayerObject(player, sceneObject);
+                        sceneObject.AssignInputAuthority(player);
 
-                        Debug.Log($"[PlayerSpawner] 씬 캐릭터 연결 성공: {scenePlayer.name}");
+                        Debug.Log($"[PlayerSpawner] 씬 캐릭터 연결 성공: {sceneObject.name}");
                     }
                     return true;
                 }
@@ -311,7 +318,7 @@ namespace GW_Devpirot.Network
             }
             else
             {
-                Debug.LogWarning($"[PlayerSpawner] 씬 캐릭터를 찾지 못했거나 NetworkObject가 없습니다. (scenePlayer: {(scenePlayer != null ? scenePlayer.name : "NULL")})");
+                Debug.LogWarning($"[PlayerSpawner] 씬 캐릭터를 찾지 못했거나 NetworkObject가 없습니다.");
             }
             return false;
         }
@@ -355,10 +362,14 @@ namespace GW_Devpirot.Network
             while (retryCount < 20)
             {
                 var existingObj = runner.GetPlayerObject(player);
-                if (existingObj != null) break;
+                if (existingObj != null) 
+                {
+                    Debug.Log($"[PlayerSpawner] 로컬 캐릭터 기등록 확인: {existingObj.name}");
+                    return;
+                }
 
-                var allNetworkObjects = FindObjectsByType<NetworkObject>(FindObjectsSortMode.None);
-                foreach (var no in allNetworkObjects)
+                // [Optimization]: FindObjectsByType 대신 Runner API 활용
+                foreach (var no in runner.GetAllNetworkObjects())
                 {
                     if (no.InputAuthority == player)
                     {
@@ -369,7 +380,7 @@ namespace GW_Devpirot.Network
                 }
 
                 retryCount++;
-                await UniTask.Delay(System.TimeSpan.FromSeconds(0.5f));
+                await UniTask.Delay(System.TimeSpan.FromSeconds(0.5f), cancellationToken: this.GetCancellationTokenOnDestroy());
             }
         }
 

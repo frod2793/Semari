@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: e38b32709035bdb4dbf3d1a6bab795d9
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.4
+  assetPath: Assets/ThirdParty/DecalCollider/Renderers/HDRP.unitypackage
+  uploadId: 898674

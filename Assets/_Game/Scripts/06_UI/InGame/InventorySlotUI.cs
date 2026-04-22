@@ -74,15 +74,19 @@ namespace GW_Devpirot.UI
 
             if (m_iconImage != null)
             {
-                if (data.Icon == null)
+                // [Optimization]: 동일한 아이콘일 경우 갱신 건너뜀
+                if (m_iconImage.sprite != data.Icon)
                 {
-                    Debug.LogWarning($"[인벤토리슬롯] {data.ItemName}의 아이콘이 NULL입니다.");
-                }
+                    if (data.Icon == null)
+                    {
+                        Debug.LogWarning($"[인벤토리슬롯] {data.ItemName}의 아이콘이 NULL입니다.");
+                    }
 
-                m_iconImage.sprite = data.Icon;
-                m_iconImage.color = Color.white; // [Fix]: 투명도 문제 방지
-                m_iconImage.enabled = true;
-                m_iconImage.gameObject.SetActive(true); // [Fix]: 오브젝트 활성화 보장
+                    m_iconImage.sprite = data.Icon;
+                    m_iconImage.color = Color.white;
+                    m_iconImage.enabled = true;
+                    m_iconImage.gameObject.SetActive(true);
+                }
             }
             else
             {
@@ -91,9 +95,14 @@ namespace GW_Devpirot.UI
 
             if (m_amountText != null)
             {
-                m_amountText.text = amount > 1 ? amount.ToString() : "";
-                m_amountText.enabled = true;
-                m_amountText.gameObject.SetActive(true);
+                // [Optimization]: 동일한 텍스트일 경우 갱신 건너뜀 (문자열 할당 방지)
+                string targetText = amount > 1 ? amount.ToString() : "";
+                if (m_amountText.text != targetText)
+                {
+                    m_amountText.text = targetText;
+                    m_amountText.enabled = true;
+                    m_amountText.gameObject.SetActive(true);
+                }
             }
         }
 
@@ -102,15 +111,16 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void ClearSlot()
         {
-            if (m_iconImage != null)
+            if (m_iconImage != null && m_iconImage.enabled)
             {
                 m_iconImage.sprite = null;
                 m_iconImage.enabled = false;
                 m_iconImage.gameObject.SetActive(false);
             }
 
-            if (m_amountText != null)
+            if (m_amountText != null && m_amountText.enabled)
             {
+                m_amountText.text = "";
                 m_amountText.enabled = false;
                 m_amountText.gameObject.SetActive(false);
             }
@@ -128,8 +138,12 @@ namespace GW_Devpirot.UI
         {
             if (m_Selectable != null)
             {
-                // 선택 시 노란색 하이라이트 적용, 해제 시 투명하게 처리합니다.
-                m_Selectable.color = isSelected ? Color.yellow : new Color(1f, 1f, 1f, 0f);
+                Color targetColor = isSelected ? Color.yellow : new Color(1f, 1f, 1f, 0f);
+                // [Optimization]: 색상이 이미 같으면 갱신하지 않음
+                if (m_Selectable.color != targetColor)
+                {
+                    m_Selectable.color = targetColor;
+                }
             }
         }
         #endregion

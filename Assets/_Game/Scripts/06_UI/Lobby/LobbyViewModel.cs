@@ -16,6 +16,7 @@ namespace GW_Devpirot.UI
         #region 내부 필드
         private readonly LobbyUIModel m_model;
         private readonly NetworkManager m_networkManager;
+        private bool m_isConnecting = false; // [New]: 세션 연결 중 Shutdown 호출 시 UI 복구 방지용 플래그
         #endregion
 
         #region 이벤트
@@ -174,6 +175,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
+                m_isConnecting = true;
                 m_networkManager.JoinRandomSession().Forget();
             }
         }
@@ -187,6 +189,7 @@ namespace GW_Devpirot.UI
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
                 OnLoadingStateChanged?.Invoke(true);
+                m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Host, quickName, props, null, m_model.IsTestMode).Forget();
             }
         }
@@ -199,6 +202,7 @@ namespace GW_Devpirot.UI
                 {
                     OnLoadingStateChanged.Invoke(true);
                 }
+                m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Client, session.Name, null, null).Forget();
             }
         }
@@ -214,6 +218,7 @@ namespace GW_Devpirot.UI
                 
                 Debug.Log($"[LobbyViewModel] 로딩 화면 활성화 및 StartGameAsync 호출 (Room: {finalRoomName})");
                 OnLoadingStateChanged?.Invoke(true);
+                m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, null, m_model.IsTestMode).Forget();
             }
         }
@@ -236,6 +241,7 @@ namespace GW_Devpirot.UI
 
         private void HandleJoinedSession()
         {
+            m_isConnecting = false;
             if (OnLoadingStateChanged != null)
             {
                 OnLoadingStateChanged.Invoke(false);
@@ -245,6 +251,7 @@ namespace GW_Devpirot.UI
 
         private void HandleConnectFailed(Fusion.Sockets.NetConnectFailedReason reason)
         {
+            m_isConnecting = false;
             OnLoadingStateChanged?.Invoke(false);
             ChangePanel(LobbyPanelType.Main);
             Debug.LogError($"[LobbyViewModel] 연결 실패: {reason}");
@@ -252,6 +259,13 @@ namespace GW_Devpirot.UI
 
         private void HandleShutdown(ShutdownReason reason)
         {
+            // [Fix]: 세션 전환 중 발생하는 Shutdown 시에는 로딩 화면을 유지하고 메인 패널로 돌아가지 않습니다.
+            if (m_isConnecting)
+            {
+                Debug.Log($"[LobbyViewModel] 세션 연결 중 Shutdown 발생 (Reason: {reason}) - UI 복구를 무시합니다.");
+                return;
+            }
+
             OnLoadingStateChanged?.Invoke(false);
             ChangePanel(LobbyPanelType.Main);
         }

@@ -77,7 +77,11 @@ namespace GW_Devpirot.Player
         private float m_interpolatedYaw;
         private float m_interpolatedPitch;
 
-        [Inject] private NetworkManager m_networkManagerInjected;      
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
+        /// </summary>
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
         #endregion
 
         #region 정적 필드 및 이벤트
@@ -117,9 +121,9 @@ namespace GW_Devpirot.Player
             if (handler != null)
             {
                 // 1. NetworkManager에 로컬 입력 핸들러 등록
-                if (m_networkManagerInjected != null)
+                if (NetworkManagerInjected != null)
                 {
-                    m_networkManagerInjected.LocalInput = handler;
+                    NetworkManagerInjected.LocalInput = handler;
                 }
 
                 // 2. 카메라 설정 및 입력 핸들러에 전달
@@ -230,29 +234,6 @@ namespace GW_Devpirot.Player
         #region 유니티 생명주기
         private void Awake()
         {
-            // [Safety]: 에디터 직접 실행(Scene Player) 또는 런타임 스폰 시 의존성 주입 확인 및 보강
-            if (m_networkManagerInjected == null || m_networkManagerInjected.IsDuplicate)
-            {
-                var lifetimeScope = UnityEngine.Object.FindAnyObjectByType<VContainer.Unity.LifetimeScope>();
-                if (lifetimeScope != null && lifetimeScope.Container != null)
-                {
-                    m_networkManagerInjected = lifetimeScope.Container.Resolve<NetworkManager>();
-                }
-                
-                if (m_networkManagerInjected == null || m_networkManagerInjected.IsDuplicate)
-                {
-                    var managers = UnityEngine.Object.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
-                    foreach (var manager in managers)
-                    {
-                        if (manager != null && !manager.IsDuplicate)
-                        {
-                            m_networkManagerInjected = manager;
-                            break;
-                        }
-                    }
-                }
-            }
-
             m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
             m_animator = GetComponentInChildren<Animator>();
             
@@ -275,6 +256,16 @@ namespace GW_Devpirot.Player
 
         public override void Spawned()
         {
+            // [Fix]: DI 체크를 Spawned 시점으로 지연하여 레이스 컨디션을 방지합니다.
+            if (NetworkManagerInjected == null)
+            {
+                Debug.LogError($"[NetworkCharacterBridge] {gameObject.name}에 NetworkManager가 주입되지 않았습니다! VContainer 설정을 확인하십시오.");
+            }
+            else
+            {
+                Debug.Log($"[NetworkCharacterBridge] ({gameObject.name}) 프로퍼티 주입 성공: True");
+            }
+
             ActiveInstances.Add(this);
             m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
@@ -370,9 +361,9 @@ namespace GW_Devpirot.Player
             float currentYaw = 0f;
             float currentPitch = 0f;
 
-            if (HasInputAuthority && m_networkManagerInjected != null && m_networkManagerInjected.LocalInput != null)
+            if (HasInputAuthority && NetworkManagerInjected != null && NetworkManagerInjected.LocalInput != null)
             {
-                var input = m_networkManagerInjected.LocalInput;
+                var input = NetworkManagerInjected.LocalInput;
                 currentYaw = input.ViewYaw;
                 currentPitch = input.ViewPitch;
                 
@@ -456,9 +447,9 @@ namespace GW_Devpirot.Player
 
         private void SyncInitialNickname()
         {
-            if (m_networkManagerInjected != null)
+            if (NetworkManagerInjected != null)
             {
-                string myNick = m_networkManagerInjected.LocalNickname;
+                string myNick = NetworkManagerInjected.LocalNickname;
                 if (HasStateAuthority)
                 {
                     Nickname = myNick;

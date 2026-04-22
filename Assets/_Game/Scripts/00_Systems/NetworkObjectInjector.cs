@@ -39,6 +39,18 @@ namespace GW_Devpirot.Systems
         /// [작성자]: 윤승종
         /// </summary>
         /// <param name="target">의존성을 주입할 대상 GameObject</param>
+        private void EnsureContainer()
+        {
+            if (m_container == null)
+            {
+                // [Strict DI]: 사용자의 [Project Optimization Plan]에 따라 씬 탐색 폴백을 완전히 제거합니다.
+                // 의존성 주입이 누락된 경우 예외를 발생시켜 개발자가 DI 구성을 수정하도록 강제합니다.
+                string targetName = gameObject.name;
+                string sceneName = gameObject.scene.name;
+                throw new System.NullReferenceException($"[NetworkObjectInjector] VContainer 컨테이너가 {targetName}(Scene: {sceneName})에 주입되지 않았습니다. GameLifetimeScope의 RegisterBuildCallback 설정을 확인하세요.");
+            }
+        }
+
         public void InjectGameObject(GameObject target)
         {
             if (target == null)
@@ -47,14 +59,54 @@ namespace GW_Devpirot.Systems
                 return;
             }
 
-            if (m_container == null)
+            // [New]: 이중 안전망(Double Safety Net) 및 최적화된 리졸버 선택
+            // 1. 씬 로컬 컨테이너 탐색
+            var localScope = LifetimeScope.Find<LifetimeScope>(target.scene);
+            IObjectResolver activeResolver = null;
+
+            if (localScope != null && localScope.Container != null)
             {
-                Debug.LogError("[NetworkObjectInjector] 컨테이너가 주입되지 않았습니다. LifetimeScope 설정을 확인해 주세요.");
+                activeResolver = localScope.Container;
+            }
+            else if (m_container != null)
+            {
+                // 로컬 스코프가 없으면 인젝터 자신이 보유한(보통 전역) 컨테이너 사용
+                activeResolver = m_container;
+            }
+
+            if (activeResolver == null)
+            {
+                Debug.LogError($"[NetworkObjectInjector] {target.name}에 주입할 유효한 컨테이너를 찾을 수 없습니다. (Local/Root 모두 Null)");
                 return;
             }
 
-            m_container.InjectGameObject(target);
-            Debug.Log($"[NetworkObjectInjector] 의존성 주입 완료: {target.name}");
+            var components = target.GetComponentsInChildren<MonoBehaviour>(true);
+            int injectCount = 0;
+
+            foreach (var comp in components)
+            {
+                if (comp == null) continue;
+
+                try
+                {
+                    // VContainer의 Inject는 재귀적으로 주입하지 않으므로 
+                    // GetComponentsInChildren으로 가져온 모든 컴포넌트에 대해 개별 호출합니다.
+                    activeResolver.Inject(comp);
+                    injectCount++;
+                }
+                catch (System.Exception e)
+                {
+                    // 특정 컴포넌트 주입 실패 시 로그만 남기고 계속 진행
+                    Debug.LogWarning($"[NetworkObjectInjector] {target.name}의 {comp.GetType().Name} 주입 실패: {e.Message}");
+                }
+            }
+
+            // 진단 로그 출력
+            if (injectCount > 0)
+            {
+                string source = (localScope != null && localScope.Container != null) ? $"Local({localScope.name})" : "Root";
+                Debug.Log($"[NetworkObjectInjector] ({target.name}) 주입 완료: {injectCount}/{components.Length} 컴포넌트 처리됨 (Source: {source})");
+            }
         }
 
         /// <summary>

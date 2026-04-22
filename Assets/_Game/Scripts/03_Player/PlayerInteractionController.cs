@@ -3,288 +3,398 @@ using Fusion;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
 using GW_Devpirot.Projectiles;
+using GW_Devpirot.Systems;
+using GW_Devpirot.UI;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using VContainer;
+using VContainer.Unity;
 
 namespace GW_Devpirot.Player
 {
     /// <summary>
-    /// [설명]: 플레이어의 상호작용(집기, 던지기, 사용)을 제어하는 컨트롤러입니다.
-    /// 기존 PlayerEmojiController의 기능을 포함하며, 범용적인 IPickable 오브젝트를 처리합니다.
+    /// [기능]: 플레이어의 상호작용(탐지, 집기, 투척, 사용)을 총괄하는 컨트롤러 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
+    [RequireComponent(typeof(NetworkObject))]
     public class PlayerInteractionController : NetworkBehaviour
     {
-        #region 에디터 설정
-        [Header("상호작용 설정")]
+        #region 에디터 설정 (Inspector)
+        [Header("탐지 설정")]
+        [Tooltip("상호작용 가능한 거리입니다.")]
         [SerializeField] private float m_interactionRange = 3.0f;
+        
+        [Tooltip("상호작용 탐지 대상 레이어입니다. (기본값: 6번 Interaction)")]
         [SerializeField] private LayerMask m_interactionLayer;
+        
+        [Tooltip("아이템을 들었을 때 고정될 위치(Transform)입니다.")]
         [SerializeField] private Transform m_holdPoint;
 
-        [Header("투척 설정")]
+        [Header("투척 및 보조 설정")]
+        [Tooltip("물건 투척 시 가해지는 전방 힘입니다.")]
         [SerializeField] private float m_throwForce = 25.0f;
+        
+        [Tooltip("물건 투척 시 가해지는 상향 힘입니다.")]
         [SerializeField] private float m_throwUpwardForce = 2.0f;
+        
+        [Tooltip("상호작용 및 투척 사이의 쿨다운 시간입니다.")]
         [SerializeField] private float m_cooldown = 0.5f;
+        
+        [Tooltip("이모지 카드 투척 시의 스폰 오프셋입니다.")]
         [SerializeField] private Vector3 m_emojiSpawnOffset = new Vector3(0, 1.5f, 0.5f);
 
-        [Header("테스트 데이터")]
+        [Header("참조 데이터")]
         [SerializeField] private EmojiCardData m_defaultCard;
         #endregion
 
-        #region 내부 필드
+        #region 내부 필드 (Private)
         private PlayerInventory m_inventory;
-
-        [Networked] private TickTimer m_interactionCooldown { get; set; }
-        [Networked] private NetworkButtons m_prevButtons { get; set; }
-        
-        /// <summary>
-        /// [설명]: 현재 들고 있는 오브젝트의 네트워크 ID입니다.
-        /// </summary>
-        [Networked] private NetworkId m_heldObjectId { get; set; }
-
-        private IPickable m_heldObject;
-        private IInteractable m_lastDetectedInteractable;
         private Camera m_mainCamera;
-
-        [Inject] private NetworkManager m_networkManagerInjected;
-
-        /// <summary>
-        /// [설명]: 상호작용 UI의 상태를 관리하는 뷰모델입니다.
-        /// </summary>
-        [Inject] private GW_Devpirot.UI.InteractionViewModel m_interactionViewModel;
-        
         private Transform m_cameraTransform;
+        private CancellationTokenSource m_loopCts;
         private GameObject m_lastHitObject;
         private IInteractable m_currentInteractable;
+        private IPickable m_heldObject;
+        private SimpleNetworkPlayerController m_playerController;
+        
+        [Networked] private TickTimer m_interactionCooldown { get; set; }
+        [Networked] private NetworkButtons m_prevButtons { get; set; }
+        [Networked] private NetworkId m_heldObjectId { get; set; }
 
-        // 상수 정의 (매직 넘버 방지)
-        private const float k_DefaultRaycastHeight = 1.5f;
-        private const float k_SphereRadius = 0.25f;
+        private static readonly RaycastHit[] s_hitBuffer = new RaycastHit[8];
+
+        // 상수 정의
+        private const float k_EyeHeightStanding = 1.6f;
+        private const float k_EyeHeightCrouching = 0.9f;
+        private const float k_SphereRadius = 0.2f;
+        private const float k_UpdateInterval = 0.05f; // 50ms (반응성 향상)
         #endregion
 
-        #region 유니티 생명주기
+        #region 의존성 주입 (DI)
+        [Inject] public NetworkManager NetworkManagerInjected { get; set; }
+        [Inject] public InteractionViewModel InteractionViewModel { get; set; }
+        [Inject] public NetworkObjectInjector Injector { get; set; }
+        #endregion
+
+        #region 유니티 생명주기 및 초기화
+        private void Reset()
+        {
+            // 컴포넌트 추가 시 기본 레이어를 6번(Interaction)으로 설정
+            m_interactionLayer = 1 << 6;
+        }
+
         public override void Spawned()
         {
             m_inventory = GetComponent<PlayerInventory>();
-        }
+            m_playerController = GetComponent<SimpleNetworkPlayerController>();
+            
+            // 초기 카메라 참조 구성
+            RefreshCameraReference();
 
-        // [변경 이력 2026-04-20]: Internal_EnsureDependencies() 및 FindFirstObjectByType 폴백 제거.
-        // NetworkObjectInjector가 Spawned() 이전에 [Inject] 필드를 해소하므로 폴백 불필요.
-
-        public override void FixedUpdateNetwork()
-        {
-            if (GetInput(out NetworkInputData data))
+            // [Diagnostic]: 뷰모델 인스턴스 확인 로그
+            if (InteractionViewModel != null)
             {
-                // 상호작용 (집기/사용)
-                if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Interact))
-                {
-                    HandleInteract(data);
-                }
-                
-                // 던지기
-                if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Throw))
-                {
-                    HandleThrow(data);
-                }
-
-                m_prevButtons = data.Buttons;
+                Debug.Log($"[InteractionController] Injected VM Hash: {InteractionViewModel.GetHashCode()}");
             }
 
-            // 들고 있는 물체 동기화 (서버 권한자가 위치 업데이트)
-            Internal_UpdateHeldObjectPosition();
+            // [Safety Check]: 레이어 마스크가 설정되지 않았을 경우 기본값(6번) 할당
+            if (m_interactionLayer.value == 0)
+            {
+                m_interactionLayer = 1 << 6;
+            }
+            
+            // 서버 권한으로 들고 있는 물건 상태 복구 시도 (있을 경우)
+            if (Runner.IsServer && m_heldObjectId.IsValid)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var no))
+                {
+                    m_heldObject = no.GetComponent<IPickable>();
+                }
+            }
         }
 
         public override void Render()
         {
-            // 클라이언트 사이드에서 들고 있는 물체 로컬 위치 갱신 (부드러운 연출)
-            if (m_heldObjectId.IsValid)
+            // [Fix]: 로컬 권한 및 뷰모델 확인
+            if (!Object.HasInputAuthority || InteractionViewModel == null) return;
+
+            ProcessDetection();
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            // [Safety]: 비활성화 시 UI 강제 종료
+            if (Object.HasInputAuthority && InteractionViewModel != null)
             {
-                if (m_heldObject == null)
-                {
-                    if (Runner.TryFindObject(m_heldObjectId, out var no))
-                    {
-                        m_heldObject = no.GetComponent<IPickable>();
-                    }
-                }
-            }
-            else
-            {
-                m_heldObject = null;
+                InteractionViewModel.Hide();
             }
         }
 
-        private void Update()
+        private void OnDestroy()
         {
-            // 로컬 클라이언트에서만 UI 피드백을 위해 대상을 상시 감지합니다.
-            if (Object != null && Object.HasInputAuthority)
+            // 비동기 루프가 없으므로 클린업 불필요
+        }
+
+        private void RefreshCameraReference()
+        {
+            if (m_mainCamera == null)
             {
-                if (m_cameraTransform == null && Camera.main != null)
+                m_mainCamera = Camera.main;
+            }
+
+            if (m_mainCamera != null)
+            {
+                m_cameraTransform = m_mainCamera.transform;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 현재 플레이어의 상태(로컬 카메라 유무, 웅크리기 등)에 따른 상호작용 원점을 계산합니다.
+        /// </summary>
+        private Vector3 GetInteractionOrigin()
+        {
+            // 1. 로컬 플레이어이고 카메라가 있는 경우 최우선 사용 (런타임 전용)
+            if (Application.isPlaying && Object != null && Object.IsValid && Object.HasInputAuthority && m_cameraTransform != null)
+            {
+                return m_cameraTransform.position;
+            }
+
+            // 2. 서버 판정, 프록시, 또는 에디터 모드인 경우 캐릭터 상태 기반 계산
+            if (m_playerController == null)
+            {
+                m_playerController = GetComponent<SimpleNetworkPlayerController>();
+            }
+
+            float eyeHeight = k_EyeHeightStanding;
+            
+            // [중요]: Networked 프로퍼티는 객체가 유효(Spawned)할 때만 접근 가능
+            if (m_playerController != null && Application.isPlaying && m_playerController.Object != null && m_playerController.Object.IsValid)
+            {
+                if (m_playerController.IsCrouching)
                 {
-                    m_cameraTransform = Camera.main.transform;
+                    eyeHeight = k_EyeHeightCrouching;
                 }
-                
-                UpdateInteraction();
+            }
+
+            return transform.position + Vector3.up * eyeHeight;
+        }
+        #endregion
+
+        #region 물리 시뮬레이션 및 갱신 (Fusion)
+        public override void FixedUpdateNetwork()
+        {
+            if (GetInput(out NetworkInputData input))
+            {
+                // 입력 상태 변화 감지
+                var pressed = input.Buttons.GetPressed(m_prevButtons);
+                m_prevButtons = input.Buttons;
+
+                // 1. 상호작용 (E키 등)
+                if (pressed.IsSet(MyButtons.Interact))
+                {
+                    HandleInteract(input);
+                }
+
+                // 2. 투척/사용 (마우스 우클릭 등)
+                if (pressed.IsSet(MyButtons.Throw))
+                {
+                    HandleThrow(input);
+                }
+            }
+
+            // 들고 있는 물건 위치 동기화 (서버 권한)
+            if (Runner.IsServer && m_heldObjectId.IsValid)
+            {
+                UpdateHeldObjectPosition();
+            }
+        }
+
+        private void UpdateHeldObjectPosition()
+        {
+            if (m_heldObject == null)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var no))
+                {
+                    m_heldObject = no.GetComponent<IPickable>();
+                }
+            }
+
+            if (m_heldObject != null && m_holdPoint != null)
+            {
+                var heldMono = m_heldObject as MonoBehaviour;
+                if (heldMono != null)
+                {
+                    var rb = heldMono.GetComponent<Rigidbody>();
+                    if (rb != null)
+                    {
+                        rb.position = m_holdPoint.position;
+                        rb.rotation = m_holdPoint.rotation;
+                    }
+                    else
+                    {
+                        heldMono.transform.position = m_holdPoint.position;
+                        heldMono.transform.rotation = m_holdPoint.rotation;
+                    }
+                }
             }
         }
         #endregion
 
-        #region 내부 로직
-        /// <summary>
-        /// [설명]: 현재 바라보고 있는 방향의 상호작용 대상을 탐색하여 UI를 갱신합니다.
-        /// </summary>
-        [Inject]
-        public void Construct(GW_Devpirot.UI.InteractionViewModel interactionViewModel)
+        #region 상호작용 메인 로직
+        private void ProcessDetection()
         {
-            m_interactionViewModel = interactionViewModel;
-            if (m_interactionViewModel != null)
+            // 1. 가시성 가드: 물리 객체를 들고 있다면 즉시 숨기고 중단
+            if (m_heldObjectId.IsValid)
             {
-                Debug.Log("[PlayerInteractionController] InteractionViewModel 주입 성공");
+                if (InteractionViewModel.IsVisible) InteractionViewModel.Hide();
+                m_lastHitObject = null;
+                return;
             }
-            else
-            {
-                Debug.LogError("[PlayerInteractionController] InteractionViewModel 주입 실패!");
-            }
-        }
 
-        private void UpdateInteraction()
-        {
-            if (!HasInputAuthority) return;
-            if (m_interactionViewModel == null) return;
+            // 2. 카메라 참조 복구
+            if (m_cameraTransform == null) RefreshCameraReference();
             if (m_cameraTransform == null) return;
 
-            Vector3 origin = m_cameraTransform.position;
+            Vector3 origin = GetInteractionOrigin();
             Vector3 direction = m_cameraTransform.forward;
 
-            // [Diagnostic]: SphereCast를 사용하여 상호작용 대상을 탐색합니다.
-            bool isHit = Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, out var hit, m_interactionRange, m_interactionLayer, QueryTriggerInteraction.Collide);
-            
-            if (isHit)
+            // 3. 타겟 탐색 및 UI 즉시 반영
+            if (TryGetInteractionTarget(origin, direction, out var hit, out var interactable, out var pickable))
             {
                 GameObject hitObj = hit.collider.gameObject;
-                if (m_lastHitObject != hitObj)
+                string promptText = string.Empty;
+
+                if (interactable != null && interactable.CanInteract())
                 {
+                    promptText = interactable.GetInteractText();
+                }
+                else if (pickable != null && pickable.CanPick)
+                {
+                    promptText = $"[E] {hitObj.name} 집기";
+                }
+
+                // 안내 텍스트가 유효하면 표시
+                if (!string.IsNullOrEmpty(promptText))
+                {
+                    InteractionViewModel.Show(promptText);
                     m_lastHitObject = hitObj;
-                    Debug.Log($"[PlayerInteractionController] 객체 감지: {hitObj.name} (Layer: {LayerMask.LayerToName(hitObj.layer)}, Tag: {hitObj.tag})");
+                    return;
                 }
+            }
 
-                // 부모 또는 자식에서 IInteractable 탐색
-                var interactable = hitObj.GetComponentInParent<IInteractable>();
-                if (interactable == null) interactable = hitObj.GetComponentInChildren<IInteractable>();
+            // 4. 아무것도 없으면 숨기기
+            if (InteractionViewModel.IsVisible)
+            {
+                InteractionViewModel.Hide();
+                m_lastHitObject = null;
+            }
+        }
 
-                if (interactable != null)
+        private bool TryGetInteractionTarget(Vector3 origin, Vector3 direction, out RaycastHit hit, out IInteractable interactable, out IPickable pickable)
+        {
+            hit = default;
+            interactable = null;
+            pickable = null;
+
+            // [Refinement]: 자기 자신(Player 레이어)을 탐지 대상에서 완전히 제외
+            LayerMask interactionMask = m_interactionLayer;
+            LayerMask obstacleMask = LayerMask.GetMask("Default", "Environment", "Map");
+            LayerMask combinedMask = interactionMask | obstacleMask;
+
+            float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
+            
+            // SphereCast 수행
+            int hitCount = Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, combinedMask, QueryTriggerInteraction.Ignore);
+
+            if (hitCount <= 0) return false;
+
+            RaycastHit closestValidHit = default;
+            IInteractable bestInteractable = null;
+            IPickable bestPickable = null;
+            float minTargetDistance = float.MaxValue;
+            float minObstacleDistance = float.MaxValue;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var currentHit = s_hitBuffer[i];
+                var currentObj = currentHit.collider.gameObject;
+
+                // 자기 자신 무시 (NetworkObject 비교)
+                if (currentObj.transform.root == transform.root) continue;
+
+                var foundInteractable = currentObj.GetComponentInParent<IInteractable>();
+                var foundPickable = currentObj.GetComponentInParent<IPickable>();
+
+                if (foundInteractable != null || foundPickable != null)
                 {
-                    m_currentInteractable = interactable;
-                    m_interactionViewModel.Show(interactable.GetInteractText());
+                    if (currentHit.distance < minTargetDistance)
+                    {
+                        minTargetDistance = currentHit.distance;
+                        closestValidHit = currentHit;
+                        bestInteractable = foundInteractable;
+                        bestPickable = foundPickable;
+                    }
                 }
                 else
                 {
-                    ClearInteraction();
+                    if (currentHit.distance < minObstacleDistance && currentHit.distance > 0.05f)
+                    {
+                        minObstacleDistance = currentHit.distance;
+                    }
                 }
             }
-            else
+
+            if (minTargetDistance != float.MaxValue)
             {
-                if (m_lastHitObject != null)
+                // 장애물이 타겟보다 현저히 앞에 있는 경우 무시
+                if (minObstacleDistance < minTargetDistance - 0.1f)
                 {
-                    Debug.Log("[PlayerInteractionController] 감지 해제");
+                    return false;
                 }
-                ClearInteraction();
-            }
-        }
 
-        private void ClearInteraction()
-        {
-            m_currentInteractable = null;
-            m_lastHitObject = null;
-            if (m_interactionViewModel != null)
-            {
-                m_interactionViewModel.Hide();
-            }
-        }
-
-        private void OnDrawGizmosSelected()
-        {
-            if (m_cameraTransform == null) return;
-
-            Gizmos.color = Color.yellow;
-            Vector3 origin = m_cameraTransform.position;
-            Vector3 direction = m_cameraTransform.forward;
-            Vector3 end = origin + direction * m_interactionRange;
-
-            Gizmos.DrawLine(origin, end);
-            Gizmos.DrawWireSphere(end, k_SphereRadius);
-        }
-
-        /// <summary>
-        /// [설명]: 카메라 시선을 기준으로 상호작용 가능한 객체를 찾습니다.
-        /// </summary>
-        private IInteractable GetLookInteractable()
-        {
-            if (m_mainCamera == null) m_mainCamera = Camera.main;
-            if (m_mainCamera == null) return null;
-
-            Ray ray = new Ray(m_mainCamera.transform.position, m_mainCamera.transform.forward);
-
-            if (Physics.SphereCast(ray, k_SphereRadius, out RaycastHit hit, m_interactionRange, m_interactionLayer, QueryTriggerInteraction.Collide))
-            {
-                // [Fix]: 부모 또는 자식에서 IInteractable을 찾습니다. (이모지 카드 회수 대응)
-                var target = hit.collider.GetComponentInParent<IInteractable>();
-                if (target == null) target = hit.collider.GetComponentInChildren<IInteractable>();
-                
-                if (target != null)
-                {
-                    // Debug.Log($"[상호작용탐지] 대상 히트: {hit.collider.gameObject.name}, Interactable 발견");
-                }
-                else
-                {
-                    // Debug.Log($"[상호작용탐지] 대상 히트: {hit.collider.gameObject.name}, Interactable 없음 (Layer: {LayerMask.LayerToName(hit.collider.gameObject.layer)})");
-                }
-                
-                return target;
+                hit = closestValidHit;
+                interactable = bestInteractable;
+                pickable = bestPickable;
+                return true;
             }
 
-            return null;
+            return false;
         }
+        #endregion
 
-        /// <summary>
-        /// [설명]: 입력 데이터를 기반으로 상호작용(집기/사용)을 처리합니다.
-        /// </summary>
+        #region 실행 핸들러 (Server Side)
         private void HandleInteract(NetworkInputData data)
         {
             if (!m_interactionCooldown.ExpiredOrNotRunning(Runner)) return;
-
             if (m_heldObjectId.IsValid) return;
 
-            // 전방 상호작용 대상 탐색 (레이캐스트)
-            Vector3 rayOrigin = transform.position + Vector3.up * k_DefaultRaycastHeight;
+            // 서버 기준으로 Origin과 Direction 재계산
+            Vector3 rayOrigin = GetInteractionOrigin();
             Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
             Vector3 rayDir = lookRotation * Vector3.forward;
 
-            if (Runner.GetPhysicsScene().Raycast(rayOrigin, rayDir, out var hit, m_interactionRange, m_interactionLayer))
+            if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
             {
-                // 1. IPickable 확인 (집기) - 부모 또는 자식에서 탐색
-                var pickable = hit.collider.GetComponentInParent<IPickable>();
-                if (pickable == null) pickable = hit.collider.GetComponentInChildren<IPickable>();
-
                 if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
-                        var no = (pickable as MonoBehaviour)?.GetComponent<NetworkObject>();
-                        if (no != null)
+                        var pickableMono = pickable as MonoBehaviour;
+                        if (pickableMono != null)
                         {
-                            m_heldObjectId = no.Id;
-                            pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
-                            RPC_PlayInteractAnimation();
+                            var no = pickableMono.GetComponent<NetworkObject>();
+                            if (no != null)
+                            {
+                                m_heldObjectId = no.Id;
+                                m_heldObject = pickable;
+                                pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
+                                RPC_PlayInteractAnimation();
+                            }
                         }
                     }
                     m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-                    return;
                 }
-
-                // 2. IInteractable 확인 (일반 상호작용) - 부모 또는 자식에서 탐색
-                var interactable = hit.collider.GetComponentInParent<IInteractable>();
-                if (interactable == null) interactable = hit.collider.GetComponentInChildren<IInteractable>();
-
-                if (interactable != null && interactable.CanInteract())
+                else if (interactable != null && interactable.CanInteract())
                 {
                     if (Runner.IsServer)
                     {
@@ -292,17 +402,7 @@ namespace GW_Devpirot.Player
                         RPC_PlayInteractAnimation();
                     }
                     m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-                    return;
                 }
-            }
-        }
-
-        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-        private void RPC_PlayInteractAnimation()
-        {
-            if (TryGetComponent<SimpleNetworkPlayerController>(out var playerController))
-            {
-                playerController.RPC_PlayPickUpAnimation();
             }
         }
 
@@ -327,6 +427,7 @@ namespace GW_Devpirot.Player
                         }
                     }
                     m_heldObjectId = default;
+                    m_heldObject = null;
                 }
                 m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
             }
@@ -339,51 +440,23 @@ namespace GW_Devpirot.Player
         private void TryThrowEmojiCard(NetworkInputData input)
         {
             if (m_inventory == null) m_inventory = GetComponent<PlayerInventory>();
-            
-            // [Safety]: NetworkManager 주입 수동 확인 및 복구
-            if (m_networkManagerInjected == null)
-            {
-                m_networkManagerInjected = FindFirstObjectByType<NetworkManager>();
-                if (m_networkManagerInjected != null) Debug.Log("[PlayerInteractionController] NetworkManager 주입 수동 복구 성공");
-            }
+            if (NetworkManagerInjected == null) return;
 
             int selectedIndex = m_inventory.SelectedSlotIndex;
             InventoryItem item = m_inventory.Items[selectedIndex];
 
-            if (item.IsEmpty)
-            {
-                Debug.LogWarning($"[PlayerInteractionController] 선택된 슬롯({selectedIndex})이 비어있어 이모지를 투척할 수 없습니다.");
-                return;
-            }
+            if (item.IsEmpty) return;
 
-            // [DI]: NetworkObjectInjector가 [Inject] 해소를 보장하므로 폴백 불필요.
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
+            ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(item.ItemID);
+            if (itemData is EmojiCardData emojiCard)
             {
-                Debug.LogError("[PlayerInteractionController] NetworkManager 또는 ItemDatabase가 유효하지 않습니다.");
-                return;
+                if (Runner.IsServer && emojiCard.ProjectilePrefab != null)
+                {
+                    SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
+                    m_inventory.RPC_ConsumeItem(selectedIndex, 1);
+                }
+                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
             }
-
-            ItemData itemData = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
-            var emojiCard = itemData as EmojiCardData;
-
-            if (emojiCard == null)
-            {
-                Debug.LogWarning($"[PlayerInteractionController] 아이템 ID({item.ItemID})가 EmojiCardData 형식이 아닙니다.");
-                return;
-            }
-            if (emojiCard.ProjectilePrefab == null)
-            {
-                Debug.LogError($"[PlayerInteractionController] {emojiCard.name}의 ProjectilePrefab이 설정되지 않았습니다.");
-                return;
-            }
-
-            if (Runner.IsServer)
-            {
-                SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
-                m_inventory.RPC_ConsumeItem(selectedIndex, 1);
-            }
-
-            m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
         private void SpawnEmojiProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
@@ -394,31 +467,89 @@ namespace GW_Devpirot.Player
 
             Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
             {
+                if (Injector != null) Injector.InjectNetworkObject(runner, obj);
+
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(card.ID, throwDir, recoveryCount, m_throwForce, m_throwUpwardForce);
                 }
-
-                var pickup = obj.GetComponentInChildren<ItemPickup>(true);
-                if (pickup != null)
-                {
-                    pickup.SetItemID(card.ID);
-                    pickup.RecoveryCount = recoveryCount;
-                }
             });
         }
 
-        private void Internal_UpdateHeldObjectPosition()
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayInteractAnimation()
         {
-            if (!m_heldObjectId.IsValid || !Runner.IsServer) return;
-
-            if (Runner.TryFindObject(m_heldObjectId, out var no))
+            if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
             {
-                if (m_holdPoint != null)
-                {
-                    no.transform.position = m_holdPoint.position;
-                    no.transform.rotation = m_holdPoint.rotation;
-                }
+                pc.RPC_PlayPickUpAnimation();
+            }
+        }
+        #endregion
+
+        #region 에디터 보조 (Gizmos)
+        private void OnDrawGizmosSelected()
+        {
+            // 상호작용 볼륨 시각화
+            Vector3 origin = GetInteractionOrigin();
+            Vector3 direction = (Application.isPlaying && m_cameraTransform != null) ? m_cameraTransform.forward : transform.forward;
+            
+            // SphereCast의 실제 도달 거리는 maxDistance + radius 임을 고려하여 시각화
+            float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
+            Vector3 endPoint = origin + direction * castDistance;
+
+            // 1. 원점 및 눈높이 표시
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(origin, 0.05f);
+
+            // 2. 캐스팅 경로 (시작점과 끝점 구체)
+            Gizmos.color = new Color(0, 1, 1, 0.4f);
+            Gizmos.DrawWireSphere(origin, k_SphereRadius);
+            
+            Gizmos.color = new Color(0, 1, 1, 0.2f);
+            Gizmos.DrawSphere(endPoint, k_SphereRadius);
+            Gizmos.DrawWireSphere(endPoint, k_SphereRadius);
+
+            // 3. 부피를 나타내는 연결선 (Sweep Volume)
+            Gizmos.color = new Color(0, 1, 1, 0.5f);
+            Gizmos.DrawLine(origin, endPoint);
+            
+            // 캡슐 측면 라인 계산 (부피 시각화 가이드)
+            Vector3 upDir = Vector3.up;
+            if (Mathf.Abs(Vector3.Dot(direction, upDir)) > 0.9f) upDir = Vector3.right;
+            
+            Vector3 sideRight = Vector3.Cross(direction, upDir).normalized * k_SphereRadius;
+            Vector3 sideUp = Vector3.Cross(sideRight, direction).normalized * k_SphereRadius;
+            
+            Gizmos.DrawLine(origin + sideRight, endPoint + sideRight);
+            Gizmos.DrawLine(origin - sideRight, endPoint - sideRight);
+            Gizmos.DrawLine(origin + sideUp, endPoint + sideUp);
+            Gizmos.DrawLine(origin - sideUp, endPoint - sideUp);
+
+            // 4. 정보 텍스트 표시
+            #if UNITY_EDITOR
+            string state = "Standing";
+            
+            // [중요]: Networked 프로퍼티 안전 접근 체크
+            if (m_playerController != null && Application.isPlaying && m_playerController.Object != null && m_playerController.Object.IsValid)
+            {
+                if (m_playerController.IsCrouching) state = "Crouching";
+            }
+
+            GUIStyle style = new GUIStyle();
+            style.normal.textColor = Color.cyan;
+            style.fontSize = 12;
+            style.alignment = TextAnchor.UpperCenter;
+
+            UnityEditor.Handles.Label(origin + Vector3.up * 0.2f, $"Eye ({state})", style);
+            UnityEditor.Handles.Label(endPoint + Vector3.up * 0.3f, $"Interaction Range: {m_interactionRange}m (Surface)", style);
+            #endif
+
+            // Hold Point 시각화
+            if (m_holdPoint != null)
+            {
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawWireCube(m_holdPoint.position, Vector3.one * 0.1f);
+                Gizmos.DrawRay(m_holdPoint.position, m_holdPoint.forward * 0.2f);
             }
         }
         #endregion

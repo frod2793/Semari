@@ -1,6 +1,7 @@
 using Fusion;
 using UnityEngine;
 using System.Collections.Generic;
+using System.Text;
 using GW_Devpirot.Items;
 using GW_Devpirot.Network;
 using VContainer;
@@ -47,14 +48,18 @@ namespace GW_Devpirot.Player
         private int m_previousHotbarSlot = -1;
 
         /// <summary>
-        /// [설명]: 네트워크 상태 변경 감지를 위한 객체입니다.
+        /// [설명]: 데이터 변경 감지를 위한 객체입니다.
         /// </summary>
         private ChangeDetector m_changeDetector;
 
+        // [Optimization]: Zero Allocation 로깅을 위한 정적 버퍼
+        private static readonly StringBuilder s_logBuilder = new StringBuilder(256);
+
         /// <summary>
-        /// [설명]: 의존성 주입된 네트워크 매니저입니다. 아이템 데이터베이스 접근 등에 사용됩니다.
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
         /// </summary>
-        [Inject] private NetworkManager m_networkManagerInjected;
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
         #endregion
 
 
@@ -121,13 +126,17 @@ namespace GW_Devpirot.Player
 
         public void OnItemsChanged()
         {
-            string summary = "";
+            s_logBuilder.Clear();
             for (int i = 0; i < Items.Length; i++)
             {
-                if (!Items[i].IsEmpty) summary += $"[{i}: ID={Items[i].ItemID}, Qty={Items[i].Amount}] ";
+                if (!Items[i].IsEmpty)
+                {
+                    s_logBuilder.Append('[').Append(i).Append(": ID=").Append(Items[i].ItemID)
+                                .Append(", Qty=").Append(Items[i].Amount).Append("] ");
+                }
             }
             
-            Debug.Log($"[PlayerInventory] 인벤토리 동기화 완료: {summary}");
+            Debug.Log($"[PlayerInventory] 인벤토리 동기화 완료: {s_logBuilder}");
             InventoryChangedEvent?.Invoke();
         }
         #endregion
@@ -140,13 +149,13 @@ namespace GW_Devpirot.Player
             var item = Items[SelectedSlotIndex];
             if (item.IsEmpty || item.ItemID == 0) return;
 
-            if (m_networkManagerInjected == null || m_networkManagerInjected.ItemDatabase == null)
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
             {
                 Debug.LogError("[PlayerInventory] ItemDatabase에 접근할 수 없습니다!");
                 return;
             }
 
-            var data = m_networkManagerInjected.ItemDatabase.GetItem(item.ItemID);
+            var data = NetworkManagerInjected.ItemDatabase.GetItem(item.ItemID);
             if (data == null || data.WorldPrefab == null)
             {
                 Debug.LogWarning($"[PlayerInventory] 아이템 {item.ItemID}을 버릴 수 없습니다. 데이터 또는 프리팹이 누락되었습니다.");
@@ -207,9 +216,9 @@ namespace GW_Devpirot.Player
                     
                     // 로그 보강: 아이템 데이터베이스에서 이름 가져오기
                     string itemName = "Unknown";
-                    if (m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
+                    if (NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
                     {
-                        var data = m_networkManagerInjected.ItemDatabase.GetItem(itemId);
+                        var data = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
                         if (data != null)
                         {
                             itemName = data.ItemName;

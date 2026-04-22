@@ -44,15 +44,20 @@ namespace GW_Devpirot.UI
 
         #region 초기화 (DI)
         /// <summary>
-        /// [기능]: VContainer로부터 뷰모델과 설정 뷰를 주입받습니다.
+        /// [기능]: VContainer로부터 뷰모델을 주입받습니다.
         /// [작성자]: 윤승종
         /// </summary>
         [Inject]
-        public void Construct(PauseMenuViewModel viewModel, SettingsView settingsView)
+        public void Construct(PauseMenuViewModel viewModel)
         {
             m_viewModel = viewModel;
-            m_settingsView = settingsView;
         }
+
+        /// <summary>
+        /// [기능]: 설정 뷰를 프로퍼티 주입으로 받아 순환 의존성을 방지합니다.
+        /// </summary>
+        [Inject]
+        public SettingsView SettingsViewInjected { get; set; }
         #endregion
 
         #region 유니티 생명주기
@@ -143,7 +148,7 @@ namespace GW_Devpirot.UI
         /// [기능]: 설정 버튼 클릭 시 설정 패널을 엽니다.
         /// [작성자]: 윤승종
         /// </summary>
-        private void OnSettingsButtonClicked() => m_settingsView?.OpenPanel();
+        private void OnSettingsButtonClicked() => SettingsViewInjected?.OpenPanel();
 
         /// <summary>
         /// [기능]: 종료 버튼 클릭 시 뷰모델의 QuitGame 메서드를 호출합니다.
@@ -175,7 +180,7 @@ namespace GW_Devpirot.UI
             else
             {
                 // 퍼즈 창이 닫힐 때 설정창이 열려 있지 않다면 다시 마우스 포인터 비활성화
-                bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
+                bool isSettingsOpen = SettingsViewInjected != null && SettingsViewInjected.IsPanelOpen;
                 if (!isSettingsOpen)
                 {
                     Cursor.lockState = CursorLockMode.Locked;

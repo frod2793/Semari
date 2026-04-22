@@ -25,10 +25,14 @@ namespace GW_Devpirot.Items
 
         #region 내부 필드
         private int m_pendingItemID = 0;
-        [Inject] private NetworkManager m_networkManagerInjected;
+        
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
+        /// </summary>
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
 
         private bool m_isSpawned = false;
-
         #endregion
 
         #region 유니티 생명주기
@@ -72,16 +76,16 @@ namespace GW_Devpirot.Items
             get
             {
                 // [Safety]: Spawned() 호출 이후에만 네트워크 변수에 접근 가능합니다.
-                if (m_isSpawned && Object != null && Object.IsValid && ItemID != 0 && m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
+                if (m_isSpawned && Object != null && Object.IsValid && ItemID != 0 && NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
                 {
-                    return m_networkManagerInjected.ItemDatabase.GetItem(ItemID);
+                    return NetworkManagerInjected.ItemDatabase.GetItem(ItemID);
                 }
 
                 // [Fix]: 자신의 ID가 유실되었을 경우 상위 투사체로부터 데이터를 가져옵니다.
                 var projectile = GetComponentInParent<EmojiProjectile>();
-                if (projectile != null && projectile.CardItemID != 0 && m_networkManagerInjected != null && m_networkManagerInjected.ItemDatabase != null)
+                if (projectile != null && projectile.CardItemID != 0 && NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
                 {
-                    var fallbackData = m_networkManagerInjected.ItemDatabase.GetItem(projectile.CardItemID);
+                    var fallbackData = NetworkManagerInjected.ItemDatabase.GetItem(projectile.CardItemID);
                     return fallbackData;
                 }
 
@@ -127,7 +131,12 @@ namespace GW_Devpirot.Items
         /// </summary>
         public bool CanInteract()
         {
-            return Object != null && Object.IsValid;
+            bool isValid = Object != null && Object.IsValid;
+            if (!isValid)
+            {
+                Debug.LogWarning($"[ItemPickup] {gameObject.name} 상호작용 불가: NetworkObject 유효하지 않음 (Object={Object}, IsValid={(Object != null ? Object.IsValid : "N/A")})");
+            }
+            return isValid;
         }
         #endregion
 

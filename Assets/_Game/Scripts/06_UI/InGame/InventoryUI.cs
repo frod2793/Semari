@@ -9,6 +9,7 @@ using GW_Devpirot.Network;
 using Cysharp.Threading.Tasks;
 using System.Threading;
 using System;
+using VContainer.Unity;
 
 namespace GW_Devpirot.UI
 {
@@ -36,24 +37,14 @@ namespace GW_Devpirot.UI
         private InventoryViewModel m_viewModel;
 
         /// <summary>
-        /// [설명]: 감시 대상인 플레이어 인벤토리입니다. (Model)
-        /// </summary>
-        private PlayerInventory m_targetInventory;
-
-        /// <summary>
-        /// [설명]: 의존성 주입된 네트워크 매니저입니다.
-        /// </summary>
-        private NetworkManager m_networkManagerInjected;
-
-        /// <summary>
         /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
         /// [작성자]: 윤승종
         /// </summary>
         [Inject]
-        public void Construct(NetworkManager networkManager)
+        public void Construct(InventoryViewModel viewModel)
         {
-            m_networkManagerInjected = networkManager;
-            Debug.Log("[인벤토리UI] Construct 주입 완료");
+            m_viewModel = viewModel;
+            Debug.Log("[인벤토리UI] ViewModel 주입 완료");
         }
 
         /// <summary>
@@ -88,118 +79,55 @@ namespace GW_Devpirot.UI
             {
                 m_viewModel.OnInventoryUpdated -= RefreshUI;
                 m_viewModel.OnSelectionChanged -= OnSelectionChanged;
-                m_viewModel.Dispose();
             }
         }
         #endregion
 
         #region 비즈니스 로직
+        /// <summary>
+        /// [기능]: ViewModel을 초기화하고 데이터 바인딩을 수행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private async UniTaskVoid InitializeAsync(CancellationToken token)
         {
-            try
+            // [Fix]: LifetimeScope의 BuildCallback(Inject) 시점이 Start() 호출보다 늦을 수 있습니다.
+            // 주입이 완료될 때까지 최대 10프레임 유예 기간을 둡니다.
+            int retry = 0;
+            while (m_viewModel == null && retry < 10)
             {
-                Debug.Log("[인벤토리UI] 비동기 초기화 시작");
-                
-                // [Fix]: VContainer 주입 시점과 Start 호출 시점 간의 경합을 방지하기 위해 잠시 대기합니다.
-                if (m_networkManagerInjected == null)
+                await UniTask.Yield(token);
+                retry++;
+            }
+
+            // [Fallback]: 주입되지 않은 경우 최후의 수단으로 현재 스코프에서 직접 리졸브를 시도합니다.
+            if (m_viewModel == null)
+            {
+                var scope = LifetimeScope.Find<LifetimeScope>(this.gameObject.scene);
+                if (scope != null && scope.Container != null)
                 {
-                    Debug.Log("[인벤토리UI] NetworkManager 주입 대기 중...");
-                    try 
+                    m_viewModel = scope.Container.Resolve<InventoryViewModel>();
+                    if (m_viewModel != null)
                     {
-                        await UniTask.WaitUntil(() => m_networkManagerInjected != null, cancellationToken: token)
-                                    .Timeout(TimeSpan.FromSeconds(2));
+                        Debug.LogWarning($"[인벤토리UI] ({gameObject.name}) 주입 타이밍 이슈로 인해 수동 Resolve로 복구되었습니다.");
                     }
-                    catch (TimeoutException)
-                    {
-                        Debug.LogWarning($"[인벤토리UI] 주입 타임아웃. 직접 탐색(Fallback)을 시도합니다. (InstanceID: {gameObject.GetInstanceID()})");
-                        m_networkManagerInjected = FindAnyObjectByType<NetworkManager>(FindObjectsInactive.Include);
-                    }
-                }
-
-                if (m_networkManagerInjected == null)
-                {
-                    Debug.LogError($"[인벤토리UI] NetworkManager가 끝내 주입되지 않았습니다! (InstanceID: {gameObject.GetInstanceID()})");
-                    return;
-                }
-                
-                Debug.Log($"[인벤토리UI] NetworkManager 확인 완료: {m_networkManagerInjected.name}");
-                
-                if (m_networkManagerInjected.IsDuplicate)
-                {
-                    Debug.LogWarning("[인벤토리UI] 중복 NetworkManager 감지. 초기화 중단.");
-                    return;
-                }
-
-                try
-                {
-                    await UniTask.WaitUntil(() => m_networkManagerInjected.Runner != null && m_networkManagerInjected.Runner.IsRunning, cancellationToken: token)
-                                .Timeout(TimeSpan.FromSeconds(10));
-                }
-                catch (TimeoutException)
-                {
-                    Debug.LogError("[인벤토리UI] NetworkRunner IsRunning 대기 타임아웃!");
-                    return;
-                }
-
-                Debug.Log("[인벤토리UI] Runner IsRunning 대기 완료.");
-
-                GameObject localPlayerObj = null;
-                int retryCount = 0;
-                Debug.Log($"[인벤토리UI] 로컬 플레이어 오브젝트 탐색 시작... (LocalPlayer Ref: {m_networkManagerInjected.Runner.LocalPlayer})");
-                while (localPlayerObj == null && !token.IsCancellationRequested && retryCount < 100)
-                {
-                    localPlayerObj = m_networkManagerInjected.Runner.GetPlayerObject(m_networkManagerInjected.Runner.LocalPlayer)?.gameObject;
-                    if (localPlayerObj == null)
-                    {
-                        var allNOs = FindObjectsByType<NetworkObject>(FindObjectsSortMode.None);
-                        foreach (var no in allNOs)
-                        {
-                            if (no.InputAuthority == m_networkManagerInjected.Runner.LocalPlayer)
-                            {
-                                localPlayerObj = no.gameObject;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (localPlayerObj == null)
-                    {
-                        retryCount++;
-                        await UniTask.Delay(100, cancellationToken: token);
-                    }
-                }
-
-                if (localPlayerObj == null)
-                {
-                    Debug.LogError("[인벤토리UI] 로컬 플레이어 오브젝트를 찾을 수 없습니다.");
-                    return;
-                }
-
-                var inventory = localPlayerObj.GetComponentInChildren<PlayerInventory>();
-                if (inventory != null)
-                {
-                    m_targetInventory = inventory;
-                    m_viewModel = new InventoryViewModel(m_targetInventory, m_networkManagerInjected);
-                    m_viewModel.OnInventoryUpdated += RefreshUI;
-                    m_viewModel.OnSelectionChanged += OnSelectionChanged;
-                    
-                    Debug.Log($"[인벤토리UI] 플레이어 {localPlayerObj.name}의 인벤토리에 성공적으로 연결되었습니다.");
-                    
-                    RefreshUI();
-                    OnSelectionChanged(m_viewModel.SelectedSlotIndex);
-                }
-                else
-                {
-                    Debug.LogError("[인벤토리UI] 플레이어 오브젝트에서 PlayerInventory 컴포넌트를 찾을 수 없습니다.");
                 }
             }
-            catch (OperationCanceledException)
+
+            if (m_viewModel == null)
             {
-                // 정상적인 취소
+                Debug.LogError($"[인벤토리UI] ({gameObject.name}) ViewModel이 주입되지 않았습니다! (타임아웃 10프레임)");
+                return;
             }
-            catch (Exception ex)
+
+            // ViewModel 초기화 (플레이어 탐색 및 데이터 연결)
+            await m_viewModel.InitializeAsync(token);
+
+            if (m_viewModel.IsInitialized)
             {
-                Debug.LogError($"[인벤토리UI] InitializeAsync 예외: {ex.Message}\n{ex.StackTrace}");
+                m_viewModel.OnInventoryUpdated += RefreshUI;
+                m_viewModel.OnSelectionChanged += OnSelectionChanged;
+                
+                RefreshUI();
             }
         }
 

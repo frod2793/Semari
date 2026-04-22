@@ -7,6 +7,7 @@ using GW_Devpirot.UI;
 using GW_Devpirot.Network;
 using VContainer;
 using Cysharp.Threading.Tasks;
+using VContainer.Unity;
 
 namespace GW_Devpirot.Player
 {
@@ -29,8 +30,17 @@ namespace GW_Devpirot.Player
         #region 내부 필드
         private PlayerInput m_playerInput;
         
-        [Inject] private GameSettingsManager m_settingsManager;
-        [Inject] private PauseMenuLogic m_pauseMenuLogic;
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 게임 설정 매니저입니다.
+        /// </summary>
+        [Inject]
+        public GameSettingsManager SettingsManager { get; set; }
+
+        /// <summary>
+        /// [설명]: VContainer를 통해 주입된 일시정지 메뉴 로직입니다.
+        /// </summary>
+        [Inject]
+        public PauseMenuLogic PauseMenuLogic { get; set; }
         
         #endregion
 
@@ -61,19 +71,29 @@ namespace GW_Devpirot.Player
             InitializeInput();
         }
 
-        private void Start()
+        private async void Start()
         {
             SetCursorState(m_cursorLocked);
             
-            // [Safety]: 의존성 주입 실패 시 (런타임 스폰 객체) 백업 검색 수행
-            if (m_settingsManager == null) m_settingsManager = UnityEngine.Object.FindAnyObjectByType<GameSettingsManager>();
-            if (m_pauseMenuLogic == null)
+            // [Fix]: 씬에 미리 배치된 객체는 VContainer의 BuildCallback 주입 시점이 Start()보다 미세하게 늦을 수 있습니다.
+            // 즉시 에러를 띄우는 대신 최대 15프레임 대기하며 주입 완료를 기다립니다. (UI보다 약간 더 긴 유예 기간 부여)
+            int retry = 0;
+            while ((SettingsManager == null || PauseMenuLogic == null) && retry < 15)
             {
-                var lifetimeScope = UnityEngine.Object.FindAnyObjectByType<VContainer.Unity.LifetimeScope>();
-                if (lifetimeScope != null && lifetimeScope.Container != null)
-                {
-                    if (m_pauseMenuLogic == null) m_pauseMenuLogic = lifetimeScope.Container.Resolve<PauseMenuLogic>();
-                }
+                await UniTask.Yield();
+                retry++;
+            }
+
+            // [Strict DI]: 유예 기간 이후에도 주입되지 않은 경우에만 실제 에러로 간주합니다.
+            if (SettingsManager == null || PauseMenuLogic == null)
+            {
+                var scope = LifetimeScope.Find<LifetimeScope>(this.gameObject.scene);
+                string reason = (scope != null && scope.Container != null) ? "의존성 등록 누락" : "컨테이너 빌드 미완료";
+                Debug.LogError($"[PlayerInputHandler] ({gameObject.name}) 의존성 주입 실패 (15프레임 타임아웃)! 원인: {reason}. GameLifetimeScope의 RegisterBuildCallback 설정을 확인하십시오.");
+            }
+            else
+            {
+                Debug.Log($"[PlayerInputHandler] ({gameObject.name}) 의존성 주입 완료 (수동 대기 루프 종료)");
             }
         }
 
@@ -97,7 +117,7 @@ namespace GW_Devpirot.Player
         private void OnApplicationFocus(bool hasFocus)
         {
             // [설명]: 퍼즈 상태가 아닐 때만 커서 상태 강제 설정
-            if (m_pauseMenuLogic == null || !m_pauseMenuLogic.IsPaused)
+            if (PauseMenuLogic == null || !PauseMenuLogic.IsPaused)
             {
                 SetCursorState(m_cursorLocked);
             }
@@ -140,7 +160,7 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 입력 콜백
-        private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsPaused;
+        private bool IsInputBlocked() => PauseMenuLogic != null && PauseMenuLogic.IsPaused;
 
         public void OnMove(InputValue value)
         {
@@ -260,9 +280,9 @@ namespace GW_Devpirot.Player
 
         private void UpdateSensitivity()
         {
-            if (m_settingsManager != null)
+            if (SettingsManager != null)
             {
-                SensitivityMultiplier = m_settingsManager.MouseSensitivity;
+                SensitivityMultiplier = SettingsManager.MouseSensitivity;
             }
         }
 

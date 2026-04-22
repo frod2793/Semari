@@ -17,17 +17,34 @@ namespace GW_Devpirot.Items
 
         public ItemData GetItem(int id)
         {
+            if (m_allItemData == null || m_allItemData.Count == 0)
+            {
+                Debug.LogError("[ItemDatabase] 아이템 데이터 목록이 비어있습니다. 에셋 설정을 확인하세요.");
+                return null;
+            }
+
             if (m_itemCache == null || m_itemCache.Count != m_allItemData.Count)
             {
-                m_itemCache = m_allItemData.ToDictionary(x => x.ID, x => x);
+                // [Optimization]: 중복 ID 체크 포함하여 캐시 생성
+                m_itemCache = new Dictionary<int, ItemData>();
+                foreach (var data in m_allItemData)
+                {
+                    if (data == null) continue;
+                    if (m_itemCache.ContainsKey(data.ID))
+                    {
+                        Debug.LogError($"[ItemDatabase] 중복된 ID 감지: {data.ID} ({data.ItemName})");
+                        continue;
+                    }
+                    m_itemCache.Add(data.ID, data);
+                }
             }
 
-            if (m_itemCache.TryGetValue(id, out var data))
+            if (m_itemCache.TryGetValue(id, out var foundData))
             {
-                return data;
+                return foundData;
             }
 
-            Debug.LogWarning($"[ItemDatabase] ID {id}인 아이템을 찾을 수 없습니다.");
+            Debug.LogWarning($"[ItemDatabase] ID {id}인 아이템을 찾을 수 없습니다. (에셋 목록에 ID가 누락되었는지 확인하십시오.)");
             return null;
         }
     }

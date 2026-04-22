@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: 3aa7b381d81cdb34ab11a1723e9f0da8
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 625f186215c104763be7675aa2d941aa, type: 3}
+AssetOrigin:
+  serializedVersion: 1
+  productId: 320572
+  packageName: "DECAL COLLIDER \u2013 Ultimate Runtime Mesh & Collision Decals"
+  packageVersion: 1.1.4
+  assetPath: Assets/ThirdParty/DecalCollider/Shader/DecalShader.shadergraph
+  uploadId: 898674
