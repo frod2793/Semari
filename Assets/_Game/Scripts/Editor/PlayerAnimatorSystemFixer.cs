@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -144,3 +145,4 @@ public class PlayerAnimatorSystemFixer
         }
     }
 }
+#endif

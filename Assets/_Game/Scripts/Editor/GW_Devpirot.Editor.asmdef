@@ -1,0 +1,18 @@
+{
+    "name": "GW_Devpirot.Editor",
+    "rootNamespace": "GW_Devpirot",
+    "references": [
+        "GUID:701b91e5634bb5f4d97bf67ed5aa970e"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

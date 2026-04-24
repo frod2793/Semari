@@ -264,13 +264,27 @@ namespace GW_Devpirot.Player
                 GameObject hitObj = hit.collider.gameObject;
                 string promptText = string.Empty;
 
-                if (interactable != null && interactable.CanInteract())
+                // [Safety Guard]: 네트워크 오브젝트인 경우 스폰 정보가 완전히 올라왔는지 확인
+                bool isNetworkValid = true;
+                if (interactable is NetworkBehaviour interactableNb)
                 {
-                    promptText = interactable.GetInteractText();
+                    if (interactableNb.Object == null || !interactableNb.Object.IsValid) isNetworkValid = false;
                 }
-                else if (pickable != null && pickable.CanPick)
+                else if (pickable is NetworkBehaviour pickableNb)
                 {
-                    promptText = $"[E] {hitObj.name} 집기";
+                    if (pickableNb.Object == null || !pickableNb.Object.IsValid) isNetworkValid = false;
+                }
+
+                if (isNetworkValid)
+                {
+                    if (interactable != null && interactable.CanInteract())
+                    {
+                        promptText = interactable.GetInteractText();
+                    }
+                    else if (pickable != null && pickable.CanPick)
+                    {
+                        promptText = $"[E] {hitObj.name} 집기";
+                    }
                 }
 
                 // 안내 텍스트가 유효하면 표시

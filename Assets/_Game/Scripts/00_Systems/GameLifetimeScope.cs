@@ -4,6 +4,7 @@ using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
 using GW_Devpirot.UI;
 using GW_Devpirot.Player;
+using GW_Devpirot.Props;
 using UnityEngine;
 
 namespace GW_Devpirot.Systems
@@ -201,6 +202,16 @@ namespace GW_Devpirot.Systems
                     }
                     Debug.Log($"[GameLifetimeScope] 씬 배치 플레이어({player.name}) 하위 컴포넌트 전체 주입 완료");
                 }
+
+                // [New]: 씬에 배치된 일반 사물(InteractableProp)들에 대한 의존성 주입을 수행합니다.
+                // 이들은 폭발 시 아이템 드롭 등을 위해 NetworkManager/ItemDatabase 참조가 필수적입니다.
+                var sceneProps = FindObjectsByType<InteractableProp>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                foreach (var prop in sceneProps)
+                {
+                    if (prop != null) resolver.Inject(prop);
+                }
+                if (sceneProps.Length > 0)
+                    Debug.Log($"[GameLifetimeScope] 씬 배치 사물(InteractableProp) {sceneProps.Length}개 주입 완료");
 
                 // [New]: 씬 전체에서 PlayerInputHandler를 다시 한번 스캔하여 주입 누락을 방지합니다.
                 foreach (var handler in sceneInputHandlers)

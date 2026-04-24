@@ -114,8 +114,19 @@ namespace GW_Devpirot.Props
             m_rigidbody = GetComponent<Rigidbody>();
             m_colliders = GetComponentsInChildren<Collider>(true);
 
-            // [Diagnostic]: 런타임 레이어 설정 확인
-            Debug.Log($"[InteractableProp] Spawned: {gameObject.name} (Layer: {gameObject.layer})");
+            // [Auto-Recovery]: 의존성 주입이 누락된 경우(씬 배치 사물 등) 수동 주입 시도
+            if (NetworkManagerInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    scope.Container.Inject(this);
+                }
+            }
+
+            // [Diagnostic]: 런타임 레이어 설정 및 주입 상태 확인
+            string injectionStatus = NetworkManagerInjected != null ? "Success" : "Failed";
+            Debug.Log($"[InteractableProp] Spawned: {gameObject.name} (Layer: {gameObject.layer}, DI: {injectionStatus})");
 
             if (HasStateAuthority)
             {
@@ -155,7 +166,15 @@ namespace GW_Devpirot.Props
         #endregion
 
         #region IPickable 구현
-        public bool CanPick => CanGrab && !IsPicked && !IsExploded;
+        public bool CanPick 
+        {
+            get
+            {
+                // [Safety]: 네트워크 속성 접근 전 스폰 여부 확인 (InvalidOperationException 방지)
+                if (Object == null || !Object.IsValid) return false;
+                return CanGrab && !IsPicked && !IsExploded;
+            }
+        }
 
         public void OnPickedUp(Transform parent)
         {
@@ -217,6 +236,9 @@ namespace GW_Devpirot.Props
         /// </summary>
         public bool CanInteract()
         {
+            // [Safety]: 네트워크 속성 접근 전 스폰 여부 확인 (InvalidOperationException 방지)
+            if (Object == null || !Object.IsValid) return false;
+            
             return !IsExploded;
         }
         #endregion
