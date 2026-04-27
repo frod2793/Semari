@@ -14,8 +14,8 @@ namespace GW_Devpirot.UI
         Main,
         RoomList,
         CreateRoom,
-        WaitingRoom,
-        Loading
+        Loading,
+        RoomWaiting
     }
     #endregion
 

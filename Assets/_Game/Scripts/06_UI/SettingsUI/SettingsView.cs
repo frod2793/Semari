@@ -195,18 +195,18 @@ namespace GW_Devpirot.UI
         private void OnAudioVolumeChanged()
         {
             m_viewModel.SetAudioVolume(
-                m_masterVolumeSlider ? m_masterVolumeSlider.value : 1f,
-                m_bgmVolumeSlider ? m_bgmVolumeSlider.value : 1f,
-                m_sfxVolumeSlider ? m_sfxVolumeSlider.value : 1f
+                m_masterVolumeSlider ? m_masterVolumeSlider.value : m_viewModel.Audio.MasterVolume,
+                m_bgmVolumeSlider ? m_bgmVolumeSlider.value : m_viewModel.Audio.BGMVolume,
+                m_sfxVolumeSlider ? m_sfxVolumeSlider.value : m_viewModel.Audio.SFXVolume
             );
         }
 
         private void OnGraphicsChanged()
         {
             m_viewModel.SetGraphics(
-                m_resolutionDropdown ? m_resolutionDropdown.value : 0,
-                m_qualityDropdown ? m_qualityDropdown.value : 0,
-                m_fullScreenToggle ? m_fullScreenToggle.isOn : true
+                m_resolutionDropdown ? m_resolutionDropdown.value : m_viewModel.Graphics.ResolutionIndex,
+                m_qualityDropdown ? m_qualityDropdown.value : m_viewModel.Graphics.QualityIndex,
+                m_fullScreenToggle ? m_fullScreenToggle.isOn : m_viewModel.Graphics.IsFullScreen
             );
         }
 
@@ -214,22 +214,22 @@ namespace GW_Devpirot.UI
 
         private void UpdateSensitivityUI(float value)
         {
-            if (m_sensitivitySlider != null) m_sensitivitySlider.value = value;
+            if (m_sensitivitySlider != null) m_sensitivitySlider.SetValueWithoutNotify(value);
             if (m_sensitivityValueText != null) m_sensitivityValueText.text = value.ToString("F2");
         }
 
         private void UpdateAudioUI(float master, float bgm, float sfx)
         {
-            if (m_masterVolumeSlider != null) m_masterVolumeSlider.value = master;
-            if (m_bgmVolumeSlider != null) m_bgmVolumeSlider.value = bgm;
-            if (m_sfxVolumeSlider != null) m_sfxVolumeSlider.value = sfx;
+            if (m_masterVolumeSlider != null) m_masterVolumeSlider.SetValueWithoutNotify(master);
+            if (m_bgmVolumeSlider != null) m_bgmVolumeSlider.SetValueWithoutNotify(bgm);
+            if (m_sfxVolumeSlider != null) m_sfxVolumeSlider.SetValueWithoutNotify(sfx);
         }
 
         private void UpdateGraphicsUI(int res, int quality, bool full)
         {
-            if (m_resolutionDropdown != null) m_resolutionDropdown.value = res;
-            if (m_qualityDropdown != null) m_qualityDropdown.value = quality;
-            if (m_fullScreenToggle != null) m_fullScreenToggle.isOn = full;
+            if (m_resolutionDropdown != null) m_resolutionDropdown.SetValueWithoutNotify(res);
+            if (m_qualityDropdown != null) m_qualityDropdown.SetValueWithoutNotify(quality);
+            if (m_fullScreenToggle != null) m_fullScreenToggle.SetIsOnWithoutNotify(full);
         }
 
         private void UpdatePanelVisibility(bool isVisible)

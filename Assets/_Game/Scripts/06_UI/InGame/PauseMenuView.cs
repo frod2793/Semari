@@ -8,10 +8,10 @@ using VContainer;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 일시 정지 메뉴 UI를 관리하며, 플레이어 리스트 및 사용자 입력을 처리합니다.
+    /// [기능]: 일시 정지 메뉴 UI를 관리하며, 플레이어 리스트 및 사용자 입력을 처리합니다. (인게임 서브 뷰)
     /// [작성자]: 윤승종
     /// </summary>
-    public class PauseMenuView : MonoBehaviour
+    public class PauseMenuView : InGameSubViewBase<PauseMenuViewModel>
     {
         #region 에디터 설정
         [Header("패널 설정")]
@@ -30,7 +30,6 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 내부 필드
-        private PauseMenuViewModel m_viewModel;
         private SettingsView m_settingsView;
         private Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
         #endregion
@@ -42,44 +41,54 @@ namespace GW_Devpirot.UI
         public bool IsPanelOpen => m_pausePanel != null && m_pausePanel.activeSelf;
         #endregion
 
-        #region 초기화 (DI)
+        #region 초기화
         /// <summary>
-        /// [기능]: VContainer로부터 뷰모델을 주입받습니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 설정 뷰를 주입받아 초기화 시 활용합니다.
         /// </summary>
-        [Inject]
-        public void Construct(PauseMenuViewModel viewModel)
+        public void SetSettingsView(SettingsView settingsView)
         {
-            m_viewModel = viewModel;
+            m_settingsView = settingsView;
         }
 
-        /// <summary>
-        /// [기능]: 설정 뷰를 프로퍼티 주입으로 받아 순환 의존성을 방지합니다.
-        /// </summary>
-        [Inject]
-        public SettingsView SettingsViewInjected { get; set; }
-        #endregion
+        public override void Initialize(PauseMenuViewModel viewModel)
+        {
+            if (m_isInitialized) return;
 
-        #region 유니티 생명주기
-        /// <summary>
-        /// [기능]: 뷰모델이 주입되어 있다면 초기화를 진행합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void Start()
+            m_viewModel = viewModel;
+            
+            // 초기 상태: 패널 끄기
+            if (m_pausePanel != null) m_pausePanel.SetActive(false);
+
+            base.Initialize();
+        }
+
+        protected override void BindEvents()
         {
             if (m_viewModel != null)
             {
-                Initialize(m_viewModel);
+                m_viewModel.OnPauseStateChanged += OnPauseStateChanged;
+                m_viewModel.OnPlayerListUpdated += RefreshPlayerList;
+
+                // [Fix]: 초기화 시점에 현재 상태 반영
+                OnPauseStateChanged(m_viewModel.IsPaused);
             }
+
+            if (m_resumeButton != null) m_resumeButton.onClick.AddListener(ToggleMenu);
+            if (m_settingsButton != null) m_settingsButton.onClick.AddListener(OnSettingsClicked);
+            if (m_quitButton != null) m_quitButton.onClick.AddListener(OnQuitClicked);
         }
 
-        /// <summary>
-        /// [기능]: 뷰 파괴 시 데이터 바인딩을 해제합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void OnDestroy()
+        protected override void UnbindEvents()
         {
-            UnbindViewModel();
+            if (m_viewModel != null)
+            {
+                m_viewModel.OnPauseStateChanged -= OnPauseStateChanged;
+                m_viewModel.OnPlayerListUpdated -= RefreshPlayerList;
+            }
+
+            if (m_resumeButton != null) m_resumeButton.onClick.RemoveListener(ToggleMenu);
+            if (m_settingsButton != null) m_settingsButton.onClick.RemoveListener(OnSettingsClicked);
+            if (m_quitButton != null) m_quitButton.onClick.RemoveListener(OnQuitClicked);
         }
         #endregion
 
@@ -95,158 +104,90 @@ namespace GW_Devpirot.UI
                 m_viewModel.TogglePause();
             }
         }
-
-        /// <summary>
-        /// [기능]: 뷰모델을 설정하고 데이터 바인딩을 수행합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        public void Initialize(PauseMenuViewModel viewModel)
-        {
-            m_viewModel = viewModel;
-            BindViewModel();
-            UpdateUIState(m_viewModel.IsPaused);
-        }
         #endregion
 
-        #region 내부 로직
-        /// <summary>
-        /// [기능]: 뷰모델의 이벤트를 구독하고 버튼 리스너를 등록합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void BindViewModel()
+        #region 내부 로직 (이벤트 핸들러)
+        private void OnPauseStateChanged(bool isPaused)
         {
-            if (m_viewModel == null) return;
-            m_viewModel.OnPauseStateChanged += UpdateUIState;
-            m_viewModel.OnPlayerListUpdated += RefreshPlayerListUI;
+            if (m_pausePanel != null)
+            {
+                m_pausePanel.SetActive(isPaused);
+            }
 
-            if (m_resumeButton != null) m_resumeButton.onClick.AddListener(OnResumeButtonClicked);
-            if (m_settingsButton != null) m_settingsButton.onClick.AddListener(OnSettingsButtonClicked);
-            if (m_quitButton != null) m_quitButton.onClick.AddListener(OnQuitButtonClicked);
+            // [Note]: 커서 락/언락은 보통 인게임 시스템에서 처리하거나 여기서 보조할 수 있습니다.
+            if (isPaused)
+            {
+                RefreshPlayerList();
+            }
         }
 
-        /// <summary>
-        /// [기능]: 뷰모델 이벤트 구독 및 버튼 리스너 등록을 해제합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void UnbindViewModel()
+        private void OnSettingsClicked()
+        {
+            if (m_settingsView != null)
+            {
+                m_settingsView.OpenPanel();
+            }
+        }
+
+        private void OnQuitClicked()
         {
             if (m_viewModel != null)
             {
-                m_viewModel.OnPauseStateChanged -= UpdateUIState;
-                m_viewModel.OnPlayerListUpdated -= RefreshPlayerListUI;
-                m_viewModel.Dispose();
+                m_viewModel.QuitGame();
             }
         }
+        #endregion
 
-        /// <summary>
-        /// [기능]: 재개 버튼 클릭 시 뷰모델의 Resume 메서드를 호출합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void OnResumeButtonClicked() => m_viewModel.Resume();
-
-        /// <summary>
-        /// [기능]: 설정 버튼 클릭 시 설정 패널을 엽니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void OnSettingsButtonClicked() => SettingsViewInjected?.OpenPanel();
-
-        /// <summary>
-        /// [기능]: 종료 버튼 클릭 시 뷰모델의 QuitGame 메서드를 호출합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void OnQuitButtonClicked() => m_viewModel.QuitGame();
-
-        /// <summary>
-        /// [기능]: 요청된 퍼즈 상태에 따라 UI 가시성과 커서 상태를 업데이트합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void UpdateUIState(bool isPaused)
+        #region 플레이어 리스트 관리
+        public void RefreshPlayerList()
         {
-            if (m_pausePanel == null) return;
+            if (m_viewModel == null || m_playerListContent == null || m_playerListItemPrefab == null) return;
 
-            m_pausePanel.SetActive(isPaused);
+            var playerList = m_viewModel.PlayerList;
+            var activeRefs = new HashSet<PlayerRef>();
 
-            if (isPaused)
+            // 1. 새로운 플레이어 추가 및 기존 플레이어 갱신
+            foreach (var info in playerList)
             {
-                RefreshPlayerListUI();
-                
-                // 마우스 포인터 활성화 및 조작 모드 변경
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-
-                // 버튼 강제 포커싱 (UI 조작 환경 확보)
-                if (m_resumeButton != null) m_resumeButton.Select();
+                activeRefs.Add(info.PlayerRef);
+                UpdatePlayerEntry(info);
             }
-            else
+
+            // 2. 나간 플레이어 제거
+            var toRemove = new List<PlayerRef>();
+            foreach (var entry in m_playerListEntries)
             {
-                // 퍼즈 창이 닫힐 때 설정창이 열려 있지 않다면 다시 마우스 포인터 비활성화
-                bool isSettingsOpen = SettingsViewInjected != null && SettingsViewInjected.IsPanelOpen;
-                if (!isSettingsOpen)
+                if (!activeRefs.Contains(entry.Key))
                 {
-                    Cursor.lockState = CursorLockMode.Locked;
-                    Cursor.visible = false;
+                    toRemove.Add(entry.Key);
+                }
+            }
+
+            foreach (var pRef in toRemove)
+            {
+                if (m_playerListEntries.TryGetValue(pRef, out GameObject entry))
+                {
+                    Destroy(entry);
+                    m_playerListEntries.Remove(pRef);
                 }
             }
         }
 
-        /// <summary>
-        /// [기능]: 인게임 플레이어 리스트 정보를 기반으로 UI 리스트 항목을 갱신합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void RefreshPlayerListUI()
+        private void UpdatePlayerEntry(InGamePlayerInfo info)
         {
-            if (m_playerListContent == null || m_playerListItemPrefab == null || m_viewModel == null) return;
-
-            var playersInModel = new HashSet<PlayerRef>();
-            foreach (var info in m_viewModel.PlayerList)
+            if (!m_playerListEntries.TryGetValue(info.PlayerRef, out GameObject entry))
             {
-                playersInModel.Add(info.PlayerRef);
+                entry = Instantiate(m_playerListItemPrefab, m_playerListContent);
+                m_playerListEntries.Add(info.PlayerRef, entry);
             }
 
-            List<PlayerRef> toRemove = new List<PlayerRef>();
-            foreach (var kvp in m_playerListEntries)
+            if (entry != null)
             {
-                if (!playersInModel.Contains(kvp.Key))
+                var text = entry.GetComponentInChildren<TextMeshProUGUI>();
+                if (text != null)
                 {
-                    toRemove.Add(kvp.Key);
+                    text.text = info.IsLocal ? $"{info.Nickname} (You)" : info.Nickname;
                 }
-            }
-
-            foreach (var playerRef in toRemove)
-            {
-                if (m_playerListEntries.TryGetValue(playerRef, out GameObject entry))
-                {
-                    if (entry != null)
-                    {
-                        Destroy(entry);
-                    }
-                    m_playerListEntries.Remove(playerRef);
-                }
-            }
-
-            foreach (var info in m_viewModel.PlayerList)
-            {
-                if (!m_playerListEntries.ContainsKey(info.PlayerRef))
-                {
-                    GameObject entry = Instantiate(m_playerListItemPrefab, m_playerListContent);
-                    m_playerListEntries.Add(info.PlayerRef, entry);
-                }
-                UpdateEntryText(info, m_playerListEntries[info.PlayerRef]);
-            }
-        }
-
-        /// <summary>
-        /// [기능]: 개별 플레이어 리스트 항목의 텍스트를 업데이트합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void UpdateEntryText(InGamePlayerInfo info, GameObject entry)
-        {
-            if (entry == null) return;
-            string displayName = info.Nickname + (info.IsLocal ? " (You)" : "");
-            var tmpText = entry.GetComponentInChildren<TMP_Text>();
-            if (tmpText != null) 
-            {
-                tmpText.text = displayName;
             }
         }
         #endregion

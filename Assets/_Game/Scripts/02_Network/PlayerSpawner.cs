@@ -20,6 +20,7 @@ namespace GW_Devpirot.Network
 
         [Header("스폰 설정 (Spawn Settings)")]
         [SerializeField] private bool m_allowLateJoin = true;
+        [SerializeField] private List<Transform> m_spawnPoints = new List<Transform>();
         #endregion
 
         #region 내부 필드
@@ -27,11 +28,6 @@ namespace GW_Devpirot.Network
         /// [설명]: 주입된 네트워크 매니저 참조입니다.
         /// </summary>
         private NetworkManager m_networkManager;
-
-        /// <summary>
-        /// [설명]: 네트워크 스폰 객체에 VContainer 의존성을 주입하는 인젝터입니다.
-        /// </summary>
-        private NetworkObjectInjector m_injector;
 
         /// <summary>
         /// [설명]: 세션 컨텍스트 서비스입니다.
@@ -84,12 +80,10 @@ namespace GW_Devpirot.Network
         /// [수정 내용]: NetworkObjectInjector 추가 — 스폰 시 자동 DI 주입 지원
         /// </summary>
         /// <param name="networkManager">네트워크 매니저</param>
-        /// <param name="injector">네트워크 객체 DI 주입기</param>
         [Inject]
-        public void Construct(NetworkManager networkManager, NetworkObjectInjector injector)
+        public void Construct(NetworkManager networkManager)
         {
             m_networkManager = networkManager;
-            m_injector = injector;
         }
 
         /// <summary>
@@ -220,22 +214,14 @@ namespace GW_Devpirot.Network
 
             if (m_playerPrefab.IsValid)
             {
-                Vector3 spawnPos = new Vector3((player.RawEncoded % 10) * 3, 1, 0);
+                // [Fix]: 설정된 스폰 지점을 사용하고, 없으면 기본 위치를 사용합니다.
+                Transform spawnTarget = GetSpawnPoint(player.RawEncoded);
+                Vector3 spawnPos = spawnTarget != null ? spawnTarget.position : new Vector3((player.RawEncoded % 10) * 3, 1, 0);
+                Quaternion spawnRot = spawnTarget != null ? spawnTarget.rotation : Quaternion.identity;
 
-                // [DI]: onBeforeSpawned 콜백에서 VContainer 의존성을 네트워크 객체에 주입합니다.
-                // 이를 통해 스폰된 객체의 [Inject] 필드가 FixedUpdateNetwork 이전에 해소됩니다.
-                var obj = runner.Spawn(m_playerPrefab, spawnPos, Quaternion.identity, player,
-                    onBeforeSpawned: (r, networkObject) =>
-                    {
-                        if (m_injector != null)
-                        {
-                            m_injector.InjectNetworkObject(r, networkObject);
-                        }
-                        else
-                        {
-                            Debug.LogWarning("[PlayerSpawner] NetworkObjectInjector가 주입되지 않았습니다. DI 주입을 건너뜁니다.");
-                        }
-                    });
+                // [DI]: VContainerNetworkObjectProvider가 스폰 즉시 주입을 처리하므로
+                // 별도의 onBeforeSpawned 콜백 없이 Spawn을 호출합니다.
+                var obj = runner.Spawn(m_playerPrefab, spawnPos, spawnRot, player);
 
                 if (!m_spawnedCharacters.ContainsKey(player))
                 {
@@ -249,6 +235,21 @@ namespace GW_Devpirot.Network
                     runner.Despawn(obj);
                 }
             }
+        }
+
+        /// <summary>
+        /// [설명]: 플레이어 인덱스에 맞는 스폰 지점을 반환합니다.
+        /// </summary>
+        private Transform GetSpawnPoint(int playerIndex)
+        {
+            if (m_spawnPoints == null || m_spawnPoints.Count == 0) return null;
+
+            // 유효하지 않은 지점(Missing Reference) 필터링
+            var validPoints = m_spawnPoints.FindAll(p => p != null);
+            if (validPoints.Count == 0) return null;
+
+            // 플레이어 번호에 맞춰 순환하며 지점 선택
+            return validPoints[playerIndex % validPoints.Count];
         }
 
         /// <summary>
@@ -297,11 +298,8 @@ namespace GW_Devpirot.Network
 
                     if (!m_spawnedCharacters.ContainsKey(player))
                     {
-                        // [DI]: 씬 플레이어에 의존성 주입
-                        if (m_injector != null)
-                        {
-                            m_injector.InjectGameObject(sceneObject.gameObject);
-                        }
+                        // [Note]: 씬 플레이어는 이미 씬에 존재하므로 GameLifetimeScope에서 주입이 완료된 상태입니다.
+                        // 별도의 추가 주입 없이 연결만 수행합니다.
 
                         m_spawnedCharacters.Add(player, sceneObject);
                         CurrentRunner.SetPlayerObject(player, sceneObject);

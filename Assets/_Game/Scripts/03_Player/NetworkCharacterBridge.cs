@@ -55,11 +55,6 @@ namespace GW_Devpirot.Player
         /// [설명]: 클라이언트 권한 사용 여부입니다.
         /// </summary>
         [Networked] public NetworkBool UseClientAuth { get; set; }
-
-        /// <summary>
-        /// [설명]: 네트워크로 동기화되는 플레이어 닉네임입니다.
-        /// </summary>
-        [Networked] public NetworkString<_16> Nickname { get; set; }
         #endregion
 
         #region 내부 필드
@@ -103,8 +98,6 @@ namespace GW_Devpirot.Player
         {
             ActiveInstances.Clear();
         }
-
-        public static event System.Action<NetworkCharacterBridge> OnNicknameChanged;
         #endregion
 
         #region 내부 상수
@@ -126,9 +119,14 @@ namespace GW_Devpirot.Player
                     NetworkManagerInjected.LocalInput = handler;
                 }
 
-                // 2. 카메라 설정 및 입력 핸들러에 전달
+                // 2. 카메라 설정 및 전용 컨트롤러 초기화
                 SetupCamera();
-                handler.SetCamera(m_mainCamera, m_cameraRoot);
+                
+                // [Refactor]: 카메라 제어 책임을 LocalCameraController로 이관합니다.
+                var cameraController = gameObject.GetComponent<LocalCameraController>();
+                if (cameraController == null) cameraController = gameObject.AddComponent<LocalCameraController>();
+                
+                cameraController.Initialize(handler, m_cameraRoot);
                 handler.SetInitialRotation(0f, transform.eulerAngles.y);
             }
             
@@ -254,6 +252,16 @@ namespace GW_Devpirot.Player
             m_targetController = GetComponent<SimpleNetworkPlayerController>();
         }
 
+        private void OnEnable()
+        {
+            NetworkPlayerInfo.OnNicknameChanged += OnNetworkNicknameChanged;
+        }
+
+        private void OnDisable()
+        {
+            NetworkPlayerInfo.OnNicknameChanged -= OnNetworkNicknameChanged;
+        }
+
         public override void Spawned()
         {
             // [Fix]: DI 체크를 Spawned 시점으로 지연하여 레이스 컨디션을 방지합니다.
@@ -280,7 +288,6 @@ namespace GW_Devpirot.Player
             if (HasInputAuthority)
             {
                 SetupLocalPlayer();
-                SyncInitialNickname();
                 m_isLocalSetupDone = true;
             }
             else
@@ -294,7 +301,6 @@ namespace GW_Devpirot.Player
             if (Object.HasInputAuthority && !m_isLocalSetupDone)
             {
                 SetupLocalPlayer();
-                SyncInitialNickname(); 
                 m_isLocalSetupDone = true;
             }
 
@@ -445,33 +451,13 @@ namespace GW_Devpirot.Player
             }
         }
 
-        private void SyncInitialNickname()
-        {
-            if (NetworkManagerInjected != null)
-            {
-                string myNick = NetworkManagerInjected.LocalNickname;
-                if (HasStateAuthority)
-                {
-                    Nickname = myNick;
-                }
-                else
-                {
-                    RPC_SetNickname(myNick);
-                }
-            }
-        }
-
         private void HandleNetworkChanges()
         {
             if (m_changeDetector == null) return;
 
             foreach (var change in m_changeDetector.DetectChanges(this))
             {
-                if (change == nameof(Nickname))
-                {
-                    UpdateNameDisplay();
-                    OnNicknameChanged?.Invoke(this);
-                }
+                // [Note]: 닉네임 동기화가 NetworkPlayerInfo로 이전되어 여기서의 감지는 더 이상 필요하지 않습니다.
             }
         }
 
@@ -482,16 +468,28 @@ namespace GW_Devpirot.Player
                 m_nameDisplay = GetComponentInChildren<PlayerNameDisplay>();
             }
 
-            if (m_nameDisplay != null)
+            if (m_nameDisplay != null && Object != null && Object.IsValid)
             {
-                m_nameDisplay.SetPlayerName(Nickname.ToString());
+                // [Refactor]: NetworkPlayerInfo에서 닉네임을 조회합니다.
+                string nick = $"Player {Object.InputAuthority.PlayerId}";
+                foreach (var info in NetworkPlayerInfo.SpawnedInstances)
+                {
+                    if (info.Object != null && info.Object.InputAuthority == Object.InputAuthority)
+                    {
+                        nick = info.Nickname.ToString();
+                        break;
+                    }
+                }
+                m_nameDisplay.SetPlayerName(nick);
             }
         }
 
-        [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
-        private void RPC_SetNickname(string name)
+        private void OnNetworkNicknameChanged(NetworkPlayerInfo info)
         {
-            Nickname = name;
+            if (Object != null && info.Object != null && info.Object.InputAuthority == Object.InputAuthority)
+            {
+                UpdateNameDisplay();
+            }
         }
 
         private Transform FindDeepChild(Transform parent, string name)

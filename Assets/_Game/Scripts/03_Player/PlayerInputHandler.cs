@@ -30,17 +30,22 @@ namespace GW_Devpirot.Player
         #region 내부 필드
         private PlayerInput m_playerInput;
         
-        /// <summary>
-        /// [설명]: VContainer를 통해 주입된 게임 설정 매니저입니다.
-        /// </summary>
-        [Inject]
-        public GameSettingsManager SettingsManager { get; set; }
+        private GameSettingsManager m_settingsManager;
+        private PauseMenuLogic m_pauseMenuLogic;
 
         /// <summary>
-        /// [설명]: VContainer를 통해 주입된 일시정지 메뉴 로직입니다.
+        /// [기능]: VContainer를 통한 메서드 주입 (Method Injection). (프로퍼티 기반의 polling 대기를 제거하고 이벤트 기반으로 최적화)
         /// </summary>
         [Inject]
-        public PauseMenuLogic PauseMenuLogic { get; set; }
+        public void Construct(GameSettingsManager settingsManager, PauseMenuLogic pauseMenuLogic)
+        {
+            m_settingsManager = settingsManager;
+            m_pauseMenuLogic = pauseMenuLogic;
+
+            UpdateSensitivity();
+            
+            Debug.Log($"[PlayerInputHandler] ({gameObject.name}) 의존성 주입 완료 (메서드 주입)");
+        }
         
         #endregion
 
@@ -60,9 +65,6 @@ namespace GW_Devpirot.Player
         public float SensitivityMultiplier { get; set; } = 1.0f;
         public float ViewPitch { get; private set; }
         public float ViewYaw { get; private set; }
-
-        private Camera m_mainCamera;
-        private Transform m_cameraRoot;
         #endregion
 
         #region 유니티 생명주기
@@ -71,33 +73,10 @@ namespace GW_Devpirot.Player
             InitializeInput();
         }
 
-        private async void Start()
+        private void Start()
         {
             SetCursorState(m_cursorLocked);
-            
-            // [Fix]: 씬에 미리 배치된 객체는 VContainer의 BuildCallback 주입 시점이 Start()보다 미세하게 늦을 수 있습니다.
-            // 즉시 에러를 띄우는 대신 최대 15프레임 대기하며 주입 완료를 기다립니다. (UI보다 약간 더 긴 유예 기간 부여)
-            int retry = 0;
-            while ((SettingsManager == null || PauseMenuLogic == null) && retry < 15)
-            {
-                await UniTask.Yield();
-                retry++;
-            }
-
-            // [Strict DI]: 유예 기간 이후에도 주입되지 않은 경우에만 실제 에러로 간주합니다.
-            if (SettingsManager == null || PauseMenuLogic == null)
-            {
-                var scope = LifetimeScope.Find<LifetimeScope>(this.gameObject.scene);
-                string reason = (scope != null && scope.Container != null) ? "의존성 등록 누락" : "컨테이너 빌드 미완료";
-                Debug.LogError($"[PlayerInputHandler] ({gameObject.name}) 의존성 주입 실패 (15프레임 타임아웃)! 원인: {reason}. GameLifetimeScope의 RegisterBuildCallback 설정을 확인하십시오.");
-            }
-            else
-            {
-                Debug.Log($"[PlayerInputHandler] ({gameObject.name}) 의존성 주입 완료 (수동 대기 루프 종료)");
-            }
         }
-
-
 
         private void Update()
         {
@@ -105,8 +84,7 @@ namespace GW_Devpirot.Player
             // AccumulateLookInput 내부에서 IsInputBlocked()를 체크하여 회전 적용 여부를 결정합니다.
             AccumulateLookInput();
             
-            // [New]: 계산된 시점을 즉시 카메라에 적용합니다. (브릿지 콜백 의존성 제거)
-            ApplyCameraRotationInternal();
+            // [Refactor]: 카메라 직접 제어 로직은 이제 LocalCameraController에서 담당합니다.
 
             if (IsInputBlocked())
             {
@@ -117,7 +95,7 @@ namespace GW_Devpirot.Player
         private void OnApplicationFocus(bool hasFocus)
         {
             // [설명]: 퍼즈 상태가 아닐 때만 커서 상태 강제 설정
-            if (PauseMenuLogic == null || !PauseMenuLogic.IsPaused)
+            if (m_pauseMenuLogic == null || !m_pauseMenuLogic.IsPaused)
             {
                 SetCursorState(m_cursorLocked);
             }
@@ -160,7 +138,7 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 입력 콜백
-        private bool IsInputBlocked() => PauseMenuLogic != null && PauseMenuLogic.IsPaused;
+        private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsPaused;
 
         public void OnMove(InputValue value)
         {
@@ -280,9 +258,9 @@ namespace GW_Devpirot.Player
 
         private void UpdateSensitivity()
         {
-            if (SettingsManager != null)
+            if (m_settingsManager != null)
             {
-                SensitivityMultiplier = SettingsManager.MouseSensitivity;
+                SensitivityMultiplier = m_settingsManager.MouseSensitivity;
             }
         }
 
@@ -290,35 +268,6 @@ namespace GW_Devpirot.Player
         {
             ViewPitch = pitch;
             ViewYaw = yaw;
-        }
-
-        /// <summary>
-        /// [기능]: 사용 중인 메인 카메라를 설정합니다.
-        /// </summary>
-        public void SetCamera(Camera cam)
-        {
-            m_mainCamera = cam;
-        }
-
-        /// <summary>
-        /// [기능]: 제어할 카메라와 기준이 되는 루트 트랜스폼을 설정합니다.
-        /// </summary>
-        public void SetCamera(Camera cam, Transform root)
-        {
-            m_mainCamera = cam;
-            m_cameraRoot = root;
-        }
-
-        /// <summary>
-        /// [기능]: 현재의 ViewPitch/ViewYaw를 기반으로 카메라의 위치와 회전을 직접 제어합니다.
-        /// [내부 호출]: Update 루프의 마지막 단계에서 실행됩니다.
-        /// </summary>
-        private void ApplyCameraRotationInternal()
-        {
-            if (m_mainCamera == null || m_cameraRoot == null) return;
-
-            m_mainCamera.transform.position = m_cameraRoot.position;
-            m_mainCamera.transform.rotation = Quaternion.Euler(ViewPitch, ViewYaw, 0);
         }
 
         public void ResetOneShotInputs()

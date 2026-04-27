@@ -26,20 +26,20 @@ namespace GW_Devpirot.Systems
         {
             Debug.Log("[LobbyLifetimeScope] 통합 UI 구성 시작");
 
-            // [기본 시스템]
             builder.RegisterComponentInHierarchy<GameSettingsManager>().AsSelf();
 
-            // [네트워크 서비스]
-            // RootLifetimeScope(Parent)로부터 전역 NetworkManager를 주입받습니다.
-            // (중복 등록 방지를 위해 로컬 등록 로직 제거)
-
-            // [뷰모델 및 모델]
+            // 데이터 모델 및 최상위 뷰모델
             builder.Register<LobbyUIModel>(Lifetime.Scoped);
             builder.Register<LobbyViewModel>(Lifetime.Scoped);
-            builder.Register<WaitingRoomViewModel>(Lifetime.Scoped);
             
-            // [뷰]
-            builder.RegisterComponentInHierarchy<WaitingRoomUI>().AsSelf();
+            // [Refactor]: 방 대기실과 로딩 화면 전용 뷰모델 등록
+            builder.Register<RoomWaitingPanelViewModel>(Lifetime.Scoped);
+            builder.Register<LoadingPanelViewModel>(Lifetime.Scoped);
+            
+            // 컴포넌트 뷰 등록
+            builder.RegisterComponentInHierarchy<RoomWaitingPanelView>().AsSelf();
+            builder.RegisterComponentInHierarchy<LoadingPanelView>().AsSelf();
+
             if (m_lobbyUIView != null) 
             {
                 builder.RegisterComponent(m_lobbyUIView).AsSelf();
@@ -57,12 +57,6 @@ namespace GW_Devpirot.Systems
             {
                 builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
             }
-            
-            // 전역 스코프 자동 주입 설정 (속성 주입 대상들)
-            builder.RegisterBuildCallback(container =>
-            {
-                Debug.Log("[LobbyLifetimeScope] 의존성 빌드 완료");
-            });
         }
     }
 }

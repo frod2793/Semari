@@ -78,7 +78,7 @@ namespace GW_Devpirot.UI
             }
 
             // 닉네임 변경 시스템 구독
-            NetworkCharacterBridge.OnNicknameChanged += OnNicknameChanged;
+            NetworkPlayerInfo.OnNicknameChanged += OnNicknameChanged;
         }
         #endregion
 
@@ -147,7 +147,7 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// [설명]: 닉네임이 변경되었을 때 호출됩니다.
         /// </summary>
-        private void OnNicknameChanged(NetworkCharacterBridge bridge)
+        private void OnNicknameChanged(NetworkPlayerInfo info)
         {
             RefreshPlayerList();
         }
@@ -185,12 +185,12 @@ namespace GW_Devpirot.UI
             }
             else
             {
-                // 원격 플레이어의 닉네임을 가져오기 위해 NetworkCharacterBridge에서 탐색
-                foreach (var character in NetworkCharacterBridge.ActiveInstances)
+                // 원격 플레이어의 닉네임을 가져오기 위해 NetworkPlayerInfo에서 탐색
+                foreach (var info in NetworkPlayerInfo.SpawnedInstances)
                 {
-                    if (character != null && character.Object != null && character.Object.InputAuthority == player)
+                    if (info != null && info.Object != null && info.Object.InputAuthority == player)
                     {
-                        string nick = character.Nickname.ToString();
+                        string nick = info.Nickname.ToString();
                         if (!string.IsNullOrEmpty(nick)) displayName = nick;
                         break;
                     }
@@ -213,7 +213,7 @@ namespace GW_Devpirot.UI
                 m_networkManager.OnPlayerJoinedEvent -= OnPlayerJoined;
                 m_networkManager.OnPlayerLeftEvent -= OnPlayerLeft;
             }
-            NetworkCharacterBridge.OnNicknameChanged -= OnNicknameChanged;
+            NetworkPlayerInfo.OnNicknameChanged -= OnNicknameChanged;
         }
         #endregion
     }

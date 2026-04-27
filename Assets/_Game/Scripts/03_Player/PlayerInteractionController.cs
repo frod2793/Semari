@@ -73,7 +73,7 @@ namespace GW_Devpirot.Player
         #region 의존성 주입 (DI)
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
         [Inject] public InteractionViewModel InteractionViewModel { get; set; }
-        [Inject] public NetworkObjectInjector Injector { get; set; }
+        [Inject] public IObjectResolver Resolver { get; set; }
         #endregion
 
         #region 유니티 생명주기 및 초기화
@@ -481,7 +481,15 @@ namespace GW_Devpirot.Player
 
             Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
             {
-                if (Injector != null) Injector.InjectNetworkObject(runner, obj);
+                if (Resolver != null)
+                {
+                    var comps = obj.GetComponentsInChildren<MonoBehaviour>(true);
+                    foreach (var comp in comps)
+                    {
+                        if (comp == null) continue;
+                        try { Resolver.Inject(comp); } catch { }
+                    }
+                }
 
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {

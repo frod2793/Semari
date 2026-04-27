@@ -255,6 +255,9 @@ namespace GW_Devpirot.Props
                 ExplosionPoint = point;
                 IsExploded = true;
                 
+                // 서버 권위에서 즉시 아이템 스폰 (네트워크 시뮬레이션 타이밍)
+                SpawnDrops();
+                
                 // 모든 클라이언트가 Render에서 변화를 감지할 시간을 줍니다. (0.2초면 충분)
                 DespawnTimer = TickTimer.CreateFromSeconds(Runner, 0.2f);
             }
@@ -306,7 +309,7 @@ namespace GW_Devpirot.Props
 
         private void TryPlayExplosionEffect()
         {
-            if (m_localExplosionDone || m_destroyEffectPrefab == null) return;
+            if (m_localExplosionDone) return;
             m_localExplosionDone = true;
 
             // 이미 자식들이 비활성화 되었거나 파괴 중일 수 있으므로 로컬 렌더러 등을 먼저 숨깁니다.
@@ -315,20 +318,17 @@ namespace GW_Devpirot.Props
                 renderer.enabled = false;
             }
 
-            // 파편(Debris) 생성 및 물리 적용
-            var effect = Instantiate(m_destroyEffectPrefab, transform.position, transform.rotation);
-            effect.transform.localScale = transform.localScale;
-
-            var rigidbodies = effect.GetComponentsInChildren<Rigidbody>();
-            foreach (var rb in rigidbodies)
+            // 파괴 이펙트 프리팹이 있을 경우에만 파편(Debris) 생성 및 물리 적용
+            if (m_destroyEffectPrefab != null)
             {
-                rb.AddExplosionForce(m_explosionForce, ExplosionPoint, m_explosionRadius, 0f, ForceMode.Impulse);
-            }
+                var effect = Instantiate(m_destroyEffectPrefab, transform.position, transform.rotation);
+                effect.transform.localScale = transform.localScale;
 
-            // 서버 권위에서 아이템 드롭 처리
-            if (HasStateAuthority)
-            {
-                SpawnDrops();
+                var rigidbodies = effect.GetComponentsInChildren<Rigidbody>();
+                foreach (var rb in rigidbodies)
+                {
+                    rb.AddExplosionForce(m_explosionForce, ExplosionPoint, m_explosionRadius, 0f, ForceMode.Impulse);
+                }
             }
         }
 

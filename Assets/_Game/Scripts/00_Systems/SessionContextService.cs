@@ -38,6 +38,15 @@ namespace GW_Devpirot.Systems
         }
 
         /// <summary>
+        /// [기능]: 캐싱된 모든 원격 플레이어 세션 데이터를 삭제합니다.
+        /// </summary>
+        public void ClearRemoteSessions()
+        {
+            m_remoteSessions.Clear();
+            UnityEngine.Debug.Log("[SessionContextService] 원격 세션 캐시 초기화 완료.");
+        }
+
+        /// <summary>
         /// [기능]: 특정 플레이어의 세션 데이터를 반환합니다.
         /// [작성자]: 윤승종
         /// </summary>

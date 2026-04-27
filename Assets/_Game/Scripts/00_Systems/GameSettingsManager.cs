@@ -21,17 +21,45 @@ namespace GW_Devpirot.Systems
         #region 프로퍼티
         public float MouseSensitivity
         {
-            get => m_settingsData.MouseSensitivity;
+            get 
+            {
+                EnsureInitialized();
+                return m_settingsData.MouseSensitivity;
+            }
             set
             {
+                EnsureInitialized();
                 m_settingsData.MouseSensitivity = value;
                 OnSettingsChanged?.Invoke();
             }
         }
 
-        public AudioSettingsDTO Audio => m_settingsData.Audio;
-        public GraphicsSettingsDTO Graphics => m_settingsData.Graphics;
-        public GameSettingsDTO SettingsData => m_settingsData;
+        public AudioSettingsDTO Audio 
+        {
+            get 
+            {
+                EnsureInitialized();
+                return m_settingsData.Audio;
+            }
+        }
+        
+        public GraphicsSettingsDTO Graphics 
+        {
+            get 
+            {
+                EnsureInitialized();
+                return m_settingsData.Graphics;
+            }
+        }
+        
+        public GameSettingsDTO SettingsData 
+        {
+            get 
+            {
+                EnsureInitialized();
+                return m_settingsData;
+            }
+        }
 
         public event Action OnSettingsChanged;
         #endregion
@@ -39,7 +67,23 @@ namespace GW_Devpirot.Systems
         #region 유니티 생명주기
         private void Awake()
         {
-            m_settingsPath = Path.Combine(Application.persistentDataPath, k_SettingsFileName);
+            EnsureInitialized();
+        }
+        #endregion
+
+        #region 내부 로직
+        /// <summary>
+        /// [기능]: DTO가 로드되지 않았다면 파일에서 즉시 로드하여 널 참조를 방지합니다. (Lazy Initialization)
+        /// </summary>
+        private void EnsureInitialized()
+        {
+            if (m_settingsData != null) return;
+
+            if (string.IsNullOrEmpty(m_settingsPath))
+            {
+                m_settingsPath = Path.Combine(Application.persistentDataPath, k_SettingsFileName);
+            }
+            
             LoadSettings();
         }
         #endregion
@@ -77,6 +121,7 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void SaveSettings()
         {
+            EnsureInitialized();
             try
             {
                 string json = JsonConvert.SerializeObject(m_settingsData, Formatting.Indented);
@@ -93,6 +138,7 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void ResetSettings()
         {
+            EnsureInitialized();
             m_settingsData = new GameSettingsDTO();
             SaveSettings();
             OnSettingsChanged?.Invoke();

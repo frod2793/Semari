@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fusion;
 using GW_Devpirot.Network;
 using Cysharp.Threading.Tasks;
@@ -16,14 +17,18 @@ namespace GW_Devpirot.UI
         #region 내부 필드
         private readonly LobbyUIModel m_model;
         private readonly NetworkManager m_networkManager;
-        private bool m_isConnecting = false; // [New]: 세션 연결 중 Shutdown 호출 시 UI 복구 방지용 플래그
+        
+        // [Refactor]: 실제 로딩 화면과 방 대기실 뷰모델을 분리합니다.
+        private readonly LoadingPanelViewModel m_actualLoadingViewModel;
+        private readonly RoomWaitingPanelViewModel m_roomWaitingViewModel;
+        
+        private bool m_isConnecting = false;
         #endregion
 
         #region 이벤트
         public event Action<LobbyPanelType> OnPanelChanged;
         public event Action<List<SessionInfo>> OnSessionListUpdated;
         public event Action<string> OnNicknameChanged;
-        public event Action<bool> OnLoadingStateChanged;
         #endregion
 
         #region 프로퍼티
@@ -36,21 +41,22 @@ namespace GW_Devpirot.UI
         #region 초기화 및 해제 로직
         /// <summary>
         /// [기능]: 뷰모델을 생성하고 초기화 로직을 실행합니다.
-        /// [작성자]: 윤승종
         /// </summary>
-        public LobbyViewModel(LobbyUIModel model, NetworkManager networkManager)
+        public LobbyViewModel(
+            LobbyUIModel model, 
+            NetworkManager networkManager, 
+            LoadingPanelViewModel actualLoadingViewModel,
+            RoomWaitingPanelViewModel roomWaitingViewModel)
         {
             m_model = model;
             m_networkManager = networkManager;
+            m_actualLoadingViewModel = actualLoadingViewModel;
+            m_roomWaitingViewModel = roomWaitingViewModel;
             
-            Debug.Log($"[LobbyViewModel] 생성 및 의존성 주입 완료: Model={(m_model != null)}, NetworkManager={(m_networkManager != null)}");
+            Debug.Log($"[LobbyViewModel] 생성 및 의존성 주입 완료");
             Initialize();
         }
 
-        /// <summary>
-        /// [기능]: 저장된 닉네임을 로드하고 네트워크 매니저 이벤트를 구독합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private void Initialize()
         {
             string savedName = PlayerPrefs.GetString("PlayerNickname", "Player" + UnityEngine.Random.Range(1000, 9999));
@@ -65,21 +71,16 @@ namespace GW_Devpirot.UI
                 
                 if (m_networkManager.Runner != null && m_networkManager.Runner.IsRunning)
                 {
-                    ChangePanel(LobbyPanelType.WaitingRoom);
+                    ChangePanel(LobbyPanelType.RoomWaiting);
                 }
                 else
                 {
-                    // [설명]: 최초 시작은 타이틀 화면으로 설정합니다.
                     ChangePanel(LobbyPanelType.Title);
                     m_networkManager.JoinLobbyAsync().Forget();
                 }
             }
         }
 
-        /// <summary>
-        /// [기능]: 뷰모델 해제 시 네트워크 매니저 이벤트 구독을 해제합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void Dispose()
         {
             if (m_networkManager != null)
@@ -93,19 +94,11 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 공개 명령 (Commands)
-        /// <summary>
-        /// [기능]: 타이틀 화면에서 로비 메인 화면으로 진입합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void EnterLobby()
         {
             ChangePanel(LobbyPanelType.Main);
         }
 
-        /// <summary>
-        /// [기능]: 게임 프로그램을 종료합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void RequestExitGame()
         {
 #if UNITY_EDITOR
@@ -117,10 +110,7 @@ namespace GW_Devpirot.UI
 
         public void ChangePanel(LobbyPanelType panelType)
         {
-            if (m_model == null)
-            {
-                return;
-            }
+            if (m_model == null) return;
 
             Debug.Log($"[LobbyViewModel] 패널 변경 요청: {panelType}");
             m_model.CurrentPanel = panelType;
@@ -131,10 +121,6 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 사용자의 닉네임을 변경하고 로컬에 저장합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void UpdateNickname(string newName)
         {
             if (string.IsNullOrEmpty(newName)) return;
@@ -156,10 +142,6 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 테스트 모드 활성화 여부를 업데이트합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void UpdateTestMode(bool isTestMode)
         {
             if (m_model == null) return;
@@ -171,10 +153,9 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null)
             {
-                if (OnLoadingStateChanged != null)
-                {
-                    OnLoadingStateChanged.Invoke(true);
-                }
+                ChangePanel(LobbyPanelType.Loading);
+                m_actualLoadingViewModel?.Show("세션 매칭 중");
+                
                 m_isConnecting = true;
                 m_networkManager.JoinRandomSession().Forget();
             }
@@ -188,7 +169,9 @@ namespace GW_Devpirot.UI
                 string quickName = "Host_" + UnityEngine.Random.Range(1000, 9999);
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                OnLoadingStateChanged?.Invoke(true);
+                ChangePanel(LobbyPanelType.Loading);
+                m_actualLoadingViewModel?.Show("빠른 시작 생성 중");
+                
                 m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Host, quickName, props, null, m_model.IsTestMode).Forget();
             }
@@ -198,10 +181,9 @@ namespace GW_Devpirot.UI
         {
             if (m_networkManager != null && session != null)
             {
-                if (OnLoadingStateChanged != null)
-                {
-                    OnLoadingStateChanged.Invoke(true);
-                }
+                ChangePanel(LobbyPanelType.Loading);
+                m_actualLoadingViewModel?.Show($"{session.Name} 접속 중");
+                
                 m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Client, session.Name, null, null).Forget();
             }
@@ -216,8 +198,9 @@ namespace GW_Devpirot.UI
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
                 
-                Debug.Log($"[LobbyViewModel] 로딩 화면 활성화 및 StartGameAsync 호출 (Room: {finalRoomName})");
-                OnLoadingStateChanged?.Invoke(true);
+                ChangePanel(LobbyPanelType.Loading);
+                m_actualLoadingViewModel?.Show($"방 생성 중: {finalRoomName}");
+                
                 m_isConnecting = true;
                 m_networkManager.StartGameAsync(GameMode.Host, finalRoomName, props, null, m_model.IsTestMode).Forget();
             }
@@ -227,10 +210,7 @@ namespace GW_Devpirot.UI
         #region 내부 로직
         private void HandleSessionListUpdated(List<SessionInfo> sessions)
         {
-            if (m_model == null)
-            {
-                return;
-            }
+            if (m_model == null) return;
             m_model.UpdateSessionList(sessions);
             
             if (OnSessionListUpdated != null)
@@ -241,32 +221,65 @@ namespace GW_Devpirot.UI
 
         private void HandleJoinedSession()
         {
-            m_isConnecting = false;
-            if (OnLoadingStateChanged != null)
+            // [Fix]: 연결은 되었으나 데이터 동기화가 완료될 때까지 로딩 화면을 유지합니다.
+            WaitForRoomReadyAsync().Forget();
+        }
+
+        /// <summary>
+        /// [기능]: 세션 조인 후 실제 데이터(방 이름, 플레이어)가 동기화될 때까지 대기합니다.
+        /// </summary>
+        private async UniTaskVoid WaitForRoomReadyAsync()
+        {
+            Debug.Log("[LobbyViewModel] 세션 접속 성공, 데이터 동기화 대기 시작...");
+            
+            float timeout = 5f; // 최대 5초 대기
+            float elapsed = 0f;
+
+            while (elapsed < timeout && m_isConnecting)
             {
-                OnLoadingStateChanged.Invoke(false);
+                var runner = m_networkManager.Runner;
+                if (runner != null && runner.IsRunning)
+                {
+                    // 세션 이름이 들어오고, 최소 1명 이상의 플레이어(본인 포함)가 확인될 때까지 대기
+                    bool isSessionReady = runner.SessionInfo != null && !string.IsNullOrEmpty(runner.SessionInfo.Name);
+                    bool isPlayerReady = runner.ActivePlayers.Count() > 0;
+
+                    if (isSessionReady && isPlayerReady)
+                    {
+                        Debug.Log($"[LobbyViewModel] 데이터 동기화 완료: {runner.SessionInfo.Name}");
+                        break;
+                    }
+                }
+                
+                await UniTask.Delay(200);
+                elapsed += 0.2f;
             }
-            ChangePanel(LobbyPanelType.WaitingRoom);
+
+            m_isConnecting = false;
+            ChangePanel(LobbyPanelType.RoomWaiting);
+            
+            // [Fix]: 방 대기 패널이 팝업 애니메이션(0.3초)을 완료할 때까지 로딩 화면을 유지하여 UX 자연스럽게 개선
+            await UniTask.Delay(300);
+            m_actualLoadingViewModel?.Hide();
         }
 
         private void HandleConnectFailed(Fusion.Sockets.NetConnectFailedReason reason)
         {
             m_isConnecting = false;
-            OnLoadingStateChanged?.Invoke(false);
+            m_actualLoadingViewModel?.Hide();
             ChangePanel(LobbyPanelType.Main);
             Debug.LogError($"[LobbyViewModel] 연결 실패: {reason}");
         }
 
         private void HandleShutdown(ShutdownReason reason)
         {
-            // [Fix]: 세션 전환 중 발생하는 Shutdown 시에는 로딩 화면을 유지하고 메인 패널로 돌아가지 않습니다.
             if (m_isConnecting)
             {
                 Debug.Log($"[LobbyViewModel] 세션 연결 중 Shutdown 발생 (Reason: {reason}) - UI 복구를 무시합니다.");
                 return;
             }
 
-            OnLoadingStateChanged?.Invoke(false);
+            m_actualLoadingViewModel?.Hide();
             ChangePanel(LobbyPanelType.Main);
         }
         #endregion

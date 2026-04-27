@@ -9,14 +9,14 @@ using UnityEngine;
 namespace GW_Devpirot.Tests
 {
     /// <summary>
-    /// [기능]: WaitingRoomViewModel의 비즈니스 로직 및 DI 의존성을 검증하는 EditMode 테스트입니다.
+    /// [기능]: RoomWaitingPanelViewModel의 비즈니스 로직 및 DI 의존성을 검증하는 EditMode 테스트입니다.
     /// [작성자]: 윤승종
     /// </summary>
     [TestFixture]
-    public class WaitingRoomViewModelTest
+    public class RoomWaitingPanelViewModelTest
     {
         private SessionContextService m_sessionService;
-        private WaitingRoomViewModel m_viewModel;
+        private RoomWaitingPanelViewModel m_viewModel;
         // NetworkManager는 MonoBehaviour이므로 Mocking 대신 가벼운 인스턴스 사용
         private NetworkManager m_networkManager;
         private GameObject m_testGo;
@@ -27,7 +27,7 @@ namespace GW_Devpirot.Tests
             m_testGo = new GameObject("TestGo");
             m_networkManager = m_testGo.AddComponent<NetworkManager>();
             m_sessionService = new SessionContextService();
-            m_viewModel = new WaitingRoomViewModel(m_networkManager, m_sessionService);
+            m_viewModel = new RoomWaitingPanelViewModel(m_networkManager, m_sessionService);
         }
 
         [TearDown]
@@ -53,7 +53,7 @@ namespace GW_Devpirot.Tests
             // 리플렉션으로 프라이빗 메서드 호출 (UI 갱신 로직 검증용)
             var runnerGo = new GameObject("Runner");
             var runner = runnerGo.AddComponent<NetworkRunner>();
-            var method = typeof(WaitingRoomViewModel).GetMethod("GetPlayerDisplayName", 
+            var method = typeof(RoomWaitingPanelViewModel).GetMethod("GetPlayerDisplayName", 
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
             // [Act]

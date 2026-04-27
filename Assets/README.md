@@ -94,10 +94,10 @@ public class MyScript : MonoBehaviour
 **예시:**
 ```csharp
 /// <summary>
-/// [기능]: 대기실 UI를 관리하며 플레이어 입장/퇴장을 처리합니다.
+/// [기능]: 대기실 UI 및 로딩 상태를 통합 관리합니다.
 /// [작성자]: DevPirot Team
 /// </summary>
-public class WaitingRoomUI : MonoBehaviour
+public class LoadingPanelView : MonoBehaviour
 {
     ...
 }

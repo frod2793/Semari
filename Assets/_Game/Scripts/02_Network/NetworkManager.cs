@@ -104,11 +104,6 @@ namespace GW_Devpirot.Network
         /// [설명]: 로컬 플레이어의 입력 핸들러 참조입니다.
         /// </summary>
         public PlayerInputHandler LocalInput { get; set; }
-
-        /// <summary>
-        /// [설명]: 중복 인스턴스 여부를 반환합니다.
-        /// </summary>
-        public bool IsDuplicate { get; private set; } = false;
         #endregion
 
         #region 공개 API
@@ -137,32 +132,9 @@ namespace GW_Devpirot.Network
         #region 유니티 생명주기
         private void Awake()
         {
-            // [Fix]: 중복 인스턴스 방지 로직을 Awake 최상단으로 이동하고 필터링 성능을 개선합니다.
-            var existingManagers = FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
-            if (existingManagers.Length > 1)
-            {
-                foreach (var manager in existingManagers)
-                {
-                    // 자신보다 먼저 생성되어 이미 DontDestroyOnLoad 상태인 정품 매니저를 찾습니다.
-                    if (manager != this && !manager.IsDuplicate && manager.gameObject.scene.name == "DontDestroyOnLoad")
-                    {
-                        IsDuplicate = true;
-                        Debug.Log($"[NetworkManager] 중복 인스턴스 감지됨 (InstanceId: {gameObject.GetInstanceID()}). 정품(InstanceId: {manager.gameObject.GetInstanceID()})이 존재하므로 자가 파괴를 예약합니다.");
-                        Destroy(gameObject);
-                        return;
-                    }
-                }
-            }
-
-            // [Fix]: 중복이 아님이 확신될 때만 초기화 및 DontDestroyOnLoad를 설정합니다.
+            // [Fix]: 중복 인스턴스 관리 및 DontDestroyOnLoad는 RootLifetimeScope(VContainer)에서 담당하므로 제거합니다.
+            // NetworkManager는 이제 자신의 생명주기를 직접 제어하지 않는 순수 MonoBehaviour로 동작합니다.
             LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
-            
-            // [Fix]: DontDestroyOnLoad는 루트 객체에서만 동작하므로, 부모가 있다면 해제합니다.
-            if (transform.parent != null)
-            {
-                transform.SetParent(null);
-            }
-            DontDestroyOnLoad(gameObject);
             Debug.Log($"[NetworkManager] NetworkManager Awake 완료. (InstanceId: {gameObject.GetInstanceID()})");
         }
         #endregion
@@ -297,6 +269,17 @@ namespace GW_Devpirot.Network
             m_runner.ProvideInput = true;
             m_runner.AddCallbacks(this);
 
+            // [New]: VContainer DI를 지원하는 NetworkObjectProvider 추가 및 주입
+            var provider = runnerGO.AddComponent<VContainerNetworkObjectProvider>();
+            if (m_container != null)
+            {
+                m_container.Inject(provider);
+            }
+            else
+            {
+                Debug.LogWarning("[NetworkManager] IObjectResolver가 없어 Provider에 주입하지 못했습니다.");
+            }
+
             runnerGO.AddComponent<NetworkSceneManagerDefault>();
             Debug.Log("[NetworkManager] 새 NetworkRunner 초기화 완료.");
         }
@@ -405,6 +388,26 @@ namespace GW_Devpirot.Network
         public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
         {
             Debug.Log($"[NetworkManager] 네트워크 종료: {shutdownReason}");
+            
+            // [Fix]: 1. 세션 데이터 및 로컬 참조 정리
+            if (m_sessionContext != null)
+            {
+                m_sessionContext.ClearRemoteSessions();
+            }
+            LocalInput = null;
+
+            // [Fix]: 2. 비정상 종료 또는 수동 종료 시 로비/타이틀로 자동 복구
+            if (Application.isPlaying)
+            {
+                // [Fix]: 이미 로비 씬에 있는 상태(방 생성/세션 전환 중의 기존 러너 종료)에서는 씬을 강제 리로드하지 않습니다. 
+                // 로비 내 UI 복구는 LobbyViewModel의 HandleShutdown이 처리합니다.
+                if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != m_lobbySceneIndex)
+                {
+                    Debug.Log($"[NetworkManager] 인게임에서 초기 화면으로 복구를 시도합니다. (Target Scene Index: {m_lobbySceneIndex})");
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(m_lobbySceneIndex);
+                }
+            }
+
             OnShutdownEvent?.Invoke(shutdownReason);
         }
 
@@ -456,7 +459,11 @@ namespace GW_Devpirot.Network
         }
 
         public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
-        public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) { }
+        public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason)
+        {
+            Debug.LogWarning($"[NetworkManager] 서버와의 연결이 끊겼습니다. 사유: {reason}");
+            // [Note]: Disconnect 이후 보통 OnShutdown이 뒤따라오므로 중복 씬 로드는 피합니다.
+        }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
         public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
         public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }

@@ -11,10 +11,10 @@ using GW_Devpirot.Systems;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 대기실의 비즈니스 로직과 상태 관리를 담당하는 순수 C# 뷰모델 클래스입니다.
+    /// [기능]: 방 대기실(Room Waiting)의 비즈니스 로직과 상태 관리를 담당하는 순수 C# 뷰모델 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
-    public class WaitingRoomViewModel : IDisposable
+    public class RoomWaitingPanelViewModel : IDisposable
     {
         #region 내부 필드
         private readonly NetworkManager m_networkManager;
@@ -30,16 +30,12 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 초기화 및 해제
-        /// <summary>
-        /// [기능]: 뷰모델을 초기화하고 네트워크 이벤트 및 닉네임 변경 이벤트를 구독합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        public WaitingRoomViewModel(NetworkManager networkManager, SessionContextService sessionService)
+        public RoomWaitingPanelViewModel(NetworkManager networkManager, SessionContextService sessionService)
         {
             m_networkManager = networkManager;
             m_sessionService = sessionService;
             
-            Debug.Log($"[WaitingRoomViewModel] 생성 및 의존성 주입 완료: NetworkManager={(m_networkManager != null)}, SessionService={(m_sessionService != null)}");
+            Debug.Log($"[RoomWaitingPanelViewModel] 생성 및 의존성 주입 완료");
 
             if (m_networkManager != null)
             {
@@ -50,10 +46,6 @@ namespace GW_Devpirot.UI
             NetworkPlayerInfo.OnNicknameChanged += OnNicknameChanged;
         }
 
-        /// <summary>
-        /// [기능]: 뷰모델 해제 시 이벤트 구독을 중단하고 루프를 정지합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void Dispose()
         {
             StopViewModelLoop();
@@ -69,10 +61,6 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 공개 제어 메서드
-        /// <summary>
-        /// [기능]: 대기실 상태 갱신을 위한 비동기 루프를 시작합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void StartViewModelLoop()
         {
             StopViewModelLoop();
@@ -80,10 +68,6 @@ namespace GW_Devpirot.UI
             RefreshLoopAsync(m_refreshCts.Token).Forget();
         }
 
-        /// <summary>
-        /// [기능]: 진행 중인 비동기 갱신 루프를 안전하게 중단합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void StopViewModelLoop()
         {
             if (m_refreshCts != null)
@@ -94,10 +78,6 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 모든 플레이어가 준비되었을 때 방장이 게임 씬을 로드하도록 요청합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void RequestStartGame()
         {
             if (m_networkManager != null)
@@ -106,10 +86,6 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 현재 대기실에서 나가 네트워크 연결을 종료합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void RequestLeaveRoom()
         {
             if (m_networkManager != null && m_networkManager.Runner != null)
@@ -120,10 +96,6 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 내부 로직
-        /// <summary>
-        /// [기능]: 1초 주기로 방 상태를 갱신하는 비동기 루프입니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private async UniTaskVoid RefreshLoopAsync(System.Threading.CancellationToken token)
         {
             try
@@ -131,38 +103,29 @@ namespace GW_Devpirot.UI
                 while (!token.IsCancellationRequested)
                 {
                     UpdateRoomState();
-                    
                     await UniTask.Delay(1000, cancellationToken: token);
                 }
             }
-            catch (OperationCanceledException)
-            {
-                // 정상 취소
-            }
+            catch (OperationCanceledException) { }
         }
 
-        /// <summary>
-        /// [기능]: 현재 네트워크 상태를 확인하여 방 정보 및 플레이어 명단을 갱신합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         public void UpdateRoomState()
         {
             if (m_networkManager == null || m_networkManager.Runner == null || !m_networkManager.Runner.IsRunning)
             {
+                OnRoomDataUpdated?.Invoke("연결되지 않음", "플레이어: 0/0", false);
                 return;
             }
 
             var runner = m_networkManager.Runner;
 
             // 방 정보 취합
-            string roomName = "Staging Room";
-            if (runner.SessionInfo != null && !string.IsNullOrEmpty(runner.SessionInfo.Name))
-            {
-                roomName = runner.SessionInfo.Name;
-            }
+            string roomName = runner.SessionInfo != null && !string.IsNullOrEmpty(runner.SessionInfo.Name) 
+                ? runner.SessionInfo.Name 
+                : "대기방";
 
             int maxPlayers = (runner.SessionInfo != null) ? runner.SessionInfo.MaxPlayers : 0;
-            string playerCount = $"Players: {runner.ActivePlayers.Count()}/{maxPlayers}";
+            string playerCount = $"플레이어: {runner.ActivePlayers.Count()}/{maxPlayers}";
             bool isHost = runner.IsServer;
 
             if (OnRoomDataUpdated != null)
@@ -197,17 +160,12 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 캐시된 정보를 기반으로 플레이어의 표시 이름을 반환합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private string GetPlayerDisplayName(PlayerRef player, NetworkRunner runner)
         {
             string name = $"Player {player.PlayerId}";
 
             if (player == runner.LocalPlayer)
             {
-                // [Refactor]: SessionContextService에서 닉네임을 최우선으로 가져오며, 폴백으로 NetworkManager를 사용합니다.
                 if (m_sessionService != null && !string.IsNullOrEmpty(m_sessionService.LocalSession.Nickname))
                 {
                     name = m_sessionService.LocalSession.Nickname;
@@ -228,10 +186,6 @@ namespace GW_Devpirot.UI
             return name;
         }
 
-        /// <summary>
-        /// [기능]: 플레이어 정보를 캐싱하고 UI 데이터를 구성합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private void CachePlayerInfos(NetworkRunner currentRunner)
         {
             m_playerInfoCache.Clear();
@@ -241,10 +195,7 @@ namespace GW_Devpirot.UI
             {
                 if (info != null && info.Object != null)
                 {
-                    if (info.Runner != currentRunner)
-                    {
-                        continue;
-                    }
+                    if (info.Runner != currentRunner) continue;
 
                     if (!m_playerInfoCache.ContainsKey(info.Object.InputAuthority))
                     {
@@ -254,24 +205,9 @@ namespace GW_Devpirot.UI
             }
         }
 
-        /// <summary>
-        /// [기능]: 네트워크 오브젝트의 닉네임 변경 콜백을 수신하여 UI를 갱신합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void OnNicknameChanged(NetworkPlayerInfo info)
-        {
-            UpdateRoomState();
-        }
-
-        private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
-        {
-            UpdateRoomState();
-        }
-
-        private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
-        {
-            UpdateRoomState();
-        }
+        private void OnNicknameChanged(NetworkPlayerInfo info) => UpdateRoomState();
+        private void OnPlayerJoined(NetworkRunner runner, PlayerRef player) => UpdateRoomState();
+        private void OnPlayerLeft(NetworkRunner runner, PlayerRef player) => UpdateRoomState();
         #endregion
     }
 }

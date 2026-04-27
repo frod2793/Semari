@@ -29,7 +29,7 @@ namespace GW_Devpirot.Systems
         /// <summary>
         /// [설명]: 동기화된 중력 계수입니다.
         /// </summary>
-        [Networked] public float GravityScale { get; set; }
+        [Networked, OnChangedRender(nameof(OnGravityChanged))] public float GravityScale { get; set; }
 
         /// <summary>
         /// [설명]: 동기화된 점프 높이 설정값입니다.
@@ -39,7 +39,7 @@ namespace GW_Devpirot.Systems
         /// <summary>
         /// [설명]: 동기화된 글로벌 속도 배율입니다.
         /// </summary>
-        [Networked] public float GlobalSpeedMultiplier { get; set; }
+        [Networked, OnChangedRender(nameof(OnSpeedMultiplierChanged))] public float GlobalSpeedMultiplier { get; set; }
         #endregion
 
         #region 프로퍼티
@@ -110,6 +110,23 @@ namespace GW_Devpirot.Systems
         #endregion
 
         #region 내부 로직
+        /// <summary>
+        /// [설명]: 중력 계수 변경 시 호출되는 네트워크 콜백입니다. (클라이언트 동기화)
+        /// </summary>
+        public void OnGravityChanged()
+        {
+            UpdateUnityPhysicsGravity();
+            Debug.Log($"[GlobalPhysicsManager] Network GravitySync: {GravityScale} (Unity Physics Updated)");
+        }
+
+        /// <summary>
+        /// [설명]: 글로벌 속도 배율 변경 시 호출되는 네트워크 콜백입니다.
+        /// </summary>
+        public void OnSpeedMultiplierChanged()
+        {
+            Debug.Log($"[GlobalPhysicsManager] Network SpeedSync: {GlobalSpeedMultiplier}");
+        }
+
         /// <summary>
         /// [설명]: 유니티 빌트인 물리 엔진의 중력을 현재 설정값에 맞춰 동기화합니다.
         /// [작성자]: 윤승종
