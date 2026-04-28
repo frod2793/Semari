@@ -14,10 +14,10 @@ GameObject:
   - component: {fileID: 4950340073839656188}
   - component: {fileID: 3914529464059069781}
   - component: {fileID: 7297148514234650017}
-  - component: {fileID: 3151927387974833628}
   - component: {fileID: 6495626557239694138}
   - component: {fileID: 8504775049877333056}
   - component: {fileID: 1671928198094787895}
+  - component: {fileID: 2753092495524325973}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -93,6 +93,10 @@ MonoBehaviour:
   m_kickLayer:
     serializedVersion: 2
     m_Bits: 64
+  m_kickNormalForce: 5
+  m_kickStrongForce: 12
+  m_kickNormalDamage: 25
+  m_kickStrongDamage: 50
   _GravityScale: 0
   _IsCrouching:
     _value: 0
@@ -118,6 +122,7 @@ MonoBehaviour:
   - {fileID: 6495626557239694138}
   - {fileID: 8504775049877333056}
   - {fileID: 1671928198094787895}
+  - {fileID: 2753092495524325973}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &3914529464059069781
 MonoBehaviour:
@@ -157,40 +162,6 @@ MonoBehaviour:
   _NetworkedPitch: 0
   _UseClientAuth:
     _value: 0
-  _Nickname:
-    _length: 0
-    _data:
-      Data: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
---- !u!114 &3151927387974833628
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 62899f850307741f2a39c98a8b639597, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.InputSystem::UnityEngine.InputSystem.PlayerInput
-  m_Actions: {fileID: -944628639613478452, guid: bee6c3e0b4a104e879868b8c9c16a433, type: 3}
-  m_NotificationBehavior: 0
-  m_UIInputModule: {fileID: 0}
-  m_DeviceLostEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  m_DeviceRegainedEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  m_ControlsChangedEvent:
-    m_PersistentCalls:
-      m_Calls: []
-  m_ActionEvents: []
-  m_NeverAutoSwitchControlSchemes: 0
-  m_DefaultControlScheme: Keyboard&Mouse
-  m_DefaultActionMap: Player
-  m_SplitScreenIndex: -1
-  m_Camera: {fileID: 0}
 --- !u!114 &6495626557239694138
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -231,7 +202,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 847345553c4cb41889ff3cf1f5c29ea2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteractionController
-  m_interactionRange: 2
+  m_interactionRange: 3
   m_interactionLayer:
     serializedVersion: 2
     m_Bits: 64
@@ -241,6 +212,23 @@ MonoBehaviour:
   m_cooldown: 0.5
   m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
   m_defaultCard: {fileID: 0}
+--- !u!114 &2753092495524325973
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 811267475721789371}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 0
+  _autoAOIOverride: 1
+  DisableSharedModeInterpolation: 0
 --- !u!1001 &4296080722198833968
 PrefabInstance:
   m_ObjectHideFlags: 0

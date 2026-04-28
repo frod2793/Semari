@@ -20,7 +20,10 @@ namespace GW_Devpirot.Network
 
         [Header("스폰 설정 (Spawn Settings)")]
         [SerializeField] private bool m_allowLateJoin = true;
-        [SerializeField] private List<Transform> m_spawnPoints = new List<Transform>();
+
+        [Header("스폰 영역 설정 (Area Spawn)")]
+        [Tooltip("영역 내 임의의 위치에서 스폰됩니다. (BoxCollider 필수)")]
+        [SerializeField] private BoxCollider m_spawnArea;
         #endregion
 
         #region 내부 필드
@@ -50,6 +53,11 @@ namespace GW_Devpirot.Network
         /// [설명]: 게임이 시작되었는지 여부를 동기화합니다.
         /// </summary>
         [Networked] public bool GameStarted { get; set; }
+
+        /// <summary>
+        /// [Fix]: 스폰 순서를 모든 클라이언트가 동일하게 공유하기 위해 네트워크 변수로 승격합니다.
+        /// </summary>
+        [Networked] private int SpawnIndexCounter { get; set; }
         #endregion
 
         #region 프로퍼티
@@ -150,6 +158,9 @@ namespace GW_Devpirot.Network
         {
             if (IsServer)
             {
+                // [Fix]: 새로운 세션 시작 시 서버 카운터 초기화 보장
+                SpawnIndexCounter = 0;
+
                 foreach (var player in CurrentRunner.ActivePlayers)
                 {
                     SpawnPlayer(player).Forget();
@@ -208,20 +219,49 @@ namespace GW_Devpirot.Network
             if (useScenePlayer && player == runner.LocalPlayer)
             {
                 Debug.Log($"[PlayerSpawner] 씬 플레이어 모드 활성. 연결을 시도합니다. (PlayerRef: {player})");
-                if (await TryConnectToScenePlayer(player)) return;
+                if (await TryConnectToScenePlayer(player))
+                {
+                    // 씬 플레이어를 사용하더라도 카운터는 소비해야 다음 유저가 올바른 자리에 배치됩니다.
+                    SpawnIndexCounter++; 
+                    return;
+                }
                 Debug.LogWarning("[PlayerSpawner] 씬 플레이어 연결 실패. 일반 프리팹 스폰으로 전환합니다.");
             }
 
             if (m_playerPrefab.IsValid)
             {
-                // [Fix]: 설정된 스폰 지점을 사용하고, 없으면 기본 위치를 사용합니다.
-                Transform spawnTarget = GetSpawnPoint(player.RawEncoded);
-                Vector3 spawnPos = spawnTarget != null ? spawnTarget.position : new Vector3((player.RawEncoded % 10) * 3, 1, 0);
-                Quaternion spawnRot = spawnTarget != null ? spawnTarget.rotation : Quaternion.identity;
+                int spawnIndex = SpawnIndexCounter;
+                SpawnIndexCounter++;
 
-                // [DI]: VContainerNetworkObjectProvider가 스폰 즉시 주입을 처리하므로
-                // 별도의 onBeforeSpawned 콜백 없이 Spawn을 호출합니다.
-                var obj = runner.Spawn(m_playerPrefab, spawnPos, spawnRot, player);
+                Vector3 spawnPos;
+                Quaternion spawnRot = Quaternion.identity;
+
+                // [Fix]: 영역(Area) 기반 랜덤 스폰
+                if (m_spawnArea != null)
+                {
+                    spawnPos = GetRandomPointInBounds(m_spawnArea.bounds);
+                    spawnRot = m_spawnArea.transform.rotation;
+                    Debug.Log($"[PlayerSpawner] 영역 기반 스폰 수행: {spawnPos}");
+                }
+                // [Fix]: 스폰 영역이 없을 경우의 폴백(Fallback) 처리
+                else
+                {
+                    spawnPos = new Vector3((spawnIndex % 10) * 3, 1, 0);
+                    Debug.Log($"[PlayerSpawner] 스폰 영역이 없어 기본 좌표 스폰 수행: Index={spawnIndex}, Pos={spawnPos}");
+                }
+
+                // [Fix]: OnBeforeSpawned 콜백을 사용하여 네트워크 트랜스폼의 초기 위치를 확실하게 강제합니다.
+                var obj = runner.Spawn(m_playerPrefab, spawnPos, spawnRot, player, (r, spawnedObj) => 
+                {
+                    // [Fix]: CharacterController가 켜져 있으면 위치 강제 이동이 무시되므로 잠시 끕니다.
+                    var cc = spawnedObj.GetComponent<CharacterController>();
+                    if (cc != null) cc.enabled = false;
+
+                    spawnedObj.transform.position = spawnPos;
+                    spawnedObj.transform.rotation = spawnRot;
+
+                    if (cc != null) cc.enabled = true;
+                });
 
                 if (!m_spawnedCharacters.ContainsKey(player))
                 {
@@ -238,18 +278,15 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
-        /// [설명]: 플레이어 인덱스에 맞는 스폰 지점을 반환합니다.
+        /// [기능]: 바운드 영역 내의 임의의 지점을 계산하여 반환합니다.
         /// </summary>
-        private Transform GetSpawnPoint(int playerIndex)
+        private Vector3 GetRandomPointInBounds(Bounds bounds)
         {
-            if (m_spawnPoints == null || m_spawnPoints.Count == 0) return null;
-
-            // 유효하지 않은 지점(Missing Reference) 필터링
-            var validPoints = m_spawnPoints.FindAll(p => p != null);
-            if (validPoints.Count == 0) return null;
-
-            // 플레이어 번호에 맞춰 순환하며 지점 선택
-            return validPoints[playerIndex % validPoints.Count];
+            return new Vector3(
+                Random.Range(bounds.min.x, bounds.max.x),
+                bounds.min.y, // 바닥 높이에 맞춤
+                Random.Range(bounds.min.z, bounds.max.z)
+            );
         }
 
         /// <summary>

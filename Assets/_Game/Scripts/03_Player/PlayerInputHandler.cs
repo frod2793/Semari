@@ -70,7 +70,9 @@ namespace GW_Devpirot.Player
         #region 유니티 생명주기
         private void Awake()
         {
-            InitializeInput();
+            // [Fix]: 멀티플레이 시 원격 캐릭터가 로컬 디바이스(키보드/마우스)를 점유하려는 에러를 방지하기 위해 
+            // Awake에서 무조건 초기화하던 로직을 제거합니다. 
+            // 대신 NetworkCharacterBridge가 로컬 캐릭터임을 확인한 후 InitializeInput을 수동 호출합니다.
         }
 
         private void Start()
@@ -104,9 +106,10 @@ namespace GW_Devpirot.Player
 
         #region 초기화 및 바인딩 로직
         /// <summary>
-        /// [설명]: PlayerInput 컴포넌트를 초기화하고 입력 에셋을 바인딩합니다.
+        /// [설명]: PlayerInput 컴포넌트를 활성화하고 입력 장치를 바인딩합니다.
+        /// [Note]: 멀티플레이 충돌 방지를 위해 로컬 캐릭터임이 확인된 후 호출됩니다.
         /// </summary>
-        private void InitializeInput()
+        public void EnableLocalInput()
         {
             if (m_playerInput == null)
             {
@@ -133,6 +136,8 @@ namespace GW_Devpirot.Player
                     m_playerInput.actions.Enable();
                     m_playerInput.SwitchCurrentActionMap("Player");
                 }
+                
+                Debug.Log($"[PlayerInputHandler] ({gameObject.name}) 로컬 입력 시스템 활성화 완료");
             }
         }
         #endregion

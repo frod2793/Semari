@@ -322,6 +322,12 @@ namespace GW_Devpirot.Player
             Quaternion lookRotation = Quaternion.Euler(0, data.Yaw, 0);
             HandleRotation(data, lookRotation);
 
+            // [Fix]: 클라이언트에서 DI가 누락되었을 경우 씬에 있는 매니저를 직접 찾아옵니다.
+            if (m_physicsManager == null)
+            {
+                m_physicsManager = FindFirstObjectByType<GlobalPhysicsManager>();
+            }
+
             float currentGravity = m_baseGravity;
             float speedMultiplier = 1.0f;
 
@@ -337,7 +343,9 @@ namespace GW_Devpirot.Player
             }
             else
             {
-                currentGravity *= GravityScale;
+                // [Fix]: 네트워크 동기화가 아직 도착하지 않은 스폰 직후의 클라이언트(GravityScale == 0)를 위한 안전망
+                float effectiveScale = (GravityScale <= 0.01f) ? m_initialGravityScale : GravityScale;
+                currentGravity *= effectiveScale;
             }
 
             CurrentGravity = currentGravity;

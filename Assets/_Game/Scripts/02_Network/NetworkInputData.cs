@@ -33,7 +33,6 @@ namespace GW_Devpirot.Network
         public NetworkButtons Buttons; // 버튼 상태 (Jump, Sprint 등)
         public float Yaw;            // 가로 회전값
         public float Pitch;          // 세로 회전값
-        public Vector3 ClientPos;    // 클라이언트 권한 위치 동기화용
         public int HotbarSlot;       // 활성화된 핫바 슬롯 인덱스
         #endregion
     }

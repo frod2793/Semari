@@ -1,3 +1,4 @@
+using Cysharp.Threading.Tasks;
 using Fusion;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -264,14 +265,28 @@ namespace GW_Devpirot.Player
 
         public override void Spawned()
         {
-            // [Fix]: DI 체크를 Spawned 시점으로 지연하여 레이스 컨디션을 방지합니다.
+            // [Fix]: DI 및 로컬 셋업을 비동기로 실행하여 레이스 컨디션을 방지합니다.
+            InitializeBridgeAsync().Forget();
+        }
+
+        private async UniTaskVoid InitializeBridgeAsync()
+        {
+            // [Fix]: VContainer 주입이 완료될 때까지 최대 1초 대기 (씬 오브젝트 주입 타이밍 대응)
+            float timeout = 1.0f;
+            float elapsed = 0;
+            while (NetworkManagerInjected == null && elapsed < timeout)
+            {
+                await UniTask.Yield();
+                elapsed += Time.deltaTime;
+            }
+
             if (NetworkManagerInjected == null)
             {
                 Debug.LogError($"[NetworkCharacterBridge] {gameObject.name}에 NetworkManager가 주입되지 않았습니다! VContainer 설정을 확인하십시오.");
             }
             else
             {
-                Debug.Log($"[NetworkCharacterBridge] ({gameObject.name}) 프로퍼티 주입 성공: True");
+                Debug.Log($"[NetworkCharacterBridge] ({gameObject.name}) 의존성 주입 완료 확인");
             }
 
             ActiveInstances.Add(this);
@@ -282,11 +297,17 @@ namespace GW_Devpirot.Player
                 UseClientAuth = m_enableClientAuthority;
             }
 
-            SetupNetworkTransform();
             UpdateNameDisplay();
 
             if (HasInputAuthority)
             {
+                // [Fix]: 로컬 캐릭터임이 확정된 시점에만 입력 시스템을 활성화하여 멀티플레이 충돌을 방지합니다.
+                var handler = GetComponent<PlayerInputHandler>();
+                if (handler != null)
+                {
+                    handler.EnableLocalInput();
+                }
+
                 SetupLocalPlayer();
                 m_isLocalSetupDone = true;
             }
@@ -325,14 +346,6 @@ namespace GW_Devpirot.Player
                 NetworkedButtons = data.Buttons;
                 NetworkedYaw = data.Yaw;
                 NetworkedPitch = data.Pitch;
-
-                if (UseClientAuth && HasStateAuthority && !HasInputAuthority)
-                {
-                    if (data.ClientPos != Vector3.zero && Vector3.Distance(transform.position, data.ClientPos) > 0.05f)
-                    {
-                        transform.position = data.ClientPos;
-                    }
-                }
             }
         }
 
@@ -435,19 +448,12 @@ namespace GW_Devpirot.Player
             }
         }
 
-        private void SetupNetworkTransform()
-        {
-            if (!TryGetComponent(out NetworkTransform nt))
-            {
-                nt = gameObject.AddComponent<NetworkTransform>();
-            }
-        }
-
         private void DisableRemoteComponents()
         {
             if (TryGetComponent(out PlayerInput playerInput))
             {
-                playerInput.enabled = false;
+                // [Fix]: 원격 플레이어에게서 PlayerInput 컴포넌트를 완전히 파괴하여 Control Scheme 에러를 원천 차단합니다.
+                Destroy(playerInput);
             }
         }
 

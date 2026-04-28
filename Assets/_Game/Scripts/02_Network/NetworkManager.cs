@@ -316,7 +316,6 @@ namespace GW_Devpirot.Network
 
             data.Yaw = LocalInput.ViewYaw;
             data.Pitch = LocalInput.ViewPitch;
-            data.ClientPos = LocalInput.transform.position;
             data.HotbarSlot = LocalInput.HotbarInput;
 
             // [진단]: 핫바 입력 발생 시 로그 출력하여 데이터 전송 확인
