@@ -67,10 +67,10 @@ PrefabInstance:
       addedObject: {fileID: 4968091941155538335}
     - targetCorrespondingSourceObject: {fileID: 8297713493923082310, guid: c9812f496a4576447b4789a9cbac420a, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 753286483663237672}
+      addedObject: {fileID: 960573121325628002}
     - targetCorrespondingSourceObject: {fileID: 8297713493923082310, guid: c9812f496a4576447b4789a9cbac420a, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 960573121325628002}
+      addedObject: {fileID: 4421348799558542803}
   m_SourcePrefab: {fileID: 100100000, guid: c9812f496a4576447b4789a9cbac420a, type: 3}
 --- !u!1 &4160661253462383299 stripped
 GameObject:
@@ -117,8 +117,8 @@ MonoBehaviour:
   Flags: 262145
   NestedObjects: []
   NetworkedBehaviours:
-  - {fileID: 753286483663237672}
   - {fileID: 960573121325628002}
+  - {fileID: 4421348799558542803}
   ForceRemoteRenderTimeframe: 0
 --- !u!54 &4968091941155538335
 Rigidbody:
@@ -147,23 +147,6 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
---- !u!114 &753286483663237672
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4160661253462383299}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
-  _stateAuthorityChangeErrorCorrectionDelta: 0
-  SyncScale: 0
-  SyncParent: 0
-  _autoAOIOverride: 1
-  DisableSharedModeInterpolation: 0
 --- !u!114 &960573121325628002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -178,4 +161,43 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Props.InteractableProp
   m_maxHealth: 80
   m_destroyEffectPrefab: {fileID: 6629971194052481647, guid: f437e8600d583a04eb12da182fda608c, type: 3}
+  m_explosionForce: 4
+  m_explosionRadius: 1.5
+  m_gravityRatio: 1
+  m_useCollision: 1
+  m_isGrabbable: 0
+  m_isBreakable: 0
+  m_dropTableKey: 
+  m_dropSpawnHeight: 1
+  m_objectNameKey: 
+  m_objectDescKey: 
   _IsPicked: 0
+  _IsBreakable:
+    _value: 0
+  _CanGrab:
+    _value: 0
+  _ObjectNameKey: 
+  _ObjectDescKey: 
+--- !u!114 &4421348799558542803
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4160661253462383299}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01

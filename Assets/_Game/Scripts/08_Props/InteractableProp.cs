@@ -183,14 +183,12 @@ namespace GW_Devpirot.Props
             IsPicked = true;
             if (m_rigidbody != null)
             {
+                // NetworkRigidbody3D가 StateAuthority에서 kinematic 전환을 감지하고 동기화합니다.
                 m_rigidbody.isKinematic = true;
                 m_rigidbody.useGravity = false;
                 m_rigidbody.linearVelocity = Vector3.zero;
                 m_rigidbody.angularVelocity = Vector3.zero;
             }
-
-            // 부모 설정은 PlayerInteractionController에서 Transform을 업데이트하므로 
-            // 여기서는 물리 상태만 제어합니다.
         }
 
         public void OnDropped(Vector3 force)
@@ -201,7 +199,6 @@ namespace GW_Devpirot.Props
             if (m_rigidbody != null)
             {
                 m_rigidbody.isKinematic = false;
-                m_rigidbody.useGravity = true;
                 m_rigidbody.AddForce(force, ForceMode.Impulse);
             }
         }

@@ -7637,18 +7637,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: world_card
       objectReference: {fileID: 0}
-    - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
-      propertyPath: m_Layer
-      value: 6
-      objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
       value: 1723125934
       objectReference: {fileID: 0}
-    - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
-      propertyPath: m_itemData
-      value: 
-      objectReference: {fileID: 11400000, guid: 512eb4cfbf23849d5a43de886477c2c5, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -9470,6 +9462,7 @@ GameObject:
   - component: {fileID: 4805219395848349816}
   - component: {fileID: 4805219395848349815}
   - component: {fileID: 4805219395848349814}
+  - component: {fileID: 4805219395848349817}
   m_Layer: 6
   m_Name: bucket_01_destructible
   m_TagString: Untagged
@@ -9636,6 +9629,7 @@ GameObject:
   - component: {fileID: 3084820372342036846}
   - component: {fileID: 3084820372342036845}
   - component: {fileID: 3084820372342036844}
+  - component: {fileID: 3084820372342036847}
   m_Layer: 6
   m_Name: crate_02_destructible
   m_TagString: Untagged
@@ -9797,7 +9791,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 3084820372342036844}
+  - {fileID: 3084820372342036847}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &3084820372342036847
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2184992754678776011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!136 &3099018833875178089
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -9900,6 +9918,7 @@ GameObject:
   - component: {fileID: 8997501444435991810}
   - component: {fileID: 8997501444435991809}
   - component: {fileID: 8997501444435991808}
+  - component: {fileID: 8997501444435991811}
   m_Layer: 6
   m_Name: barrel_02_destructible
   m_TagString: Untagged
@@ -9964,6 +9983,7 @@ GameObject:
   - component: {fileID: 6569500498918840661}
   - component: {fileID: 6569500498918840660}
   - component: {fileID: 6569500498918840659}
+  - component: {fileID: 6569500498918840662}
   m_Layer: 6
   m_Name: barrel_01_destructible
   m_TagString: Untagged
@@ -10093,7 +10113,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 4805219395848349814}
+  - {fileID: 4805219395848349817}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &4805219395848349817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 236178164293164503}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!33 &4809674177259842712
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -10322,7 +10366,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 6569500498918840659}
+  - {fileID: 6569500498918840662}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &6569500498918840662
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4160661252836542476}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!33 &6748408108808985494
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -10346,6 +10414,7 @@ GameObject:
   - component: {fileID: 8810129535673315167}
   - component: {fileID: 8810129535673315166}
   - component: {fileID: 8810129535673315165}
+  - component: {fileID: 8810129535673315168}
   m_Layer: 6
   m_Name: crate_05_destructible
   m_TagString: Untagged
@@ -10600,6 +10669,7 @@ GameObject:
   - component: {fileID: 8796850073945195003}
   - component: {fileID: 8796850073945195002}
   - component: {fileID: 8796850073945195001}
+  - component: {fileID: 8796850073945195004}
   m_Layer: 6
   m_Name: crate_01_destructible
   m_TagString: Untagged
@@ -10622,6 +10692,7 @@ GameObject:
   - component: {fileID: 9131303693983634429}
   - component: {fileID: 9131303693983634428}
   - component: {fileID: 9131303693983634427}
+  - component: {fileID: 9131303693983634430}
   m_Layer: 6
   m_Name: crate_03_destructible
   m_TagString: Untagged
@@ -10644,6 +10715,7 @@ GameObject:
   - component: {fileID: 9160142103343011408}
   - component: {fileID: 9160142103343011407}
   - component: {fileID: 9160142103343011406}
+  - component: {fileID: 9160142103343011409}
   m_Layer: 6
   m_Name: crate_04_destructible
   m_TagString: Untagged
@@ -10778,7 +10850,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 8796850073945195001}
+  - {fileID: 8796850073945195004}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &8796850073945195004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8169353958107585346}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!23 &8810129535673315164
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -10904,7 +11000,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 8810129535673315165}
+  - {fileID: 8810129535673315168}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &8810129535673315168
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7008483181780504201}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!4 &8839975601599188393
 Transform:
   m_ObjectHideFlags: 0
@@ -10996,7 +11116,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 8997501444435991808}
+  - {fileID: 8997501444435991811}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &8997501444435991811
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3981453302016486045}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!1 &9104992119546608007
 GameObject:
   m_ObjectHideFlags: 0
@@ -11012,6 +11156,7 @@ GameObject:
   - component: {fileID: 9104992119546608010}
   - component: {fileID: 9104992119546608009}
   - component: {fileID: 9104992119546608008}
+  - component: {fileID: 9104992119546608011}
   m_Layer: 6
   m_Name: crate_06_destructible
   m_TagString: Untagged
@@ -11095,7 +11240,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 9104992119546608008}
+  - {fileID: 9104992119546608011}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &9104992119546608011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9104992119546608007}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!65 &9131303693983634426
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -11193,7 +11362,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 9131303693983634427}
+  - {fileID: 9131303693983634430}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &9131303693983634430
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8207307112561301267}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!4 &9160142103343011405
 Transform:
   m_ObjectHideFlags: 0
@@ -11285,7 +11478,31 @@ MonoBehaviour:
   NestedObjects: []
   NetworkedBehaviours:
   - {fileID: 9160142103343011406}
+  - {fileID: 9160142103343011409}
   ForceRemoteRenderTimeframe: 0
+--- !u!114 &9160142103343011409
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8382478847516101879}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

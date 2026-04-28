@@ -9,7 +9,6 @@ using DecalCollider.Runtime;
 namespace GW_Devpirot.Projectiles
 {
     [RequireComponent(typeof(Rigidbody))]
-    [RequireComponent(typeof(NetworkTransform))]
     public class EmojiProjectile : NetworkBehaviour
     {
         #region 에디터 설정
