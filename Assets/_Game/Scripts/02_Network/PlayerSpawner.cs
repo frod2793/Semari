@@ -33,6 +33,12 @@ namespace GW_Devpirot.Network
         private NetworkManager m_networkManager;
 
         /// <summary>
+        /// [설명]: VContainer의 컨테이너 리졸버입니다. 
+        /// 스폰된 오브젝트에 명시적으로 의존성을 주입하기 위해 사용됩니다.
+        /// </summary>
+        private IObjectResolver m_resolver;
+
+        /// <summary>
         /// [설명]: 세션 컨텍스트 서비스입니다.
         /// </summary>
         private SessionContextService m_sessionContext;
@@ -85,13 +91,15 @@ namespace GW_Devpirot.Network
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-04-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: NetworkObjectInjector 추가 — 스폰 시 자동 DI 주입 지원
+        /// [수정 내용]: IObjectResolver 주입 추가 — 스폰 시 명시적 DI 지원
         /// </summary>
         /// <param name="networkManager">네트워크 매니저</param>
+        /// <param name="resolver">VContainer 리졸버</param>
         [Inject]
-        public void Construct(NetworkManager networkManager)
+        public void Construct(NetworkManager networkManager, IObjectResolver resolver)
         {
             m_networkManager = networkManager;
+            m_resolver = resolver;
         }
 
         /// <summary>
@@ -253,6 +261,17 @@ namespace GW_Devpirot.Network
                 // [Fix]: OnBeforeSpawned 콜백을 사용하여 네트워크 트랜스폼의 초기 위치를 확실하게 강제합니다.
                 var obj = runner.Spawn(m_playerPrefab, spawnPos, spawnRot, player, (r, spawnedObj) => 
                 {
+                    // [Fix]: VContainerNetworkObjectProvider가 상위 스코프를 참조할 경우 
+                    // 하위(Game) 스코프의 InteractionViewModel 등을 주입받지 못하는 문제를 해결하기 위해 명시적 주입 수행
+                    if (m_resolver != null)
+                    {
+                        var comps = spawnedObj.GetComponentsInChildren<MonoBehaviour>(true);
+                        foreach (var comp in comps)
+                        {
+                            if (comp != null) m_resolver.Inject(comp);
+                        }
+                    }
+
                     // [Fix]: CharacterController가 켜져 있으면 위치 강제 이동이 무시되므로 잠시 끕니다.
                     var cc = spawnedObj.GetComponent<CharacterController>();
                     if (cc != null) cc.enabled = false;

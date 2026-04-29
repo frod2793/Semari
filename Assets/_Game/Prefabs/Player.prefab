@@ -123,6 +123,7 @@ MonoBehaviour:
   - {fileID: 8504775049877333056}
   - {fileID: 1671928198094787895}
   - {fileID: 2753092495524325973}
+  - {fileID: 3741595627975945738}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &3914529464059069781
 MonoBehaviour:
@@ -288,13 +289,38 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7421531431617116786, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3741595627975945738}
   m_SourcePrefab: {fileID: 100100000, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
 --- !u!4 &673067350099084876 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3659607457698770300, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
   m_PrefabInstance: {fileID: 4296080722198833968}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &6728427474390061378 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7421531431617116786, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+  m_PrefabInstance: {fileID: 4296080722198833968}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3741595627975945738
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6728427474390061378}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 0
+  _autoAOIOverride: 1
+  DisableSharedModeInterpolation: 0
 --- !u!4 &7770569775362459920 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5784911851671085600, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}

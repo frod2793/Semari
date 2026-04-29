@@ -69,9 +69,9 @@ namespace GW_Devpirot.Player
         private SimpleNetworkPlayerController m_targetController;
         private bool m_prevCrouchState = false;
 
-        // 원격 플레이어 IK 보간용 변수
-        private float m_interpolatedYaw;
-        private float m_interpolatedPitch;
+        // 원격 플레이어 IK 보간용 변수 (Render에서 계산됨)
+        private float m_renderYaw;
+        private float m_renderPitch;
 
         /// <summary>
         /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
@@ -325,9 +325,28 @@ namespace GW_Devpirot.Player
                 m_isLocalSetupDone = true;
             }
 
-            if (Object != null && Object.IsValid && HasInputAuthority)
+            if (Object != null && Object.IsValid)
             {
-                CheckCrouchCamera();
+                if (HasInputAuthority)
+                {
+                    CheckCrouchCamera();
+                }
+                else
+                {
+                    // [Sync]: 원격 클라이언트의 머리 회전을 Fusion Interpolator를 통해 부드럽게 보간합니다.
+                    var interpolator = new NetworkBehaviourBufferInterpolator(this);
+                    
+                    if (interpolator)
+                    {
+                        m_renderYaw = interpolator.Float(nameof(NetworkedYaw));
+                        m_renderPitch = interpolator.Float(nameof(NetworkedPitch));
+                    }
+                    else
+                    {
+                        m_renderYaw = NetworkedYaw;
+                        m_renderPitch = NetworkedPitch;
+                    }
+                }
             }
 
             HandleNetworkChanges();
@@ -386,16 +405,15 @@ namespace GW_Devpirot.Player
                 currentYaw = input.ViewYaw;
                 currentPitch = input.ViewPitch;
                 
-                m_interpolatedYaw = currentYaw;
-                m_interpolatedPitch = currentPitch;
+                // 로컬 데이터를 렌더링용 변수에 동기화 (프레임 내 일관성)
+                m_renderYaw = currentYaw;
+                m_renderPitch = currentPitch;
             }
             else
             {
-                m_interpolatedYaw = Mathf.LerpAngle(m_interpolatedYaw, NetworkedYaw, Time.deltaTime * 15f);
-                m_interpolatedPitch = Mathf.Lerp(m_interpolatedPitch, NetworkedPitch, Time.deltaTime * 15f);
-
-                currentYaw = m_interpolatedYaw;
-                currentPitch = m_interpolatedPitch;
+                // [Sync]: Render()에서 Fusion Interpolator로 보간된 값을 그대로 사용합니다.
+                currentYaw = m_renderYaw;
+                currentPitch = m_renderPitch;
             }
 
             Quaternion lookRotation = Quaternion.Euler(currentPitch, currentYaw, 0);
@@ -424,8 +442,8 @@ namespace GW_Devpirot.Player
             {
                 Vector3 lookTarget = headTransform.position + lookDirection * 5f;
                 // [Optimization]: 몸체(bodyWeight)의 회전을 최소화하여 어깨가 과하게 돌아가는 것을 방지하고, 
-                // 클램핑 가중치(clampWeight)를 1.0으로 설정하여 180도 규칙을 더 엄격하게 강제합니다.
-                m_animator.SetLookAtWeight(1.0f, 0.05f, 1.0f, 1.0f, 1.0f);
+                // 클램핑 가중치(clampWeight)를 0.0으로 설정하여 수동 클램핑(clampedYaw)이 자연스럽게 적용되도록 합니다.
+                m_animator.SetLookAtWeight(1.0f, 0.05f, 1.0f, 1.0f, 0.0f);
                 m_animator.SetLookAtPosition(lookTarget);
             }
         }

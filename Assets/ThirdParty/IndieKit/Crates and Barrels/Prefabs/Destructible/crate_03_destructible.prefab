@@ -62,6 +62,15 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2869772909356875528, guid: f9277a307cdb5fc479dc0c89a9e38260, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3920720022551851766}
+    - targetCorrespondingSourceObject: {fileID: 2869772909356875528, guid: f9277a307cdb5fc479dc0c89a9e38260, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -4337459540428219317}
+    - targetCorrespondingSourceObject: {fileID: 2869772909356875528, guid: f9277a307cdb5fc479dc0c89a9e38260, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -8096830059265202063}
+    - targetCorrespondingSourceObject: {fileID: 2869772909356875528, guid: f9277a307cdb5fc479dc0c89a9e38260, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -1258651712483120204}
   m_SourcePrefab: {fileID: 100100000, guid: f9277a307cdb5fc479dc0c89a9e38260, type: 3}
 --- !u!1 &8207307112882083821 stripped
 GameObject:
@@ -103,3 +112,72 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   health: 1
   DebrisPrefab: {fileID: 2732566085063128815, guid: 317accc62212a9240ab3522c392ad8d9, type: 3}
+--- !u!54 &-4337459540428219317
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8207307112882083821}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!114 &-8096830059265202063
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8207307112882083821}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a591d221a634417e9827eb58e17de84, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Addons.Physics::Fusion.Addons.Physics.NetworkRigidbody3D
+  _stateAuthorityChangeErrorCorrectionDelta: 0
+  SyncScale: 0
+  SyncParent: 1
+  _interpolationTarget: {fileID: 0}
+  UsePreciseRotation: 0
+  UseRenderSleepThresholds: 1
+  RenderThresholds:
+    UseEnergy: 1
+    Position: 0.01
+    Rotation: 0.01
+    Scale: 0.01
+--- !u!114 &-1258651712483120204
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8207307112882083821}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
+  SortKey: 2648629784
+  ObjectInterest: 1
+  Flags: 262145
+  NestedObjects: []
+  NetworkedBehaviours:
+  - {fileID: -8096830059265202063}
+  ForceRemoteRenderTimeframe: 0
