@@ -18,6 +18,7 @@ GameObject:
   - component: {fileID: 8504775049877333056}
   - component: {fileID: 1671928198094787895}
   - component: {fileID: 2753092495524325973}
+  - component: {fileID: 5509430203438964896}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -123,6 +124,7 @@ MonoBehaviour:
   - {fileID: 8504775049877333056}
   - {fileID: 1671928198094787895}
   - {fileID: 2753092495524325973}
+  - {fileID: 5509430203438964896}
   - {fileID: 3741595627975945738}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &3914529464059069781
@@ -230,6 +232,18 @@ MonoBehaviour:
   SyncParent: 0
   _autoAOIOverride: 1
   DisableSharedModeInterpolation: 0
+--- !u!114 &5509430203438964896
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 811267475721789371}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7254a5f491af3b04ea6f3c887736a058, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerMissionHandler
 --- !u!1001 &4296080722198833968
 PrefabInstance:
   m_ObjectHideFlags: 0
