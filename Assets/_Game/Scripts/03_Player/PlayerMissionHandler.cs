@@ -13,8 +13,8 @@ namespace GW_Devpirot.Player
     public class PlayerMissionHandler : NetworkBehaviour
     {
         #region 이벤트
-        public event Action<MissionConditionType> OnConditionRevealed;
-        public event Action<MissionConditionType[]> OnAllConditionsRevealed;
+        public event Action<MissionComponentDTO> OnConditionRevealed;
+        public event Action<MissionComponentDTO[]> OnAllConditionsRevealed;
         public event Action OnConditionsCleared;
         #endregion
 
@@ -22,14 +22,34 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 현재 플레이어에게 공개된 미션 조건 리스트입니다.
         /// </summary>
-        private List<MissionConditionType> m_revealedConditions = new List<MissionConditionType>();
+        private List<MissionComponentDTO> m_revealedConditions = new List<MissionComponentDTO>();
         #endregion
 
         #region 프로퍼티
         /// <summary>
         /// [설명]: 공개된 조건 리스트의 읽기 전용 복사본을 반환합니다.
         /// </summary>
-        public IReadOnlyList<MissionConditionType> RevealedConditions => m_revealedConditions;
+        public IReadOnlyList<MissionComponentDTO> RevealedConditions => m_revealedConditions;
+        #endregion
+
+        #region 생명주기
+        public override void Spawned()
+        {
+            // [기능]: 내 캐릭터가 스폰되었을 때 UI와 바인딩
+            if (Object.HasInputAuthority)
+            {
+                var missionHUD = FindObjectOfType<GW_Devpirot.UI.MissionUIView>();
+                if (missionHUD != null)
+                {
+                    missionHUD.BindPlayerHandler(this);
+                    Debug.Log("[미션] 로컬 플레이어 미션 HUD 바인딩 완료.");
+                }
+                else
+                {
+                    Debug.LogWarning("[미션] 씬에 MissionUIView가 존재하지 않습니다. HUD 바인딩 실패.");
+                }
+            }
+        }
         #endregion
 
         #region 네트워크 RPC
@@ -38,17 +58,18 @@ namespace GW_Devpirot.Player
         /// [설명]: RpcTargets.InputAuthority를 사용하여 해당 객체의 입력을 소유한 클라이언트에게만 전달됩니다.
         /// </summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
-        public void RPC_ReceiveCondition(MissionConditionType condition)
+        public void RPC_ReceiveCondition(MissionComponentDTO condition)
         {
-            if (condition == MissionConditionType.None)
+            if (!condition.IsValid)
             {
                 return;
             }
 
-            if (!m_revealedConditions.Contains(condition))
+            // 중복 체크 (DTO의 내용이 같은지 확인)
+            if (!m_revealedConditions.Exists(c => IsSameCondition(c, condition)))
             {
                 m_revealedConditions.Add(condition);
-                Debug.Log($"[미션] 새로운 정보 공개됨: {condition}");
+                Debug.Log($"[미션] 새로운 정보 수신됨: {condition.Place}/{condition.Target}/{condition.Behavior}/{condition.Constraint}");
                 OnConditionRevealed?.Invoke(condition);
             }
         }
@@ -57,7 +78,7 @@ namespace GW_Devpirot.Player
         /// [기능]: 게이트 개방 등 미션 달성 시 모든 조건을 한 번에 공개할 때 사용합니다.
         /// </summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
-        public void RPC_ReceiveAllConditions(MissionConditionType[] allConditions)
+        public void RPC_ReceiveAllConditions(MissionComponentDTO[] allConditions)
         {
             m_revealedConditions.Clear();
             m_revealedConditions.AddRange(allConditions);
@@ -70,9 +91,9 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 특정 조건이 이 플레이어에게 이미 공개되었는지 확인합니다.
         /// </summary>
-        public bool HasCondition(MissionConditionType condition)
+        public bool HasCondition(MissionComponentDTO condition)
         {
-            return m_revealedConditions.Contains(condition);
+            return m_revealedConditions.Exists(c => IsSameCondition(c, condition));
         }
 
         /// <summary>
@@ -82,6 +103,17 @@ namespace GW_Devpirot.Player
         {
             m_revealedConditions.Clear();
             OnConditionsCleared?.Invoke();
+        }
+        #endregion
+
+        #region 프라이빗 헬퍼
+        private bool IsSameCondition(MissionComponentDTO a, MissionComponentDTO b)
+        {
+            return a.Place == b.Place && 
+                   a.Target == b.Target && 
+                   a.Behavior == b.Behavior && 
+                   a.Constraint == b.Constraint && 
+                   a.DetailData == b.DetailData;
         }
         #endregion
     }

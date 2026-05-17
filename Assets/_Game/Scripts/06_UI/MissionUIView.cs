@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro; // 추가됨
 using GW_Devpirot.Data;
 using GW_Devpirot.Player;
 
@@ -11,80 +12,83 @@ namespace GW_Devpirot.UI
     /// </summary>
     public class MissionUIView : MonoBehaviour
     {
-        private PlayerMissionHandler m_localPlayerHandler;
+        [Header("UI 연결")]
+        [SerializeField] private TextMeshProUGUI m_titleText;
+        [SerializeField] private TextMeshProUGUI m_placeText;
+        [SerializeField] private TextMeshProUGUI m_targetText;
+        [SerializeField] private TextMeshProUGUI m_behaviorText;
+        [SerializeField] private TextMeshProUGUI m_constraintText;
+        
+        [Header("연출 설정")]
+        [SerializeField] private UnityEngine.UI.Image m_backgroundImage;
+        [SerializeField] private Color m_normalColor = Color.gray;
+        [SerializeField] private Color m_clearColor = Color.green;
+
+        private MissionViewModel m_viewModel;
 
         /// <summary>
-        /// [설명]: 로컬 플레이어의 미션 핸들러를 연결하여 이벤트를 구독합니다.
+        /// [설명]: 로컬 플레이어의 핸들러를 기반으로 뷰모델을 생성하고 바인딩합니다.
         /// </summary>
         public void BindPlayerHandler(PlayerMissionHandler handler)
         {
-            if (m_localPlayerHandler != null)
+            if (m_viewModel != null)
             {
-                Unbind();
+                m_viewModel.Unbind();
             }
 
-            m_localPlayerHandler = handler;
-            m_localPlayerHandler.OnConditionRevealed += OnConditionRevealed;
-            m_localPlayerHandler.OnAllConditionsRevealed += OnAllConditionsRevealed;
-            m_localPlayerHandler.OnConditionsCleared += OnConditionsCleared;
-            
-            UpdateUI();
-        }
-
-        private void Unbind()
-        {
-            if (m_localPlayerHandler != null)
-            {
-                m_localPlayerHandler.OnConditionRevealed -= OnConditionRevealed;
-                m_localPlayerHandler.OnAllConditionsRevealed -= OnAllConditionsRevealed;
-                m_localPlayerHandler.OnConditionsCleared -= OnConditionsCleared;
-            }
+            m_viewModel = new MissionViewModel(handler);
+            m_viewModel.OnMissionSlotsUpdated += OnMissionSlotsUpdated;
+            m_viewModel.OnMissionClearStateChanged += OnMissionClearStateChanged;
         }
 
         private void OnDestroy()
         {
-            Unbind();
-        }
-
-        #region 이벤트 콜백
-        private void OnConditionRevealed(MissionConditionType condition)
-        {
-            UpdateUI();
-        }
-
-        private void OnAllConditionsRevealed(MissionConditionType[] allConditions)
-        {
-            Debug.Log("[UI] 전체 미션 정보 공개 연출 재생!");
-            UpdateUI();
-        }
-
-        private void OnConditionsCleared()
-        {
-            Debug.Log("[UI] 미션 정보 슬롯 초기화");
-            UpdateUI();
-        }
-        #endregion
-
-        private void UpdateUI()
-        {
-            if (m_localPlayerHandler == null) return;
-
-            var conditions = m_localPlayerHandler.RevealedConditions;
-            string displayText = "현재 내게 공개된 미션 정보:\n";
-
-            if (conditions.Count == 0)
+            if (m_viewModel != null)
             {
-                displayText += "- 정보 없음";
+                m_viewModel.Unbind();
+                m_viewModel.OnMissionSlotsUpdated -= OnMissionSlotsUpdated;
+                m_viewModel.OnMissionClearStateChanged -= OnMissionClearStateChanged;
+            }
+        }
+
+        #region 뷰모델 콜백
+        private void OnMissionSlotsUpdated(string place, string target, string behavior, string constraint)
+        {
+            UpdateSlot(m_placeText, place);
+            UpdateSlot(m_targetText, target);
+            UpdateSlot(m_behaviorText, behavior);
+            UpdateSlot(m_constraintText, constraint);
+        }
+
+        private void UpdateSlot(TextMeshProUGUI textComp, string value)
+        {
+            if (textComp == null) return;
+
+            if (string.IsNullOrEmpty(value))
+            {
+                textComp.transform.parent.gameObject.SetActive(false);
             }
             else
             {
-                foreach (var cond in conditions)
-                {
-                    displayText += $"- {cond}\n";
-                }
+                textComp.transform.parent.gameObject.SetActive(true);
+                textComp.text = value;
             }
-            
-            Debug.Log($"[UI 갱신] {displayText}");
         }
+
+        private void OnMissionClearStateChanged(bool isCleared)
+        {
+            if (m_titleText != null)
+            {
+                m_titleText.text = isCleared ? "Mission Clear!" : "Mission";
+            }
+
+            if (m_backgroundImage != null)
+            {
+                m_backgroundImage.color = isCleared ? m_clearColor : m_normalColor;
+            }
+
+            Debug.Log(isCleared ? "[UI] 미션 클리어 연출 활성화" : "[UI] 미션 진행 중 상태로 초기화");
+        }
+        #endregion
     }
 }
