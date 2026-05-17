@@ -84,10 +84,10 @@ namespace GW_Devpirot.Tests
             var managers = Object.FindObjectsByType<NetworkManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var nm in managers)
             {
-                Object.Destroy(nm.gameObject);
+                Object.DestroyImmediate(nm.gameObject);
             }
 
-            if (m_env != null) Object.Destroy(m_env);
+            if (m_env != null) Object.DestroyImmediate(m_env);
             yield return null;
         }
 

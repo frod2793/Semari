@@ -56,11 +56,11 @@ namespace GW_Devpirot.Tests
         public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
         {
             if (m_runner != null) await m_runner.Shutdown();
-            if (m_env != null) Object.Destroy(m_env);
+            if (m_env != null) Object.DestroyImmediate(m_env);
             
             // 잔여 인스턴스 정리
             var managers = Object.FindObjectsByType<NetworkManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var nm in managers) Object.Destroy(nm.gameObject);
+            foreach (var nm in managers) Object.DestroyImmediate(nm.gameObject);
         });
 
         /// <summary>
