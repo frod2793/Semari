@@ -60,29 +60,14 @@ namespace GW_Devpirot.Player
 
         #region 내부 필드
         private CharacterController m_controller;
-        private Animator m_animator;
-        private Transform m_visualChild;
+        private IPlayerAnimationController m_animationController;
         private GlobalPhysicsManager m_physicsManager;
         private PlayerMovementLogic m_movementLogic;
         private PlayerKickLogic m_kickLogic;
         private LayerMask m_finalGroundMask;
 
-        private int m_animIDSpeed;
-        private int m_animIDGrounded;
-        private int m_animIDJump;
-        private int m_animIDFreeFall;
-        private int m_animIDMotionSpeed;
-        private int m_animIDCrouch;
-        private int m_animIDKick;
-        private int m_animIDStrongKick;
-        private int m_animIDPickUp;
-        private int m_animIDVelocityX;
-        private int m_animIDVelocityZ;
-        private int m_animIDAnimSpeed;
-
         private NetworkButtons m_prevButtons;
         private const float k_RotationThreshold = 0.01f;
-        private const float k_AnimDampingTime = 0.15f;
         #endregion
 
         #region 프로퍼티
@@ -132,33 +117,20 @@ namespace GW_Devpirot.Player
         {
             m_physicsManager = physicsManager;
         }
-
-        /// <summary>
-        /// [기능]: 애니메이터 파라미터 ID를 해시화하여 캐싱합니다.
-        /// </summary>
-        private void AssignAnimationIDs()
-        {
-            m_animIDSpeed = Animator.StringToHash("Speed");
-            m_animIDGrounded = Animator.StringToHash("Grounded");
-            m_animIDJump = Animator.StringToHash("Jump");
-            m_animIDFreeFall = Animator.StringToHash("FreeFall");
-            m_animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
-            m_animIDCrouch = Animator.StringToHash("Crouch");
-            m_animIDKick = Animator.StringToHash("Kick");
-            m_animIDStrongKick = Animator.StringToHash("StrongKick");
-            m_animIDPickUp = Animator.StringToHash("PickUp");
-            m_animIDVelocityX = Animator.StringToHash("VelocityX");
-            m_animIDVelocityZ = Animator.StringToHash("VelocityZ");
-            m_animIDAnimSpeed = Animator.StringToHash("AnimSpeed");
-        }
-
         #endregion
 
         #region 유니티 생명주기
         private void Awake()
         {
             m_controller = GetComponent<CharacterController>();
-            m_animator = GetComponentInChildren<Animator>();
+            
+            // 애니메이션 시스템 초기화 (MVVM + POCO Logic)
+            var animationView = GetComponentInChildren<PlayerAnimationView>();
+            if (animationView == null) animationView = gameObject.AddComponent<PlayerAnimationView>();
+            
+            var animationViewModel = new PlayerAnimationViewModel();
+            m_animationController = new PlayerAnimationController(animationViewModel, animationView);
+
             m_movementLogic = new PlayerMovementLogic();
             m_kickLogic = new PlayerKickLogic(m_kickLayer, m_kickNormalForce, m_kickStrongForce, m_kickNormalDamage, m_kickStrongDamage);
 
@@ -166,15 +138,6 @@ namespace GW_Devpirot.Player
             {
                 m_networkBridge = GetComponent<NetworkCharacterBridge>();
             }
-
-            if (m_animator != null)
-            {
-                m_animator.applyRootMotion = false;
-                // [기능]: 비주얼 메시가 담긴 자식 객체를 자동으로 찾아 할당합니다.
-                m_visualChild = m_animator.transform;
-            }
-
-            AssignAnimationIDs();
         }
 
         /// <summary>
@@ -187,6 +150,12 @@ namespace GW_Devpirot.Player
             if (HasStateAuthority)
             {
                 GravityScale = m_initialGravityScale;
+            }
+
+            // [Fix]: 스폰 시점에 애니메이션 컨트롤러가 아직 할당되지 않았다면 재탐색
+            if (m_animationController == null)
+            {
+                m_animationController = GetComponentInChildren<IPlayerAnimationController>();
             }
         }
 
@@ -208,81 +177,16 @@ namespace GW_Devpirot.Player
         /// </summary>
         public override void Render()
         {
-            if (m_animator == null) return;
-            m_animator.applyRootMotion = false;
-
-            if (m_animator.runtimeAnimatorController == null)
-            {
-                Debug.LogError($"[Animator Error] ({gameObject.name}) Animator on {m_animator.gameObject.name} has no runtimeAnimatorController at {Time.time}");
-                return;
-            }
+            if (m_animationController == null) return;
 
             Vector3 flatVel = Velocity;
             flatVel.y = 0;
             float speed = flatVel.magnitude;
 
-            // [Fix]: 아주 미세한 속도(지터)로 인한 걷기 애니메이션 방지 및 0점 고정
-            if (speed < 0.1f) speed = 0f;
-
-            m_animator.SetFloat(m_animIDSpeed, speed, k_AnimDampingTime, Runner.DeltaTime);
-            m_animator.SetFloat(m_animIDMotionSpeed, 1.0f);
-            m_animator.SetBool(m_animIDGrounded, IsGrounded);
-
             bool isJumping = !IsGrounded && Velocity.y > 0.1f;
-            m_animator.SetBool(m_animIDJump, isJumping);
-            m_animator.SetBool(m_animIDFreeFall, !IsGrounded && Velocity.y <= 0);
-            m_animator.SetBool(m_animIDCrouch, IsCrouching);
-
-            // [Fix]: 로컬 속도를 계산하여 2D 블렌드 트리 구동 (8방향 애니메이션 정합성)
-            // 비주얼 회전 방식을 사용하므로 파라미터를 단순Magnitude 위주로 전달합니다.
             
-            // [Fix]: 8방향 비주얼 구현 - 자식 오브젝트(Visual Child)를 이동 방향으로 회전시킵니다.
-            float animSpeed = 1.0f;
-            if (speed > 0.1f)
-            {
-                Vector3 moveDir = flatVel.normalized;
-                
-                // [Fix]: 후진 시 몸체 회전 제한 및 역재생 (정면 기준 내적 계산)
-                float dot = Vector3.Dot(moveDir, transform.forward);
-                
-                if (dot < -0.5f)
-                {
-                    // 방향이 뒤쪽임: 회전하지 않고 역재생 설정
-                    animSpeed = -1.0f;
-                }
-                else
-                {
-                    // 방향이 앞/옆임: 정상 회전 및 정재생
-                    animSpeed = 1.0f;
-                    Quaternion targetRot = Quaternion.LookRotation(moveDir);
-                    if (m_visualChild != null)
-                    {
-                        m_visualChild.rotation = Quaternion.Slerp(m_visualChild.rotation, targetRot, Runner.DeltaTime * 10f);
-                    }
-                }
-            }
-            else
-            {
-                // [Fix]: 정지 상태에서는 시각적 모델(Visual Child)을 부드럽게 캐릭터 정면(root)으로 복구시킵니다.
-                // 이를 통해 정지 상태에서 방향 전환 시 머리와 몸의 상대 각도가 꼬이는 현상을 방지합니다.
-                if (m_visualChild != null)
-                {
-                    m_visualChild.localRotation = Quaternion.Slerp(m_visualChild.localRotation, Quaternion.identity, Runner.DeltaTime * 10f);
-                }
-            }
-
-            // [Optimization]: 실제 이동 속도에 맞춰 애니메이션 재생 배속을 조절합니다.
-            // 기본 이동 속도와의 비율을 계산하여 속도 파라미터를 결정함으로써 발 미끄러짐 현상을 억제합니다.
-            float speedRatio = (m_moveSpeed > 0.01f) ? (speed / m_moveSpeed) : 0f;
-            m_animator.SetFloat(m_animIDVelocityZ, speedRatio, k_AnimDampingTime, Runner.DeltaTime);
-            
-            // [Fix]: m_animIDAnimSpeed는 방향(-1, 1)에 속도 비율을 곱하여 최종 배속을 결정합니다.
-            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed * (speedRatio > 0.1f ? speedRatio : 1.0f));
-            
-            m_animator.SetFloat(m_animIDVelocityX, 0f); // 2D 트리를 1D처럼 사용하거나 제거 예정
-            
-            // 디버그 로깅 (블렌드 트리 입력 확인용)
-            // Debug.Log($"[Animator] Speed: {speed:F2}, NormalizedVZ: {speed / m_moveSpeed:F2}");
+            // 애니메이션 시스템으로 모든 파라미터 업데이트 위임
+            m_animationController.UpdateMoveState(speed, m_moveSpeed, IsGrounded, IsCrouching, isJumping, Velocity);
         }
         #endregion
 
@@ -305,9 +209,9 @@ namespace GW_Devpirot.Player
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         public void RPC_PlayPickUpAnimation()
         {
-            if (m_animator != null)
+            if (m_animationController != null)
             {
-                m_animator.SetTrigger(m_animIDPickUp);
+                m_animationController.PlayPickUp();
             }
         }
         #endregion
@@ -495,18 +399,18 @@ namespace GW_Devpirot.Player
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         private void RPC_PlayStrongKickAnimation()
         {
-            if (m_animator != null)
+            if (m_animationController != null)
             {
-                m_animator.SetTrigger(m_animIDStrongKick);
+                m_animationController.PlayStrongKick();
             }
         }
 
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         private void RPC_PlayKickAnimation()
         {
-            if (m_animator != null)
+            if (m_animationController != null)
             {
-                m_animator.SetTrigger(m_animIDKick);
+                m_animationController.PlayKick();
             }
         }
 
