@@ -35,6 +35,10 @@
     * 기존의 통합 데칼 기믹 테스트를 **1단계: 획득, 2단계: 핫바 선택, 3단계: 투척 및 소모, 4단계: 벽면 물리 스냅**의 4가지 세밀한 단위 테스트로 쪼개어 단계별 회귀 검증의 완성도를 다졌습니다.
 * **형상 관리**: 리팩토링 및 테스트 러너 널 안전성 강화를 병합하여 단일 통합 커밋으로 Git에 반영 예정입니다. (커밋 메시지 제안: `[Fix] 테스트 러너 Setup 널 예외 해결 및 코딩 표준 일괄 정합성 교정 통합본`)
 
+### 5. 1인칭 카메라 수평 목 관절 회전(Yaw Kinematics) 원호 궤적 보정
+* **요구사항**: 수직(Pitch) 주시각 보정에 맞추어, 마우스를 좌우로 크게 회전할 때(Yaw 회전)도 머리가 목뼈 피벗을 기준으로 도는 원호(Arc) 회전 보정이 동등하게 적용되도록 개선합니다.
+* **해결**: [LocalCameraController.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/Logic/LocalCameraController.cs)의 `LateUpdate` 루프를 보완하여, 플레이어 몸통(Root)의 Yaw 각도와 마우스 입력 시선 Yaw 각도 간의 편차(`yawDelta`)를 실시간 계산했습니다. 이 편차각을 라디안 변환한 뒤 $\Delta X = \sin(\text{yawDelta}) \cdot k\_NeckLength$, $\Delta Z_{yaw} = (\cos(\text{yawDelta}) - 1) \cdot k\_NeckLength$ 삼각함수 보정 공식을 반영하여 로컬 X, Z축 오프셋에 더해 통합했습니다. 이로써 고개를 좌우로 돌릴 때 카메라가 제자리 회전을 하지 않고, 목뼈를 축으로 횡 이동 및 미세 전후퇴를 동반하는 현실적인 관절 회전 궤적을 그리도록 시뮬레이션을 고도화했습니다.
+
 ---
 
 ## 📅 2026-03-24 ~ 2026-03-29 주요 작업 요약

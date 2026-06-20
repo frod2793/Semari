@@ -47,11 +47,11 @@ namespace GW_Devpirot.Player
         #region 유니티 생명주기 (Unity Lifecycle)
         /// <summary>
         /// [기능]: 캐릭터의 애니메이션 및 물리 이동이 완료된 후 카메라 위치 및 회전을 업데이트합니다.
-        ///         Pitch 각도에 연동된 Neck Kinematics 보정 공식을 적용하여 목구멍 클리핑을 방지하고 배/발 시야를 확보합니다.
+        ///         Pitch 및 Yaw 각도와 연계된 목 관절 물리(Neck Kinematics) 공식에 따라 횡/종/수직 변위를 동적으로 보정합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 목 관절 물리 시뮬레이션 기반 동적 오프셋 공식 도입 (인스펙터 노출 제거 및 내부 상수화)
+        /// [수정 내용]: 머리 Yaw 편차에 따른 횡방향 원호 궤적 보정량(deltaX, deltaZ_Yaw) 공식 추가 반영 및 Pitch 보정과 결합
         /// </summary>
         private void LateUpdate()
         {
@@ -84,8 +84,16 @@ namespace GW_Devpirot.Player
                 deltaY = -(1f - cosPitch) * k_NeckLength * 0.5f;
             }
 
-            // 카메라 루트 로컬 기준의 오프셋 벡터 생성 후 월드 방향으로 변환
-            Vector3 localOffset = new Vector3(0f, deltaY, deltaZ);
+            // [New]: 몸통(Root) Yaw와 시선 Yaw 간의 실시간 각도 편차에 기반한 좌우(Yaw) 원호 회전 오프셋 연산
+            float yawDelta = Mathf.DeltaAngle(transform.eulerAngles.y, yaw);
+            float yawDeltaRad = yawDelta * Mathf.Deg2Rad;
+
+            // 목뼈 피벗(회전축) 중심 기준 눈(카메라)의 횡(X) 및 종(Z) 방향 변위량 계산
+            float deltaX = Mathf.Sin(yawDeltaRad) * k_NeckLength;
+            float deltaZ_Yaw = (Mathf.Cos(yawDeltaRad) - 1f) * k_NeckLength;
+
+            // 카메라 루트 로컬 기준의 통합 오프셋 벡터 생성 후 월드 방향으로 변환
+            Vector3 localOffset = new Vector3(deltaX, deltaY, deltaZ + deltaZ_Yaw);
             Vector3 worldOffset = m_cameraRoot.TransformDirection(localOffset);
 
             // 최종 카메라 위치 및 회전 설정
