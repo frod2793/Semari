@@ -118,10 +118,26 @@ namespace GW_Devpirot.Projectiles
 
         public override void FixedUpdateNetwork()
         {
-            if (IsStuck) {
-                if (m_rb != null && !m_rb.isKinematic) { m_rb.linearVelocity = Vector3.zero; m_rb.angularVelocity = Vector3.zero; m_rb.isKinematic = true; }
-                if (HasStateAuthority && IsTargetLocalSnapped) { transform.localPosition = TargetLocalPos; transform.localRotation = TargetLocalRot; }
-            } else if (HasStateAuthority && m_rb != null && !m_rb.isKinematic) m_rb.AddForce(Physics.gravity * m_gravityRatio, ForceMode.Acceleration);
+            if (IsStuck) 
+            {
+                if (m_rb != null && !m_rb.isKinematic) 
+                { 
+                    m_rb.linearVelocity = Vector3.zero; 
+                    m_rb.angularVelocity = Vector3.zero; 
+                    m_rb.isKinematic = true; 
+                }
+                
+                // [Redesign]: 프록시 클라이언트도 서버와 완전 동일한 로컬 위치 및 회전 오프셋으로 강제 스냅 동기화 처리
+                if (IsTargetLocalSnapped) 
+                { 
+                    transform.localPosition = TargetLocalPos; 
+                    transform.localRotation = TargetLocalRot; 
+                }
+            } 
+            else if (HasStateAuthority && m_rb != null && !m_rb.isKinematic) 
+            {
+                m_rb.AddForce(Physics.gravity * m_gravityRatio, ForceMode.Acceleration);
+            }
         }
 
         public override void Render() { if (m_rb != null && m_rb.isKinematic != IsStuck) SetStuckState(IsStuck); UpdateVisuals(); }
@@ -293,7 +309,7 @@ namespace GW_Devpirot.Projectiles
             }
 
             // [Fix]: 발사자 본인의 캐릭터 또는 본인 소유 NetworkObject와의 충돌을 원천 무시 (자가 오폭 방지)
-            if (Object != null)
+            if (Object != null && Object.IsValid)
             {
                 NetworkObject targetNo = c.transform.GetComponentInParent<NetworkObject>();
                 if (targetNo != null && targetNo.InputAuthority == Object.InputAuthority)

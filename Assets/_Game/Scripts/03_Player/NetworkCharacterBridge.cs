@@ -378,6 +378,17 @@ namespace GW_Devpirot.Player
                 if (HasInputAuthority)
                 {
                     CheckCrouchCamera();
+
+                    // [Fix]: 에디터 인스펙터 상의 m_shrinkHeadLocal 변경 사항을 실시간 반영
+                    if (m_headBone != null)
+                    {
+                        Vector3 targetScale = m_shrinkHeadLocal ? Vector3.zero : Vector3.one;
+                        if (m_headBone.localScale != targetScale)
+                        {
+                            m_headBone.localScale = targetScale;
+                            Debug.Log($"[NetworkCharacterBridge] 인스펙터 변수 실시간 변경 감지 - m_shrinkHeadLocal: {m_shrinkHeadLocal}, 머리 크기 설정 적용 ({targetScale})");
+                        }
+                    }
                 }
                 else
                 {

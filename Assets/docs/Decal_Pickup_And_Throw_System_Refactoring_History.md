@@ -80,6 +80,13 @@
   * 충돌 판정 시 `IsValidCollision` 조건 불충족으로 물리 스냅 처리를 생략하고 관통할 때, 충돌 대상의 이름과 레이어명을 명시해 필터링을 역추적할 수 있게 고도화.
   * 최대 활성 데칼 수(12개) 초과 시 서버 단에서 즉시 데스폰됨을 경고 로그로 명시.
 
+### G. 머리 조절 변수 실시간 적용 및 데칼 프록시 스냅 동기화 고도화
+* **[NetworkCharacterBridge.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/NetworkCharacterBridge.cs)**:
+  * `Render()` 프레임 루프 내부에서 `m_shrinkHeadLocal` 값을 감지하여, 런타임 게임 플레이 중 인스펙터 편집으로 값이 토글될 때 머리 뼈 스케일을 즉각적으로 `zero`와 `one`으로 반영하게 실시간 조절 장치를 구현했습니다.
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * `FixedUpdateNetwork()` 시점에 `IsStuck`에 도달한 데칼 카드가 로컬 정렬 오프셋 스냅(`IsTargetLocalSnapped`)을 수행할 때, `HasStateAuthority` 가드를 제외하여 프록시 클라이언트들도 서버가 부여한 `TargetLocalPos` 및 `TargetLocalRot`에 밀착하도록 수정해 들뜸이나 정렬 불일치를 차단했습니다.
+  * `IsValidCollision()` 에서 `Object.IsValid` 검사를 추가하여 널 참조 크래시를 완벽히 예방했습니다.
+
 ---
 **[작성일자: 2026-06-20]**  
 **[작성자: 수석 게임 클라이언트 개발자 윤승종]**
