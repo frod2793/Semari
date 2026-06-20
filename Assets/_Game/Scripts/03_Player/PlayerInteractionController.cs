@@ -85,6 +85,9 @@ namespace GW_Devpirot.Player
 
         public override void Spawned()
         {
+            // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
+            TryRecoverDependency();
+
             var bridge = GetComponentInParent<NetworkCharacterBridge>();
             if (bridge != null)
             {
@@ -460,6 +463,26 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 의존성 자가 복구 헬퍼 메서드
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 의존성 누락 시 VContainer LifetimeScope를 검색하여 수동 주입
+        /// </summary>
+        private void TryRecoverDependency()
+        {
+            if (NetworkManagerInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    scope.Container.Inject(this);
+                    Debug.Log($"[PlayerInteractionController] 수동 복구(Auto-Recovery)를 통해 NetworkManager 의존성을 확보했습니다.");
+                }
+            }
+        }
+
         private void TryThrowEmojiCard(NetworkInputData input)
         {
             if (m_inventory == null)
@@ -474,22 +497,66 @@ namespace GW_Devpirot.Player
                     m_inventory = GetComponentInChildren<PlayerInventory>();
                 }
             }
-            if (NetworkManagerInjected == null) return;
+
+            if (m_inventory == null)
+            {
+                Debug.LogWarning("[PlayerInteractionController] 인벤토리 컴포넌트(PlayerInventory)를 탐색하지 못해 투척을 중단합니다.");
+                return;
+            }
+
+            // 의존성 누락 시 수동 복구 시도
+            if (NetworkManagerInjected == null)
+            {
+                TryRecoverDependency();
+            }
+
+            if (NetworkManagerInjected == null)
+            {
+                Debug.LogWarning("[PlayerInteractionController] NetworkManagerInjected가 NULL이라 투척을 진행할 수 없습니다.");
+                return;
+            }
 
             int selectedIndex = m_inventory.SelectedSlotIndex;
+            if (selectedIndex < 0 || selectedIndex >= m_inventory.Items.Length)
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 선택된 인벤토리 슬롯 인덱스가 범위를 벗어났습니다: Index={selectedIndex}");
+                return;
+            }
+
             InventoryItem item = m_inventory.Items[selectedIndex];
 
-            if (item.IsEmpty) return;
+            if (item.IsEmpty)
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 선택된 슬롯 {selectedIndex}이 비어있어 카드를 투척할 수 없습니다.");
+                return;
+            }
 
             ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(item.ItemID);
+            if (itemData == null)
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 데이터베이스에서 아이템 ID {item.ItemID} 정보를 찾지 못했습니다.");
+                return;
+            }
+
             if (itemData is EmojiCardData emojiCard)
             {
-                if (Runner.IsServer && emojiCard.ProjectilePrefab != null)
+                if (emojiCard.ProjectilePrefab == null)
                 {
+                    Debug.LogWarning($"[PlayerInteractionController] {emojiCard.ItemName}의 발사용 ProjectilePrefab이 누락되었습니다.");
+                    return;
+                }
+
+                if (Runner.IsServer)
+                {
+                    Debug.Log($"[PlayerInteractionController] 서버 권한으로 투사체 스폰을 기동합니다. Item={emojiCard.ItemName}");
                     SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
                     m_inventory.RPC_ConsumeItem(selectedIndex, 1);
                 }
                 m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+            }
+            else
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 선택된 아이템 {itemData.ItemName}이 이모지 카드 타입(EmojiCardData)이 아닙니다.");
             }
         }
 

@@ -64,6 +64,12 @@
 * **결과**: **총 19개 PlayMode 테스트 전체 100% 통과 (Passed)**
   * 추가된 두 테스트(`Test_06`, `Test_07`)와 기존 회귀 테스트들이 모두 정상적으로 동작함이 입증되었습니다.
 
+### E. EmojiProjectile 자가 오폭 방지 및 튕김 예외 방어 고도화
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * 충돌 감지된 객체의 `NetworkObject`를 탐색해 `InputAuthority`가 발사자 본인의 `InputAuthority`와 일치하는 자체 오폭(Self-Hit) 사례를 원천 차단했습니다.
+  * 태그 누락이나 프리팹 분할로 인해 발생 가능한 플레이어 캐릭터 충돌 오작동을 차단하기 위해, `NetworkCharacterBridge` 컴포넌트 유무 판정을 필터링 조건에 추가하였습니다.
+  * 충돌 필터링으로 차단된 오폭 현상을 실시간 콘솔로 파악할 수 있도록 클래스 접두사를 포함한 한국어 디버그 로그(`[EmojiProjectile]`)를 보강하였습니다.
+
 ---
 **[작성일자: 2026-06-20]**  
 **[작성자: 수석 게임 클라이언트 개발자 윤승종]**

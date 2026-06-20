@@ -3,6 +3,7 @@ using Fusion;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Network;
 using GW_Devpirot.Items;
+using GW_Devpirot.Player;
 using VContainer;
 using DecalCollider.Runtime;
 
@@ -254,11 +255,28 @@ namespace GW_Devpirot.Projectiles
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 플레이어 프리팹 분할에 따른 자식 오브젝트(Untagged) 오폭 방지를 위해 transform.root 검사로 보강
+        /// [수정 내용]: 자기 자신(InputAuthority 일치) 및 NetworkCharacterBridge 감지를 통한 플레이어 오폭 방지 보강
         /// </summary>
         private bool IsValidCollision(Collision c) 
         {
-            if (c.transform.root.CompareTag("Player")) 
+            if (c == null)
+            {
+                return false;
+            }
+
+            // [Fix]: 발사자 본인의 캐릭터 또는 본인 소유 NetworkObject와의 충돌을 원천 무시 (자가 오폭 방지)
+            if (Object != null)
+            {
+                NetworkObject targetNo = c.transform.GetComponentInParent<NetworkObject>();
+                if (targetNo != null && targetNo.InputAuthority == Object.InputAuthority)
+                {
+                    Debug.Log($"[EmojiProjectile] 발사자 본인({Object.InputAuthority})과의 자체 충돌을 무시합니다.");
+                    return false;
+                }
+            }
+
+            // [Fix]: 태그 또는 컴포넌트 분석을 통해 모든 플레이어 캐릭터(분할 프리팹 구조 포함)와의 충돌을 예외 처리
+            if (c.transform.root.CompareTag("Player") || c.transform.GetComponentInParent<NetworkCharacterBridge>() != null) 
             {
                 return false;
             }
