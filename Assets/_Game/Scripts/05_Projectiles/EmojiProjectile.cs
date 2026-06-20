@@ -83,6 +83,8 @@ namespace GW_Devpirot.Projectiles
             transform.rotation = Quaternion.identity; 
             m_isDecalGenerated = false;
 
+            Debug.Log($"[EmojiProjectile] 스폰 완료 - Id: {Object.Id}, ItemID: {CardItemID}, Authority: {Object.InputAuthority}, Stuck: {IsStuck}");
+
             if (m_flyingCollider != null) 
             {
                 m_flyingCollider.enabled = !IsStuck;
@@ -126,8 +128,30 @@ namespace GW_Devpirot.Projectiles
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (collision == null || !HasStateAuthority || IsStuck || !IsValidCollision(collision)) return;
-            if (CheckExceedsLimit()) { Runner.Despawn(Object); return; }
+            if (collision == null)
+            {
+                return;
+            }
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+            if (IsStuck)
+            {
+                return;
+            }
+
+            if (!IsValidCollision(collision))
+            {
+                Debug.Log($"[EmojiProjectile] 유효하지 않은 충돌 무시 - 상대: {collision.gameObject.name}, 레이어: {LayerMask.LayerToName(collision.gameObject.layer)}");
+                return;
+            }
+
+            if (CheckExceedsLimit())
+            {
+                Runner.Despawn(Object);
+                return;
+            }
 
             ContactPoint contact = collision.contacts[0];
             Vector3 normal = contact.normal;
@@ -247,6 +271,10 @@ namespace GW_Devpirot.Projectiles
 
         private bool CheckExceedsLimit() {
             int count = 0; foreach (var p in s_stuckProjectiles) if (p?.Object?.InputAuthority == Object.InputAuthority) count++;
+            if (count >= 12)
+            {
+                Debug.LogWarning($"[EmojiProjectile] 해당 플레이어({Object.InputAuthority})의 활성 데칼 부착 개수(12개) 한계에 도달하여 신규 투사체(ID={Object.Id})를 즉시 제거(Despawn)합니다.");
+            }
             return count >= 12;
         }
 

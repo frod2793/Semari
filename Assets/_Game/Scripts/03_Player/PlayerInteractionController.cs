@@ -434,7 +434,11 @@ namespace GW_Devpirot.Player
 
         private void HandleThrow(NetworkInputData data)
         {
-            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner)) return;
+            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
+            {
+                Debug.LogWarning($"[PlayerInteractionController] 투척 쿨다운이 경과하지 않아 투사체 입력을 스킵합니다.");
+                return;
+            }
 
             if (m_heldObjectId.IsValid)
             {
@@ -552,6 +556,10 @@ namespace GW_Devpirot.Player
                     SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
                     m_inventory.RPC_ConsumeItem(selectedIndex, 1);
                 }
+                else
+                {
+                    Debug.Log($"[PlayerInteractionController] 로컬 클라이언트의 투척 요청을 인지하여 서버에 위임합니다. Item={emojiCard.ItemName}");
+                }
                 m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
             }
             else
@@ -565,6 +573,8 @@ namespace GW_Devpirot.Player
             Vector3 spawnPos = transform.position + (transform.rotation * m_emojiSpawnOffset);
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
+
+            Debug.Log($"[PlayerInteractionController] Runner.Spawn 스폰 호출 기동 - Pos: {spawnPos}, Dir: {throwDir}, Owner: {Object.InputAuthority}");
 
             Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
             {
@@ -581,6 +591,11 @@ namespace GW_Devpirot.Player
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(card.ID, throwDir, recoveryCount, m_throwForce, m_throwUpwardForce);
+                    Debug.Log($"[PlayerInteractionController] 스폰된 투사체({obj.Id}) 초기화 처리 완료.");
+                }
+                else
+                {
+                    Debug.LogWarning($"[PlayerInteractionController] 스폰된 프리팹에서 EmojiProjectile 컴포넌트를 찾지 못해 초기화에 실패했습니다.");
                 }
             });
         }

@@ -70,6 +70,16 @@
   * 태그 누락이나 프리팹 분할로 인해 발생 가능한 플레이어 캐릭터 충돌 오작동을 차단하기 위해, `NetworkCharacterBridge` 컴포넌트 유무 판정을 필터링 조건에 추가하였습니다.
   * 충돌 필터링으로 차단된 오폭 현상을 실시간 콘솔로 파악할 수 있도록 클래스 접두사를 포함한 한국어 디버그 로그(`[EmojiProjectile]`)를 보강하였습니다.
 
+### F. 투사체 라이프사이클 전 영역 한국어 진단 로그 상세화
+* **[PlayerInteractionController.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/PlayerInteractionController.cs)**:
+  * 로컬 투척 쿨다운 미경과 상황 경고 로그 추가.
+  * 로컬 클라이언트에서 투척을 인지해 서버로 입력을 위임할 때의 교차 진단 로그 추가.
+  * 서버에서 스폰을 기동할 때의 기동 로그 및 스폰 델리게이트 내부 초기화 성공/실패 경고 추가.
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * 스폰 즉시 ID, ItemID, Authority, Stuck 여부를 추적 로그로 명시.
+  * 충돌 판정 시 `IsValidCollision` 조건 불충족으로 물리 스냅 처리를 생략하고 관통할 때, 충돌 대상의 이름과 레이어명을 명시해 필터링을 역추적할 수 있게 고도화.
+  * 최대 활성 데칼 수(12개) 초과 시 서버 단에서 즉시 데스폰됨을 경고 로그로 명시.
+
 ---
 **[작성일자: 2026-06-20]**  
 **[작성자: 수석 게임 클라이언트 개발자 윤승종]**
