@@ -295,9 +295,8 @@ namespace GW_Devpirot.Projectiles
         private bool CheckExceedsLimit() 
         {
             int count = 0; 
-            for (int i = 0; i < s_stuckProjectiles.Count; i++) 
+            foreach (var p in s_stuckProjectiles)
             {
-                var p = s_stuckProjectiles[i];
                 if (p != null && p.Object != null && p.Object.InputAuthority == Object.InputAuthority) 
                 {
                     count++;

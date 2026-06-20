@@ -36,6 +36,7 @@ namespace GW_Devpirot.Tests
             var nmGo = new GameObject("NetworkManager");
             nmGo.transform.SetParent(m_env.transform);
             m_networkManager = nmGo.AddComponent<NetworkManager>();
+            m_networkManager.IsTestMode = true; // [New]: 테스트 모드 명시
             
             builder.RegisterInstance(m_sessionService);
             builder.RegisterComponent(m_networkManager);

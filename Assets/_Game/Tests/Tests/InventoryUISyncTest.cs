@@ -42,6 +42,7 @@ namespace GW_Devpirot.Tests
             var managerGo = new GameObject("NetworkManager_Test");
             managerGo.transform.SetParent(m_env.transform);
             m_networkManager = managerGo.AddComponent<NetworkManager>();
+            m_networkManager.IsTestMode = true; // [New]: 테스트 모드 명시
             
             // 데이터베이스 로드 (에디터 전용)
             var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Prefabs/ItemDatabase.asset");

@@ -39,6 +39,7 @@ namespace GW_Devpirot.Tests
             var nmGO = new GameObject("NetworkManager");
             nmGO.transform.SetParent(m_env.transform);
             m_networkManager = nmGO.AddComponent<NetworkManager>();
+            m_networkManager.IsTestMode = true; // [New]: 테스트 모드 지정
             
             var builder = new ContainerBuilder();
             builder.RegisterInstance(new SessionContextService()); // 세션 서비스 추가
@@ -279,16 +280,16 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
-        /// [시나리오]: 데칼 아이템 획득 -> 장착 -> 투척 -> 벽면 스냅/부착(Stuck) 및 인벤토리 소모에 이르는 인게임 핵심 흐름을 정밀 검증합니다.
+        /// [시나리오]: 월드에 스폰된 이모지 데칼 카드 아이템을 획득(RPC_Collect)하면, 인벤토리의 빈 슬롯에 정상 등록되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 데칼 아이템 획득, 투척, 벽 부착, 인벤토리 차감까지의 연속적 라이프사이클을 검증하는 PlayMode 테스트 구현
+        /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (1단계: 획득) 구현
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_DecalItem_Pickup_Throw_And_Stick_Success() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_01_DecalItem_Pickup_Success() => UniTask.ToCoroutine(async () =>
         {
-            // 1. Arrange - 환경 및 컴포넌트 유효성 확인
+            // [Arrange]
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
             NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 누락되었습니다.");
 
@@ -305,22 +306,12 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
 
-            // 2. 물리 벽 오브젝트 배치 (거대한 크기로 배치하고 모든 충돌 대상 레이어를 포괄하도록 설정)
-            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            wall.name = "TestWall_Environment";
-            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 2.5f + Vector3.up * 1.5f;
-            wall.transform.localScale = new Vector3(4f, 4f, 4f);
-            wall.layer = 0; // Default
-            
-            // 물리 반영을 위해 트랜스폼 동기화
-            Physics.SyncTransforms();
-
-            // 3. 데칼 아이템 탐색 및 스폰
+            // 이모지 카드 데이터 추출
+            EmojiCardData emojiCard = null;
             var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
             NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
 
-            EmojiCardData emojiCard = null;
             for (int i = 0; i < allItems.Count; i++)
             {
                 if (allItems[i] is EmojiCardData card && card.ProjectilePrefab != null)
@@ -330,22 +321,48 @@ namespace GW_Devpirot.Tests
                 }
             }
             NUnit.Framework.Assert.IsNotNull(emojiCard, "아이템 데이터베이스에서 유효한 데칼 EmojiCardData를 찾지 못했습니다.");
-            int targetItemId = emojiCard.ID;
 
-            // 4. 아이템 스폰 및 획득
+            // 월드 프리팹 스폰
             var pickupObj = m_runner.Spawn(emojiCard.WorldPrefab, playerObj.transform.position + Vector3.up * 0.5f, Quaternion.identity);
             var pickup = pickupObj != null ? pickupObj.GetComponent<ItemPickup>() : null;
             NUnit.Framework.Assert.IsNotNull(pickup, "스폰된 프리팹에 ItemPickup 컴포넌트가 없습니다.");
 
             pickup.NetworkManagerInjected = m_networkManager;
-            pickup.SetItemID(targetItemId);
+            pickup.SetItemID(emojiCard.ID);
             await UniTask.DelayFrame(2);
 
-            // [Act - 1] RPC_Collect 호출로 아이템 획득
+            // [Act] - RPC_Collect 호출로 아이템 획득
             pickup.RPC_Collect(m_runner.LocalPlayer);
-            await UniTask.Delay(500); // 획득 완료 대기
+            await UniTask.Delay(500); // 획득 대기
 
-            // 인벤토리에 들어왔는지 확인 및 슬롯 탐색
+            // [Assert] - 인벤토리 슬롯 존재 여부 확인 및 픽업 소멸 확인
+            bool found = false;
+            for (int i = 0; i < m_inventory.Items.Length; i++)
+            {
+                if (m_inventory.Items[i].ItemID == emojiCard.ID)
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            NUnit.Framework.Assert.IsTrue(found, $"인벤토리에서 획득한 이모지 ID {emojiCard.ID}를 찾을 수 있어야 합니다.");
+            NUnit.Framework.Assert.IsTrue(pickupObj == null || !pickupObj.IsValid, "수집된 아이템 월드 객체는 데스폰되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [시나리오]: 인벤토리에 이모지 카드가 들어있는 상태에서 슬롯을 선택(SelectedSlotIndex)하면 핫바 슬롯이 정상 변경되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (2단계: 핫바 선택) 구현
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_02_DecalItem_Hotbar_Selection() => UniTask.ToCoroutine(async () =>
+        {
+            // [Arrange]
+            int targetItemId = 200; // 가상 이모지 카드 ID
+            m_inventory.Internal_AddItem(targetItemId, 1);
             int assignedSlot = -1;
             for (int i = 0; i < m_inventory.Items.Length; i++)
             {
@@ -355,20 +372,145 @@ namespace GW_Devpirot.Tests
                     break;
                 }
             }
-            NUnit.Framework.Assert.AreNotEqual(-1, assignedSlot, "인벤토리에 데칼 카드가 추가되지 않았습니다.");
+            NUnit.Framework.Assert.AreNotEqual(-1, assignedSlot, "인벤토리에 이모지 아이템 등록을 실패했습니다.");
 
-            // [Act - 2] 획득한 카드 장착 (SelectedSlotIndex 지정)
+            // [Act] - 핫바 슬롯 선택
             m_inventory.SelectedSlotIndex = assignedSlot;
             await UniTask.DelayFrame(2);
 
-            // [Act - 3] 투척 실행
-            var controller = playerObj.GetComponentInChildren<PlayerInteractionController>();
-            NUnit.Framework.Assert.IsNotNull(controller, "플레이어 오브젝트에 PlayerInteractionController가 없습니다.");
+            // [Assert] - 슬롯 매치 확인
+            NUnit.Framework.Assert.AreEqual(assignedSlot, m_inventory.SelectedSlotIndex, "SelectedSlotIndex가 지정한 슬롯 인덱스로 올바르게 변경되어야 합니다.");
+        });
 
-            // 테스트 시 수동 의존성 주입
-            controller.NetworkManagerInjected = m_networkManager;
-            controller.InteractionViewModel = new InteractionViewModel();
-            // [Act - 3] 투사체 직접 스폰 및 물리 투척 실행 (리플렉션 입력 오차 방지)
+        /// <summary>
+        /// [시나리오]: 선택한 데칼 카드를 투척할 때, 슬롯에서 카드가 소모(차감)되고 월드에 EmojiProjectile 투사체가 생성되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (3단계: 투척 및 소모) 구현
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_03_DecalItem_Throw_ConsumesItemAndSpawns() => UniTask.ToCoroutine(async () =>
+        {
+            // [Arrange]
+            NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
+            NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 누락되었습니다.");
+
+            var dbField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(db, "ItemDatabase 에셋을 로드하지 못했습니다.");
+
+            if (dbField != null)
+            {
+                dbField.SetValue(m_networkManager, db);
+            }
+
+            var playerObj = m_inventory.GetComponentInParent<NetworkObject>();
+            NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
+
+            EmojiCardData emojiCard = null;
+            var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
+            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
+
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                if (allItems[i] is EmojiCardData card && card.ProjectilePrefab != null)
+                {
+                    emojiCard = card;
+                    break;
+                }
+            }
+            NUnit.Framework.Assert.IsNotNull(emojiCard, "아이템 데이터베이스에서 유효한 데칼 EmojiCardData를 찾지 못했습니다.");
+
+            // 인벤토리에 수동 추가 및 핫바 지정
+            m_inventory.Internal_AddItem(emojiCard.ID, 1);
+            int assignedSlot = -1;
+            for (int i = 0; i < m_inventory.Items.Length; i++)
+            {
+                if (m_inventory.Items[i].ItemID == emojiCard.ID)
+                {
+                    assignedSlot = i;
+                    break;
+                }
+            }
+            NUnit.Framework.Assert.AreNotEqual(-1, assignedSlot, "인벤토리 추가에 실패했습니다.");
+            m_inventory.SelectedSlotIndex = assignedSlot;
+            await UniTask.DelayFrame(2);
+
+            // [Act] - 투사체 스폰 및 슬롯 아이템 소모(RPC_ConsumeItem) 시뮬레이션
+            Vector3 throwDir = playerObj.transform.forward;
+            Vector3 spawnPos = playerObj.transform.position + playerObj.transform.forward * 0.5f + Vector3.up * 1.5f;
+
+            EmojiProjectile thrownProj = null;
+            m_runner.Spawn(emojiCard.ProjectilePrefab, spawnPos, Quaternion.identity, m_runner.LocalPlayer, (runner, obj) => 
+            {
+                if (obj.TryGetComponent(out EmojiProjectile projectile))
+                {
+                    projectile.Initialize(emojiCard.ID, throwDir, 0, 25.0f, 2.0f);
+                    projectile.NetworkManagerInjected = m_networkManager;
+                    thrownProj = projectile;
+                }
+            });
+
+            m_inventory.RPC_ConsumeItem(assignedSlot, 1);
+            await UniTask.DelayFrame(2);
+
+            // [Assert] - 월드 내 투사체 유효 여부 및 인벤토리 소모 확인
+            NUnit.Framework.Assert.IsNotNull(thrownProj, "EmojiProjectile 투사체 스폰에 실패했습니다.");
+            NUnit.Framework.Assert.IsTrue(m_inventory.Items[assignedSlot].IsEmpty, "투척 이후에는 인벤토리 슬롯에서 카드가 소모되어 비어있어야 합니다.");
+        });
+
+        /// <summary>
+        /// [시나리오]: 생성된 EmojiProjectile이 전방의 벽면과 물리 충돌했을 때 정상적으로 IsStuck 상태가 활성화되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (4단계: 벽면 물리 스냅) 구현
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_04_DecalItem_Stick_To_Wall_Physics() => UniTask.ToCoroutine(async () =>
+        {
+            // [Arrange]
+            NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
+            NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 누락되었습니다.");
+
+            var dbField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(db, "ItemDatabase 에셋을 로드하지 못했습니다.");
+
+            if (dbField != null)
+            {
+                dbField.SetValue(m_networkManager, db);
+            }
+
+            var playerObj = m_inventory.GetComponentInParent<NetworkObject>();
+            NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
+
+            EmojiCardData emojiCard = null;
+            var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
+            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
+
+            for (int i = 0; i < allItems.Count; i++)
+            {
+                if (allItems[i] is EmojiCardData card && card.ProjectilePrefab != null)
+                {
+                    emojiCard = card;
+                    break;
+                }
+            }
+
+            // 물리 벽 오브젝트 배치
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "TestWall_Environment";
+            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 2.5f + Vector3.up * 1.5f;
+            wall.transform.localScale = new Vector3(4f, 4f, 4f);
+            wall.layer = 0; // Default
+            Physics.SyncTransforms();
+
             Vector3 throwDir = playerObj.transform.forward;
             Vector3 spawnPos = playerObj.transform.position + playerObj.transform.forward * 0.5f + Vector3.up * 1.5f;
 
@@ -385,9 +527,6 @@ namespace GW_Devpirot.Tests
 
             NUnit.Framework.Assert.IsNotNull(thrownProj, "EmojiProjectile 스폰에 실패했습니다.");
 
-            // 인벤토리 카드 차감 시뮬레이션
-            m_inventory.RPC_ConsumeItem(assignedSlot, 1);
-
             // [Act - 4] 투사체 스폰 및 벽 충돌 후 Stuck 상태 관측을 위해 대기
             // 유니티 플레이모드 테스트에서 물리 엔진이 확정적으로 구동되도록 프레임 양보 및 물리 강제 시뮬레이션 적용
             for (int i = 0; i < 90; i++)
@@ -403,9 +542,6 @@ namespace GW_Devpirot.Tests
             NetworkBool isStuckNetBool = (NetworkBool)isStuckProp.GetValue(thrownProj);
             bool isStuckValue = isStuckNetBool;
             NUnit.Framework.Assert.IsTrue(isStuckValue, "투사체가 벽과 부딪혀 Stuck(고정) 상태에 진입해야 합니다.");
-
-            // 인벤토리 소모 최종 확인
-            NUnit.Framework.Assert.IsTrue(m_inventory.Items[assignedSlot].IsEmpty, "투척 이후에는 인벤토리 슬롯에서 카드가 소모되어야 합니다.");
 
             // 5. CleanUp
             if (wall != null)

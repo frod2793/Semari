@@ -139,7 +139,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
   m_enableClientAuthority: 1
-  m_cameraRoot: {fileID: 8333479356781133658}
+  m_cameraRoot: {fileID: 6026452876132127898}
   m_cameraYOffset: 1.2
   m_headBone: {fileID: 8333479356781133658}
   m_shrinkHeadLocal: 1
@@ -405,6 +405,14 @@ PrefabInstance:
       propertyPath: m_Controller
       value: 
       objectReference: {fileID: 9100000, guid: d9cdeac4a6ebcf34dba3476340494473, type: 2}
+    - target: {fileID: 3711081130654487226, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.408
+      objectReference: {fileID: 0}
+    - target: {fileID: 3711081130654487226, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.318
+      objectReference: {fileID: 0}
     - target: {fileID: 5784911851671085600, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -460,6 +468,11 @@ PrefabInstance:
 --- !u!4 &673067350099084876 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3659607457698770300, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+  m_PrefabInstance: {fileID: 4296080722198833968}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6026452876132127898 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7511155706128252842, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
   m_PrefabInstance: {fileID: 4296080722198833968}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &6728427474390061378 stripped

@@ -18,7 +18,22 @@
 * **문제점**: 1인칭 시점에서 시선을 수직 아래로 숙일 때(Pitch 각도가 아래로 향할 때) 카메라가 캐릭터의 목 뼈 영역 안으로 깊이 파고들어 내부 메쉬가 잘리며 속이 뚫려 보이는(Clipping) 결함이 있었습니다.
 * **해결**: [LocalCameraController.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/Logic/LocalCameraController.cs)를 수정하여, 고개를 아래로 숙일 때 카메라가 단순 제자리 회전을 하는 것이 아닌 실제 인간의 목 뼈를 회전축으로 움직일 때 그리는 원호(Arc) 궤적 공식($\Delta Z = \sin\theta \cdot L \cdot 1.8$, $\Delta Y = -(1-\cos\theta) \cdot L \cdot 1.2$)을 도입했습니다. 이로 인해 카메라가 전방 및 하방으로 자연스럽게 오프셋 이동하여 목구멍 단면을 절대 침범하지 않고, 자신의 가슴, 앞 배, 발끝을 시각적으로 자연스럽게 내려다볼 수 있도록 1인칭 카메라 연출을 극적으로 고도화했습니다.
 * **최적화**: 시뮬레이션 매개변수를 인스펙터에 무분별하게 노출시키지 않고 최적의 기하 상수로 캡슐화하여 튜닝 오작동을 차단했습니다.
-* **형상 관리**: 수정한 C# 코드와 히스토리 문서를 한국어 커밋 규칙(`[Feat]/[Fix]`)을 적용하여 Git에 최종 반영할 예정입니다.
+* **형상 관리**: 수정한 C# 코드와 히스토리 문서를 한국어 커밋 규칙(`[Feat]`)을 적용하여 Git에 커밋 완료하였습니다. (커밋 ID: `4230faa`)
+
+### 4. 프로젝트 코딩 표준 일괄 교정 및 테스트 러너 Setup 안정성 통합 업데이트
+* **배경**: `coding_standard_compliance_report.md` 검수 결과 검출된 코딩 표준 위반 코드와 PlayMode 테스트 구동 중 `SetUp`/`TearDown` 단계에서 발생하던 널 참조 예외 및 씬 파괴 결함을 연동하여 일괄 교정하였습니다.
+* **상세 작업 내역**:
+  * **Unity Safety 및 널 안정성 강화**:
+    * `EmojiProjectile.cs` 내 유니티 Object에 대고 사용한 `?.` Fake Null 연산자를 `for` 루프 및 `p != null` 명시적 널 가드로 교정해 런타임 안정성을 확보했습니다.
+    * `NetworkManager.cs` 내 `OnPlayerJoined` 콜백 발생 시 미초기화 상태의 `m_playerInfoPrefab` 구조체 접근으로 인한 `NullReferenceException`을 `m_playerInfoPrefab != default` 비교 구문을 통해 해결했습니다.
+  * **테스트 격리 및 씬 전환 안정화**:
+    * `NetworkManager.cs`에 단위 테스트 감지용 `IsTestMode` 속성을 도입하고, `SetUp` 시점에 `IsTestMode = true`를 세팅하여 `TearDown` 시 로비로 씬 강제 리로드가 유발되어 테스트 실행 환경 씬이 파괴되는 결함을 방지했습니다.
+  * **using 최적화 및 명명 규칙 수식**:
+    * `RootLifetimeScope.cs` 및 `NetworkManager.cs`에서 최상단 using 지시문으로 축소 가능한 중복 네임스페이스 경로(`UnityEngine.Debug`, `UnityEngine.Random` 등)를 일괄 제거했습니다.
+    * `PauseMenuView.cs` 및 `InGameUIView.cs` 내 UI 버튼 바인딩용 OnClick 이벤트 핸들러 명칭에 `func_` 접두사를 일괄 부여하여 에디터 직관성을 향상했습니다.
+  * **이모지 데칼 수명주기 4단계 정교화**:
+    * 기존의 통합 데칼 기믹 테스트를 **1단계: 획득, 2단계: 핫바 선택, 3단계: 투척 및 소모, 4단계: 벽면 물리 스냅**의 4가지 세밀한 단위 테스트로 쪼개어 단계별 회귀 검증의 완성도를 다졌습니다.
+* **형상 관리**: 리팩토링 및 테스트 러너 널 안전성 강화를 병합하여 단일 통합 커밋으로 Git에 반영 예정입니다. (커밋 메시지 제안: `[Fix] 테스트 러너 Setup 널 예외 해결 및 코딩 표준 일괄 정합성 교정 통합본`)
 
 ---
 

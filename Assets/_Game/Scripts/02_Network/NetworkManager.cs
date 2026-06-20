@@ -9,6 +9,7 @@ using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using VContainer;
 using VContainer.Unity;
+using Random = UnityEngine.Random;
 
 namespace GW_Devpirot.Network
 {
@@ -104,6 +105,11 @@ namespace GW_Devpirot.Network
         /// [설명]: 로컬 플레이어의 입력 핸들러 참조입니다.
         /// </summary>
         public PlayerInputHandler LocalInput { get; set; }
+
+        /// <summary>
+        /// [설명]: 단위 테스트 실행 환경인지를 확인하는 플래그입니다. true인 경우 씬 전환 등 환경 조작이 제한됩니다.
+        /// </summary>
+        public bool IsTestMode { get; set; } = false;
         #endregion
 
         #region 공개 API
@@ -343,7 +349,7 @@ namespace GW_Devpirot.Network
                 OnJoinedSessionEvent?.Invoke();
             }
 
-            if (runner.IsServer && m_playerInfoPrefab.IsValid)
+            if (runner.IsServer && m_playerInfoPrefab != default && m_playerInfoPrefab.IsValid)
             {
                 if (!m_spawnedPlayerInfos.ContainsKey(player))
                 {
@@ -396,7 +402,7 @@ namespace GW_Devpirot.Network
             LocalInput = null;
 
             // [Fix]: 2. 비정상 종료 또는 수동 종료 시 로비/타이틀로 자동 복구
-            if (Application.isPlaying)
+            if (Application.isPlaying && !IsTestMode)
             {
                 // [Fix]: 이미 로비 씬에 있는 상태(방 생성/세션 전환 중의 기존 러너 종료)에서는 씬을 강제 리로드하지 않습니다. 
                 // 로비 내 UI 복구는 LobbyViewModel의 HandleShutdown이 처리합니다.
@@ -447,7 +453,8 @@ namespace GW_Devpirot.Network
 
         public void OnSceneLoadDone(NetworkRunner runner)
         {
-            Debug.Log($"[NetworkManager] 씬 로드 완료: {SceneManager.GetActiveScene().name}");
+            string sceneName = SceneManager.GetActiveScene().name ?? "Unknown";
+            Debug.Log($"[NetworkManager] 씬 로드 완료: {sceneName}");
             OnSceneLoadDoneEvent?.Invoke(runner);
         }
 

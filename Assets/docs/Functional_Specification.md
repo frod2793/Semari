@@ -34,12 +34,19 @@
     *   `NetworkCharacterBridge`는 물리 프레임워크와 네트워크 입력을 동기화하고 연동하는 브릿지 역할을 담당합니다.
     *   `SimpleNetworkPlayerController`는 클라이언트의 로컬 입력을 받아 서버 권한으로 이동 연산을 처리하며, 클라이언트 사이드 예측(Client-Side Prediction)을 수행하여 부드러운 움직임을 제공합니다.
 
-### 2.2. 입력 수집 핸들러 (`PlayerInputHandler`)
+### 2.2. 로컬 카메라 및 목 관절 역학 (`LocalCameraController`, `PlayerCameraLogic`)
+*   **기능**: 1인칭 카메라의 회전과 위치를 제어하며, 사실적인 목 관절 기하학을 적용하여 시각적 클리핑을 방지합니다.
+*   **특징**:
+    *   `LocalCameraController`는 플레이어 입력 시선각(`ViewPitch`, `ViewYaw`)에 맞춰 메인 카메라를 캐릭터 루트에 동기화합니다.
+    *   **목 관절 역학(Neck Kinematics)**: 고개를 수직 아래로 숙일 때 카메라가 제자리 회전을 하여 목 뼈 안으로 파고드는 문제를 해결하고자, 목뼈를 피벗으로 회전하는 원호(Arc) 궤적 공식($\Delta Z = \sin\theta \cdot L \cdot 1.8$, $\Delta Y = -(1-\cos\theta) \cdot L \cdot 1.2$)을 도입했습니다.
+    *   이로 인해 아래를 볼수록 카메라가 앞으로 밀려나며 하강하여, 목구멍 내부가 노출되는 클리핑 현상을 완전히 해결하고 자신의 가슴, 앞 배, 발끝을 사실적으로 내려다볼 수 있게 합니다.
+
+### 2.3. 입력 수집 핸들러 (`PlayerInputHandler`)
 *   **기능**: 로컬 디바이스(키보드, 마우스)로부터 발생하는 입력을 실시간 캡처하여 Fusion의 `NetworkInputData` 구조체로 매핑합니다.
 *   **특징**:
     *   로컬 권한 소유 여부(`Object.HasInputAuthority`)를 확인하여, 로컬 캐릭터일 때만 입력 장치를 수집 및 대입합니다.
 
-### 2.3. 플레이어 장비 및 연출 (`PlayerEquipment`, `AnimatorIKProxy`, `PlayerNameDisplay`)
+### 2.4. 플레이어 장비 및 연출 (`PlayerEquipment`, `AnimatorIKProxy`, `PlayerNameDisplay`)
 *   **기능**: 플레이어가 장착한 장비 비주얼 처리, 3인칭 시점의 머리 및 시선 IK 보정, 그리고 머리 위의 동적 이름표를 표시합니다.
 *   **특징**:
     *   `PlayerNameDisplay`는 `NetworkPlayerInfo`에 저장된 동기화된 닉네임을 수신하여 TMPro 텍스트 컴포넌트에 단방향 바인딩 형태로 렌더링합니다.
@@ -49,10 +56,11 @@
 ## 3. 상호작용 시스템 (Interaction System)
 
 ### 3.1. 상호작용 컨트롤러 (`PlayerInteractionController`)
-*   **기능**: 플레이어 정면의 레이캐스트 연산을 통해 상호작용이 가능한 사물(`InteractableProp`)을 상시 탐색합니다.
+*   **기능**: 플레이어 정면의 레이캐스트 연산을 통해 상호작용이 가능한 사물을 탐색하고, 아이템 투척/투사체 발사를 통제합니다.
 *   **특징**:
     *   상호작용 프롬프트 탐색 시, 주입받은 `InteractionViewModel`을 통해 화면 텍스트 정보(`Show(promptText)`)를 갱신하고 패널 가시성을 트리거합니다.
-    *   상호작용 키(F키 등) 입력 시, 대상 사물의 RPC 메서드를 간접 호출하여 서버 권한으로 동기화된 상호작용 로직을 실행시킵니다.
+    *   상호작용 키 입력 시, 대상 사물의 RPC 메서드를 간접 호출하여 서버 권한으로 동기화된 상호작용 로직을 실행시킵니다.
+    *   **투사체 궤적 정합성**: 이모지 카드 투사체 발사 시(`SpawnEmojiProjectile`), 캐릭터 월드 전방이 아닌 카메라 눈높이 원점(`GetInteractionOrigin()`)과 조준 회전(`lookRotation`)을 기준으로 전방 스폰 위치와 물리적 궤적을 연산하여, 플레이어가 바라보는 화면 정중앙 조준점으로 카드 투사체가 정확하고 부드럽게 발사되도록 교정되었습니다.
 
 ### 3.2. 상호작용 오브젝트 (`InteractableProp`)
 *   **기능**: 문, 상자, 버튼, 장치 등 씬 내에 배치된 다양한 상호작용 사물의 개폐 상태 및 작동 기믹을 관리합니다.
@@ -102,3 +110,21 @@
 
 ### 6.2. 부트스트랩 및 진입점 (`DevelopmentBootstrap`)
 *   **기능**: 타이틀 씬을 거치지 않고 특정 테스트 씬이나 인게임 씬에서 바로 유니티 재생(Play) 버튼을 눌렀을 때, 필요한 필수 글로벌 매니저(`RootLifetimeScope`, `NetworkManager` 등)가 존재하지 않는 경우 자동으로 폴백 생성 및 의존성 환경을 구축해 주는 개발자용 Bootstrap 클래스입니다.
+
+---
+
+## 7. 시스템 검증 및 회귀 테스트 (System Verification & Regression Testing)
+
+### 7.1. 테스트 러너 개요
+*   **검증 원칙**: 본 프로젝트는 멀티플레이어 환경에서의 로직 안정성과 데이터 무결성을 보장하기 위해 Unity Test Runner 및 NUnit 프레임워크 기반의 회귀 테스트 체계를 기동합니다.
+*   **테스트 대상**: 의존성 주입(VContainer) 바인딩 정합성, 네트워크 닉네임 동기화, 인벤토리 정밀 분배/소모, 그리고 데칼 투사체의 물리 충돌 스냅 기능.
+
+### 7.2. 주요 테스트 제품군 및 시나리오
+*   **세션/닉네임 동기화 검증 (`NetworkManagerNicknameSyncTest`)**:
+    *   로컬 플레이어가 닉네임을 설정하거나 세션 데이터 갱신 시 `NetworkManager`와 `SessionContextService` 간의 양방향 동기화 및 널참조 방지 상태를 검증합니다.
+*   **인벤토리 수명주기 단계별 정밀 검증 (`InventoryLogicPrecisionTest`):**
+    *   **1단계 (획득)**: 월드 공간의 이모지 데칼 카드 아이템 수집(`RPC_Collect`) 시 인벤토리 자동 삽입 정합성 확인.
+    *   **2단계 (선택)**: 핫바 슬롯 인덱스(`SelectedSlotIndex`) 조작 시 바인딩 정합성 확인.
+    *   **3단계 (투척/소모)**: 이모지 투척 시 슬롯 내 카드 개수 차감(`RPC_ConsumeItem`) 및 `EmojiProjectile` 스폰 확인.
+    *   **4단계 (물리 스냅)**: 투척된 카드 투사체가 벽면에 도달 시 물리 쿼리를 거쳐 `IsStuck` 상태로 전환되는 정밀 기믹 검증.
+
