@@ -34,11 +34,11 @@ namespace GW_Devpirot
             if (m_networkManager != null)
             {
                 builder.RegisterComponent(m_networkManager).AsSelf().AsImplementedInterfaces();
-                UnityEngine.Debug.Log($"[RootLifetimeScope] NetworkManager 전역 등록 성공: {m_networkManager.name}");
+                Debug.Log($"[RootLifetimeScope] NetworkManager 전역 등록 성공: {m_networkManager.name}");
             }
             else
             {
-                UnityEngine.Debug.LogWarning("[RootLifetimeScope] NetworkManager가 할당되지 않았습니다. 인스펙터 확인이 필요합니다.");
+                Debug.LogWarning("[RootLifetimeScope] NetworkManager가 할당되지 않았습니다. 인스펙터 확인이 필요합니다.");
             }
         }
         #endregion

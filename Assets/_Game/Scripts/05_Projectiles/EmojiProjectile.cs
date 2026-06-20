@@ -292,8 +292,18 @@ namespace GW_Devpirot.Projectiles
             if (m_decalSpriteRenderer != null) m_decalSpriteRenderer.enabled = false;
         }
 
-        private bool CheckExceedsLimit() {
-            int count = 0; foreach (var p in s_stuckProjectiles) if (p?.Object?.InputAuthority == Object.InputAuthority) count++;
+        private bool CheckExceedsLimit() 
+        {
+            int count = 0; 
+            for (int i = 0; i < s_stuckProjectiles.Count; i++) 
+            {
+                var p = s_stuckProjectiles[i];
+                if (p != null && p.Object != null && p.Object.InputAuthority == Object.InputAuthority) 
+                {
+                    count++;
+                }
+            }
+
             if (count >= 12)
             {
                 Debug.LogWarning($"[EmojiProjectile] 해당 플레이어({Object.InputAuthority})의 활성 데칼 부착 개수(12개) 한계에 도달하여 신규 투사체(ID={Object.Id})를 즉시 제거(Despawn)합니다.");

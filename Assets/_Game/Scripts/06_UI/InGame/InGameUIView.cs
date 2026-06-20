@@ -97,12 +97,12 @@ namespace GW_Devpirot.UI
         {
             if (m_togglePauseButton != null)
             {
-                m_togglePauseButton.onClick.AddListener(OnTogglePauseClicked);
+                m_togglePauseButton.onClick.AddListener(func_OnTogglePauseClicked);
             }
                 
             if (m_settingsButton != null)
             {
-                m_settingsButton.onClick.AddListener(OnSettingsClicked);
+                m_settingsButton.onClick.AddListener(func_OnSettingsClicked);
             }
         }
 
@@ -119,7 +119,7 @@ namespace GW_Devpirot.UI
                 bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
                 if (!isSettingsOpen)
                 {
-                    OnTogglePauseClicked();
+                    func_OnTogglePauseClicked();
                 }
             }
         }
@@ -135,12 +135,12 @@ namespace GW_Devpirot.UI
         {
             if (m_togglePauseButton != null)
             {
-                m_togglePauseButton.onClick.RemoveListener(OnTogglePauseClicked);
+                m_togglePauseButton.onClick.RemoveListener(func_OnTogglePauseClicked);
             }
                 
             if (m_settingsButton != null)
             {
-                m_settingsButton.onClick.RemoveListener(OnSettingsClicked);
+                m_settingsButton.onClick.RemoveListener(func_OnSettingsClicked);
             }
         }
         #endregion
@@ -151,13 +151,13 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 중괄호 생략 복구
+        /// [수정 내용]: 명명 표준(func_ 접두사)에 맞게 변경
         /// </summary>
-        private void OnTogglePauseClicked()
+        public void func_OnTogglePauseClicked()
         {
             if (m_pauseMenuView != null)
             {
-                m_pauseMenuView.ToggleMenu();
+                m_pauseMenuView.func_ToggleMenu();
             }
         }
 
@@ -166,9 +166,9 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 중괄호 생략 복구
+        /// [수정 내용]: 명명 표준(func_ 접두사)에 맞게 변경
         /// </summary>
-        private void OnSettingsClicked()
+        public void func_OnSettingsClicked()
         {
             if (m_settingsView != null)
             {

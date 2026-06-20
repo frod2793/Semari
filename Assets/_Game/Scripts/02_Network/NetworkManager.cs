@@ -134,7 +134,7 @@ namespace GW_Devpirot.Network
         {
             // [Fix]: 중복 인스턴스 관리 및 DontDestroyOnLoad는 RootLifetimeScope(VContainer)에서 담당하므로 제거합니다.
             // NetworkManager는 이제 자신의 생명주기를 직접 제어하지 않는 순수 MonoBehaviour로 동작합니다.
-            LocalNickname = $"Guest_{UnityEngine.Random.Range(1000, 9999)}";
+            LocalNickname = $"Guest_{Random.Range(1000, 9999)}";
             Debug.Log($"[NetworkManager] NetworkManager Awake 완료. (InstanceId: {gameObject.GetInstanceID()})");
         }
         #endregion
@@ -207,12 +207,12 @@ namespace GW_Devpirot.Network
             if (m_sessions.Count == 0)
             {
                 Debug.Log("[NetworkManager] 참가할 세션이 없습니다. 새 세션을 생성합니다.");
-                string randomRoomName = $"RandomRoom_{UnityEngine.Random.Range(1000, 9999)}";
+                string randomRoomName = $"RandomRoom_{Random.Range(1000, 9999)}";
                 StartGameAsync(GameMode.Host, randomRoomName).Forget();
                 return;
             }
 
-            var randomSession = m_sessions[UnityEngine.Random.Range(0, m_sessions.Count)];
+            var randomSession = m_sessions[Random.Range(0, m_sessions.Count)];
             Debug.Log($"[NetworkManager] 랜덤 세션 참가: {randomSession.Name}");
 
             await StartGameAsync(GameMode.Client, randomSession.Name);
@@ -400,10 +400,10 @@ namespace GW_Devpirot.Network
             {
                 // [Fix]: 이미 로비 씬에 있는 상태(방 생성/세션 전환 중의 기존 러너 종료)에서는 씬을 강제 리로드하지 않습니다. 
                 // 로비 내 UI 복구는 LobbyViewModel의 HandleShutdown이 처리합니다.
-                if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != m_lobbySceneIndex)
+                if (SceneManager.GetActiveScene().buildIndex != m_lobbySceneIndex)
                 {
                     Debug.Log($"[NetworkManager] 인게임에서 초기 화면으로 복구를 시도합니다. (Target Scene Index: {m_lobbySceneIndex})");
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(m_lobbySceneIndex);
+                    SceneManager.LoadScene(m_lobbySceneIndex);
                 }
             }
 

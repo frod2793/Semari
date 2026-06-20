@@ -73,9 +73,9 @@ namespace GW_Devpirot.UI
                 OnPauseStateChanged(m_viewModel.IsPaused);
             }
 
-            if (m_resumeButton != null) m_resumeButton.onClick.AddListener(ToggleMenu);
-            if (m_settingsButton != null) m_settingsButton.onClick.AddListener(OnSettingsClicked);
-            if (m_quitButton != null) m_quitButton.onClick.AddListener(OnQuitClicked);
+            if (m_resumeButton != null) m_resumeButton.onClick.AddListener(func_ToggleMenu);
+            if (m_settingsButton != null) m_settingsButton.onClick.AddListener(func_OnSettingsClicked);
+            if (m_quitButton != null) m_quitButton.onClick.AddListener(func_OnQuitClicked);
         }
 
         protected override void UnbindEvents()
@@ -86,9 +86,9 @@ namespace GW_Devpirot.UI
                 m_viewModel.OnPlayerListUpdated -= RefreshPlayerList;
             }
 
-            if (m_resumeButton != null) m_resumeButton.onClick.RemoveListener(ToggleMenu);
-            if (m_settingsButton != null) m_settingsButton.onClick.RemoveListener(OnSettingsClicked);
-            if (m_quitButton != null) m_quitButton.onClick.RemoveListener(OnQuitClicked);
+            if (m_resumeButton != null) m_resumeButton.onClick.RemoveListener(func_ToggleMenu);
+            if (m_settingsButton != null) m_settingsButton.onClick.RemoveListener(func_OnSettingsClicked);
+            if (m_quitButton != null) m_quitButton.onClick.RemoveListener(func_OnQuitClicked);
         }
         #endregion
 
@@ -96,8 +96,11 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [기능]: 퍼즈 메뉴의 활성화 상태를 토글합니다.
         /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 명명 표준(func_ 접두사)에 맞게 변경
         /// </summary>
-        public void ToggleMenu()
+        public void func_ToggleMenu()
         {
             if (m_viewModel != null)
             {
@@ -121,7 +124,12 @@ namespace GW_Devpirot.UI
             }
         }
 
-        private void OnSettingsClicked()
+        /// <summary>
+        /// [기능]: 설정 버튼 클릭 시 설정 패널을 엽니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// </summary>
+        public void func_OnSettingsClicked()
         {
             if (m_settingsView != null)
             {
@@ -129,7 +137,12 @@ namespace GW_Devpirot.UI
             }
         }
 
-        private void OnQuitClicked()
+        /// <summary>
+        /// [기능]: 종료 버튼 클릭 시 게임 나가기를 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// </summary>
+        public void func_OnQuitClicked()
         {
             if (m_viewModel != null)
             {
