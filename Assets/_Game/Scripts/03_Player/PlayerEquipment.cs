@@ -49,7 +49,17 @@ namespace GW_Devpirot.Player
         private void Awake()
         {
             if (m_inventory == null)
-                m_inventory = GetComponent<PlayerInventory>();
+            {
+                var bridge = GetComponentInParent<NetworkCharacterBridge>();
+                if (bridge != null)
+                {
+                    m_inventory = bridge.GetComponentInChildren<PlayerInventory>();
+                }
+                else
+                {
+                    m_inventory = GetComponentInChildren<PlayerInventory>();
+                }
+            }
         }
 
         public override void Spawned()

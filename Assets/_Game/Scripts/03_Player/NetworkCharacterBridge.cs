@@ -29,6 +29,9 @@ namespace GW_Devpirot.Player
 
         [Tooltip("[설명]: IK 시선 처리를 위한 머리 본 참조입니다.")]
         [SerializeField] private Transform m_headBone;
+
+        [Tooltip("[설명]: 로컬 플레이어일 때 1인칭 시야 확보를 위해 머리 뼈 크기를 0으로 축소할지 여부입니다.")]
+        [SerializeField] private bool m_shrinkHeadLocal = true;
         #endregion
 
         #region 프로퍼티
@@ -111,7 +114,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void SetupLocalPlayer()
         {
-            var handler = GetComponent<PlayerInputHandler>();
+            var handler = GetComponentInChildren<PlayerInputHandler>();
             if (handler != null)
             {
                 // 1. NetworkManager에 로컬 입력 핸들러 등록
@@ -131,7 +134,7 @@ namespace GW_Devpirot.Player
                 handler.SetInitialRotation(0f, transform.eulerAngles.y);
             }
             
-            var playerInput = GetComponent<PlayerInput>();
+            var playerInput = GetComponentInChildren<PlayerInput>();
             if (playerInput != null)
             {
                 playerInput.enabled = true;
@@ -146,30 +149,40 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 머리 본 하위의 모든 렌더러의 렌더링 모드를 조정합니다.
-        /// [설명]: false 전달 시 ShadowsOnly 모드로 변경하여 카메라 시야를 최적화합니다.
-        /// '통 메쉬' 구조인 경우 본의 스케일을 0으로 조정하는 폴백을 사용합니다.
+        /// [기능]: 머리 본 하위의 모든 렌더러의 렌더링 모드를 조정하고 토글 옵션에 따라 본의 크기를 제어합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: m_shrinkHeadLocal 토글 연동 및 for 루프 GC 최적화 적용
         /// </summary>
         private void SetHeadVisibilityForLocal(bool visible)
         {
-            if (m_headBone == null) return;
-
-            // 1. 액세서리/분리된 메시 처리 (ShadowsOnly)
-            var renderers = m_headBone.GetComponentsInChildren<Renderer>(true);
-            foreach (var renderer in renderers)
+            if (m_headBone == null)
             {
-                renderer.shadowCastingMode = visible ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+                return;
             }
 
-            // 2. 통 메쉬용 폴백: 머리 본 자체의 스케일을 0으로 조정 (로컬 한정)
-            // [주의]: 통 메쉬는 렌더링 모드만으로 부분 삭제가 불가능하므로 이 방식이 필요합니다.
-            if (!visible)
+            // 1. 액세서리/분리된 메시 처리 (ShadowsOnly) - GC 최적화 루프
+            var renderers = m_headBone.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var renderer = renderers[i];
+                if (renderer != null)
+                {
+                    renderer.shadowCastingMode = visible ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+                }
+            }
+
+            // 2. 통 메쉬용 폴백: 인스펙터 옵션이 활성화된 경우에만 머리 본 자체의 스케일을 0으로 조정 (로컬 한정)
+            if (!visible && m_shrinkHeadLocal)
             {
                 m_headBone.localScale = Vector3.zero;
+                Debug.Log("[NetworkCharacterBridge] 로컬 1인칭 시야 확보를 위해 머리 본 스케일을 0으로 축소했습니다.");
             }
             else
             {
                 m_headBone.localScale = Vector3.one;
+                Debug.Log($"[NetworkCharacterBridge] 머리 본 스케일을 정상 크기(1.0)로 복원했습니다. (m_shrinkHeadLocal={m_shrinkHeadLocal})");
             }
         }
 
@@ -269,15 +282,50 @@ namespace GW_Devpirot.Player
             InitializeBridgeAsync().Forget();
         }
 
+        /// <summary>
+        /// [기능]: 비동기로 의존성 주입 완료를 대기하고 로컬 캐릭터 셋업을 제어합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: VContainer 대기 타임아웃 5초 확장 및 수동 주입 폴백 복구 로직 구현
+        /// </summary>
         private async UniTaskVoid InitializeBridgeAsync()
         {
-            // [Fix]: VContainer 주입이 완료될 때까지 최대 1초 대기 (씬 오브젝트 주입 타이밍 대응)
-            float timeout = 1.0f;
+            // [Fix]: VContainer 주입이 완료될 때까지 최대 5초 대기 (씬 오브젝트 주입 타이밍 대응)
+            float timeout = 5.0f;
             float elapsed = 0;
             while (NetworkManagerInjected == null && elapsed < timeout)
             {
+                // [Strict Null Check]: 대기 도중 오브젝트가 이미 소멸된 경우 즉각 탈출
+                if (this == null || gameObject == null)
+                {
+                    return;
+                }
+
                 await UniTask.Yield();
+                
+                if (this == null || gameObject == null)
+                {
+                    return;
+                }
+
                 elapsed += Time.deltaTime;
+            }
+
+            if (this == null || gameObject == null)
+            {
+                return;
+            }
+
+            // [Auto-Recovery]: 주입 대기 한계를 초과하여 누락된 경우, 씬 하이어라키에서 컨테이너를 직접 조회하여 수동 주입 시도
+            if (NetworkManagerInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    scope.Container.Inject(this);
+                    Debug.Log($"[NetworkCharacterBridge] VContainer 수동 복구를 통해 의존성을 성공적으로 주입받았습니다: {gameObject.name}");
+                }
             }
 
             if (NetworkManagerInjected == null)
@@ -302,7 +350,7 @@ namespace GW_Devpirot.Player
             if (HasInputAuthority)
             {
                 // [Fix]: 로컬 캐릭터임이 확정된 시점에만 입력 시스템을 활성화하여 멀티플레이 충돌을 방지합니다.
-                var handler = GetComponent<PlayerInputHandler>();
+                var handler = GetComponentInChildren<PlayerInputHandler>();
                 if (handler != null)
                 {
                     handler.EnableLocalInput();
@@ -466,9 +514,17 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 원격 캐릭터 컴포넌트 비활성화
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프리팹 분할로 이관된 PlayerInput 컴포넌트 탐색 및 파괴 지원
+        /// </summary>
         private void DisableRemoteComponents()
         {
-            if (TryGetComponent(out PlayerInput playerInput))
+            var playerInput = GetComponentInChildren<PlayerInput>();
+            if (playerInput != null)
             {
                 // [Fix]: 원격 플레이어에게서 PlayerInput 컴포넌트를 완전히 파괴하여 Control Scheme 에러를 원천 차단합니다.
                 Destroy(playerInput);

@@ -11,17 +11,25 @@ namespace GW_Devpirot.UI
     /// </summary>
     public class LoadingPanelView : MonoBehaviour
     {
-        #region UI 참조
+        #region UI 참조 (Inspector)
         [SerializeField] private GameObject m_rootPanel;
         [SerializeField] private TextMeshProUGUI m_loadingText;
         #endregion
 
-        #region 내부 변수
+        #region 내부 필드 (Private Fields)
         private LoadingPanelViewModel m_viewModel;
         private System.Threading.CancellationTokenSource m_animationCts;
         #endregion
 
-        #region 초기화 (DI)
+        #region 초기화 (Initialization)
+        /// <summary>
+        /// [기능]: VContainer를 통해 뷰모델 의존성을 주입하고 이벤트를 연결합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구 및 초기 세팅 보완
+        /// </summary>
+        /// <param name="viewModel">로딩 패널 뷰모델 객체</param>
         [Inject]
         public void Construct(LoadingPanelViewModel viewModel)
         {
@@ -33,9 +41,18 @@ namespace GW_Devpirot.UI
             }
             
             // 초기 상태는 숨김
-            if (m_rootPanel != null) m_rootPanel.SetActive(false);
+            if (m_rootPanel != null)
+            {
+                m_rootPanel.SetActive(false);
+            }
         }
 
+        /// <summary>
+        /// [기능]: 이벤트를 구독 해제하고 텍스트 애니메이션을 중지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         private void OnDestroy()
         {
             if (m_viewModel != null)
@@ -46,7 +63,15 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 이벤트 핸들링
+        #region 이벤트 핸들러 (Event Handlers)
+        /// <summary>
+        /// [기능]: 로딩 상태 업데이트 이벤트를 처리하여 패널 활성화 여부를 전환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        /// <param name="message">로딩 텍스트에 나타낼 메시지</param>
+        /// <param name="isActive">패널 활성화 상태 여부</param>
         private void HandleLoadingStateChanged(string message, bool isActive)
         {
             if (m_rootPanel != null)
@@ -65,7 +90,14 @@ namespace GW_Devpirot.UI
         }
         #endregion
 
-        #region 애니메이션 로직
+        #region 내부 로직 (Private Methods)
+        /// <summary>
+        /// [기능]: 텍스트 연출 애니메이션 태스크를 가동합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        /// <param name="baseText">기초 메시지 문자열</param>
         private void StartAnimation(string baseText)
         {
             StopAnimation();
@@ -73,6 +105,12 @@ namespace GW_Devpirot.UI
             AnimateTextAsync(baseText, m_animationCts.Token).Forget();
         }
 
+        /// <summary>
+        /// [기능]: 텍스트 연출 애니메이션 취소 토큰을 발행하여 비동기 루프를 중지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         private void StopAnimation()
         {
             if (m_animationCts != null)
@@ -83,6 +121,14 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 500ms 간격으로 메시지에 온점(.)을 추가하는 애니메이션 루프입니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        /// <param name="baseText">기준 텍스트</param>
+        /// <param name="token">취소 토큰</param>
         private async UniTaskVoid AnimateTextAsync(string baseText, System.Threading.CancellationToken token)
         {
             int dotCount = 0;

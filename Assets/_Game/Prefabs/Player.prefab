@@ -12,13 +12,8 @@ GameObject:
   - component: {fileID: 5794326875530709625}
   - component: {fileID: 6506524405771454374}
   - component: {fileID: 4950340073839656188}
-  - component: {fileID: 3914529464059069781}
   - component: {fileID: 7297148514234650017}
-  - component: {fileID: 6495626557239694138}
-  - component: {fileID: 8504775049877333056}
-  - component: {fileID: 1671928198094787895}
   - component: {fileID: 2753092495524325973}
-  - component: {fileID: 5509430203438964896}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -40,6 +35,10 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7770569775362459920}
+  - {fileID: 3426131437780717073}
+  - {fileID: 6487930149926128802}
+  - {fileID: 1511411151850061634}
+  - {fileID: 1517131422274735120}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!143 &5794326875530709625
@@ -116,34 +115,17 @@ MonoBehaviour:
   SortKey: 1885945093
   ObjectInterest: 1
   Flags: 262145
-  NestedObjects: []
+  NestedObjects:
+  - {fileID: 5278782952951751872}
   NetworkedBehaviours:
   - {fileID: 6506524405771454374}
   - {fileID: 7297148514234650017}
-  - {fileID: 6495626557239694138}
-  - {fileID: 8504775049877333056}
-  - {fileID: 1671928198094787895}
   - {fileID: 2753092495524325973}
-  - {fileID: 5509430203438964896}
   - {fileID: 3741595627975945738}
+  - {fileID: 1521478770445969730}
+  - {fileID: 8734731404645612983}
+  - {fileID: 6811324243944169692}
   ForceRemoteRenderTimeframe: 0
---- !u!114 &3914529464059069781
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8985cf09eabb23845857358080db2297, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInputHandler
-  m_lookSensitivity: 1
-  m_topClamp: 90
-  m_bottomClamp: -90
-  m_cursorLocked: 1
-  m_inputActionAsset: {fileID: -944628639613478452, guid: bee6c3e0b4a104e879868b8c9c16a433, type: 3}
 --- !u!114 &7297148514234650017
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -160,61 +142,12 @@ MonoBehaviour:
   m_cameraRoot: {fileID: 8333479356781133658}
   m_cameraYOffset: 1.2
   m_headBone: {fileID: 8333479356781133658}
+  m_shrinkHeadLocal: 1
   _NetworkedMove: {x: 0, y: 0}
   _NetworkedYaw: 0
   _NetworkedPitch: 0
   _UseClientAuth:
     _value: 0
---- !u!114 &6495626557239694138
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17ed06cad9fd48e4dae1354e026eab9b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
-  m_inventorySize: 20
-  _SelectedSlotIndex: 0
---- !u!114 &8504775049877333056
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e39b652a9091747438fabdd628cef52f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
-  m_handTransform: {fileID: 8333479356781133658}
-  m_inventory: {fileID: 6495626557239694138}
---- !u!114 &1671928198094787895
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 847345553c4cb41889ff3cf1f5c29ea2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteractionController
-  m_interactionRange: 3
-  m_interactionLayer:
-    serializedVersion: 2
-    m_Bits: 64
-  m_holdPoint: {fileID: 673067350099084876}
-  m_throwForce: 15
-  m_throwUpwardForce: 2
-  m_cooldown: 0.5
-  m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
-  m_defaultCard: {fileID: 0}
 --- !u!114 &2753092495524325973
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -232,18 +165,234 @@ MonoBehaviour:
   SyncParent: 0
   _autoAOIOverride: 1
   DisableSharedModeInterpolation: 0
---- !u!114 &5509430203438964896
+--- !u!1 &4496690938154208862
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3426131437780717073}
+  - component: {fileID: 7201763289458961168}
+  m_Layer: 0
+  m_Name: Input
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3426131437780717073
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4496690938154208862}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -219.31438, y: -1.52, z: 78.31533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3439216830721197381}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7201763289458961168
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 811267475721789371}
+  m_GameObject: {fileID: 4496690938154208862}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8985cf09eabb23845857358080db2297, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInputHandler
+  m_lookSensitivity: 1
+  m_topClamp: 90
+  m_bottomClamp: -90
+  m_cursorLocked: 1
+  m_inputActionAsset: {fileID: -944628639613478452, guid: bee6c3e0b4a104e879868b8c9c16a433, type: 3}
+--- !u!1 &6508080208449163865
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1517131422274735120}
+  - component: {fileID: 6811324243944169692}
+  m_Layer: 0
+  m_Name: Missions
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1517131422274735120
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6508080208449163865}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -219.31438, y: -1.52, z: 78.31533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3439216830721197381}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6811324243944169692
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6508080208449163865}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7254a5f491af3b04ea6f3c887736a058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerMissionHandler
+--- !u!1 &7511386209205602633
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1511411151850061634}
+  - component: {fileID: 5278782952951751872}
+  - component: {fileID: 9030085490552017454}
+  m_Layer: 0
+  m_Name: Interaction
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1511411151850061634
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7511386209205602633}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -219.31438, y: -1.52, z: 78.31533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3439216830721197381}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5278782952951751872
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7511386209205602633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
+  SortKey: 1155065956
+  ObjectInterest: 1
+  Flags: 262145
+  NestedObjects: []
+  NetworkedBehaviours:
+  - {fileID: 9030085490552017454}
+  ForceRemoteRenderTimeframe: 0
+--- !u!114 &9030085490552017454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7511386209205602633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 847345553c4cb41889ff3cf1f5c29ea2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteractionController
+  m_interactionRange: 3
+  m_interactionLayer:
+    serializedVersion: 2
+    m_Bits: 64
+  m_holdPoint: {fileID: 673067350099084876}
+  m_throwForce: 15
+  m_throwUpwardForce: 2
+  m_cooldown: 0.5
+  m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
+  m_defaultCard: {fileID: 0}
+--- !u!1 &8063247009734845636
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6487930149926128802}
+  - component: {fileID: 1521478770445969730}
+  - component: {fileID: 8734731404645612983}
+  m_Layer: 0
+  m_Name: Inventory
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6487930149926128802
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8063247009734845636}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -219.31438, y: -1.52, z: 78.31533}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3439216830721197381}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1521478770445969730
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8063247009734845636}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17ed06cad9fd48e4dae1354e026eab9b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
+  m_inventorySize: 20
+  _SelectedSlotIndex: 0
+--- !u!114 &8734731404645612983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8063247009734845636}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e39b652a9091747438fabdd628cef52f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
+  m_handTransform: {fileID: 8333479356781133658}
+  m_inventory: {fileID: 1521478770445969730}
 --- !u!1001 &4296080722198833968
 PrefabInstance:
   m_ObjectHideFlags: 0

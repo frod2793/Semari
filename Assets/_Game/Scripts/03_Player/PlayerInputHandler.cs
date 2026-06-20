@@ -113,7 +113,7 @@ namespace GW_Devpirot.Player
         {
             if (m_playerInput == null)
             {
-                m_playerInput = GetComponent<PlayerInput>();
+                m_playerInput = GetComponentInChildren<PlayerInput>();
             }
             
             if (m_playerInput == null)

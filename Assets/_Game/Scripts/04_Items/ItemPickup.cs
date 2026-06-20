@@ -158,49 +158,61 @@ namespace GW_Devpirot.Items
         #region 네트워크 로직 (RPC)
         /// <summary>
         /// [설명]: 아이템을 수집하고 월드에서 제거하기 위한 서버 권위적 RPC입니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프리팹 분할에 따른 GetComponentInChildren 기반의 인벤토리 탐색 방식 적용
         /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         public void RPC_Collect(PlayerRef sourcePlayer)
         {
             // 1. 발신자(플레이어) 식별
             var playerObj = Runner.GetPlayerObject(sourcePlayer);
-            if (playerObj != null && playerObj.TryGetComponent(out GW_Devpirot.Player.PlayerInventory inventory))
+            if (playerObj != null)
             {
-                // 2. 최종 아이템 ID 및 데이터 확정
-                var targetData = ItemData;
-                int finalID = (targetData != null) ? targetData.ID : ItemID;
-
-                if (finalID != 0)
+                var inventory = playerObj.GetComponentInChildren<GW_Devpirot.Player.PlayerInventory>();
+                if (inventory != null)
                 {
-                    // 3. 회수 가능 횟수 체크 (이모지 카드인 경우)
-                    if (targetData is EmojiCardData emojiCard && emojiCard.MaxRecoveryCount > 0)
-                    {
-                        // [Fix]: RecoveryCount 폴백 적용 (자신의 값이 0이고 투사체 부모가 있다면 참조)
-                        int currentRecovery = RecoveryCount;
-                        if (currentRecovery == 0)
-                        {
-                            var projectile = GetComponentInParent<EmojiProjectile>();
-                            if (projectile != null) currentRecovery = projectile.RecoveryCount;
-                        }
+                    // 2. 최종 아이템 ID 및 데이터 확정
+                    var targetData = ItemData;
+                    int finalID = (targetData != null) ? targetData.ID : ItemID;
 
-                        int nextRecoveryCount = currentRecovery + 1;
-                        if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
+                    if (finalID != 0)
+                    {
+                        // 3. 회수 가능 횟수 체크 (이모지 카드인 경우)
+                        if (targetData is EmojiCardData emojiCard && emojiCard.MaxRecoveryCount > 0)
                         {
-                            Debug.Log($"[ItemPickup] 회수 횟수 초과로 아이템 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
+                            // [Fix]: RecoveryCount 폴백 적용 (자신의 값이 0이고 투사체 부모가 있다면 참조)
+                            int currentRecovery = RecoveryCount;
+                            if (currentRecovery == 0)
+                            {
+                                var projectile = GetComponentInParent<EmojiProjectile>();
+                                if (projectile != null) currentRecovery = projectile.RecoveryCount;
+                            }
+
+                            int nextRecoveryCount = currentRecovery + 1;
+                            if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
+                            {
+                                Debug.Log($"[ItemPickup] 회수 횟수 초과로 아이템 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
+                            }
+                            else
+                            {
+                                inventory.RPC_TryAddItem(finalID, m_amount, nextRecoveryCount);
+                            }
                         }
                         else
                         {
-                            inventory.RPC_TryAddItem(finalID, m_amount, nextRecoveryCount);
+                            inventory.RPC_TryAddItem(finalID, m_amount, RecoveryCount);
                         }
                     }
                     else
                     {
-                        inventory.RPC_TryAddItem(finalID, m_amount, RecoveryCount);
+                        Debug.LogError($"[ItemPickup] ItemID가 0입니다. 지급 불가: Object={gameObject.name}, ItemDataID={(targetData != null ? targetData.ID : 0)}, NetworkItemID={ItemID}");
                     }
                 }
                 else
                 {
-                    Debug.LogError($"[ItemPickup] ItemID가 0입니다. 지급 불가: Object={gameObject.name}, ItemDataID={(targetData != null ? targetData.ID : 0)}, NetworkItemID={ItemID}");
+                    Debug.LogWarning($"[ItemPickup] 플레이어 오브젝트에서 PlayerInventory를 찾지 못함: PlayerRef={sourcePlayer}");
                 }
             }
             else

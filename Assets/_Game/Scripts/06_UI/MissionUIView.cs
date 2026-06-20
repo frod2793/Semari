@@ -1,17 +1,22 @@
-using System.Collections.Generic;
+/// <summary>
+/// [기능]: 플레이어가 배정받은 미션 정보를 화면에 표시하는 View 클래스입니다.
+/// [작성자]: 윤승종
+/// </summary>
 using UnityEngine;
-using TMPro; // 추가됨
-using GW_Devpirot.Data;
-using GW_Devpirot.Player;
+using TMPro;
+using VContainer;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 플레이어가 배정받은 미션 파편 및 게이트 개방 시 전체 공개된 정보를 화면에 표시하는 UI입니다.
-    /// [설명]: 임시로 콘솔 로그나 텍스트 갱신을 수행하며, 향후 아이콘/슬롯 시스템으로 확장됩니다.
+    /// [기능]: 플레이어가 배정받은 미션 정보를 화면에 표시하는 View 클래스입니다.
+    /// [작성자]: 윤승종
     /// </summary>
     public class MissionUIView : MonoBehaviour
     {
+        #region UI 참조 (Inspector)
         [Header("UI 연결")]
         [SerializeField] private TextMeshProUGUI m_titleText;
         [SerializeField] private TextMeshProUGUI m_placeText;
@@ -23,35 +28,75 @@ namespace GW_Devpirot.UI
         [SerializeField] private UnityEngine.UI.Image m_backgroundImage;
         [SerializeField] private Color m_normalColor = Color.gray;
         [SerializeField] private Color m_clearColor = Color.green;
+        #endregion
 
+        #region 내부 필드
         private MissionViewModel m_viewModel;
+        private CancellationTokenSource m_cts;
+        #endregion
+
+        #region 초기화 (DI)
+        /// <summary>
+        /// [기능]: VContainer를 통해 뷰모델을 주입받아 UI 바인딩을 수행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="viewModel">미션 뷰모델</param>
+        [Inject]
+        public void Initialize(MissionViewModel viewModel)
+        {
+            m_viewModel = viewModel;
+            m_cts = new CancellationTokenSource();
+
+            Debug.Log("[MissionUIView] 주입된 뷰모델 바인딩 및 초기화 시작...");
+            InitializeViewModelAsync(m_cts.Token).Forget();
+        }
 
         /// <summary>
-        /// [설명]: 로컬 플레이어의 핸들러를 기반으로 뷰모델을 생성하고 바인딩합니다.
+        /// [기능]: 뷰모델의 로컬 플레이어 모델 탐색 대기를 비동기적으로 수행하고 이벤트를 바인딩합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        public void BindPlayerHandler(PlayerMissionHandler handler)
+        /// <param name="token">취소 토큰</param>
+        private async UniTaskVoid InitializeViewModelAsync(CancellationToken token)
         {
-            if (m_viewModel != null)
+            if (m_viewModel == null)
             {
-                m_viewModel.Unbind();
+                return;
             }
 
-            m_viewModel = new MissionViewModel(handler);
-            m_viewModel.OnMissionSlotsUpdated += OnMissionSlotsUpdated;
-            m_viewModel.OnMissionClearStateChanged += OnMissionClearStateChanged;
+            // 뷰모델의 로컬 플레이어 모델 탐색 대기
+            await m_viewModel.InitializeAsync(token);
+
+            if (m_viewModel.IsInitialized)
+            {
+                m_viewModel.OnMissionSlotsUpdated += OnMissionSlotsUpdated;
+                m_viewModel.OnMissionClearStateChanged += OnMissionClearStateChanged;
+            }
         }
 
         private void OnDestroy()
         {
+            if (m_cts != null)
+            {
+                m_cts.Cancel();
+                m_cts.Dispose();
+            }
+
             if (m_viewModel != null)
             {
-                m_viewModel.Unbind();
                 m_viewModel.OnMissionSlotsUpdated -= OnMissionSlotsUpdated;
                 m_viewModel.OnMissionClearStateChanged -= OnMissionClearStateChanged;
+                m_viewModel.Dispose();
             }
         }
+        #endregion
 
-        #region 뷰모델 콜백
+        #region 뷰 업데이트 콜백 (단방향 수신)
+        /// <summary>
+        /// [기능]: 4개 슬롯의 텍스트가 갱신되었을 때 화면을 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void OnMissionSlotsUpdated(string place, string target, string behavior, string constraint)
         {
             UpdateSlot(m_placeText, place);
@@ -60,9 +105,16 @@ namespace GW_Devpirot.UI
             UpdateSlot(m_constraintText, constraint);
         }
 
+        /// <summary>
+        /// [기능]: 개별 슬롯의 텍스트를 업데이트하고 가시성을 제어합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdateSlot(TextMeshProUGUI textComp, string value)
         {
-            if (textComp == null) return;
+            if (textComp == null)
+            {
+                return;
+            }
 
             if (string.IsNullOrEmpty(value))
             {
@@ -75,6 +127,10 @@ namespace GW_Devpirot.UI
             }
         }
 
+        /// <summary>
+        /// [기능]: 미션 클리어 상태에 따라 텍스트 및 배경 연출을 처리합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void OnMissionClearStateChanged(bool isCleared)
         {
             if (m_titleText != null)
@@ -87,7 +143,7 @@ namespace GW_Devpirot.UI
                 m_backgroundImage.color = isCleared ? m_clearColor : m_normalColor;
             }
 
-            Debug.Log(isCleared ? "[UI] 미션 클리어 연출 활성화" : "[UI] 미션 진행 중 상태로 초기화");
+            Debug.Log(isCleared ? "[MissionUIView] 미션 클리어 연출 활성화" : "[MissionUIView] 미션 진행 중 상태로 초기화");
         }
         #endregion
     }

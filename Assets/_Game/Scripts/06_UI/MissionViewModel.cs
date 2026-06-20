@@ -1,70 +1,163 @@
+/// <summary>
+/// [기능]: 미션 데이터를 UI용 텍스트로 변환하고 상태를 관리하는 뷰모델입니다.
+/// [작성자]: 윤승종
+/// </summary>
 using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Player;
+using GW_Devpirot.Network;
+using UnityEngine;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
     /// [기능]: 미션 데이터를 UI용 텍스트로 변환하고 상태를 관리하는 뷰모델입니다.
-    /// [설명]: MonoBehaviour를 상속받지 않으며, View에서 이벤트를 구독하여 화면을 갱신합니다.
+    /// [작성자]: 윤승종
     /// </summary>
-    public class MissionViewModel
+    public class MissionViewModel : IDisposable
     {
         #region 상태 및 이벤트
-        /// <summary>
-        /// [설명]: 4개 슬롯의 텍스트가 갱신될 때 호출됩니다. (Place, Target, Behavior, Constraint)
-        /// </summary>
         public event Action<string, string, string, string> OnMissionSlotsUpdated;
-
-        /// <summary>
-        /// [설명]: 미션 클리어 상태(모든 정보 공개)가 변경될 때 호출됩니다.
-        /// </summary>
         public event Action<bool> OnMissionClearStateChanged;
         #endregion
 
         #region 내부 필드
+        private readonly NetworkManager m_networkManager;
         private PlayerMissionHandler m_model;
         private bool m_isCleared = false;
+        private bool m_isInitialized = false;
         #endregion
 
-        #region 생성 및 바인딩
-        public MissionViewModel(PlayerMissionHandler model)
-        {
-            m_model = model;
-            m_model.OnConditionRevealed += _ => Refresh();
-            m_model.OnAllConditionsRevealed += _ =>
-            {
-                m_isCleared = true;
-                Refresh();
-                OnMissionClearStateChanged?.Invoke(true);
-            };
-            m_model.OnConditionsCleared += () =>
-            {
-                m_isCleared = false;
-                Refresh();
-                OnMissionClearStateChanged?.Invoke(false);
-            };
+        #region 프로퍼티
+        public bool IsInitialized => m_isInitialized;
+        #endregion
 
-            Refresh();
+        #region 생성 및 초기화
+        /// <summary>
+        /// [기능]: NetworkManager 의존성을 주입받아 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public MissionViewModel(NetworkManager networkManager)
+        {
+            m_networkManager = networkManager;
+            
+            if (m_networkManager == null)
+            {
+                Debug.LogError("[MissionViewModel] NetworkManager 주입에 실패하였습니다.");
+            }
         }
 
-        public void Unbind()
+        /// <summary>
+        /// [기능]: 로컬 플레이어의 미션 핸들러 모델을 비동기적으로 탐색 및 바인딩합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비동기 플레이어 검색 및 이벤트 수동 결합 처리
+        /// </summary>
+        public async UniTask InitializeAsync(CancellationToken token)
+        {
+            if (m_isInitialized)
+            {
+                return;
+            }
+
+            try
+            {
+                // 1. 러너 구동 대기
+                await UniTask.WaitUntil(() => m_networkManager.Runner != null && m_networkManager.Runner.IsRunning, cancellationToken: token);
+
+                // 2. 로컬 플레이어 오브젝트가 탐색될 때까지 루프 대기
+                NetworkObject localPlayerNO = null;
+                while (localPlayerNO == null && !token.IsCancellationRequested)
+                {
+                    localPlayerNO = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
+                    if (localPlayerNO == null)
+                    {
+                        foreach (var playerRef in m_networkManager.Runner.ActivePlayers)
+                        {
+                            var obj = m_networkManager.Runner.GetPlayerObject(playerRef);
+                            if (obj != null && obj.InputAuthority == m_networkManager.Runner.LocalPlayer)
+                            {
+                                localPlayerNO = obj;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (localPlayerNO == null)
+                    {
+                        await UniTask.Delay(100, cancellationToken: token);
+                    }
+                }
+
+                if (localPlayerNO == null)
+                {
+                    return;
+                }
+
+                // 3. 미션 핸들러 획득 후 이벤트 구독 시작
+                m_model = localPlayerNO.GetComponentInChildren<PlayerMissionHandler>();
+                if (m_model != null)
+                {
+                    m_model.OnConditionRevealed += HandleConditionRevealed;
+                    m_model.OnAllConditionsRevealed += HandleAllConditionsRevealed;
+                    m_model.OnConditionsCleared += HandleConditionsCleared;
+                    m_isInitialized = true;
+
+                    Debug.Log($"[MissionViewModel] 로컬 플레이어 미션 바인딩 완료: Player={localPlayerNO.name}");
+                    Refresh();
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[MissionViewModel] 초기화 예외 발생: {ex.Message}");
+            }
+        }
+
+        public void Dispose()
         {
             if (m_model != null)
             {
-                m_model.OnConditionRevealed -= _ => Refresh();
-                m_model.OnAllConditionsRevealed -= _ => Refresh();
-                m_model.OnConditionsCleared -= Refresh;
+                m_model.OnConditionRevealed -= HandleConditionRevealed;
+                m_model.OnAllConditionsRevealed -= HandleAllConditionsRevealed;
+                m_model.OnConditionsCleared -= HandleConditionsCleared;
             }
         }
         #endregion
 
-        #region 로직
+        #region 이벤트 핸들러
+        private void HandleConditionRevealed(MissionComponentDTO condition)
+        {
+            Refresh();
+        }
+
+        private void HandleAllConditionsRevealed(MissionComponentDTO[] allConditions)
+        {
+            m_isCleared = true;
+            Refresh();
+            OnMissionClearStateChanged?.Invoke(true);
+        }
+
+        private void HandleConditionsCleared()
+        {
+            m_isCleared = false;
+            Refresh();
+            OnMissionClearStateChanged?.Invoke(false);
+        }
+        #endregion
+
+        #region 내부 연산 로직
         private void Refresh()
         {
-            if (m_model == null) return;
+            if (m_model == null)
+            {
+                return;
+            }
 
             var conditions = m_model.RevealedConditions;
 
@@ -73,26 +166,33 @@ namespace GW_Devpirot.UI
             string behaviorStr = "???";
             string constraintStr = "???";
 
-            // 1. 현재 공개된 정보들을 매핑
-            foreach (var cond in conditions)
+            // 빈번하게 호출되는 로직은 for 루프 최적화 준수
+            for (int i = 0; i < conditions.Count; i++)
             {
-                if (cond.Place != EMissionPlace.None) placeStr = FormatCondition(cond);
-                if (cond.Target != EMissionTarget.None) targetStr = FormatCondition(cond);
-                if (cond.Behavior != EMissionBehavior.None) behaviorStr = FormatCondition(cond);
-                if (cond.Constraint != EMissionConstraint.None) constraintStr = FormatCondition(cond);
+                var cond = conditions[i];
+                if (cond.Place != EMissionPlace.None)
+                {
+                    placeStr = FormatCondition(cond);
+                }
+                if (cond.Target != EMissionTarget.None)
+                {
+                    targetStr = FormatCondition(cond);
+                }
+                if (cond.Behavior != EMissionBehavior.None)
+                {
+                    behaviorStr = FormatCondition(cond);
+                }
+                if (cond.Constraint != EMissionConstraint.None)
+                {
+                    constraintStr = FormatCondition(cond);
+                }
             }
-
-            // 2. 만약 제약 조건(Constraint) 자체가 생성되지 않은 미션이라면 슬롯을 숨기기 위해 빈 문자열 처리
-            // (서버가 미션을 생성할 때 Constraint.None이면 DTO를 보내지 않으므로, 
-            // 클리어 상태가 아닐 때만 ???가 아닌 ""로 처리하려면 추가 로직이 필요할 수 있으나 
-            // 일단 기획에 따라 None인 경우 빈 문자열 반환 로직을 FormatCondition에서 처리)
 
             OnMissionSlotsUpdated?.Invoke(placeStr, targetStr, behaviorStr, constraintStr);
         }
 
         private string FormatCondition(MissionComponentDTO dto)
         {
-            // 장소
             if (dto.Place != EMissionPlace.None)
             {
                 return dto.Place switch
@@ -105,7 +205,6 @@ namespace GW_Devpirot.UI
                 };
             }
 
-            // 대상
             if (dto.Target != EMissionTarget.None)
             {
                 return dto.Target switch
@@ -118,7 +217,6 @@ namespace GW_Devpirot.UI
                 };
             }
 
-            // 행동
             if (dto.Behavior != EMissionBehavior.None)
             {
                 return dto.Behavior switch
@@ -131,14 +229,13 @@ namespace GW_Devpirot.UI
                 };
             }
 
-            // 제약
             if (dto.Constraint != EMissionConstraint.None)
             {
                 return dto.Constraint switch
                 {
                     EMissionConstraint.Time => $"{dto.DetailData}초 후부터",
                     EMissionConstraint.Except => $"단, {dto.DetailData} 제외",
-                    _ => "" // EMissionConstraint.None인 경우 빈 문자열로 슬롯 숨김 유도
+                    _ => ""
                 };
             }
 

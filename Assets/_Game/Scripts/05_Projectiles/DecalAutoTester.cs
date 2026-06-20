@@ -22,16 +22,25 @@ namespace GW_Devpirot.Projectiles
         private int m_currentIndex = 0;
         private bool m_isRunning = false;
 
+        /// <summary>
+        /// [기능]: 기동 시 초기화
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 시작 시점에 없을 수 있는 NetworkRunner에 대한 강제 경고를 지우고, 테스트 실행 단계에서 확인하도록 보정합니다.
+        /// </summary>
         private void Start()
         {
             m_runner = FindFirstObjectByType<NetworkRunner>();
-            if (m_runner == null)
-            {
-                Debug.LogWarning("[DecalAutoTester] NetworkRunner를 찾을 수 없습니다. 자동 테스트를 시작할 수 없습니다.");
-                return;
-            }
         }
 
+        /// <summary>
+        /// [기능]: 자동 테스트 시작
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Lazy하게 NetworkRunner를 재탐색하고 없을 시 테스트 진입 차단 로그를 출력하도록 개선
+        /// </summary>
         [ContextMenu("Start Auto Test")]
         public void StartTest()
         {
@@ -39,6 +48,17 @@ namespace GW_Devpirot.Projectiles
             if (m_targetPoints.Count == 0)
             {
                 Debug.LogError("[DecalAutoTester] 테스트할 타겟 포인트가 없습니다.");
+                return;
+            }
+
+            if (m_runner == null)
+            {
+                m_runner = FindFirstObjectByType<NetworkRunner>();
+            }
+
+            if (m_runner == null)
+            {
+                Debug.LogError("[DecalAutoTester] NetworkRunner를 찾을 수 없습니다. 자동 테스트를 시작할 수 없습니다.");
                 return;
             }
 

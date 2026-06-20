@@ -111,6 +111,10 @@ namespace GW_Devpirot.Systems
 
         /// <summary>
         /// [기능]: 특정 플레이어에게 랜덤 정보를 추가 공개합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프리팹 분할 아키텍처에 맞추어 GetComponentInChildren으로 PlayerMissionHandler 탐색
         /// </summary>
         public void func_RevealRandomConditionToPlayer(PlayerRef targetPlayer)
         {
@@ -119,7 +123,8 @@ namespace GW_Devpirot.Systems
             var playerObj = Runner.GetPlayerObject(targetPlayer);
             if (playerObj == null) return;
 
-            if (playerObj.TryGetComponent(out PlayerMissionHandler handler))
+            var handler = playerObj.GetComponentInChildren<PlayerMissionHandler>();
+            if (handler != null)
             {
                 var unknownPieces = m_activeMissionPieces.FindAll(p => !handler.HasCondition(p));
                 if (unknownPieces.Count > 0)
@@ -131,15 +136,26 @@ namespace GW_Devpirot.Systems
         #endregion
 
         #region 헬퍼 메서드
+        /// <summary>
+        /// [기능]: 현재 활동 중인 플레이어들의 미션 핸들러 목록을 수집합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프리팹 분할 아키텍처에 맞추어 GetComponentInChildren으로 탐색
+        /// </summary>
         private List<PlayerMissionHandler> GetActivePlayerHandlers()
         {
             var handlers = new List<PlayerMissionHandler>();
             foreach (var playerRef in Runner.ActivePlayers)
             {
                 var playerObj = Runner.GetPlayerObject(playerRef);
-                if (playerObj != null && playerObj.TryGetComponent(out PlayerMissionHandler handler))
+                if (playerObj != null)
                 {
-                    handlers.Add(handler);
+                    var handler = playerObj.GetComponentInChildren<PlayerMissionHandler>();
+                    if (handler != null)
+                    {
+                        handlers.Add(handler);
+                    }
                 }
             }
             return handlers;

@@ -85,7 +85,16 @@ namespace GW_Devpirot.Player
 
         public override void Spawned()
         {
-            m_inventory = GetComponent<PlayerInventory>();
+            var bridge = GetComponentInParent<NetworkCharacterBridge>();
+            if (bridge != null)
+            {
+                m_inventory = bridge.GetComponentInChildren<PlayerInventory>();
+            }
+            else
+            {
+                m_inventory = GetComponentInChildren<PlayerInventory>();
+            }
+            
             m_playerController = GetComponent<SimpleNetworkPlayerController>();
             
             // 초기 카메라 참조 구성
@@ -453,7 +462,18 @@ namespace GW_Devpirot.Player
 
         private void TryThrowEmojiCard(NetworkInputData input)
         {
-            if (m_inventory == null) m_inventory = GetComponent<PlayerInventory>();
+            if (m_inventory == null)
+            {
+                var bridge = GetComponentInParent<NetworkCharacterBridge>();
+                if (bridge != null)
+                {
+                    m_inventory = bridge.GetComponentInChildren<PlayerInventory>();
+                }
+                else
+                {
+                    m_inventory = GetComponentInChildren<PlayerInventory>();
+                }
+            }
             if (NetworkManagerInjected == null) return;
 
             int selectedIndex = m_inventory.SelectedSlotIndex;

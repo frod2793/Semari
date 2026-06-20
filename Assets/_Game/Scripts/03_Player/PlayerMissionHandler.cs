@@ -35,19 +35,11 @@ namespace GW_Devpirot.Player
         #region 생명주기
         public override void Spawned()
         {
-            // [기능]: 내 캐릭터가 스폰되었을 때 UI와 바인딩
+            // [Refactor]: View(MissionUIView)에 직접 접근하여 바인딩하는 역방향 결합을 완전히 제거합니다.
+            // 모델은 데이터를 동기화하고 이벤트를 발생시키는 본연의 역할만 수행합니다.
             if (Object.HasInputAuthority)
             {
-                var missionHUD = FindObjectOfType<GW_Devpirot.UI.MissionUIView>();
-                if (missionHUD != null)
-                {
-                    missionHUD.BindPlayerHandler(this);
-                    Debug.Log("[미션] 로컬 플레이어 미션 HUD 바인딩 완료.");
-                }
-                else
-                {
-                    Debug.LogWarning("[미션] 씬에 MissionUIView가 존재하지 않습니다. HUD 바인딩 실패.");
-                }
+                Debug.Log($"[PlayerMissionHandler] 로컬 플레이어 미션 핸들러 활성화 (ID: {Object.InputAuthority})");
             }
         }
         #endregion

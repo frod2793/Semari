@@ -24,6 +24,7 @@ namespace GW_Devpirot.Tests
     {
         private NetworkRunner m_runner;
         private PlayerInventory m_inventory;
+        private NetworkManager m_networkManager;
         private GameObject m_env;
 
         [UnitySetUp]
@@ -34,13 +35,13 @@ namespace GW_Devpirot.Tests
             // 1. Mock NetworkManager & VContainer Setup
             var nmGO = new GameObject("NetworkManager");
             nmGO.transform.SetParent(m_env.transform);
-            var nm = nmGO.AddComponent<NetworkManager>();
+            m_networkManager = nmGO.AddComponent<NetworkManager>();
             
             var builder = new ContainerBuilder();
             builder.RegisterInstance(new SessionContextService()); // 세션 서비스 추가
-            builder.RegisterComponent(nm);
+            builder.RegisterComponent(m_networkManager);
             var container = builder.Build();
-            container.Inject(nm); // 의존성 주입 (Construct 호출)
+            container.Inject(m_networkManager); // 의존성 주입 (Construct 호출)
 
             // 2. NetworkRunner 시작 (Single 모드)
             m_runner = m_env.AddComponent<NetworkRunner>();
@@ -66,7 +67,7 @@ namespace GW_Devpirot.Tests
             }
 
             var obj = m_runner.Spawn(playerPrefab);
-            m_inventory = obj.GetComponent<PlayerInventory>();
+            m_inventory = obj.GetComponentInChildren<PlayerInventory>();
             
             // 의존성 주입 (NetworkManager 등)
             container.Inject(m_inventory);
@@ -197,6 +198,81 @@ namespace GW_Devpirot.Tests
             {
                 NUnit.Framework.Assert.AreNotEqual(999, m_inventory.Items[i].ItemID, "가득 찬 인벤토리에는 새로운 아이템이 추가되어서는 안 됩니다.");
             }
+        });
+
+        /// <summary>
+        /// [시나리오]: 월드에 스폰된 ItemPickup 객체의 RPC_Collect가 실행되었을 때, 
+        /// 플레이어 프리팹이 분할된 구조에서도 GetComponentInChildren을 통해 인벤토리를 성공적으로 탐색하고 아이템을 습득하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 아이템 픽업 획득 통합 테스트 시나리오 구현 및 널 안정성 강화
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_06_ItemPickup_RPC_Collect_Success() => UniTask.ToCoroutine(async () =>
+        {
+            // [Arrange]
+            NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 할당되지 않았습니다.");
+            NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 할당되지 않았습니다.");
+
+            var dbField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(db, "ItemDatabase 에셋을 로드하지 못했습니다.");
+
+            if (dbField != null)
+            {
+                dbField.SetValue(m_networkManager, db);
+            }
+
+            // 플레이어 인스턴스를 러너의 LocalPlayer 오브젝트로 등록하여 GetPlayerObject 탐색이 가능하도록 보완
+            var playerObj = m_inventory.GetComponentInParent<NetworkObject>();
+            NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
+
+            // ItemDatabase에서 첫 번째 실물 아이템 데이터를 동적으로 획득
+            var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
+            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
+            NUnit.Framework.Assert.IsTrue(allItems.Count > 0, "ItemDatabase에 등록된 아이템이 없습니다.");
+
+            var itemData = allItems[0];
+            NUnit.Framework.Assert.IsNotNull(itemData, "첫 번째 아이템 데이터가 null입니다.");
+            int targetItemId = itemData.ID;
+            NUnit.Framework.Assert.IsNotNull(itemData.WorldPrefab, "아이템 WorldPrefab이 누락되었습니다.");
+
+            // 월드 프리팹 스폰
+            var pickupObj = m_runner.Spawn(itemData.WorldPrefab, new Vector3(0, 5, 0), Quaternion.identity);
+            var pickup = pickupObj != null ? pickupObj.GetComponent<ItemPickup>() : null;
+            NUnit.Framework.Assert.IsNotNull(pickup, "스폰된 프리팹에 ItemPickup 컴포넌트가 없습니다.");
+
+            // 의존성 수동 주입
+            pickup.NetworkManagerInjected = m_networkManager;
+            pickup.SetItemID(targetItemId);
+            
+            // 동기화 대기
+            await UniTask.DelayFrame(2);
+
+            // [Act]
+            // 로컬 플레이어 권한으로 RPC_Collect 직접 실행
+            pickup.RPC_Collect(m_runner.LocalPlayer);
+
+            // RPC 호출 및 제거 완료 대기
+            await UniTask.Delay(500);
+
+            // [Assert]
+            // 인벤토리의 특정 슬롯에 해당 아이템 ID가 등록되었는지 확인
+            bool found = false;
+            for (int i = 0; i < m_inventory.Items.Length; i++)
+            {
+                if (m_inventory.Items[i].ItemID == targetItemId)
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            NUnit.Framework.Assert.IsTrue(found, $"인벤토리에서 획득한 아이템 ID {targetItemId}를 찾을 수 있어야 합니다.");
+            NUnit.Framework.Assert.IsTrue(pickupObj == null || !pickupObj.IsValid, "수집된 아이템 월드 객체는 데스폰되어야 합니다.");
         });
     }
 }

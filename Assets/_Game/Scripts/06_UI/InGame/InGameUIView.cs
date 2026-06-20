@@ -12,36 +12,41 @@ namespace GW_Devpirot.UI
     /// </summary>
     public class InGameUIView : MonoBehaviour
     {
-        #region 에디터 설정 - 하위 뷰어
+        #region UI 참조 (Inspector)
         [Header("인게임 하위 뷰어 (Sub-Views)")]
         [SerializeField] private InventoryUI m_inventoryUI;
         [SerializeField] private InteractionUI m_interactionUI;
         [SerializeField] private PauseMenuView m_pauseMenuView;
         [SerializeField] private SettingsView m_settingsView;
-        #endregion
 
-        #region 에디터 설정 - 공통 버튼
         [Header("공통 컨트롤")]
         [SerializeField] private Button m_togglePauseButton;
         [SerializeField] private Button m_settingsButton;
         #endregion
 
-        #region 내부 필드
+        #region 내부 필드 (Private Fields)
         private InventoryViewModel m_inventoryViewModel;
         private InteractionViewModel m_interactionViewModel;
         private PauseMenuViewModel m_pauseMenuViewModel;
         #endregion
 
-        #region 초기화 (DI)
+        #region 초기화 (Initialization)
         /// <summary>
         /// [기능]: VContainer로부터 필요한 모든 뷰모델을 주입받고 하위 뷰어들을 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
+        /// <param name="inventoryViewModel">인벤토리 뷰모델</param>
+        /// <param name="interactionViewModel">상호작용 뷰모델</param>
+        /// <param name="pauseMenuViewModel">일시정지 메뉴 뷰모델</param>
+        /// <param name="settingsView">설정창 뷰 컴포넌트</param>
         [Inject]
         public void Construct(
             InventoryViewModel inventoryViewModel,
             InteractionViewModel interactionViewModel,
             PauseMenuViewModel pauseMenuViewModel,
-            SettingsView settingsView) // SettingsView는 MonoBehaviour이므로 직접 주입 가능
+            SettingsView settingsView)
         {
             m_inventoryViewModel = inventoryViewModel;
             m_interactionViewModel = interactionViewModel;
@@ -53,35 +58,62 @@ namespace GW_Devpirot.UI
             InitializeSubViews();
         }
 
+        /// <summary>
+        /// [기능]: 하위 서브 UI 뷰들에 각각의 전용 뷰모델 및 설정을 전달하여 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
         private void InitializeSubViews()
         {
-            // 하위 뷰어들에게 각각의 전용 뷰모델 분배
-            if (m_inventoryUI != null) m_inventoryUI.Initialize(m_inventoryViewModel);
-            if (m_interactionUI != null) m_interactionUI.Initialize(m_interactionViewModel);
+            if (m_inventoryUI != null)
+            {
+                m_inventoryUI.Initialize(m_inventoryViewModel);
+            }
+
+            if (m_interactionUI != null)
+            {
+                m_interactionUI.Initialize(m_interactionViewModel);
+            }
+
             if (m_pauseMenuView != null)
             {
                 m_pauseMenuView.SetSettingsView(m_settingsView);
                 m_pauseMenuView.Initialize(m_pauseMenuViewModel);
             }
-
-            // [Note]: SettingsView는 내부적으로 스스로 초기화하거나 InGameUIView에서 관리할 수 있습니다.
-            // 현재는 기존 로직 유지를 위해 참조만 보유합니다.
         }
         #endregion
 
-        #region 유니티 생명주기
+        #region 유니티 생명주기 (Unity Lifecycle)
+        /// <summary>
+        /// [기능]: 버튼 클릭 리스너를 바인딩합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
         private void Start()
         {
-            if (m_togglePauseButton != null) 
+            if (m_togglePauseButton != null)
+            {
                 m_togglePauseButton.onClick.AddListener(OnTogglePauseClicked);
+            }
                 
-            if (m_settingsButton != null) 
+            if (m_settingsButton != null)
+            {
                 m_settingsButton.onClick.AddListener(OnSettingsClicked);
+            }
         }
 
+        /// <summary>
+        /// [기능]: ESC 키 입력을 감지하여 일시정지 패널을 토글시킵니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         private void Update()
         {
-            // [설명]: ESC 키로 일시 정지 메뉴 토글 (설정창이 닫혀 있을 때만)
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
@@ -89,32 +121,59 @@ namespace GW_Devpirot.UI
                 {
                     OnTogglePauseClicked();
                 }
-                else
-                {
-                    // 설정창이 열려있다면 설정창을 닫음 (SettingsView 내부 Update에서 처리 중이므로 보조만 함)
-                }
             }
         }
 
+        /// <summary>
+        /// [기능]: 오브젝트 파괴 시 버튼 이벤트 리스너 해제를 수행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
         private void OnDestroy()
         {
-            if (m_togglePauseButton != null) 
+            if (m_togglePauseButton != null)
+            {
                 m_togglePauseButton.onClick.RemoveListener(OnTogglePauseClicked);
+            }
                 
-            if (m_settingsButton != null) 
+            if (m_settingsButton != null)
+            {
                 m_settingsButton.onClick.RemoveListener(OnSettingsClicked);
+            }
         }
         #endregion
 
         #region UI 제어 로직 (Routing)
+        /// <summary>
+        /// [기능]: 일시정지 메뉴 열기/닫기를 요청합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
         private void OnTogglePauseClicked()
         {
-            if (m_pauseMenuView != null) m_pauseMenuView.ToggleMenu();
+            if (m_pauseMenuView != null)
+            {
+                m_pauseMenuView.ToggleMenu();
+            }
         }
 
+        /// <summary>
+        /// [기능]: 설정창 UI 패널을 활성화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
         private void OnSettingsClicked()
         {
-            if (m_settingsView != null) m_settingsView.OpenPanel();
+            if (m_settingsView != null)
+            {
+                m_settingsView.OpenPanel();
+            }
         }
         #endregion
     }

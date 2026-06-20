@@ -12,16 +12,15 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public class LobbyLifetimeScope : LifetimeScope
     {
-        #region 에디터 설정
-        [Header("UI 구성 요소")]
-        [SerializeField] private LobbyUIView m_lobbyUIView;
-        [SerializeField] private SettingsView m_settingsView;
-        #endregion
-
+        #region 의존성 구성 (Dependency Configuration)
         /// <summary>
         /// [기능]: 의존성 주입 컨테이너를 설정하고 클래스별 수명을 등록합니다.
         /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 뷰(View)의 RegisterComponentInHierarchy 강제 규칙에 의거하여 SerializeField를 이용한 직접 참조 등록 방식 제거 및 주석 표준화
         /// </summary>
+        /// <param name="builder">VContainer 빌더 객체</param>
         protected override void Configure(IContainerBuilder builder)
         {
             Debug.Log("[LobbyLifetimeScope] 통합 UI 구성 시작");
@@ -36,27 +35,12 @@ namespace GW_Devpirot.Systems
             builder.Register<RoomWaitingPanelViewModel>(Lifetime.Scoped);
             builder.Register<LoadingPanelViewModel>(Lifetime.Scoped);
             
-            // 컴포넌트 뷰 등록
+            // 컴포넌트 뷰 등록 (씬 하이어라키에서 자동 탐색하여 주입하도록 통일)
             builder.RegisterComponentInHierarchy<RoomWaitingPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<LoadingPanelView>().AsSelf();
-
-            if (m_lobbyUIView != null) 
-            {
-                builder.RegisterComponent(m_lobbyUIView).AsSelf();
-            }
-            else 
-            {
-                builder.RegisterComponentInHierarchy<LobbyUIView>().AsSelf();
-            }
-
-            if (m_settingsView != null)
-            {
-                builder.RegisterComponent(m_settingsView).AsSelf();
-            }
-            else
-            {
-                builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
-            }
+            builder.RegisterComponentInHierarchy<LobbyUIView>().AsSelf();
+            builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
         }
+        #endregion
     }
 }

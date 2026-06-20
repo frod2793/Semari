@@ -14,7 +14,7 @@ namespace GW_Devpirot.Player
     [RequireComponent(typeof(CharacterController))]
     public class SimpleNetworkPlayerController : NetworkBehaviour, IGravityObject
     {
-        #region 에디터 설정
+        #region 에디터 설정 (Inspector)
         [Header("이동 설정")]
         [Tooltip("[설명]: 기본 이동 속도입니다.")]
         [SerializeField] private float m_moveSpeed = 4.0f;
@@ -58,7 +58,7 @@ namespace GW_Devpirot.Player
         [SerializeField] private float m_kickStrongDamage = 50.0f;
         #endregion
 
-        #region 내부 필드
+        #region 내부 필드 (Private Fields)
         private CharacterController m_controller;
         private IPlayerAnimationController m_animationController;
         private GlobalPhysicsManager m_physicsManager;
@@ -70,7 +70,7 @@ namespace GW_Devpirot.Player
         private const float k_RotationThreshold = 0.01f;
         #endregion
 
-        #region 프로퍼티
+        #region 프로퍼티 (Properties)
         /// <summary>
         /// [설명]: 현재 적용 중인 고정 중력 사용 여부를 반환합니다.
         /// </summary>
@@ -107,9 +107,12 @@ namespace GW_Devpirot.Player
         [Networked] public NetworkBool IsCrouching { get; set; }
         #endregion
 
-        #region 초기화
+        #region 초기화 (Initialization)
         /// <summary>
         /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         /// <param name="physicsManager">전역 물리 매니저 객체</param>
         [Inject]
@@ -119,14 +122,24 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 유니티 생명주기
+        #region 유니티 생명주기 (Unity Lifecycle)
+        /// <summary>
+        /// [기능]: 컨트롤러 및 하위 뷰, MVVM 로직 객체들을 인스턴스화 및 세팅합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구 및 초기화 로직 보완
+        /// </summary>
         private void Awake()
         {
             m_controller = GetComponent<CharacterController>();
             
             // 애니메이션 시스템 초기화 (MVVM + POCO Logic)
             var animationView = GetComponentInChildren<PlayerAnimationView>();
-            if (animationView == null) animationView = gameObject.AddComponent<PlayerAnimationView>();
+            if (animationView == null)
+            {
+                animationView = gameObject.AddComponent<PlayerAnimationView>();
+            }
             
             var animationViewModel = new PlayerAnimationViewModel();
             m_animationController = new PlayerAnimationController(animationViewModel, animationView);
@@ -142,6 +155,10 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 네트워크 객체가 스폰되었을 때 초기화 로직을 수행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
         /// </summary>
         public override void Spawned()
         {
@@ -161,6 +178,9 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 네트워크 입력 데이터를 받아 이동 및 발차기 처리를 수행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         public override void FixedUpdateNetwork()
         {
@@ -174,10 +194,17 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 로컬 렌더링 시점에 애니메이션 파라미터를 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
         /// </summary>
         public override void Render()
         {
-            if (m_animationController == null) return;
+            if (m_animationController == null)
+            {
+                return;
+            }
 
             Vector3 flatVel = Velocity;
             flatVel.y = 0;
@@ -190,9 +217,12 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 공개 메서드
+        #region 공개 메서드 (Public Methods)
         /// <summary>
         /// [기능]: 캐릭터의 중력 스케일을 변경합니다. (호스트 권한 필요)
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         /// <param name="scale">설정할 중력 배수</param>
         public void SetGravityScale(float scale)
@@ -205,6 +235,9 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         public void RPC_PlayPickUpAnimation()
@@ -216,9 +249,13 @@ namespace GW_Devpirot.Player
         }
         #endregion
 
-        #region 내부 로직
+        #region 내부 로직 (Private Methods)
         /// <summary>
         /// [기능]: 입력 데이터에 기초하여 물리 이동 및 중력 로직을 계산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 부분 모두 복구 및 변수 정렬
         /// </summary>
         /// <param name="data">네트워크 입력 데이터</param>
         private void ProcessMovement(NetworkInputData data)
@@ -257,7 +294,10 @@ namespace GW_Devpirot.Player
 
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
-            if (data.Move == Vector2.zero) targetSpeed = 0.0f;
+            if (data.Move == Vector2.zero)
+            {
+                targetSpeed = 0.0f;
+            }
 
             CheckGrounded();
 
@@ -286,7 +326,12 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 캐릭터의 회전 방향을 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
+        /// <param name="data">네트워크 입력 데이터</param>
+        /// <param name="lookRotation">목표 방향 회전값</param>
         private void HandleRotation(NetworkInputData data, Quaternion lookRotation)
         {
             if (data.Move.sqrMagnitude > k_RotationThreshold)
@@ -303,7 +348,12 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 웅크리기 입력을 처리하고 콜라이더 높이를 조절합니다.
         /// [C] 키를 누를 때마다 상태가 반전(Toggle)됩니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 로그 태그명 포맷 및 중괄호 준수
         /// </summary>
+        /// <param name="data">네트워크 입력 데이터</param>
         private void HandleCrouch(NetworkInputData data)
         {
             // 웅크리기 키가 눌렸을 때 토글 처리
@@ -318,7 +368,7 @@ namespace GW_Devpirot.Player
                     }
                     else
                     {
-                        Debug.Log("[Player] 머리 위 공간이 부족하여 일어설 수 없습니다.");
+                        Debug.Log("[SimpleNetworkPlayerController] 머리 위 공간이 부족하여 일어설 수 없습니다.");
                     }
                 }
                 else
@@ -338,7 +388,11 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 캐릭터 상단에 충돌체가 있는지 확인하여 일어날 수 있는지 판단합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
+        /// <returns>일어설 수 있으면 true, 아니면 false</returns>
         private bool CanStandUp()
         {
             float radius = m_controller.radius;
@@ -348,10 +402,17 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 발차기 입력을 처리하고 공격 판정 및 애니메이션을 실행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
+        /// <param name="data">네트워크 입력 데이터</param>
         private void ProcessKick(NetworkInputData data)
         {
-            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime)) return;
+            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime))
+            {
+                return;
+            }
 
             if (data.Buttons.WasPressed(m_prevButtons, MyButtons.StrongKick))
             {
@@ -367,10 +428,17 @@ namespace GW_Devpirot.Player
 
         /// <summary>
         /// [기능]: 지면 충돌 여부를 체크하여 상태를 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
         /// </summary>
         private void CheckGrounded()
         {
-            if (m_controller == null) return;
+            if (m_controller == null)
+            {
+                return;
+            }
 
             bool grounded = m_controller.isGrounded;
             if (!grounded)
@@ -382,13 +450,31 @@ namespace GW_Devpirot.Player
             IsGrounded = grounded;
         }
 
+        /// <summary>
+        /// [기능]: 컨트롤러가 콜라이더와 부딪혔을 때 물리적 힘을 전달하여 밀어내는 로직을 수행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중괄호 생략 복구
+        /// </summary>
+        /// <param name="hit">충돌 데이터 객체</param>
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
-            if (hit.collider == null) return;
+            if (hit.collider == null)
+            {
+                return;
+            }
 
             Rigidbody body = hit.collider.attachedRigidbody;
-            if (body == null || body.isKinematic) return;
-            if (hit.moveDirection.y < -0.3f) return;
+            if (body == null || body.isKinematic)
+            {
+                return;
+            }
+
+            if (hit.moveDirection.y < -0.3f)
+            {
+                return;
+            }
 
             float finalPushPower = m_movementLogic.CalculatePushPower(m_pushPower, GravityScale);
             Vector3 pushDir = new Vector3(hit.moveDirection.x, 0, hit.moveDirection.z);
@@ -396,6 +482,12 @@ namespace GW_Devpirot.Player
             body.AddForce(pushDir * finalPushPower, ForceMode.Impulse);
         }
 
+        /// <summary>
+        /// [기능]: 강한 발차기 연출 애니메이션을 호출합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         private void RPC_PlayStrongKickAnimation()
         {
@@ -405,6 +497,12 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 기본 발차기 연출 애니메이션을 호출합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
         private void RPC_PlayKickAnimation()
         {
@@ -414,6 +512,12 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 에디터 기즈모를 통해 지면 판정 반경을 실시간 가시화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
         private void OnDrawGizmosSelected()
         {
             if (m_controller != null)

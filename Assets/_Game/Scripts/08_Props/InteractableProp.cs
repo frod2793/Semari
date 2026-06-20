@@ -176,6 +176,13 @@ namespace GW_Devpirot.Props
             }
         }
 
+        /// <summary>
+        /// [기능]: 사물이 들어올려졌을 때의 처리 및 Rigidbody 물리 중지
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: kinematic 상태 전환 전에 속도 초기화를 수행하여 유니티 물리 콘솔 경고 방지
+        /// </summary>
         public void OnPickedUp(Transform parent)
         {
             if (!HasStateAuthority) return;
@@ -184,10 +191,13 @@ namespace GW_Devpirot.Props
             if (m_rigidbody != null)
             {
                 // NetworkRigidbody3D가 StateAuthority에서 kinematic 전환을 감지하고 동기화합니다.
+                if (!m_rigidbody.isKinematic)
+                {
+                    m_rigidbody.linearVelocity = Vector3.zero;
+                    m_rigidbody.angularVelocity = Vector3.zero;
+                }
                 m_rigidbody.isKinematic = true;
                 m_rigidbody.useGravity = false;
-                m_rigidbody.linearVelocity = Vector3.zero;
-                m_rigidbody.angularVelocity = Vector3.zero;
             }
         }
 
