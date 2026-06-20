@@ -583,11 +583,21 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 입력받은 카메라 각도 및 눈높이 위치를 기준으로 이모지 카드 투사체를 월드에 스폰하고 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 플레이어 수평 회전이 아닌 카메라 각도(Pitch/Yaw) 및 눈높이(GetInteractionOrigin)를 기준으로 스폰 위치 연산을 수정하여 조준선 편차 버그 해결
+        /// </summary>
         private void SpawnEmojiProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
         {
-            Vector3 spawnPos = transform.position + (transform.rotation * m_emojiSpawnOffset);
+            // 카메라 회전값 복원 (Pitch, Yaw)
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
             Vector3 throwDir = lookRotation * Vector3.forward;
+
+            // [Fix]: 눈높이 원점(GetInteractionOrigin)에서 카메라 조준선 방향으로 전방 오프셋을 가해 스폰 위치 결정 (수직 높이 미세 보정 -0.1f)
+            Vector3 spawnPos = GetInteractionOrigin() + (lookRotation * new Vector3(m_emojiSpawnOffset.x, -0.1f, m_emojiSpawnOffset.z));
 
             Debug.Log($"[PlayerInteractionController] Runner.Spawn 스폰 호출 기동 - Pos: {spawnPos}, Dir: {throwDir}, Owner: {Object.InputAuthority}");
 
@@ -598,8 +608,17 @@ namespace GW_Devpirot.Player
                     var comps = obj.GetComponentsInChildren<MonoBehaviour>(true);
                     foreach (var comp in comps)
                     {
-                        if (comp == null) continue;
-                        try { Resolver.Inject(comp); } catch { }
+                        if (comp == null)
+                        {
+                            continue;
+                        }
+                        try 
+                        { 
+                            Resolver.Inject(comp); 
+                        } 
+                        catch 
+                        { 
+                        }
                     }
                 }
 

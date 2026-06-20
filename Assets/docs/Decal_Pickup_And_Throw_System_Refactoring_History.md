@@ -28,6 +28,9 @@
   * 충돌 판정 시 `c.transform.root.CompareTag("Player")`를 검사하여 플레이어의 자식 오브젝트(Untagged) 충돌도 예외 없이 거르도록 자체 오폭(Self-Hit) 방지 필터를 보강했습니다.
   * 스폰 틱의 동기화 편차로 발사 힘(`ThrowForce`)이 0값으로 전달되는 문제를 예방하기 위해, 0 이하인 경우 기본 안전 힘(ThrowForce=25f, UpwardForce=2f)으로 자동 대입하도록 안전 폴백 코드를 추가했습니다.
   * `NetworkManager` 참조 시 `?.` 연산자를 명시적 `!= null` 가드로 교정하여 Unity Safety 3.2 Fake Null 규칙을 준수했습니다.
+* **[PlayerInteractionController.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/PlayerInteractionController.cs)**:
+  * 플레이어가 카메라로 상하좌우를 조준할 때 투사체 스폰 위치와 시선이 맞지 않아 시야 밖에서 생성되는 버그를 해결하기 위해, 캐릭터의 루트 트랜스폼 기준이 아닌 눈높이 원점(`GetInteractionOrigin()`)과 시선 회전값(`lookRotation`)을 활용한 카메라 좌표 조준선 기반 연산으로 스폰 위치 공식을 전면 교정하였습니다.
+
 
 ### B. 자식 탐색 방식 다형성 확장
 * **[ItemPickup.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/04_Items/ItemPickup.cs)**:
