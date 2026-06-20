@@ -14,10 +14,11 @@
 * **문제점**: 이모지 카드 투사체 발사 시, 플레이어가 조준하고 있는 카메라 방향이 아닌 캐릭터 본체의 수평 앞부분을 기준으로 생성되어 조준점 편차가 심하고 시야각(FOV)에서 유실되는 현상이 있었습니다.
 * **해결**: [PlayerInteractionController.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/PlayerInteractionController.cs)의 `SpawnEmojiProjectile` 메서드를 직접 수정하여, 눈높이 원점(`GetInteractionOrigin()`)에서 카메라 시선 회전(`lookRotation`)을 투영한 전방 좌표 및 미세 수직 높이 보정(-0.1f)을 적용함으로써 조준선 중앙에서 자연스럽게 발사되도록 교정 완료하였습니다.
 
-### 3. 1인칭 카메라 목 구멍 클리핑 관통 버그 수정 (방안 A)
-* **문제점**: 1인칭 조준 상태에서 시선을 아래로 크게 내릴 때, 카메라 근접 평면에 의해 캐릭터의 목 단면이나 몸통 내부 메쉬가 잘려서 속이 뚫려 보이는(Clipping) 시각적 결함이 있었습니다.
-* **해결**: [NetworkCharacterBridge.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/NetworkCharacterBridge.cs)의 `SetupCamera` 및 `CreateCameraRoot` 내부를 수정하여 카메라 루트 `StableCameraRoot` 의 로컬 Z축을 전방 `0.07m` 이동시키고, 메인 카메라의 `nearClipPlane` 값을 기존 0.3m에서 **`0.03f`**로 축소하여 잘림 현상을 원천 해결하였습니다.
-* **형상 관리**: 수정한 C# 코드와 히스토리 문서를 한국어 커밋 규칙(`[Fix]`)을 적용하여 Git에 커밋 완료하였습니다. (커밋 ID: `edb55c5`)
+### 3. 1인칭 목 관절 역학(Neck Kinematics) 기반 카메라 고도화 및 목 구멍 클리핑 해결
+* **문제점**: 1인칭 시점에서 시선을 수직 아래로 숙일 때(Pitch 각도가 아래로 향할 때) 카메라가 캐릭터의 목 뼈 영역 안으로 깊이 파고들어 내부 메쉬가 잘리며 속이 뚫려 보이는(Clipping) 결함이 있었습니다.
+* **해결**: [LocalCameraController.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/Logic/LocalCameraController.cs)를 수정하여, 고개를 아래로 숙일 때 카메라가 단순 제자리 회전을 하는 것이 아닌 실제 인간의 목 뼈를 회전축으로 움직일 때 그리는 원호(Arc) 궤적 공식($\Delta Z = \sin\theta \cdot L \cdot 1.8$, $\Delta Y = -(1-\cos\theta) \cdot L \cdot 1.2$)을 도입했습니다. 이로 인해 카메라가 전방 및 하방으로 자연스럽게 오프셋 이동하여 목구멍 단면을 절대 침범하지 않고, 자신의 가슴, 앞 배, 발끝을 시각적으로 자연스럽게 내려다볼 수 있도록 1인칭 카메라 연출을 극적으로 고도화했습니다.
+* **최적화**: 시뮬레이션 매개변수를 인스펙터에 무분별하게 노출시키지 않고 최적의 기하 상수로 캡슐화하여 튜닝 오작동을 차단했습니다.
+* **형상 관리**: 수정한 C# 코드와 히스토리 문서를 한국어 커밋 규칙(`[Feat]/[Fix]`)을 적용하여 Git에 최종 반영할 예정입니다.
 
 ---
 
