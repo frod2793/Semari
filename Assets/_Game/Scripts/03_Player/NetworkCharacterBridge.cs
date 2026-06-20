@@ -187,7 +187,11 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 메인 카메라를 획득하고 플레이어의 카메라 루트에 연결합니다.
+        /// [기능]: 메인 카메라를 획득하고 플레이어의 카메라 루트에 연결하며 Near Clip 조절 및 Z 전방 오프셋을 가합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 목 구멍 클리핑 방지를 위해 Near Clip 0.03f 설정 및 StableCameraRoot Z축 0.07f 전방 보정 추가
         /// </summary>
         private void SetupCamera()
         {
@@ -218,26 +222,33 @@ namespace GW_Devpirot.Player
                     m_cameraRoot = transform.Find("StableCameraRoot") ?? CreateCameraRoot();
                 }
 
-                // [Fix]: m_cameraRoot가 이미 존재하더라도 m_cameraYOffset을 강제로 적용합니다. 
+                // [Fix]: m_cameraRoot가 이미 존재하더라도 m_cameraYOffset을 강제로 적용하며 Z 오프셋 0.07f를 반영합니다. 
                 if (m_cameraRoot != null)
                 {
-                    m_cameraRoot.localPosition = new Vector3(0, m_cameraYOffset, 0);
+                    m_cameraRoot.localPosition = new Vector3(0, m_cameraYOffset, 0.07f);
                     Debug.Log($"[Camera Diagnostics] SetupCamera Complete: Name={m_cameraRoot.name}, Parent={m_cameraRoot.parent.name}, LocalPos={m_cameraRoot.localPosition}, TargetY={m_cameraYOffset}");
                 }
 
                 m_mainCamera.transform.SetParent(null);
                 m_mainCamera.transform.SetPositionAndRotation(m_cameraRoot.position, m_cameraRoot.rotation);
+
+                // [Fix]: 1인칭 조준 시 목 구멍 내부 및 어깨 깃 관통 클리핑 방지를 위해 Near Clip 평면 축소
+                m_mainCamera.nearClipPlane = 0.03f;
             }
         }
 
         /// <summary>
-        /// [기능]: 카메라 루트 오브젝트가 없는 경우 생성합니다.
+        /// [기능]: 카메라 루트 오브젝트가 없는 경우 생성하며 Z 오프셋 0.07f를 가합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 목 구멍 클리핑 방지를 위해 localPosition의 Z축 오프셋을 0.07f로 수정
         /// </summary>
         private Transform CreateCameraRoot()
         {
             GameObject stableRoot = new GameObject("StableCameraRoot");
             stableRoot.transform.SetParent(transform);
-            stableRoot.transform.localPosition = new Vector3(0, m_cameraYOffset, 0);
+            stableRoot.transform.localPosition = new Vector3(0, m_cameraYOffset, 0.07f);
             stableRoot.transform.localRotation = Quaternion.identity;
             return stableRoot.transform;
         }
