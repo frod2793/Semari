@@ -79,6 +79,13 @@ namespace GW_Devpirot.Projectiles
             // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
             TryRecoverDependency();
 
+            // [Fix]: 에디터 직렬화 설정 상 충돌 레이어 마스크가 유실/0인 경우 기본값 자동 생성 대입
+            if (m_collisionLayer.value == 0)
+            {
+                m_collisionLayer = LayerMask.GetMask("Default", "Environment", "Map");
+                Debug.LogWarning($"[EmojiProjectile] m_collisionLayer가 0이라 Default/Environment/Map 레이어로 자동 폴백 매핑했습니다.");
+            }
+
             m_rb = GetComponent<Rigidbody>(); 
             transform.rotation = Quaternion.identity; 
             m_isDecalGenerated = false;

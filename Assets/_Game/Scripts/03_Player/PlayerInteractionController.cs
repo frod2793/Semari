@@ -432,6 +432,13 @@ namespace GW_Devpirot.Player
             }
         }
 
+        [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+        public void RPC_RequestThrowEmojiCard(NetworkInputData input)
+        {
+            Debug.Log($"[PlayerInteractionController] 클라이언트의 투척 요청 RPC 접수 - Owner: {Object.InputAuthority}");
+            TryThrowEmojiCard(input);
+        }
+
         private void HandleThrow(NetworkInputData data)
         {
             if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
@@ -463,7 +470,15 @@ namespace GW_Devpirot.Player
             }
             else
             {
-                TryThrowEmojiCard(data);
+                if (Runner.IsServer)
+                {
+                    TryThrowEmojiCard(data);
+                }
+                else if (Object.HasInputAuthority)
+                {
+                    // 클라이언트는 서버로 투척 RPC를 전송하여 100% 전송 보장
+                    RPC_RequestThrowEmojiCard(data);
+                }
             }
         }
 

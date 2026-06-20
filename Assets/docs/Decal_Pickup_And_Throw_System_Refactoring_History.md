@@ -87,6 +87,14 @@
   * `FixedUpdateNetwork()` 시점에 `IsStuck`에 도달한 데칼 카드가 로컬 정렬 오프셋 스냅(`IsTargetLocalSnapped`)을 수행할 때, `HasStateAuthority` 가드를 제외하여 프록시 클라이언트들도 서버가 부여한 `TargetLocalPos` 및 `TargetLocalRot`에 밀착하도록 수정해 들뜸이나 정렬 불일치를 차단했습니다.
   * `IsValidCollision()` 에서 `Object.IsValid` 검사를 추가하여 널 참조 크래시를 완벽히 예방했습니다.
 
+### H. 런타임 장착 누락, 투척 유실 및 충돌 레이어 유실 장애 종합 해결
+* **[PlayerEquipment.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/PlayerEquipment.cs)**:
+  * VContainer 의존성 자가 복구 기전(`TryRecoverDependency`)을 수립하여 의존성 주입 시차 탓에 장착 비주얼 갱신이 생략되어 손에 들리지 않던 오류를 완벽 해결했습니다.
+* **[PlayerInteractionController.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/PlayerInteractionController.cs)**:
+  * 1틱 단발성 입력 패킷 유실로 인해 투사체가 스폰되지 않는 리스크를 근절하기 위해, 클라이언트 입력 감지 시 서버 단의 스폰을 강제 기동하는 RPC(`RPC_RequestThrowEmojiCard`)를 추가하여 이중화 스폰을 구현했습니다.
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * 에디터 상에서 충돌 레이어 마스크가 0(Nothing)으로 유실되어 벽이나 바닥을 관통하는 것을 방지하고자, `Spawned` 시점에 0일 경우 기본 맵 구조물 레이어(Default, Environment, Map)로 자동 폴백 매핑해 주는 예외 물리 처리를 제공했습니다.
+
 ---
 **[작성일자: 2026-06-20]**  
 **[작성자: 수석 게임 클라이언트 개발자 윤승종]**

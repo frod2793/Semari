@@ -64,6 +64,9 @@ namespace GW_Devpirot.Player
 
         public override void Spawned()
         {
+            // 의존성 수동 복구
+            TryRecoverDependency();
+
             // 초기 장착 상태 반영
             UpdateEquipmentVisuals();
             
@@ -103,8 +106,31 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 현재 인벤토리 선택 슬롯에 따라 장비의 시각적 표현을 업데이트합니다.
         /// </summary>
+        /// <summary>
+        /// [기능]: 의존성 자가 복구 헬퍼 메서드
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 의존성 누락 시 VContainer LifetimeScope를 검색하여 수동 주입
+        /// </summary>
+        private void TryRecoverDependency()
+        {
+            if (NetworkManagerInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    scope.Container.Inject(this);
+                    Debug.Log($"[PlayerEquipment] 수동 복구(Auto-Recovery)를 통해 NetworkManager 의존성을 확보했습니다.");
+                }
+            }
+        }
+
         private void UpdateEquipmentVisuals()
         {
+            // 의존성 수동 복구 재시도
+            TryRecoverDependency();
+
             if (m_inventory == null || m_handTransform == null) return;
             
             // [Optimization] DB 참조 확인
