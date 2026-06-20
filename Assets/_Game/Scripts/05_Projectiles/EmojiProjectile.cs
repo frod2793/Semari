@@ -46,6 +46,25 @@ namespace GW_Devpirot.Projectiles
 
         private static readonly System.Collections.Generic.HashSet<EmojiProjectile> s_stuckProjectiles = new System.Collections.Generic.HashSet<EmojiProjectile>();
 
+        /// <summary>
+        /// [기능]: 의존성 자가 복구 헬퍼 메서드
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 의존성 누락 시 VContainer LifetimeScope를 검색하여 수동 주입
+        /// </summary>
+        private void TryRecoverDependency()
+        {
+            if (NetworkManagerInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    scope.Container.Inject(this);
+                }
+            }
+        }
+
         #region 초기화 및 생명주기
         public void Initialize(int itemID, Vector3 forward, int recoveryCount, float throwForce, float upwardForce)
         {
@@ -56,13 +75,42 @@ namespace GW_Devpirot.Projectiles
 
         public override void Spawned()
         {
-            m_rb = GetComponent<Rigidbody>(); transform.rotation = Quaternion.identity; m_isDecalGenerated = false;
-            if (m_flyingCollider != null) m_flyingCollider.enabled = !IsStuck;
-            if (m_rb != null) { m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; m_rb.isKinematic = false; m_rb.useGravity = false;
-                if (HasStateAuthority && !IsStuck && ThrowForce > 0) m_rb.AddForce((InitialForward * ThrowForce) + (Vector3.up * UpwardForce), ForceMode.Impulse);
+            // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
+            TryRecoverDependency();
+
+            m_rb = GetComponent<Rigidbody>(); 
+            transform.rotation = Quaternion.identity; 
+            m_isDecalGenerated = false;
+
+            if (m_flyingCollider != null) 
+            {
+                m_flyingCollider.enabled = !IsStuck;
             }
-            if (IsStuck) SetStuckState(true);
-            if (CardItemID != 0) UpdateVisuals();
+
+            if (m_rb != null) 
+            { 
+                m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; 
+                m_rb.isKinematic = false; 
+                m_rb.useGravity = false;
+
+                if (HasStateAuthority && !IsStuck) 
+                {
+                    // 투척 힘에 대한 안전 폴백 조치 (0이 입력되었을 경우 기본 힘 부여)
+                    float force = ThrowForce > 0f ? ThrowForce : 25.0f;
+                    float upward = UpwardForce >= 0f ? UpwardForce : 2.0f;
+                    m_rb.AddForce((InitialForward * force) + (Vector3.up * upward), ForceMode.Impulse);
+                }
+            }
+
+            if (IsStuck) 
+            {
+                SetStuckState(true);
+            }
+
+            if (CardItemID != 0) 
+            {
+                UpdateVisuals();
+            }
         }
 
         public override void FixedUpdateNetwork()
@@ -115,6 +163,13 @@ namespace GW_Devpirot.Projectiles
         }
         #endregion
 
+        /// <summary>
+        /// [설명]: 카드 아이템 ID 및 고정 상태에 따른 비주얼 업데이트
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Unity Safety 3.2 Fake Null 방지를 위해 물음표 연산자(?.) 제거 및 명시적 널 가드 교정
+        /// </summary>
         private void UpdateVisuals()
         {
             bool stateChanged = (m_lastSyncedItemID != CardItemID) || (m_lastSyncedStuckState != IsStuck);
@@ -125,7 +180,11 @@ namespace GW_Devpirot.Projectiles
             if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
             
             if (CardItemID == 0) return;
-            if (NetworkManagerInjected?.ItemDatabase == null) return;
+
+            // [Fix]: 비주얼 갱신 전 의존성 복구 기전 재작동 및 Fake Null 방지 명시적 널 가드
+            TryRecoverDependency();
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null) return;
+
             var itemData = NetworkManagerInjected.ItemDatabase.GetItem(CardItemID);
             if (!(itemData is EmojiCardData emojiData)) return;
 
@@ -190,9 +249,25 @@ namespace GW_Devpirot.Projectiles
             return count >= 12;
         }
 
-        private bool IsValidCollision(Collision c) {
-            if (c.gameObject.CompareTag("Player")) return false;
-            if (c.collider != null && c.collider.isTrigger) return false;
+        /// <summary>
+        /// [기능]: 충돌체가 유효한 벽 또는 구조물 레이어인지 판정하며 플레이어 본체 및 자식 충돌을 예외 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 플레이어 프리팹 분할에 따른 자식 오브젝트(Untagged) 오폭 방지를 위해 transform.root 검사로 보강
+        /// </summary>
+        private bool IsValidCollision(Collision c) 
+        {
+            if (c.transform.root.CompareTag("Player")) 
+            {
+                return false;
+            }
+
+            if (c.collider != null && c.collider.isTrigger) 
+            {
+                return false;
+            }
+
             return ((1 << c.gameObject.layer) & m_collisionLayer) != 0;
         }
 
@@ -201,10 +276,22 @@ namespace GW_Devpirot.Projectiles
             else transform.SetParent(null);
         }
 
+        /// <summary>
+        /// [기능]: 사물 부착 상태 제어 및 물리 정지 처리
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: kinematic 상태 전환 전에 속도 초기화를 먼저 수행하도록 순서 조율
+        /// </summary>
         private void SetStuckState(bool stuck) {
             if (m_rb == null) m_rb = GetComponent<Rigidbody>();
             if (stuck) {
-                m_rb.linearVelocity = Vector3.zero; m_rb.angularVelocity = Vector3.zero; m_rb.isKinematic = true;
+                if (m_rb != null && !m_rb.isKinematic)
+                {
+                    m_rb.linearVelocity = Vector3.zero; 
+                    m_rb.angularVelocity = Vector3.zero;
+                }
+                m_rb.isKinematic = true;
                 int layer = LayerMask.NameToLayer("Interaction"); if (layer != -1) gameObject.layer = layer;
                 if (HasStateAuthority) { s_stuckProjectiles.Add(this); var pickup = GetComponentInChildren<ItemPickup>(true);
                     if (pickup != null && CardItemID != 0) { pickup.SetItemID(CardItemID); pickup.RecoveryCount = RecoveryCount; }

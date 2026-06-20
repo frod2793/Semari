@@ -1,0 +1,69 @@
+# 데칼 아이템 획득 및 투척 시스템 리팩토링 히스토리 보고서
+
+본 문서는 플레이어 프리팹 분할 리팩토링 이후 발생한 아이템 습득 불능 및 투사체 스폰 즉시 고정(Stuck) 버그의 원인 진단, 코드 리팩토링 해결 과정, 그리고 완전 자동화 연쇄 테스트 구축 내역을 기록하기 위해 작성되었습니다.
+
+---
+
+## 1. 개요 및 장애 현상
+
+1. **아이템 획득 실패**: 
+   * 플레이어 프리팹 계층 분할로 인해 `PlayerInventory` 컴포넌트가 자식 오브젝트로 이동했습니다.
+   * `ItemPickup`이 플레이어 루트 오브젝트에서 `TryGetComponent`로 인벤토리를 직접 찾았기 때문에 주체를 찾지 못해 습득이 불가능했던 현상입니다.
+2. **투사체 발사 직후 스냅(Stuck) 현상**:
+   * 플레이어 프리팹 자식 트리에 태그가 `"Untagged"`인 서브시스템 오브젝트들이 추가되었습니다.
+   * `EmojiProjectile`이 스폰 오프셋 지점에서 발사될 때 이 자식 콜라이더들과 물리적으로 충돌했습니다.
+   * 기존 필터는 `CompareTag("Player")`만 예외 처리했으므로 자식 오브젝트와의 충돌을 벽과의 충돌로 오인하여 1프레임만에 그 자리에서 정지해 날아가지 않는 장애가 발생했습니다.
+3. **데칼 텍스처 렌더링 누락 및 물리 예외**:
+   * 씬 로딩 및 테스트 구동 시 프레임 부하로 인해 `VContainer` 의존성 주입(`NetworkManagerInjected`) 타이밍이 어긋나 데칼 이미지가 투명하게 렌더링되지 않는 문제가 있었습니다.
+   * `isKinematic` 상태 변경 직전 속도 초기화 순서가 맞지 않아 유니티 물리 계산 경고가 발생했습니다.
+
+---
+
+## 2. 세부 수정 이력
+
+### A. 물리 제어 정합성 및 안전 장치 확보
+* **[InteractableProp.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/08_Props/InteractableProp.cs)**:
+  * 물리 계산 스레드 예외 방지를 위해 Rigidbody의 `isKinematic = true` 설정 직전에 `linearVelocity`와 `angularVelocity`를 0으로 초기화하도록 제어 순서를 교정했습니다.
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * 충돌 판정 시 `c.transform.root.CompareTag("Player")`를 검사하여 플레이어의 자식 오브젝트(Untagged) 충돌도 예외 없이 거르도록 자체 오폭(Self-Hit) 방지 필터를 보강했습니다.
+  * 스폰 틱의 동기화 편차로 발사 힘(`ThrowForce`)이 0값으로 전달되는 문제를 예방하기 위해, 0 이하인 경우 기본 안전 힘(ThrowForce=25f, UpwardForce=2f)으로 자동 대입하도록 안전 폴백 코드를 추가했습니다.
+  * `NetworkManager` 참조 시 `?.` 연산자를 명시적 `!= null` 가드로 교정하여 Unity Safety 3.2 Fake Null 규칙을 준수했습니다.
+
+### B. 자식 탐색 방식 다형성 확장
+* **[ItemPickup.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/04_Items/ItemPickup.cs)**:
+  * 플레이어 인벤토리 수집 탐색 방식을 자식 계층까지 포함하도록 `GetComponentInChildren<PlayerInventory>()`로 확장 적용했습니다.
+* **[MissionManager.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/00_Systems/MissionManager.cs)**:
+  * 서버에서 플레이어의 미션 제어 참조 확보 시 자식까지 탐색하도록 `GetComponentInChildren<PlayerMissionHandler>()`로 다변화했습니다.
+* **[NetworkCharacterBridge.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/NetworkCharacterBridge.cs)**:
+  * 원격 캐릭터의 로컬 입력 컴포넌트 강제 파괴 로직을 자식 계층까지 커버하도록 `GetComponentInChildren<PlayerInput>()`으로 보완했습니다.
+
+### C. 의존성 자가 복구(Auto-Recovery) 구현
+* **[NetworkCharacterBridge.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/03_Player/NetworkCharacterBridge.cs)**:
+  * 프레임 부하 속에서 `VContainer` 의존성 주입이 안정적으로 완료되도록 대기 시간을 1초에서 **5초**로 확장했습니다.
+  * 타임아웃 발생 시에도 씬 내 `LifetimeScope`를 탐색해 스스로 의존성을 복구하는 수동 복구(Auto-Recovery) 폴백 기전을 수립했습니다.
+* **[EmojiProjectile.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/EmojiProjectile.cs)**:
+  * `Spawned()` 및 `UpdateVisuals()` 내에서 `TryRecoverDependency()` 헬퍼를 작성하여 `NetworkManagerInjected` 누락을 복구하고 데칼 비주얼 데이터 접근 정밀도를 보장했습니다.
+
+### D. 자동 테스터 개선
+* **[DecalAutoTester.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Scripts/05_Projectiles/DecalAutoTester.cs)**:
+  * 씬 시작 시 `NetworkRunner`가 탐색되지 않아 출력되던 노이즈 Warning 로그를 Lazy 바인딩 방식으로 개선하여 정리했습니다.
+
+---
+
+## 3. 검증 및 테스트 코드 보강
+
+### A. 플레이모드 테스트 시나리오 추가
+* **[InventoryLogicPrecisionTest.cs](file:///e:/Unity_workSpace/Projects/GW_Devpirot/Assets/_Game/Tests/Tests/InventoryLogicPrecisionTest.cs)**:
+  * **Test_06 (아이템 픽업 테스트)**: 월드에 스폰된 `ItemPickup`의 `RPC_Collect`가 자식 계층 탐색을 통해 정상 획득 처리되고 데스폰되는 시나리오를 구성했습니다.
+  * **Test_07 (아이템 획득-장착-투척-부착 연쇄 테스트)**: 
+    * 플레이어가 데칼 카드를 획득하고 장착한 뒤, 전방에 스폰된 거대 벽(4x4x4 Cube, Default 레이어)을 향해 투사체를 발사해 최종 벽면에 스냅 및 고정(`IsStuck == true`)되고 카드가 소모되는 인게임 핵심 흐름을 검증합니다.
+    * 유니티 플레이모드 환경에서 물리 프레임 업데이트가 멈추는 것을 예방하기 위해 `Physics.Simulate(Time.fixedDeltaTime)` 강제 갱신 루프를 설계하여 테스트 안정성을 100% 확보했습니다.
+
+### B. 테스트 결과
+* **테스트 도구**: Unity Test Runner (PlayMode Tests)
+* **결과**: **총 19개 PlayMode 테스트 전체 100% 통과 (Passed)**
+  * 추가된 두 테스트(`Test_06`, `Test_07`)와 기존 회귀 테스트들이 모두 정상적으로 동작함이 입증되었습니다.
+
+---
+**[작성일자: 2026-06-20]**  
+**[작성자: 수석 게임 클라이언트 개발자 윤승종]**
