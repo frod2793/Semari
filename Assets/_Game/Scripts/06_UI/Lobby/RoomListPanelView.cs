@@ -76,7 +76,7 @@ namespace GW_Devpirot.UI
 
                     if (entry != null)
                     {
-                        entry.Initialize(session, m_viewModel.JoinSession);
+                        entry.Initialize(session, (s) => m_viewModel.JoinSession(s));
                         m_activeEntries.Add(entry);
                     }
                 }

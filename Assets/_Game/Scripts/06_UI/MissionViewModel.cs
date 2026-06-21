@@ -34,6 +34,7 @@ namespace GW_Devpirot.UI
 
         #region 프로퍼티
         public bool IsInitialized => m_isInitialized;
+        public bool IsCleared => m_isCleared; // [New]: 미션 클리어 상태 반환용 프로퍼티
         #endregion
 
         #region 생성 및 초기화

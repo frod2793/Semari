@@ -12,21 +12,30 @@ namespace GW_Devpirot.UI
     {
         [Header("방 생성 UI 요소")]
         [SerializeField] private TMP_InputField m_roomNameInput;
+        [SerializeField] private TMP_InputField m_passwordInput; // [New]: 비밀번호 입력 필드
         [SerializeField] private Button m_confirmCreateButton;
         [SerializeField] private Button m_cancelCreateButton;
 
         protected override void BindEvents()
         {
             if (m_cancelCreateButton != null) 
+            {
                 m_cancelCreateButton.onClick.AddListener(() => 
                     OnButtonClick(m_cancelCreateButton, () => m_viewModel.ChangePanel(LobbyPanelType.Main)));
+            }
             
             if (m_confirmCreateButton != null)
+            {
                 m_confirmCreateButton.onClick.AddListener(() => 
                     OnButtonClick(m_confirmCreateButton, () => 
                     {
-                        if (m_roomNameInput != null) m_viewModel.CreateRoom(m_roomNameInput.text);
+                        if (m_roomNameInput != null) 
+                        {
+                            string password = (m_passwordInput != null) ? m_passwordInput.text : string.Empty;
+                            m_viewModel.CreateRoom(m_roomNameInput.text, password);
+                        }
                     }));
+            }
         }
     }
 }

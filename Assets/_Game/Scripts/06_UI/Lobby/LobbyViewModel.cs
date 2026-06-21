@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fusion;
+using Fusion.Sockets;
 using GW_Devpirot.Network;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -29,6 +30,7 @@ namespace GW_Devpirot.UI
         public event Action<LobbyPanelType> OnPanelChanged;
         public event Action<List<SessionInfo>> OnSessionListUpdated;
         public event Action<string> OnNicknameChanged;
+        public event Action<SessionInfo, Action<string>> OnRequestPasswordInput; // [New]: 비밀번호 입력 요구 이벤트
         #endregion
 
         #region 프로퍼티
@@ -177,26 +179,49 @@ namespace GW_Devpirot.UI
             }
         }
 
-        public void JoinSession(SessionInfo session)
+        public void JoinSession(SessionInfo session, string inputPassword = null)
         {
-            if (m_networkManager != null && session != null)
+            if (m_networkManager == null || session == null) return;
+
+            // [New]: 세션 프로퍼티 검사를 통해 비밀번호 방 선제적 필터링
+            if (session.Properties != null && session.Properties.TryGetValue("Password", out var correctPwdVal) && !string.IsNullOrEmpty(correctPwdVal.ToString()))
             {
-                ChangePanel(LobbyPanelType.Loading);
-                m_actualLoadingViewModel?.Show($"{session.Name} 접속 중");
+                string correctPwd = correctPwdVal.ToString();
                 
-                m_isConnecting = true;
-                m_networkManager.StartGameAsync(GameMode.Client, session.Name, null, null).Forget();
+                if (string.IsNullOrEmpty(inputPassword))
+                {
+                    Debug.Log($"[LobbyViewModel] 세션 '{session.Name}' 진입을 위해 비밀번호 입력을 요청합니다.");
+                    OnRequestPasswordInput?.Invoke(session, (password) => JoinSession(session, password));
+                    return;
+                }
+
+                if (inputPassword != correctPwd)
+                {
+                    Debug.LogError("[LobbyViewModel] 비밀번호 불일치. 조인을 거부합니다.");
+                    HandleConnectFailed(NetConnectFailedReason.ServerRefused); // [Fix]: UserRequest -> ServerRefused 매핑 교정
+                    return;
+                }
             }
+
+            ChangePanel(LobbyPanelType.Loading);
+            m_actualLoadingViewModel?.Show($"{session.Name} 접속 중");
+            
+            m_isConnecting = true;
+            m_networkManager.StartGameAsync(GameMode.Client, session.Name, null, null).Forget();
         }
 
-        public void CreateRoom(string roomName)
+        public void CreateRoom(string roomName, string password)
         {
             string finalRoomName = string.IsNullOrEmpty(roomName) ? "Room_" + UnityEngine.Random.Range(1000, 9999) : roomName;
-            Debug.Log($"[LobbyViewModel] 방 생성 요청: {finalRoomName}");
+            Debug.Log($"[LobbyViewModel] 방 생성 요청: {finalRoomName} (비밀번호 설정 여부: {!string.IsNullOrEmpty(password)})");
 
             if (m_networkManager != null && m_model != null)
             {
                 var props = new Dictionary<string, SessionProperty>() { { "HostName", m_model.Nickname } };
+                if (!string.IsNullOrEmpty(password))
+                {
+                    props.Add("Password", password);
+                }
                 
                 ChangePanel(LobbyPanelType.Loading);
                 m_actualLoadingViewModel?.Show($"방 생성 중: {finalRoomName}");

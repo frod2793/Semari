@@ -29,7 +29,7 @@ namespace GW_Devpirot.UI
             if (m_missionManager == null)
             {
                 // 씬에서 자동으로 찾아보기
-                m_missionManager = FindObjectOfType<MissionManager>();
+                m_missionManager = FindFirstObjectByType<MissionManager>();
             }
 
             if (m_missionManager != null)

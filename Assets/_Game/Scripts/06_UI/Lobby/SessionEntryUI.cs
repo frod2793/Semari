@@ -29,7 +29,11 @@ public class SessionEntryUI : MonoBehaviour
     {
         m_sessionInfo = session;
 
-        if (m_sessionNameText != null) m_sessionNameText.text = session.Name;
+        if (m_sessionNameText != null)
+        {
+            bool isLocked = session.Properties != null && session.Properties.TryGetValue("Password", out var pwd) && !string.IsNullOrEmpty(pwd.ToString());
+            m_sessionNameText.text = isLocked ? $"🔒 {session.Name}" : session.Name;
+        }
         
         if (m_hostNameText != null)
         {

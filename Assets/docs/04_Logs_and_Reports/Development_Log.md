@@ -4,7 +4,34 @@
 
 ---
 
-## 📅 2026-06-20 주요 개선 사항 (최신)
+## 📅 2026-06-21 주요 개선 사항 (최신)
+
+### 1. 포톤 세션 비밀번호 방 개설 및 4인 정원 제한 연동
+* **방 비밀번호 생성 및 조인 검증**:
+  * [CreateRoomPanelView.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/06_UI/Lobby/CreateRoomPanelView.cs)에 `TMP_InputField m_passwordInput` 직렬화 참조를 추가하여 비밀번호 텍스트를 인출해 뷰모델에 인계하도록 바인딩했습니다.
+  * [LobbyViewModel.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/06_UI/Lobby/LobbyViewModel.cs)에 `OnRequestPasswordInput` 이벤트를 신설하여, 비밀번호 방 조인 요청 시 로컬 단에서 사전 검사 모달창을 띄우고, 패스워드가 정확히 일치할 때만 Fusion Join 연산(`StartGameAsync`)을 승인하도록 제어하여 무의미한 네트워크 세션 접속 및 셧다운에 따른 부하를 제거했습니다.
+  * [SessionEntryUI.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/06_UI/Lobby/SessionEntryUI.cs)를 수정해 비밀번호 속성(`"Password"`)이 걸린 방 명칭 옆에 `🔒` 기호를 실시간 결합 렌더링하도록 UI를 확장했습니다.
+* **4인 최대 정원 보장**:
+  - [NetworkManager.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Scripts/02_Network/NetworkManager.cs)의 `StartGameAsync` 내 `maxPlayers = 4` 설정을 args에 강제 바인딩하여 4인 정원을 엄격히 통제했습니다.
+
+### 2. 방 비밀번호 및 대기방 연동 플레이모드 자동화 테스트 구축
+* **내용**: [NetworkRoomLockAndJoinTest.cs](file:///Users/woodenshield/Desktop/UNITY/1._Projects/GW_Devpirot/Assets/_Game/Tests/Tests/NetworkRoomLockAndJoinTest.cs)를 신규 생성하여 아래 3종의 시나리오를 Unity Test Runner PlayMode 상에서 완전 자동화 검증하도록 구현했습니다.
+  * *Test_01*: 비밀번호를 포함해 방 생성 시 Session Properties 데이터 정합성 및 4인 정원 제한 검증.
+  * *Test_02*: 잘못된 비밀번호 입력 시 대기방 씬 진입 강제 차단 검증.
+  * *Test_03*: 올바른 비밀번호 입력 시 정상적으로 로딩 패널 통과 후 대기방 패널 안착 검증.
+
+### 3. 유니티 컴파일러 오류 및 경고 전수 조치
+* **오류 해결**:
+  * `RoomListPanelView.cs`: JoinSession 메소드 서명 변경으로 발생한 인수 캐스팅 컴파일러 에러(CS1503)를 `(s) => m_viewModel.JoinSession(s)` 람다식 래핑으로 패치했습니다.
+  * `LobbyViewModel.cs`: `using Fusion.Sockets;` 지시문 추가로 CS0103 에러를 해결하고, NetConnectFailedReason 에러 플래그 정의 누락(CS0117)을 포톤 정규 멤버인 `ServerRefused`로 교정 매핑했습니다.
+  * `NetworkRoomLockAndJoinTest.cs`: `LoadingPanelViewModel` 기본 생성자(매개변수 없음) 호출 시 인자 전달 에러(CS1729)를 인자 제거 호출로 수정했습니다.
+* **경고 해결**:
+  * `MissionDebugUIView.cs`: Obsolete API 경고(CS0618)가 발생하는 `FindObjectOfType`을 최신 권장 API인 `FindFirstObjectByType`으로 교체하여 최적화했습니다.
+  * `MissionViewModel.cs`: 대입만 수행되고 읽히지 않던 `m_isCleared` 필드에 대응하는 외부 조회용 프로퍼티 `public bool IsCleared => m_isCleared;`를 추가하여 경고(CS0414)를 해결했습니다.
+
+---
+
+## 📅 2026-06-20 주요 개선 사항
 
 ### 1. 에이전트 문서 자산 공식 이관 및 폴더 정비
 * **내용**: 기존 `.agents/docs`에 누적되어 있던 아키텍처, 스펙, 셋업 가이드 등 총 16개의 문서들을 Unity 공식 경로인 `Assets/docs`로 무손실 이관하였습니다.

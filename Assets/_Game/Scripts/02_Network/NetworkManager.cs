@@ -161,14 +161,14 @@ namespace GW_Devpirot.Network
             }
         }
 
-        public async UniTask StartGameAsync(GameMode mode, string sessionName = null, Dictionary<string, SessionProperty> sessionProperties = null, int? sceneIndex = null, bool isTestMode = false)
+        public async UniTask StartGameAsync(GameMode mode, string sessionName = null, Dictionary<string, SessionProperty> sessionProperties = null, int? sceneIndex = null, bool isTestMode = false, int maxPlayers = 4)
         {
             string finalSessionName = string.IsNullOrEmpty(sessionName) ? m_defaultSessionName : sessionName;
             // [Fix]: 씬 인덱스가 지정되지 않은 경우, 현재 활성화된 씬을 유지하는 것을 기본값으로 하여 
             // 로비에서 시작 시 대기실을 건너뛰는 문제를 방지하고 개발 부트스트랩 호환성을 유지합니다.
             int finalSceneIndex = sceneIndex ?? SceneManager.GetActiveScene().buildIndex;
 
-            Debug.Log($"[네트워크] StartGameAsync 시작 (Mode: {mode}, Session: {finalSessionName}, Scene: {finalSceneIndex}, TestMode: {isTestMode})");
+            Debug.Log($"[네트워크] StartGameAsync 시작 (Mode: {mode}, Session: {finalSessionName}, Scene: {finalSceneIndex}, TestMode: {isTestMode}, MaxPlayers: {maxPlayers})");
             await InitializeRunnerAsync();
 
             var sceneManager = GetOrCreateSceneManager();
@@ -188,7 +188,8 @@ namespace GW_Devpirot.Network
                     SessionName = finalSessionName,
                     SessionProperties = sessionProperties,
                     Scene = SceneRef.FromIndex(finalSceneIndex),
-                    SceneManager = sceneManager
+                    SceneManager = sceneManager,
+                    PlayerCount = maxPlayers
                 };
 
                 var result = await m_runner.StartGame(args);
