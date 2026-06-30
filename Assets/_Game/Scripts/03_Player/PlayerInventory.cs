@@ -33,7 +33,9 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [설명]: 현재 선택된 슬롯 인덱스입니다. (0부터 시작)
         /// </summary>
-        [Networked] public int SelectedSlotIndex { get; set; }
+        [Networked] 
+        [OnChangedRender(nameof(OnSelectedSlotChanged))]
+        public int SelectedSlotIndex { get; set; }
         #endregion
 
         #region 내부 변수
@@ -47,10 +49,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private int m_previousHotbarSlot = -1;
 
-        /// <summary>
-        /// [설명]: 데이터 변경 감지를 위한 객체입니다.
-        /// </summary>
-        private ChangeDetector m_changeDetector;
+        // [Optimization]: 매 프레임 Render() 감지용 무거운 ChangeDetector 캐싱 제거
 
         // [Optimization]: Zero Allocation 로깅을 위한 정적 버퍼
         private static readonly StringBuilder s_logBuilder = new StringBuilder(256);
@@ -76,11 +75,15 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 유니티 생명주기
+        /// <summary>
+        /// [기능]: 네트워크 오브젝트 스폰 시 초기화를 수행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-29
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GC 할당 방지를 위해 ChangeDetector 비활성화
+        /// </summary>
         public override void Spawned()
         {
-            m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
-
-
         }
 
         public override void FixedUpdateNetwork()
@@ -111,17 +114,26 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 매 프레임 비주얼 갱신을 처리하는 유니티 렌더 메서드입니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-29
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: ChangeDetector 틱 순회를 차단하고 OnChangedRender 콜백으로 전환하여 Zero Allocation 달성
+        /// </summary>
         public override void Render()
         {
-            // [V31]: ChangeDetector 대신 OnChangedRender 콜백을 사용하도록 구조 개선
-            // SelectedSlotIndex와 같은 단일 값은 여전히 ChangeDetector 또는 개별 OnChanged 사용 가능
-            foreach (var change in m_changeDetector.DetectChanges(this))
-            {
-                if (change == nameof(SelectedSlotIndex))
-                {
-                    OnSelectionChangedEvent?.Invoke(SelectedSlotIndex);
-                }
-            }
+        }
+
+        /// <summary>
+        /// [기능]: SelectedSlotIndex 값이 변경되었을 때 이벤트 기반으로 선택 변경을 통지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-29
+        /// [마지막 수정 작성자]: 윤승종
+        /// </summary>
+        public void OnSelectedSlotChanged()
+        {
+            OnSelectionChangedEvent?.Invoke(SelectedSlotIndex);
         }
 
         public void OnItemsChanged()

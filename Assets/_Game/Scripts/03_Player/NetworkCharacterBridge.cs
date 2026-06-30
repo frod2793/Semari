@@ -65,7 +65,6 @@ namespace GW_Devpirot.Player
         private PlayerNameDisplay m_nameDisplay;
         private Camera m_mainCamera;
         private Animator m_animator;
-        private ChangeDetector m_changeDetector;
         private PlayerCameraLogic m_cameraLogic;
 
         private bool m_isLocalSetupDone = false;
@@ -296,9 +295,9 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 비동기로 의존성 주입 완료를 대기하고 로컬 캐릭터 셋업을 제어합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
+        /// [수정 날짜]: 2026-06-29
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: VContainer 대기 타임아웃 5초 확장 및 수동 주입 폴백 복구 로직 구현
+        /// [수정 내용]: 불필요한 ChangeDetector 초기화 로직 제거로 GC 할당 최적화
         /// </summary>
         private async UniTaskVoid InitializeBridgeAsync()
         {
@@ -349,7 +348,6 @@ namespace GW_Devpirot.Player
             }
 
             ActiveInstances.Add(this);
-            m_changeDetector = GetChangeDetector(ChangeDetector.Source.SimulationState);
 
             if (HasStateAuthority)
             {
@@ -376,6 +374,13 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 매 프레임 로컬 뷰 셋업, 크라우치 카메라 검사 및 원격 시점 보간을 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-06-29
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 틱당 가비지를 유발하는 HandleNetworkChanges 빈 감지 루프 호출 제거
+        /// </summary>
         public override void Render()
         {
             if (Object.HasInputAuthority && !m_isLocalSetupDone)
@@ -418,8 +423,6 @@ namespace GW_Devpirot.Player
                     }
                 }
             }
-
-            HandleNetworkChanges();
         }
 
         public override void FixedUpdateNetwork()
@@ -550,16 +553,6 @@ namespace GW_Devpirot.Player
             {
                 // [Fix]: 원격 플레이어에게서 PlayerInput 컴포넌트를 완전히 파괴하여 Control Scheme 에러를 원천 차단합니다.
                 Destroy(playerInput);
-            }
-        }
-
-        private void HandleNetworkChanges()
-        {
-            if (m_changeDetector == null) return;
-
-            foreach (var change in m_changeDetector.DetectChanges(this))
-            {
-                // [Note]: 닉네임 동기화가 NetworkPlayerInfo로 이전되어 여기서의 감지는 더 이상 필요하지 않습니다.
             }
         }
 
