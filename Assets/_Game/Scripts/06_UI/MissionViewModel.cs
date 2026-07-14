@@ -30,11 +30,15 @@ namespace GW_Devpirot.UI
         private PlayerMissionHandler m_model;
         private bool m_isCleared = false;
         private bool m_isInitialized = false;
+        private string m_currentClueText = "단서를 수집하세요";
+        private int m_timeConstraintSeconds = -1;
         #endregion
 
         #region 프로퍼티
         public bool IsInitialized => m_isInitialized;
         public bool IsCleared => m_isCleared; // [New]: 미션 클리어 상태 반환용 프로퍼티
+        public string CurrentClueText => m_currentClueText;
+        public int TimeConstraintSeconds => m_timeConstraintSeconds;
         #endregion
 
         #region 생성 및 초기화
@@ -162,10 +166,11 @@ namespace GW_Devpirot.UI
 
             var conditions = m_model.RevealedConditions;
 
-            string placeStr = "???";
-            string targetStr = "???";
-            string behaviorStr = "???";
-            string constraintStr = "???";
+            string placeStr = string.Empty;
+            string targetStr = string.Empty;
+            string behaviorStr = string.Empty;
+            string constraintStr = string.Empty;
+            m_timeConstraintSeconds = -1;
 
             // 빈번하게 호출되는 로직은 for 루프 최적화 준수
             for (int i = 0; i < conditions.Count; i++)
@@ -186,9 +191,18 @@ namespace GW_Devpirot.UI
                 if (cond.Constraint != EMissionConstraint.None)
                 {
                     constraintStr = FormatCondition(cond);
+                    if (cond.Constraint == EMissionConstraint.Time)
+                    {
+                        int.TryParse(cond.DetailData.ToString(), out m_timeConstraintSeconds);
+                    }
                 }
             }
 
+            m_currentClueText = $"{placeStr} {targetStr} {behaviorStr} {constraintStr}".Trim();
+            if (string.IsNullOrEmpty(m_currentClueText))
+            {
+                m_currentClueText = "단서를 수집하세요";
+            }
             OnMissionSlotsUpdated?.Invoke(placeStr, targetStr, behaviorStr, constraintStr);
         }
 

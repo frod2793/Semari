@@ -12,10 +12,16 @@ namespace GW_Devpirot.Projectiles
     [RequireComponent(typeof(Rigidbody))]
     public class EmojiProjectile : NetworkBehaviour
     {
+        public static event System.Action<int, int, float, float> OnEmojiUsed;
+
         #region 에디터 설정
         [Header("물리 설정")]
         [SerializeField] private LayerMask m_collisionLayer;
         [SerializeField, Range(0f, 100f)] private float m_gravityRatio = 1.0f;
+
+        [Header("비행 회전 설정")]
+        [SerializeField, Min(0.0f), Tooltip("비행 중 카드가 로컬 Y축을 기준으로 회전하는 속도입니다. 단위는 초당 각도입니다.")]
+        private float m_flightSpinSpeed = 720.0f;
 
         [Header("시작/시각 설정")]
         [SerializeField] private GameObject m_flyingGraphic;
@@ -74,6 +80,42 @@ namespace GW_Devpirot.Projectiles
             if (pickup != null) { pickup.SetItemID(itemID); pickup.RecoveryCount = recoveryCount; }
         }
 
+        /// <summary>
+        /// [기능]: 발사자 계층과 투사체 사이의 물리 충돌을 제외하여 생성 직후 궤도 이탈을 방지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 발사자 본체 충돌을 사후 필터링하지 않고 물리 엔진 단계에서 제외하도록 개선했습니다.
+        /// </summary>
+        /// <param name="ownerRoot">발사자 캐릭터의 루트 Transform입니다.</param>
+        public void IgnoreOwnerCollisions(Transform ownerRoot)
+        {
+            if (ownerRoot == null)
+            {
+                return;
+            }
+
+            Collider[] projectileColliders = GetComponentsInChildren<Collider>(true);
+            Collider[] ownerColliders = ownerRoot.GetComponentsInChildren<Collider>(true);
+            for (int projectileIndex = 0; projectileIndex < projectileColliders.Length; projectileIndex++)
+            {
+                Collider projectileCollider = projectileColliders[projectileIndex];
+                if (projectileCollider == null)
+                {
+                    continue;
+                }
+
+                for (int ownerIndex = 0; ownerIndex < ownerColliders.Length; ownerIndex++)
+                {
+                    Collider ownerCollider = ownerColliders[ownerIndex];
+                    if (ownerCollider != null)
+                    {
+                        Physics.IgnoreCollision(projectileCollider, ownerCollider, true);
+                    }
+                }
+            }
+        }
+
         public override void Spawned()
         {
             // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
@@ -87,10 +129,14 @@ namespace GW_Devpirot.Projectiles
             }
 
             m_rb = GetComponent<Rigidbody>(); 
-            transform.rotation = Quaternion.identity; 
             m_isDecalGenerated = false;
 
             Debug.Log($"[EmojiProjectile] 스폰 완료 - Id: {Object.Id}, ItemID: {CardItemID}, Authority: {Object.InputAuthority}, Stuck: {IsStuck}");
+
+            if (CardItemID != 0)
+            {
+                OnEmojiUsed?.Invoke(Object.InputAuthority.RawEncoded, CardItemID, transform.position.x, transform.position.z);
+            }
 
             if (m_flyingCollider != null) 
             {
@@ -100,15 +146,19 @@ namespace GW_Devpirot.Projectiles
             if (m_rb != null) 
             { 
                 m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; 
-                m_rb.isKinematic = false; 
                 m_rb.useGravity = false;
 
-                if (HasStateAuthority && !IsStuck) 
+                if (HasStateAuthority)
                 {
-                    // 투척 힘에 대한 안전 폴백 조치 (0이 입력되었을 경우 기본 힘 부여)
-                    float force = ThrowForce > 0f ? ThrowForce : 25.0f;
-                    float upward = UpwardForce >= 0f ? UpwardForce : 2.0f;
-                    m_rb.AddForce((InitialForward * force) + (Vector3.up * upward), ForceMode.Impulse);
+                    m_rb.isKinematic = false;
+                    if (!IsStuck)
+                    {
+                        // 투척 힘에 대한 안전 폴백 조치 (0이 입력되었을 경우 기본 힘 부여)
+                        float force = ThrowForce > 0f ? ThrowForce : 25.0f;
+                        float upward = UpwardForce >= 0f ? UpwardForce : 2.0f;
+                        m_rb.AddForce((InitialForward * force) + (Vector3.up * upward), ForceMode.Impulse);
+                        ApplyFlightSpin();
+                    }
                 }
             }
 
@@ -127,7 +177,7 @@ namespace GW_Devpirot.Projectiles
         {
             if (IsStuck) 
             {
-                if (m_rb != null && !m_rb.isKinematic) 
+                if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
                 { 
                     m_rb.linearVelocity = Vector3.zero; 
                     m_rb.angularVelocity = Vector3.zero; 
@@ -147,7 +197,29 @@ namespace GW_Devpirot.Projectiles
             }
         }
 
-        public override void Render() { if (m_rb != null && m_rb.isKinematic != IsStuck) SetStuckState(IsStuck); UpdateVisuals(); }
+        /// <summary>
+        /// [기능]: 카드가 비행하는 동안 로컬 Y축을 기준으로 일정한 각속도를 적용합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: State Authority에서 카드 비행 회전을 시작하도록 추가했습니다.
+        /// </summary>
+        private void ApplyFlightSpin()
+        {
+            float angularSpeed = m_flightSpinSpeed * Mathf.Deg2Rad;
+            if (angularSpeed <= 0.0f)
+            {
+                return;
+            }
+
+            m_rb.maxAngularVelocity = Mathf.Max(m_rb.maxAngularVelocity, angularSpeed);
+            m_rb.angularVelocity = transform.up * angularSpeed;
+        }
+
+        public override void Render()
+        {
+            UpdateVisuals();
+        }
 
         private void OnCollisionEnter(Collision collision)
         {
@@ -184,7 +256,11 @@ namespace GW_Devpirot.Projectiles
             var colliders = GetComponentsInChildren<Collider>();
             foreach (var c in colliders) c.enabled = false;
 
-            Vector3 impactDir = transform.forward;
+            Vector3 impactDir = InitialForward;
+            if (m_rb != null && m_rb.linearVelocity.sqrMagnitude > 0.0001f)
+            {
+                impactDir = m_rb.linearVelocity.normalized;
+            }
             if (Physics.Raycast(point - impactDir * 0.05f, impactDir, out RaycastHit hit, 0.2f, m_collisionLayer)) { normal = hit.normal; point = hit.point; }
 
             foreach (var c in colliders) c.enabled = true;
@@ -357,25 +433,56 @@ namespace GW_Devpirot.Projectiles
         /// <summary>
         /// [기능]: 사물 부착 상태 제어 및 물리 정지 처리
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
+        /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: kinematic 상태 전환 전에 속도 초기화를 먼저 수행하도록 순서 조율
+        /// [수정 내용]: Rigidbody 상태 변경을 State Authority로 제한하고 프록시 물리 시뮬레이션 충돌을 제거했습니다.
         /// </summary>
-        private void SetStuckState(bool stuck) {
-            if (m_rb == null) m_rb = GetComponent<Rigidbody>();
-            if (stuck) {
-                if (m_rb != null && !m_rb.isKinematic)
+        private void SetStuckState(bool stuck)
+        {
+            if (m_rb == null)
+            {
+                m_rb = GetComponent<Rigidbody>();
+            }
+
+            if (stuck)
+            {
+                if (HasStateAuthority && m_rb != null)
                 {
-                    m_rb.linearVelocity = Vector3.zero; 
-                    m_rb.angularVelocity = Vector3.zero;
+                    if (!m_rb.isKinematic)
+                    {
+                        m_rb.linearVelocity = Vector3.zero;
+                        m_rb.angularVelocity = Vector3.zero;
+                    }
+                    m_rb.isKinematic = true;
                 }
-                m_rb.isKinematic = true;
-                int layer = LayerMask.NameToLayer("Interaction"); if (layer != -1) gameObject.layer = layer;
-                if (HasStateAuthority) { s_stuckProjectiles.Add(this); var pickup = GetComponentInChildren<ItemPickup>(true);
-                    if (pickup != null && CardItemID != 0) { pickup.SetItemID(CardItemID); pickup.RecoveryCount = RecoveryCount; }
+
+                int layer = LayerMask.NameToLayer("Interaction");
+                if (layer != -1)
+                {
+                    gameObject.layer = layer;
                 }
-            } else m_rb.isKinematic = false;
-            if (m_flyingCollider != null) { m_flyingCollider.enabled = true; m_flyingCollider.isTrigger = stuck; }
+
+                if (HasStateAuthority)
+                {
+                    s_stuckProjectiles.Add(this);
+                    var pickup = GetComponentInChildren<ItemPickup>(true);
+                    if (pickup != null && CardItemID != 0)
+                    {
+                        pickup.SetItemID(CardItemID);
+                        pickup.RecoveryCount = RecoveryCount;
+                    }
+                }
+            }
+            else if (HasStateAuthority && m_rb != null)
+            {
+                m_rb.isKinematic = false;
+            }
+
+            if (m_flyingCollider != null)
+            {
+                m_flyingCollider.enabled = true;
+                m_flyingCollider.isTrigger = stuck;
+            }
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) { s_stuckProjectiles.Remove(this); base.Despawned(runner, hasState); }

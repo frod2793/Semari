@@ -6,6 +6,7 @@ using GW_Devpirot.UI;
 using GW_Devpirot.Player;
 using GW_Devpirot.Props;
 using UnityEngine;
+using GW_Devpirot.Managers;
 
 namespace GW_Devpirot.Systems
 {
@@ -71,6 +72,10 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<InGameUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
             builder.RegisterComponentInHierarchy<MissionUIView>().AsSelf();
+            builder.RegisterComponentInHierarchy<InGameHUDView>().AsSelf();
+            builder.RegisterComponentInHierarchy<GameManager>().AsSelf();
+            builder.RegisterComponentInHierarchy<MissionManager>().AsSelf();
+            builder.RegisterComponentInHierarchy<StageManager>().AsSelf();
 
             // UI 비즈니스 로직 (ViewModels & Logics)
             builder.Register<InventoryViewModel>(Lifetime.Scoped);
@@ -78,6 +83,9 @@ namespace GW_Devpirot.Systems
             builder.Register<PauseMenuLogic>(Lifetime.Scoped);
             builder.Register<PauseMenuViewModel>(Lifetime.Scoped);
             builder.Register<MissionViewModel>(Lifetime.Scoped);
+            builder.Register<InGameClockLogic>(Lifetime.Scoped);
+            builder.Register<LinearCarryWeightPolicy>(Lifetime.Scoped).As<ICarryWeightPolicy>();
+            builder.RegisterEntryPoint<InGameHUDViewModel>().AsSelf();
 
             // [Common UI]: 설정 매니저
             if (m_settingsManager == null)

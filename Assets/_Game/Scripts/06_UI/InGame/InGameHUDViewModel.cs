@@ -1,0 +1,359 @@
+using System;
+using Fusion;
+using GW_Devpirot.Data;
+using GW_Devpirot.Items;
+using GW_Devpirot.Managers;
+using GW_Devpirot.Network;
+using GW_Devpirot.Player;
+using GW_Devpirot.Projectiles;
+using UnityEngine;
+using VContainer.Unity;
+using GW_Devpirot.Systems;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 최근 이모지 피드 View가 표시할 플레이어 번호와 최대 3개의 Sprite 상태입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public struct EmojiFeedEntryViewState
+    {
+        public int PlayerRawId;
+        public Sprite FirstEmojiIcon;
+        public Sprite SecondEmojiIcon;
+        public Sprite ThirdEmojiIcon;
+        public int EmojiCount;
+    }
+
+    /// <summary>
+    /// [기능]: 인게임 HUD에 필요한 네트워크 상태를 View 친화적 상태로 가공합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public sealed class InGameHUDViewModel : ITickable, IDisposable
+    {
+        #region 상수
+        private const int k_MaxMinimapMarkers = 8;
+        private const int k_MaxEmojiFeedEntries = 3;
+        private const int k_MaxEmojiIconsPerPlayer = 3;
+        private const float k_MinimapHalfExtent = 25.0f;
+        private const float k_UpdateInterval = 0.1f;
+        private const float k_EmojiAggregationInterval = 1.0f;
+        #endregion
+
+        #region 이벤트
+        public event Action<string> OnClueChanged;
+        public event Action<string> OnWalletChanged;
+        public event Action<string> OnBagChanged;
+        public event Action<string, bool> OnClockChanged;
+        public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
+        public event Action<int, float, float> OnEmojiMapChanged;
+        public event Action<MinimapMarkerDTO[], int> OnMinimapChanged;
+        #endregion
+
+        #region 내부 필드
+        private readonly NetworkManager m_networkManager;
+        private readonly GameManager m_gameManager;
+        private readonly MissionViewModel m_missionViewModel;
+        private readonly InGameClockLogic m_clockLogic;
+        private readonly MinimapMarkerDTO[] m_markerBuffer = new MinimapMarkerDTO[k_MaxMinimapMarkers];
+        private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
+        private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
+        private PlayerInventory m_inventory;
+        private float m_nextUpdateTime;
+        private int m_lastWallet = int.MinValue;
+        private float m_lastBagWeight = -1.0f;
+        private int m_lastClockMinutes = -1;
+        private string m_lastClue = string.Empty;
+        private float m_nextEmojiAggregationTime;
+        private bool m_isEmojiFeedDirty;
+        #endregion
+
+        #region 초기화
+        /// <summary>
+        /// [기능]: HUD가 사용하는 네트워크 모델과 미션 뷰모델을 주입받습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: PDF HUD 통합 상태 가공기를 생성했습니다.
+        /// </summary>
+        public InGameHUDViewModel(NetworkManager networkManager, GameManager gameManager, MissionViewModel missionViewModel, InGameClockLogic clockLogic)
+        {
+            m_networkManager = networkManager;
+            m_gameManager = gameManager;
+            m_missionViewModel = missionViewModel;
+            m_clockLogic = clockLogic;
+            EmojiProjectile.OnEmojiUsed += HandleEmojiUsed;
+        }
+
+        /// <summary>
+        /// [기능]: 정적 이모지 이벤트 구독을 해제합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 전환 시 구독 누수를 방지합니다.
+        /// </summary>
+        public void Dispose()
+        {
+            EmojiProjectile.OnEmojiUsed -= HandleEmojiUsed;
+        }
+        #endregion
+
+        #region VContainer 생명주기
+        /// <summary>
+        /// [기능]: 0.1초 간격으로 HUD 상태와 미니맵 좌표를 갱신합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프레임당 할당을 피하는 고정 버퍼 갱신을 구현했습니다.
+        /// </summary>
+        public void Tick()
+        {
+            if (Time.unscaledTime < m_nextUpdateTime)
+            {
+                return;
+            }
+
+            m_nextUpdateTime = Time.unscaledTime + k_UpdateInterval;
+            BindLocalInventory();
+            UpdateClue();
+            UpdateClock();
+            UpdateInventoryState();
+            UpdateMinimap();
+            FlushEmojiFeed();
+        }
+        #endregion
+
+        #region 내부 로직
+        /// <summary>
+        /// [기능]: 로컬 플레이어의 인벤토리를 한 번 탐색하여 캐시합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 반복 탐색 없이 로컬 HUD 상태 원본을 연결합니다.
+        /// </summary>
+        private void BindLocalInventory()
+        {
+            if (m_inventory != null || m_networkManager == null || m_networkManager.Runner == null || !m_networkManager.Runner.IsRunning)
+            {
+                return;
+            }
+
+            NetworkObject playerObject = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
+            if (playerObject != null)
+            {
+                m_inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 미션 단서 변경 여부를 검사하여 View에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 동일 문자열의 중복 UI 갱신을 방지합니다.
+        /// </summary>
+        private void UpdateClue()
+        {
+            string clue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
+            if (clue == m_lastClue)
+            {
+                return;
+            }
+
+            m_lastClue = clue;
+            OnClueChanged?.Invoke(clue);
+        }
+
+        /// <summary>
+        /// [기능]: 네트워크 공통 시각과 경고 상태를 View에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 분 단위 변경 시에만 시계를 갱신합니다.
+        /// </summary>
+        private void UpdateClock()
+        {
+            if (m_gameManager == null || m_gameManager.Object == null || !m_gameManager.Object.IsValid)
+            {
+                return;
+            }
+
+            int totalMinutes = (m_gameManager.CurrentGameHour * 60) + m_gameManager.CurrentGameMinute;
+            if (totalMinutes == m_lastClockMinutes)
+            {
+                return;
+            }
+
+            m_lastClockMinutes = totalMinutes;
+            bool isWarning = IsTimeClueWarningActive();
+            OnClockChanged?.Invoke($"{m_gameManager.CurrentGameHour:00}:{m_gameManager.CurrentGameMinute:00}", isWarning);
+        }
+
+        /// <summary>
+        /// [기능]: 시간 단서 30분 전 경고 구간 여부를 계산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 순수 시계 정책을 통해 경고 판정을 분리했습니다.
+        /// </summary>
+        private bool IsTimeClueWarningActive()
+        {
+            if (m_missionViewModel == null || m_missionViewModel.TimeConstraintSeconds < 0)
+            {
+                return false;
+            }
+
+            return m_clockLogic != null && m_clockLogic.IsWarningActive(m_gameManager.ElapsedGameMinutes, m_missionViewModel.TimeConstraintSeconds);
+        }
+
+        /// <summary>
+        /// [기능]: 로컬 지갑과 가방 무게의 변경 상태를 View에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 변경 감지 기반으로 UI 갱신 횟수를 제한합니다.
+        /// </summary>
+        private void UpdateInventoryState()
+        {
+            if (m_inventory == null)
+            {
+                return;
+            }
+
+            if (m_inventory.Wallet != m_lastWallet)
+            {
+                m_lastWallet = m_inventory.Wallet;
+                OnWalletChanged?.Invoke($"${m_lastWallet}");
+            }
+
+            if (!Mathf.Approximately(m_inventory.BagWeight, m_lastBagWeight))
+            {
+                m_lastBagWeight = m_inventory.BagWeight;
+                OnBagChanged?.Invoke($"{m_lastBagWeight:0.0} kg");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 스폰된 플레이어 위치를 고정 버퍼의 미니맵 좌표로 투영합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 빈번한 갱신 구간에서 for 루프와 고정 버퍼를 사용합니다.
+        /// </summary>
+        private void UpdateMinimap()
+        {
+            int markerCount = 0;
+            for (int i = 0; i < NetworkPlayerInfo.SpawnedInstances.Count; i++)
+            {
+                NetworkPlayerInfo playerInfo = NetworkPlayerInfo.SpawnedInstances[i];
+                if (playerInfo == null || markerCount >= k_MaxMinimapMarkers)
+                {
+                    continue;
+                }
+
+                Vector3 position = playerInfo.transform.position;
+                m_markerBuffer[markerCount] = new MinimapMarkerDTO
+                {
+                    NormalizedX = Mathf.Clamp(position.x / k_MinimapHalfExtent, -1.0f, 1.0f),
+                    NormalizedY = Mathf.Clamp(position.z / k_MinimapHalfExtent, -1.0f, 1.0f),
+                    IsLocalPlayer = playerInfo.Object != null && playerInfo.Object.HasInputAuthority,
+                    IsActive = true
+                };
+                markerCount++;
+            }
+
+            OnMinimapChanged?.Invoke(m_markerBuffer, markerCount);
+        }
+
+        /// <summary>
+        /// [기능]: 이모지 사용 순서를 기록하고 미니맵 위치를 즉시 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 피드는 1초 단위 집계를 위해 지연하고 위치 마커는 즉시 갱신합니다.
+        /// </summary>
+        private void HandleEmojiUsed(int playerRawId, int itemId, float worldX, float worldZ)
+        {
+            m_emojiFeedHistory.Add(playerRawId, itemId);
+
+            m_isEmojiFeedDirty = true;
+            OnEmojiMapChanged?.Invoke(
+                itemId,
+                Mathf.Clamp(worldX / k_MinimapHalfExtent, -1.0f, 1.0f),
+                Mathf.Clamp(worldZ / k_MinimapHalfExtent, -1.0f, 1.0f));
+        }
+
+        /// <summary>
+        /// [기능]: 누적된 최근 이모지 사용 내역을 1초 단위로 묶어 View에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 사용 순서를 보존하는 주기 집계를 구현했습니다.
+        /// </summary>
+        private void FlushEmojiFeed()
+        {
+            if (!m_isEmojiFeedDirty || Time.unscaledTime < m_nextEmojiAggregationTime)
+            {
+                return;
+            }
+
+            m_isEmojiFeedDirty = false;
+            m_nextEmojiAggregationTime = Time.unscaledTime + k_EmojiAggregationInterval;
+            int visibleCount = 0;
+            for (int playerIndex = 0; playerIndex < m_emojiFeedHistory.Count; playerIndex++)
+            {
+                EmojiFeedEntryViewState state = default;
+                state.PlayerRawId = m_emojiFeedHistory.GetPlayerRawId(playerIndex);
+                int emojiCount = m_emojiFeedHistory.GetEmojiCount(playerIndex);
+                for (int emojiIndex = 0; emojiIndex < emojiCount; emojiIndex++)
+                {
+                    int itemId = m_emojiFeedHistory.GetItemId(playerIndex, emojiIndex);
+                    ItemData itemData = m_networkManager != null && m_networkManager.ItemDatabase != null
+                        ? m_networkManager.ItemDatabase.GetItem(itemId)
+                        : null;
+
+                    if (itemData == null || itemData.Icon == null)
+                    {
+                        Debug.LogWarning($"[InGameHUDViewModel] 이모지 아이콘을 찾지 못해 최근 사용 피드에서 제외했습니다: ItemID={itemId}");
+                        continue;
+                    }
+
+                    SetEmojiIcon(ref state, state.EmojiCount, itemData.Icon);
+                    state.EmojiCount++;
+                }
+
+                if (state.EmojiCount > 0)
+                {
+                    m_emojiFeedBuffer[visibleCount] = state;
+                    visibleCount++;
+                }
+            }
+
+            OnEmojiFeedChanged?.Invoke(m_emojiFeedBuffer, visibleCount);
+        }
+
+        /// <summary>
+        /// [기능]: 할당 없이 고정된 이모지 Sprite 슬롯에 값을 기록합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 사용자별 3개 이미지 피드 상태를 구성하도록 추가했습니다.
+        /// </summary>
+        private static void SetEmojiIcon(ref EmojiFeedEntryViewState state, int index, Sprite icon)
+        {
+            switch (index)
+            {
+                case 0:
+                    state.FirstEmojiIcon = icon;
+                    break;
+                case 1:
+                    state.SecondEmojiIcon = icon;
+                    break;
+                case 2:
+                    state.ThirdEmojiIcon = icon;
+                    break;
+            }
+        }
+        #endregion
+    }
+}

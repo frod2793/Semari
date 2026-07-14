@@ -1,6 +1,10 @@
 using Fusion;
 using System;
 using UnityEngine;
+using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
+using GW_Devpirot.Network;
+using VContainer;
 
 namespace GW_Devpirot.Managers
 {
@@ -18,6 +22,14 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("활성화 시 서버 시작 즉시 게임을 시작하고, 플레이어에게 초기 아이템을 지급합니다.")]
         [SerializeField] private bool m_isTestMode = false;
+
+        [Header("인게임 시계 설정")]
+        [SerializeField, Range(0, 23)] private int m_startHour = 16;
+        [SerializeField, Range(0, 59)] private int m_startMinute = 30;
+        [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
+
+        [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
+        [SerializeField, Min(0.1f)] private float m_endingDuration = 5.0f;
         #endregion
 
         #region 프로퍼티
@@ -37,6 +49,53 @@ namespace GW_Devpirot.Managers
         /// </summary>
         [Networked]
         public TickTimer StateTimer { get; set; }
+
+        /// <summary>
+        /// [설명]: 게임 시작 이후 경과한 게임 내 분입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnClockChanged))]
+        public int ElapsedGameMinutes { get; set; }
+
+        /// <summary>
+        /// [설명]: 다음 게임 내 1분 갱신 시점을 나타냅니다.
+        /// </summary>
+        [Networked]
+        private TickTimer GameMinuteTimer { get; set; }
+
+        public int CurrentGameHour
+        {
+            get
+            {
+                int totalMinutes = ClockLogic != null
+                    ? ClockLogic.CalculateTotalMinutes(m_startHour, m_startMinute, ElapsedGameMinutes)
+                    : ((m_startHour * 60) + m_startMinute + ElapsedGameMinutes) % (24 * 60);
+                return ClockLogic != null ? ClockLogic.CalculateHour(totalMinutes) : totalMinutes / 60;
+            }
+        }
+
+        public int CurrentGameMinute
+        {
+            get
+            {
+                int totalMinutes = ClockLogic != null
+                    ? ClockLogic.CalculateTotalMinutes(m_startHour, m_startMinute, ElapsedGameMinutes)
+                    : ((m_startHour * 60) + m_startMinute + ElapsedGameMinutes) % (24 * 60);
+                return ClockLogic != null ? ClockLogic.CalculateMinute(totalMinutes) : totalMinutes % 60;
+            }
+        }
+
+        [Inject]
+        public InGameClockLogic ClockLogic { get; set; }
+
+        [Inject]
+        public NetworkManager NetworkManagerInjected { get; set; }
+
+        [Inject]
+        public PlayerSpawner PlayerSpawnerInjected { get; set; }
+        #endregion
+
+        #region 내부 필드
+        private bool m_hasRequestedLobbyReturn;
         #endregion
 
         #region 이벤트
@@ -44,6 +103,7 @@ namespace GW_Devpirot.Managers
         /// [설명]: 게임 상태가 변경되었을 때 발생하며, 새로운 상태를 인자로 전달합니다.
         /// </summary>
         public event Action<GW_Devpirot.Managers.GameState> OnGameStateChanged;
+        public event Action<int, int> OnGameClockChanged;
         #endregion
 
         #region 유니티 생명주기
@@ -65,15 +125,8 @@ namespace GW_Devpirot.Managers
                     Debug.Log($"[GameManager] 세션 속성으로부터 테스트 모드 설정 로드: {m_isTestMode}");
                 }
 
-                if (m_isTestMode)
-                {
-                    Debug.Log("[GameManager] 테스트 모드 활성화됨. 즉시 게임을 시작합니다.");
-                    StartGame();
-                }
-                else
-                {
-                    CurrentState = GameState.Waiting;
-                }
+                Debug.Log($"[GameManager] 인게임 씬 진입 완료. 게임을 시작합니다. 테스트 모드={m_isTestMode}");
+                StartGame();
             }
         }
 
@@ -88,7 +141,9 @@ namespace GW_Devpirot.Managers
         {
             if (Runner.IsServer)
             {
+                SynchronizePlayerSpawnerState();
                 UpdateGameState();
+                UpdateGameClock();
             }
         }
         #endregion
@@ -103,10 +158,16 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void StartGame()
         {
-            if (!Runner.IsServer) return;
+            if (!Runner.IsServer)
+            {
+                return;
+            }
 
             CurrentState = GameState.Playing;
             StateTimer = TickTimer.CreateFromSeconds(Runner, m_roundTime);
+            ElapsedGameMinutes = 0;
+            GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
+            m_hasRequestedLobbyReturn = false;
             Debug.Log("[GameManager] 게임 시작!");
         }
 
@@ -119,10 +180,15 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void EndGame()
         {
-            if (!Runner.IsServer) return;
+            if (!Runner.IsServer)
+            {
+                return;
+            }
 
             CurrentState = GameState.Ending;
-            StateTimer = TickTimer.None;
+            StateTimer = TickTimer.CreateFromSeconds(Runner, m_endingDuration);
+            GameMinuteTimer = TickTimer.None;
+            SettlePlayerBags();
             Debug.Log("[GameManager] 게임 종료!");
         }
 
@@ -137,6 +203,18 @@ namespace GW_Devpirot.Managers
         {
             Debug.Log($"[GameManager] 상태 동기화: {CurrentState}");
             OnGameStateChanged?.Invoke(CurrentState);
+        }
+
+        /// <summary>
+        /// [기능]: 네트워크 시계 변경을 HUD 구독자에게 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 인게임 시계 이벤트를 추가했습니다.
+        /// </summary>
+        public void OnClockChanged()
+        {
+            OnGameClockChanged?.Invoke(CurrentGameHour, CurrentGameMinute);
         }
         #endregion
 
@@ -162,8 +240,88 @@ namespace GW_Devpirot.Managers
                     }
                     break;
                 case GameState.Ending:
-                    // [참고]: 결과 연출 후 대기 로비로의 전환 로직 필요
+                    if (!m_hasRequestedLobbyReturn && StateTimer.Expired(Runner))
+                    {
+                        ReturnToLobby();
+                    }
                     break;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 현실 2초를 게임 내 1분으로 환산하여 서버에서 갱신합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 공통 시계 갱신을 구현했습니다.
+        /// </summary>
+        private void UpdateGameClock()
+        {
+            if (CurrentState != GameState.Playing || !GameMinuteTimer.Expired(Runner))
+            {
+                return;
+            }
+
+            ElapsedGameMinutes++;
+            GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
+        }
+
+        /// <summary>
+        /// [기능]: 스테이지 종료 시 접속한 모든 플레이어의 가방을 정산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 서버 권위 자동 판매 흐름을 추가했습니다.
+        /// </summary>
+        private void SettlePlayerBags()
+        {
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                NetworkObject playerObject = Runner.GetPlayerObject(player);
+                if (playerObject == null)
+                {
+                    continue;
+                }
+
+                PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                if (inventory != null)
+                {
+                    inventory.SettleBag();
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 종료 연출이 끝난 뒤 서버 권한으로 모든 참가자를 로비 씬으로 이동시킵니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Ending 상태가 종착 상태로 남지 않도록 로비 복귀 전이를 추가했습니다.
+        /// </summary>
+        private void ReturnToLobby()
+        {
+            if (!Runner.IsServer || NetworkManagerInjected == null)
+            {
+                return;
+            }
+
+            m_hasRequestedLobbyReturn = true;
+            StateTimer = TickTimer.None;
+            NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
+        }
+
+        /// <summary>
+        /// [기능]: 플레이어 스포너의 네트워크 시작 상태를 게임 FSM과 동일하게 맞춥니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 오브젝트 스폰 순서와 무관하게 늦은 참가 정책이 실제 게임 상태를 사용하도록 보장합니다.
+        /// </summary>
+        private void SynchronizePlayerSpawnerState()
+        {
+            if (CurrentState == GameState.Playing && PlayerSpawnerInjected != null && PlayerSpawnerInjected.Object != null && PlayerSpawnerInjected.Object.IsValid && !PlayerSpawnerInjected.GameStarted)
+            {
+                PlayerSpawnerInjected.StartGameRPC();
             }
         }
         #endregion
