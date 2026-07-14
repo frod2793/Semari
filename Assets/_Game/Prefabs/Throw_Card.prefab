@@ -124,6 +124,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   m_gravityRatio: 1
+  m_flightSpinSpeed: 720
   m_flyingGraphic: {fileID: 5038900886833783482}
   m_decalGraphic: {fileID: 3590591425019534816}
   m_decalSpriteRenderer: {fileID: 8697653853083986052}
@@ -170,7 +171,7 @@ MonoBehaviour:
   _stateAuthorityChangeErrorCorrectionDelta: 0
   SyncScale: 0
   SyncParent: 1
-  _interpolationTarget: {fileID: 0}
+  _interpolationTarget: {fileID: 9097297920722364406}
   UsePreciseRotation: 0
   UseRenderSleepThresholds: 1
   RenderThresholds:

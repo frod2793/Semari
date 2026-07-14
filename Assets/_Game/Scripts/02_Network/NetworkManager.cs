@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Fusion;
+using Fusion.Addons.Physics;
 using Fusion.Sockets;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Player;
@@ -249,6 +250,13 @@ namespace GW_Devpirot.Network
         #endregion
 
         #region 내부 로직
+        /// <summary>
+        /// [기능]: 기존 Runner를 정리하고 Fusion 물리 및 DI Provider가 구성된 새 Runner를 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 클라이언트 상호작용 판정과 프록시 Collider 위치를 일치시키도록 SyncTransforms 물리 설정을 추가했습니다.
+        /// </summary>
         private async UniTask InitializeRunnerAsync()
         {
             if (m_runner != null)
@@ -275,6 +283,9 @@ namespace GW_Devpirot.Network
             m_runner = runnerGO.AddComponent<NetworkRunner>();
             m_runner.ProvideInput = true;
             m_runner.AddCallbacks(this);
+
+            RunnerSimulatePhysics3D physicsRunner = runnerGO.AddComponent<RunnerSimulatePhysics3D>();
+            physicsRunner.ClientPhysicsSimulation = ClientPhysicsSimulation.SyncTransforms;
 
             // [New]: VContainer DI를 지원하는 NetworkObjectProvider 추가 및 주입
             var provider = runnerGO.AddComponent<VContainerNetworkObjectProvider>();
