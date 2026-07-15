@@ -17,7 +17,8 @@ namespace GW_Devpirot.Network
         Throw = 5,
         Kick = 6,
         Crouch = 7,
-        StrongKick = 8
+        StrongKick = 8,
+        StoreInBag = 9
     }
 
     /// <summary>
@@ -34,6 +35,7 @@ namespace GW_Devpirot.Network
         public float Yaw;            // 가로 회전값
         public float Pitch;          // 세로 회전값
         public int HotbarSlot;       // 활성화된 핫바 슬롯 인덱스
+        public int HotbarDirection;  // 마우스 휠 슬롯 순환 방향 (-1 또는 1)
         #endregion
     }
 }

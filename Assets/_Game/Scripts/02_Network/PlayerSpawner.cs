@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using Cysharp.Threading.Tasks;
+using UnityEngine.SceneManagement;
 using VContainer;
 
 namespace GW_Devpirot.Network
@@ -19,7 +20,7 @@ namespace GW_Devpirot.Network
         [SerializeField] private NetworkPrefabRef m_playerPrefab;
 
         [Header("스폰 설정 (Spawn Settings)")]
-        [SerializeField] private bool m_allowLateJoin = true;
+        [SerializeField] private bool m_allowLateJoin = false;
 
         [Header("스폰 영역 설정 (Area Spawn)")]
         [Tooltip("영역 내 임의의 위치에서 스폰됩니다. (BoxCollider 필수)")]
@@ -108,7 +109,10 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void TrySubscribeNetworkManagerEvents()
         {
-            if (m_isEventsSubscribed) return;
+            if (m_isEventsSubscribed)
+            {
+                return;
+            }
 
             if (m_networkManager != null)
             {
@@ -125,7 +129,10 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void UnsubscribeNetworkManagerEvents()
         {
-            if (!m_isEventsSubscribed) return;
+            if (!m_isEventsSubscribed)
+            {
+                return;
+            }
 
             if (m_networkManager != null)
             {
@@ -194,7 +201,10 @@ namespace GW_Devpirot.Network
         public void SpawnAllPlayers()
         {
             var runner = CurrentRunner;
-            if (runner == null || !IsServer) return;
+            if (runner == null || !IsServer)
+            {
+                return;
+            }
 
             // [Optimization]: LINQ Count() GC 할당 방지 — 수동 카운팅 사용
             int playerCount = 0;
@@ -219,9 +229,15 @@ namespace GW_Devpirot.Network
         public async UniTaskVoid SpawnPlayer(PlayerRef player)
         {
             var runner = CurrentRunner;
-            if (runner == null || !IsServer) return;
+            if (runner == null || !IsServer)
+            {
+                return;
+            }
 
-            if (m_spawnedCharacters.ContainsKey(player)) return;
+            if (m_spawnedCharacters.ContainsKey(player))
+            {
+                return;
+            }
 
             bool useScenePlayer = Application.isEditor && DevelopmentBootstrap.UseScenePlayer;
             if (useScenePlayer && player == runner.LocalPlayer)
@@ -268,7 +284,10 @@ namespace GW_Devpirot.Network
                         var comps = spawnedObj.GetComponentsInChildren<MonoBehaviour>(true);
                         foreach (var comp in comps)
                         {
-                            if (comp != null) m_resolver.Inject(comp);
+                            if (comp != null)
+                            {
+                                m_resolver.Inject(comp);
+                            }
                         }
                     }
 
@@ -287,6 +306,7 @@ namespace GW_Devpirot.Network
                     m_spawnedCharacters.Add(player, obj);
                     // [Fix]: 서버가 GetPlayerObject(PlayerRef)로 캐릭터를 찾을 수 있도록 등록
                     runner.SetPlayerObject(player, obj);
+                    MarkPlayerAsSpawned(player);
                 }
                 else
                 {
@@ -360,6 +380,7 @@ namespace GW_Devpirot.Network
                         m_spawnedCharacters.Add(player, sceneObject);
                         CurrentRunner.SetPlayerObject(player, sceneObject);
                         sceneObject.AssignInputAuthority(player);
+                        MarkPlayerAsSpawned(player);
 
                         Debug.Log($"[PlayerSpawner] 씬 캐릭터 연결 성공: {sceneObject.name}");
                     }
@@ -396,14 +417,60 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
-            if (IsServer && (m_allowLateJoin || GameStarted))
+            if (IsServer && (!IsGameAlreadyRunning() || m_allowLateJoin))
             {
                 SpawnPlayer(player).Forget();
+            }
+            else if (IsServer)
+            {
+                runner.Disconnect(player, null);
+                Debug.LogWarning($"[PlayerSpawner] 게임 진행 중 참가가 차단되어 플레이어 연결을 종료했습니다: {player}");
             }
             // [Fix]: 클라이언트 측에서도 자신의 캐릭터를 인지하고 등록할 수 있도록 합니다.
             else if (player == runner.LocalPlayer)
             {
                 TryRegisterLocalPlayerCharacter(runner, player).Forget();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 현재 게임 씬 진입 또는 동기화된 시작 상태를 기준으로 게임 진행 여부를 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 인게임 진입 직후의 지연 참가 경쟁 조건을 차단했습니다.
+        /// </summary>
+        private bool IsGameAlreadyRunning()
+        {
+            if (GameStarted)
+            {
+                return true;
+            }
+
+            return m_networkManager != null
+                && SceneManager.GetActiveScene().buildIndex == m_networkManager.GameSceneIndex;
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권한 플레이어 정보 객체에 캐릭터 스폰 완료 상태를 기록합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 로드와 캐릭터 스폰 완료를 분리하여 추적할 수 있도록 추가했습니다.
+        /// </summary>
+        private void MarkPlayerAsSpawned(PlayerRef player)
+        {
+            List<NetworkPlayerInfo> playerInfos = NetworkPlayerInfo.SpawnedInstances;
+            for (int index = 0; index < playerInfos.Count; index++)
+            {
+                NetworkPlayerInfo playerInfo = playerInfos[index];
+                if (playerInfo != null
+                    && playerInfo.Object != null
+                    && playerInfo.Object.InputAuthority == player)
+                {
+                    playerInfo.SetRoomStateByAuthority(PlayerRoomState.Spawned);
+                    return;
+                }
             }
         }
 
@@ -447,7 +514,10 @@ namespace GW_Devpirot.Network
         {
             if (IsServer && m_spawnedCharacters.TryGetValue(player, out NetworkObject obj))
             {
-                if (obj != null) CurrentRunner.Despawn(obj);
+                if (obj != null)
+                {
+                    CurrentRunner.Despawn(obj);
+                }
                 m_spawnedCharacters.Remove(player);
                 Debug.Log($"[PlayerSpawner] 플레이어 {player} 캐릭터 제거됨.");
             }

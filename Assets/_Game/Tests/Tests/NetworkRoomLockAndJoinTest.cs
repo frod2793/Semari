@@ -19,7 +19,6 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class NetworkRoomLockAndJoinTest
     {
-        private NetworkRunner m_runner;
         private NetworkManager m_networkManager;
         private SessionContextService m_sessionService;
         private LobbyViewModel m_viewModel;
@@ -39,6 +38,7 @@ namespace GW_Devpirot.Tests
             var builder = new ContainerBuilder();
             m_sessionService = new SessionContextService();
             m_model = new LobbyUIModel();
+            m_model.IsTestMode = true;
 
             // 임시 가상 로딩 및 대기 뷰모델 생성
             m_loadingViewModel = new LoadingPanelViewModel(); // [Fix]: 인자 없는 기본 생성자 호출
@@ -50,23 +50,23 @@ namespace GW_Devpirot.Tests
             m_networkManager.IsTestMode = true; // 테스트 시 씬 전환 차단
 
             builder.RegisterInstance(m_sessionService);
+            builder.Register<NetworkConnectionStateModel>(Lifetime.Singleton);
+            builder.Register<RoomAccessValidator>(Lifetime.Singleton).As<IRoomAccessValidator>();
             builder.RegisterComponent(m_networkManager);
 
             m_container = builder.Build();
             m_container.Inject(m_networkManager);
 
             // 2. 메인 뷰모델 구성
-            m_viewModel = new LobbyViewModel(m_model, m_networkManager, m_loadingViewModel, m_roomWaitingViewModel);
+            m_viewModel = new LobbyViewModel(
+                m_model,
+                m_networkManager,
+                m_loadingViewModel,
+                m_roomWaitingViewModel,
+                new QuickJoinPolicy());
 
-            // 3. NetworkRunner 가동
-            m_runner = m_env.AddComponent<NetworkRunner>();
-            var sceneManager = m_env.AddComponent<NetworkSceneManagerDefault>();
-
-            await m_runner.StartGame(new StartGameArgs
-            {
-                GameMode = GameMode.Single,
-                SceneManager = sceneManager
-            });
+            // 3. NetworkRunner는 실제 NetworkManager 경로로만 생성하여 중복 Runner 상태를 방지합니다.
+            await UniTask.Yield();
         });
 
         [UnityTearDown]
@@ -79,9 +79,15 @@ namespace GW_Devpirot.Tests
                 m_viewModel.Dispose();
             }
 
-            if (m_runner != null)
+            if (m_networkManager != null && m_networkManager.Runner != null)
             {
-                await m_runner.Shutdown();
+                NetworkRunner runner = m_networkManager.Runner;
+                await runner.Shutdown();
+
+                if (runner != null)
+                {
+                    Object.DestroyImmediate(runner.gameObject);
+                }
             }
 
             if (m_env != null)
@@ -89,11 +95,6 @@ namespace GW_Devpirot.Tests
                 Object.DestroyImmediate(m_env);
             }
 
-            var managers = Object.FindObjectsByType<NetworkManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < managers.Length; i++)
-            {
-                Object.DestroyImmediate(managers[i].gameObject);
-            }
         });
 
         /// <summary>
@@ -104,24 +105,25 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_01_CreateRoom_WithPassword_Enforces_PlayerCount_Four() => UniTask.ToCoroutine(async () =>
         {
-            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
-
             // [Arrange]
             string roomName = "SecretRoom_001";
             string password = "SecretPassword123";
 
             // [Act]
             m_viewModel.CreateRoom(roomName, password);
-            await UniTask.Delay(System.TimeSpan.FromSeconds(1.5f)); // 세션 초기화 대기
+            await WaitForRoomReadyAsync(); // 세션 초기화 대기
 
             // [Assert]
             var session = m_networkManager.Runner.SessionInfo;
             NUnit.Framework.Assert.IsNotNull(session, "세션 생성이 정상적으로 완료되어야 합니다.");
             NUnit.Framework.Assert.AreEqual(4, session.MaxPlayers, "방 정원은 기본 4인 한도로 구성되어야 합니다.");
 
-            bool hasPasswordProp = session.Properties.TryGetValue("Password", out var storedPwd);
-            NUnit.Framework.Assert.IsTrue(hasPasswordProp, "세션 속성에 Password 키가 등록되어야 합니다.");
-            NUnit.Framework.Assert.AreEqual(password, storedPwd.ToString(), "등록된 비밀번호 데이터가 세션 속성 값과 일치해야 합니다.");
+            bool hasPasswordProp = session.Properties.ContainsKey("Password");
+            NUnit.Framework.Assert.IsFalse(hasPasswordProp, "비밀번호 원문은 공개 세션 속성에 저장되면 안 됩니다.");
+
+            bool hasLockedProp = session.Properties.TryGetValue(RoomSessionPropertyKeys.IsLocked, out SessionProperty lockedProperty);
+            NUnit.Framework.Assert.IsTrue(hasLockedProp, "잠금방 여부는 IsLocked 공개 속성으로 제공되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(1, (int)lockedProperty, "비밀번호가 설정된 방은 잠금방으로 표시되어야 합니다.");
         });
 
         /// <summary>
@@ -129,57 +131,69 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-21
         /// </summary>
-        [UnityTest]
-        public IEnumerator Test_02_JoinSession_WithWrongPassword_Fails() => UniTask.ToCoroutine(async () =>
+        [Test]
+        public void Test_02_JoinSession_WithWrongPassword_Fails()
         {
-            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
-
             // [Arrange]
-            string roomName = "SecretRoom_002";
             string correctPassword = "CorrectPassword";
             string wrongPassword = "WrongPassword";
 
-            m_viewModel.CreateRoom(roomName, correctPassword);
-            await UniTask.Delay(System.TimeSpan.FromSeconds(1.0f));
-
-            var session = m_networkManager.Runner.SessionInfo;
-            NUnit.Framework.Assert.IsNotNull(session, "세션 데이터 조회에 실패했습니다.");
-
             // [Act]
-            m_viewModel.JoinSession(session, wrongPassword);
-            await UniTask.DelayFrame(5);
+            RoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash(correctPassword);
+            bool result = validator.Validate(validator.CreateConnectionToken(wrongPassword), passwordHash);
 
             // [Assert]
-            // 비밀번호 불일치 시 패널이 RoomWaiting으로 진행하지 않고 Main(혹은 Title)로 유지되거나 돌려보내져야 함
-            NUnit.Framework.Assert.AreNotEqual(LobbyPanelType.RoomWaiting, m_viewModel.CurrentPanel, "잘못된 비밀번호 입력 시 대기방 패널로 진입해서는 안 됩니다.");
-        });
+            // 비밀번호 불일치 시 판정 단계에서 접속을 거부해야 함
+            NUnit.Framework.Assert.IsFalse(result, "잘못된 비밀번호 연결 토큰은 호스트가 거부해야 합니다.");
+        }
 
         /// <summary>
         /// [시나리오]: 올바른 비밀번호를 입력하고 조인 시도 시 정상적으로 통과하여 4인 대기방에 안착하는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-21
         /// </summary>
-        [UnityTest]
-        public IEnumerator Test_03_JoinSession_WithCorrectPassword_Succeeds() => UniTask.ToCoroutine(async () =>
+        [Test]
+        public void Test_03_JoinSession_WithCorrectPassword_Succeeds()
         {
-            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
-
             // [Arrange]
-            string roomName = "SecretRoom_003";
             string correctPassword = "PerfectPassword";
 
-            m_viewModel.CreateRoom(roomName, correctPassword);
-            await UniTask.Delay(System.TimeSpan.FromSeconds(1.0f));
-
-            var session = m_networkManager.Runner.SessionInfo;
-            NUnit.Framework.Assert.IsNotNull(session, "세션 데이터 조회에 실패했습니다.");
-
             // [Act]
-            m_viewModel.JoinSession(session, correctPassword);
-            await UniTask.Delay(System.TimeSpan.FromSeconds(0.5f)); // 동기화 완료 대기
+            RoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash(correctPassword);
+            bool result = validator.Validate(validator.CreateConnectionToken(correctPassword), passwordHash);
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(LobbyPanelType.RoomWaiting, m_viewModel.CurrentPanel, "올바른 비밀번호 입력 시 성공적으로 대기실 패널에 도달해야 합니다.");
-        });
+            NUnit.Framework.Assert.IsTrue(result, "올바른 비밀번호 연결 토큰은 호스트 검증을 통과해야 합니다.");
+        }
+
+        /// <summary>
+        /// [기능]: 실제 NetworkManager가 4인 세션 정보를 수신할 때까지 제한 시간 내에서 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 고정 지연으로 인한 비결정적 네트워크 테스트 실패를 제거했습니다.
+        /// </summary>
+        private async UniTask WaitForRoomReadyAsync()
+        {
+            float timeoutAt = Time.realtimeSinceStartup + 10.0f;
+
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                NetworkRunner runner = m_networkManager.Runner;
+                if (runner != null
+                    && runner.IsRunning
+                    && runner.SessionInfo != null
+                    && runner.SessionInfo.MaxPlayers == 4)
+                {
+                    return;
+                }
+
+                await UniTask.Yield();
+            }
+
+            NUnit.Framework.Assert.Fail("10초 안에 4인 네트워크 세션이 준비되지 않았습니다.");
+        }
     }
 }

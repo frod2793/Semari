@@ -65,10 +65,6 @@ namespace GW_Devpirot.Tests
             Debug.Log("[NetworkManagerNicknameSyncTest] TearDown 시작 - NetworkRunner 셧다운 및 잔여 NetworkManager 정리 중...");
             if (m_runner != null) await m_runner.Shutdown();
             if (m_env != null) Object.DestroyImmediate(m_env);
-            
-            // 잔여 인스턴스 정리
-            var managers = Object.FindObjectsByType<NetworkManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var nm in managers) Object.DestroyImmediate(nm.gameObject);
         });
 
         /// <summary>

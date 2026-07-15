@@ -1,4 +1,5 @@
 using Fusion;
+using GW_Devpirot.Network;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -31,7 +32,9 @@ public class SessionEntryUI : MonoBehaviour
 
         if (m_sessionNameText != null)
         {
-            bool isLocked = session.Properties != null && session.Properties.TryGetValue("Password", out var pwd) && !string.IsNullOrEmpty(pwd.ToString());
+            bool isLocked = session.Properties != null
+                && session.Properties.TryGetValue(RoomSessionPropertyKeys.IsLocked, out SessionProperty lockedProperty)
+                && (int)lockedProperty == 1;
             m_sessionNameText.text = isLocked ? $"🔒 {session.Name}" : session.Name;
         }
         

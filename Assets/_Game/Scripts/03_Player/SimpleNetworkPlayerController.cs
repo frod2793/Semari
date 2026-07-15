@@ -2,6 +2,7 @@ using Fusion;
 using UnityEngine;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
+using GW_Devpirot.Data;
 using VContainer;
 
 namespace GW_Devpirot.Player
@@ -64,10 +65,13 @@ namespace GW_Devpirot.Player
         private GlobalPhysicsManager m_physicsManager;
         private PlayerMovementLogic m_movementLogic;
         private PlayerKickLogic m_kickLogic;
+        private PlayerInventory m_inventory;
         private LayerMask m_finalGroundMask;
 
-        private NetworkButtons m_prevButtons;
         private const float k_RotationThreshold = 0.01f;
+
+        [Inject]
+        public MissionManager MissionManagerInjected { get; set; }
         #endregion
 
         #region 프로퍼티 (Properties)
@@ -105,6 +109,12 @@ namespace GW_Devpirot.Player
         /// [설명]: 현재 캐릭터가 웅크리고 있는지 여부입니다.
         /// </summary>
         [Networked] public NetworkBool IsCrouching { get; set; }
+
+        /// <summary>
+        /// [기능]: 재시뮬레이션 시 버튼 눌림 판정을 동일하게 재현하기 위한 직전 틱 버튼 상태입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Networked] private NetworkButtons PreviousButtons { get; set; }
         #endregion
 
         #region 초기화 (Initialization)
@@ -151,6 +161,8 @@ namespace GW_Devpirot.Player
             {
                 m_networkBridge = GetComponent<NetworkCharacterBridge>();
             }
+
+            m_inventory = GetComponentInChildren<PlayerInventory>();
         }
 
         /// <summary>
@@ -188,7 +200,7 @@ namespace GW_Devpirot.Player
             {
                 ProcessMovement(data);
                 ProcessKick(data);
-                m_prevButtons = data.Buttons;
+                PreviousButtons = data.Buttons;
             }
         }
 
@@ -278,6 +290,11 @@ namespace GW_Devpirot.Player
                 speedMultiplier = m_physicsManager.GlobalSpeedMultiplier;
             }
 
+            if (m_inventory != null)
+            {
+                speedMultiplier *= m_inventory.CarrySpeedMultiplier;
+            }
+
             if (m_useFixedGravity)
             {
                 currentGravity = m_fixedGravityValue;
@@ -304,10 +321,14 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(m_prevButtons, MyButtons.Jump) && !IsCrouching)
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
+                if (HasStateAuthority && MissionManagerInjected != null)
+                {
+                    MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Jump);
+                }
             }
             else
             {
@@ -357,7 +378,7 @@ namespace GW_Devpirot.Player
         private void HandleCrouch(NetworkInputData data)
         {
             // 웅크리기 키가 눌렸을 때 토글 처리
-            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Crouch))
+            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Crouch))
             {
                 if (IsCrouching)
                 {
@@ -414,15 +435,37 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (data.Buttons.WasPressed(m_prevButtons, MyButtons.StrongKick))
+            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.StrongKick))
             {
-                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
-                RPC_PlayStrongKickAnimation();
+                if (HasStateAuthority)
+                {
+                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
+                    if (hasHit && MissionManagerInjected != null)
+                    {
+                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
+                    }
+                }
+
+                if (Object.HasInputAuthority)
+                {
+                    RPC_PlayStrongKickAnimation();
+                }
             }
-            else if (data.Buttons.WasPressed(m_prevButtons, MyButtons.Kick))
+            else if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Kick))
             {
-                m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
-                RPC_PlayKickAnimation();
+                if (HasStateAuthority)
+                {
+                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
+                    if (hasHit && MissionManagerInjected != null)
+                    {
+                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
+                    }
+                }
+
+                if (Object.HasInputAuthority)
+                {
+                    RPC_PlayKickAnimation();
+                }
             }
         }
 
@@ -460,6 +503,11 @@ namespace GW_Devpirot.Player
         /// <param name="hit">충돌 데이터 객체</param>
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
             if (hit.collider == null)
             {
                 return;

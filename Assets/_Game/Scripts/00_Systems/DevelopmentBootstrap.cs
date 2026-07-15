@@ -3,6 +3,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Network;
+using System;
+using System.Threading;
 
 namespace GW_Devpirot.Systems
 {
@@ -38,7 +40,19 @@ namespace GW_Devpirot.Systems
             }
         }
 
-        private async void Start()
+        private void Start()
+        {
+            RunBootstrapAsync(this.GetCancellationTokenOnDestroy()).Forget();
+        }
+
+        /// <summary>
+        /// [기능]: 에디터 자동 호스트 시작 과정을 취소 가능한 UniTask로 실행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: async void와 무제한 대기를 제거하고 생성한 NetworkManager를 즉시 연결합니다.
+        /// </summary>
+        private async UniTask RunBootstrapAsync(CancellationToken cancellationToken)
         {
             Debug.Log($"[개발] 부트스트랩 Start() 시작");
             
@@ -86,8 +100,15 @@ namespace GW_Devpirot.Systems
                 }
                 else
                 {
+                    if (m_NetworkManagerPrefab == null)
+                    {
+                        Debug.LogError("[DevelopmentBootstrap] NetworkManager 프리팹이 없어 자동 시작을 중단합니다.");
+                        return;
+                    }
+
                     Debug.LogWarning("[개발] NetworkManager를 찾을 수 없어 임시 매니저를 생성합니다.");
                     GameObject nmGO = GameObject.Instantiate(m_NetworkManagerPrefab); 
+                    NetworkManagerInjected = nmGO.GetComponent<NetworkManager>();
                     
                     // 만약 PlayerSpawner도 없다면 추가 (씬 플레이어 감지용)
                     if (nmGO.GetComponent<PlayerSpawner>() == null)
@@ -97,7 +118,7 @@ namespace GW_Devpirot.Systems
                         Debug.Log("[개발] 임시 PlayerSpawner 컴포넌트를 추가했습니다.");
                     }
                 }
-                await UniTask.Yield();
+                await UniTask.Yield(cancellationToken: cancellationToken);
             }
 
             if (NetworkManagerInjected != null)
@@ -107,8 +128,10 @@ namespace GW_Devpirot.Systems
                 
                 Debug.Log("[개발] 게임 시작 요청 완료. Runner 준비 대기 중...");
                 
-                // [Optimization] 무한 대기 방지 (Timeout 추가 고려)
-                await UniTask.WaitUntil(() => NetworkManagerInjected.Runner != null && NetworkManagerInjected.Runner.IsRunning);
+                await UniTask.WaitUntil(
+                        () => NetworkManagerInjected.Runner != null && NetworkManagerInjected.Runner.IsRunning,
+                        cancellationToken: cancellationToken)
+                    .Timeout(TimeSpan.FromSeconds(10.0f));
                 Debug.Log($"[개발] Runner 가동 완료. (Runner: {NetworkManagerInjected.Runner.name})");
 
                 // [Fix] 테스트 환경을 위한 수동 스폰 트리거

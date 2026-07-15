@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using Fusion;
+using GW_Devpirot.Network;
 
 namespace GW_Devpirot.UI
 {
@@ -56,7 +57,10 @@ namespace GW_Devpirot.UI
 
             foreach (var session in sessions)
             {
-                if (session.IsVisible && session.IsOpen)
+                if (session.IsVisible
+                    && session.IsOpen
+                    && session.PlayerCount < session.MaxPlayers
+                    && IsWaitingRoom(session))
                 {
                     SessionEntryUI entry = null;
 
@@ -81,6 +85,24 @@ namespace GW_Devpirot.UI
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// [기능]: 방 목록에 대기 중인 세션만 표시하도록 공개 방 진행 상태를 검사합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 진행 중인 게임이 일반 대기방으로 표시되는 문제를 방지했습니다.
+        /// </summary>
+        private static bool IsWaitingRoom(SessionInfo session)
+        {
+            if (session.Properties == null
+                || !session.Properties.TryGetValue(RoomSessionPropertyKeys.RoomPhase, out SessionProperty phaseProperty))
+            {
+                return false;
+            }
+
+            return (int)phaseProperty == (int)RoomPhase.Waiting;
         }
     }
 }

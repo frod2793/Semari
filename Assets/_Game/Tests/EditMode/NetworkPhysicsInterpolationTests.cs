@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using GW_Devpirot.Network;
 
 namespace GW_Devpirot.Tests
 {
@@ -124,6 +125,47 @@ namespace GW_Devpirot.Tests
                     Assert.IsNotNull(rigidbody, $"Rigidbody가 없습니다: {networkRigidbody.gameObject.name}");
                     Assert.AreEqual(RigidbodyInterpolation.None, rigidbody.interpolation);
                 }
+            }
+            finally
+            {
+                if (didOpenScene && scene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: GameScene의 플레이어 스포너가 기본적으로 게임 진행 중 지연 참가를 차단하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 인게임 중 신규 참가자의 상태 및 위치 불일치 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void GameScene_PlayerSpawnerDisablesLateJoin()
+        {
+            Scene scene = SceneManager.GetSceneByPath(k_GameScenePath);
+            bool didOpenScene = !scene.isLoaded;
+            if (didOpenScene)
+            {
+                scene = EditorSceneManager.OpenScene(k_GameScenePath, OpenSceneMode.Additive);
+            }
+
+            try
+            {
+                PlayerSpawner playerSpawner = null;
+                GameObject[] rootObjects = scene.GetRootGameObjects();
+                for (int index = 0; index < rootObjects.Length && playerSpawner == null; index++)
+                {
+                    playerSpawner = rootObjects[index].GetComponentInChildren<PlayerSpawner>(true);
+                }
+
+                Assert.IsNotNull(playerSpawner, "GameScene에서 PlayerSpawner를 찾지 못했습니다.");
+                SerializedObject serializedObject = new SerializedObject(playerSpawner);
+                SerializedProperty allowLateJoin = serializedObject.FindProperty("m_allowLateJoin");
+                Assert.IsNotNull(allowLateJoin);
+                Assert.IsFalse(allowLateJoin.boolValue);
             }
             finally
             {

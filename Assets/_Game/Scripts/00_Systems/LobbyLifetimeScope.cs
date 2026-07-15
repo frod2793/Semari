@@ -30,6 +30,7 @@ namespace GW_Devpirot.Systems
             // 데이터 모델 및 최상위 뷰모델
             builder.Register<LobbyUIModel>(Lifetime.Scoped);
             builder.Register<LobbyViewModel>(Lifetime.Scoped);
+            builder.Register<QuickJoinPolicy>(Lifetime.Scoped).As<IQuickJoinPolicy>();
             
             // [Refactor]: 방 대기실과 로딩 화면 전용 뷰모델 등록
             builder.Register<RoomWaitingPanelViewModel>(Lifetime.Scoped);
@@ -38,6 +39,7 @@ namespace GW_Devpirot.Systems
             // 컴포넌트 뷰 등록 (씬 하이어라키에서 자동 탐색하여 주입하도록 통일)
             builder.RegisterComponentInHierarchy<RoomWaitingPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<LoadingPanelView>().AsSelf();
+            builder.RegisterComponentInHierarchy<RoomPasswordPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<LobbyUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
         }
