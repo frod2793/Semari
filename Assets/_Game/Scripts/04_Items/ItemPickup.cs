@@ -123,7 +123,7 @@ namespace GW_Devpirot.Items
         public string GetInteractText()
         {
             string itemName = (ItemData != null) ? ItemData.ItemName : "알 수 없는 아이템";
-            return $"[E] {itemName} 획득";
+            return $"[E] {itemName} 손에 들기  [B] 가방에 넣기";
         }
 
         /// <summary>
@@ -163,9 +163,14 @@ namespace GW_Devpirot.Items
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 프리팹 분할에 따른 GetComponentInChildren 기반의 인벤토리 탐색 방식 적용
         /// </summary>
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         public void RPC_Collect(PlayerRef sourcePlayer)
         {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            bool shouldDespawn = false;
             // 1. 발신자(플레이어) 식별
             var playerObj = Runner.GetPlayerObject(sourcePlayer);
             if (playerObj != null)
@@ -194,15 +199,16 @@ namespace GW_Devpirot.Items
                             if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
                             {
                                 Debug.Log($"[ItemPickup] 회수 횟수 초과로 아이템 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
+                                shouldDespawn = true;
                             }
                             else
                             {
-                                inventory.RPC_TryAddItem(finalID, m_amount, nextRecoveryCount);
+                                shouldDespawn = inventory.Internal_TryAddItem(finalID, m_amount, nextRecoveryCount);
                             }
                         }
                         else
                         {
-                            inventory.RPC_TryAddItem(finalID, m_amount, RecoveryCount);
+                            shouldDespawn = inventory.Internal_TryAddItem(finalID, m_amount, RecoveryCount);
                         }
                     }
                     else
@@ -220,8 +226,36 @@ namespace GW_Devpirot.Items
                 Debug.LogWarning($"[ItemPickup] 수집 주체를 찾지 못함: PlayerRef={sourcePlayer}. PlayerSpawner 확인 필요.");
             }
 
-            // 4. 월드에서 제거
-            if (Object != null && Object.IsValid)
+            // 4. 실제 지급 성공 또는 회수 한도 초과 시에만 월드에서 제거
+            if (shouldDespawn && Object != null && Object.IsValid)
+            {
+                Runner.Despawn(Object);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 아이템을 손 슬롯 대신 플레이어 가방에 보관합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 가방 전용 서버 권위 수집 경로를 추가했습니다.
+        /// </summary>
+        public void RPC_StoreInBag(PlayerRef sourcePlayer)
+        {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+            NetworkObject playerObject = Runner.GetPlayerObject(sourcePlayer);
+            if (playerObject == null)
+            {
+                return;
+            }
+
+            GW_Devpirot.Player.PlayerInventory inventory = playerObject.GetComponentInChildren<GW_Devpirot.Player.PlayerInventory>();
+            ItemData targetData = ItemData;
+            int finalID = targetData != null ? targetData.ID : ItemID;
+            if (inventory != null && inventory.Internal_StoreInBag(finalID, m_amount) && Object != null && Object.IsValid)
             {
                 Runner.Despawn(Object);
             }

@@ -1,5 +1,5 @@
  {
-    "name": "GW_Devpirot.Tests",
+    "name": "GW_Devpirot.PlayMode.Tests",
     "rootNamespace": "GW_Devpirot.Tests",
     "references": [
         "GUID:51d538cb01a4cab4eaedc5644f2b0d31",

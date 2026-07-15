@@ -218,7 +218,11 @@ namespace GW_Devpirot.Player
                 
                 if (isInvalidRoot)
                 {
-                    m_cameraRoot = transform.Find("StableCameraRoot") ?? CreateCameraRoot();
+                    m_cameraRoot = transform.Find("StableCameraRoot");
+                    if (m_cameraRoot == null)
+                    {
+                        m_cameraRoot = CreateCameraRoot();
+                    }
                 }
 
                 // [Fix]: m_cameraRoot가 이미 존재하더라도 m_cameraYOffset을 강제로 적용하며 Z 오프셋 0.07f를 반영합니다. 
@@ -467,7 +471,10 @@ namespace GW_Devpirot.Player
         /// <param name="layerIndex">애니메이터 레이어 인덱스</param>
         public void OnAnimatorIKCallback(int layerIndex)
         {
-            if (Object == null || !Object.IsValid || m_animator == null) return;
+            if (Object == null || !Object.IsValid || m_animator == null)
+            {
+                return;
+            }
 
             float currentYaw = 0f;
             float currentPitch = 0f;
@@ -527,7 +534,10 @@ namespace GW_Devpirot.Player
 
         private void CheckCrouchCamera()
         {
-            if (m_targetController == null || m_cameraRoot == null) return;
+            if (m_targetController == null || m_cameraRoot == null)
+            {
+                return;
+            }
 
             bool currentCrouch = m_targetController.IsCrouching;
             if (currentCrouch != m_prevCrouchState)

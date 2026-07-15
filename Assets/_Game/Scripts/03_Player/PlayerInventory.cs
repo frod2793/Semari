@@ -5,6 +5,7 @@ using System.Text;
 using GW_Devpirot.Items;
 using GW_Devpirot.Network;
 using VContainer;
+using GW_Devpirot.Systems;
 
 namespace GW_Devpirot.Player
 {
@@ -18,7 +19,7 @@ namespace GW_Devpirot.Player
     {
         #region 에디터 설정
         [Header("인벤토리 설정")]
-        [SerializeField] private int m_inventorySize = 20;
+        [SerializeField] private int m_inventorySize = 6;
 
 
         
@@ -29,6 +30,25 @@ namespace GW_Devpirot.Player
         [Networked, Capacity(20)] 
         [OnChangedRender(nameof(OnItemsChanged))]
         public NetworkArray<InventoryItem> Items => default;
+
+        /// <summary>
+        /// [설명]: 스테이지 종료 시 자동 판매되는 가방 아이템 배열입니다.
+        /// </summary>
+        [Networked, Capacity(20)]
+        [OnChangedRender(nameof(OnBagItemsChanged))]
+        public NetworkArray<InventoryItem> BagItems => default;
+
+        /// <summary>
+        /// [설명]: 가방에 보관된 아이템의 총 운반 무게입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnBagStateChanged))]
+        public float BagWeight { get; set; }
+
+        /// <summary>
+        /// [설명]: 현재 플레이어의 정수형 소지금입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnWalletChanged))]
+        public int Wallet { get; set; }
 
         /// <summary>
         /// [설명]: 현재 선택된 슬롯 인덱스입니다. (0부터 시작)
@@ -72,6 +92,32 @@ namespace GW_Devpirot.Player
         /// [설명]: 선택 슬롯 변경 시 호출되는 이벤트입니다.
         /// </summary>
         public event System.Action<int> OnSelectionChangedEvent;
+
+        /// <summary>
+        /// [설명]: 가방 내용이나 총 무게가 변경되었을 때 호출됩니다.
+        /// </summary>
+        public event System.Action BagChangedEvent;
+
+        /// <summary>
+        /// [설명]: 소지금이 변경되었을 때 호출됩니다.
+        /// </summary>
+        public event System.Action<int> WalletChangedEvent;
+
+        /// <summary>
+        /// [설명]: PDF HUD가 표시하는 손 슬롯의 고정 개수입니다.
+        /// </summary>
+        public int HandSlotCount => Mathf.Min(m_inventorySize, 6);
+
+        /// <summary>
+        /// [설명]: 가방 무게에 따라 적용되는 이동속도 배율입니다.
+        /// </summary>
+        public float CarrySpeedMultiplier => CarryWeightPolicy != null ? CarryWeightPolicy.CalculateSpeedMultiplier(BagWeight) : 1.0f;
+
+        [Inject]
+        public ICarryWeightPolicy CarryWeightPolicy { get; set; }
+
+        [Inject]
+        public SessionContextService SessionContext { get; set; }
         #endregion
 
         #region 유니티 생명주기
@@ -93,7 +139,7 @@ namespace GW_Devpirot.Player
                 // [Fix]: 핫바 입력(HotbarSlot)이 패킷 유실 방지를 위해 지속(Stateful) 데이터로 들어옵니다.
                 // 따라서 이전 입력값과 비교하여 "변경되었을 때"만 SelectedSlotIndex에 반영하도록 하여
                 // UI에서 마우스 클릭(RPC)으로 슬롯을 변경하는 로직과 충돌하지 않게 개선합니다.
-                if (data.HotbarSlot > 0 && data.HotbarSlot <= 5)
+                if (data.HotbarSlot > 0 && data.HotbarSlot <= HandSlotCount)
                 {
                     if (data.HotbarSlot != m_previousHotbarSlot)
                     {
@@ -103,6 +149,12 @@ namespace GW_Devpirot.Player
                 
                 // 이번 틱의 HotbarSlot 상태 저장
                 m_previousHotbarSlot = data.HotbarSlot;
+
+                if (data.HotbarDirection != 0)
+                {
+                    int nextIndex = (SelectedSlotIndex + data.HotbarDirection + HandSlotCount) % HandSlotCount;
+                    SelectedSlotIndex = nextIndex;
+                }
 
                 // 아이템 버리기 (Drop) - 1틱 입력 유지되도록 
                 if (data.Buttons.IsSet(MyButtons.Drop) && !m_previousButtons.IsSet(MyButtons.Drop))
@@ -151,15 +203,67 @@ namespace GW_Devpirot.Player
             Debug.Log($"[PlayerInventory] 인벤토리 동기화 완료: {s_logBuilder}");
             InventoryChangedEvent?.Invoke();
         }
+
+        /// <summary>
+        /// [기능]: 가방 아이템 변경을 HUD에 통지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 가방 HUD 갱신 이벤트를 추가했습니다.
+        /// </summary>
+        public void OnBagItemsChanged()
+        {
+            BagChangedEvent?.Invoke();
+        }
+
+        /// <summary>
+        /// [기능]: 가방 무게 변경을 HUD에 통지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 운반 무게 변화 이벤트를 추가했습니다.
+        /// </summary>
+        public void OnBagStateChanged()
+        {
+            BagChangedEvent?.Invoke();
+        }
+
+        /// <summary>
+        /// [기능]: 소지금 변경을 HUD에 통지합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 소지금 HUD 갱신 이벤트를 추가했습니다.
+        /// </summary>
+        public void OnWalletChanged()
+        {
+            if (Object != null && Object.IsValid && Object.HasInputAuthority && SessionContext != null)
+            {
+                SessionContext.SetLocalWallet(Wallet);
+            }
+
+            WalletChangedEvent?.Invoke(Wallet);
+        }
         #endregion
 
         #region 내부 로직
         private void DropCurrentItem()
         {
-            if (SelectedSlotIndex < 0 || SelectedSlotIndex >= Items.Length) return;
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            if (SelectedSlotIndex < 0 || SelectedSlotIndex >= HandSlotCount)
+            {
+                return;
+            }
 
             var item = Items[SelectedSlotIndex];
-            if (item.IsEmpty || item.ItemID == 0) return;
+            if (item.IsEmpty || item.ItemID == 0)
+            {
+                return;
+            }
 
             if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
             {
@@ -203,74 +307,224 @@ namespace GW_Devpirot.Player
         /// </summary>
         public void Internal_AddItem(int itemId, int amount, int recoveryCount = 0)
         {
-            if (itemId <= 0) return;
-            
-            // 기존 스택 확인
-            for (int i = 0; i < Items.Length; i++)
+            Internal_TryAddItem(itemId, amount, recoveryCount);
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권한으로 아이템 전체 수량을 원자적으로 추가합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 최대 스택과 잔여 슬롯을 사전 검증하고 성공 여부를 반환하도록 개선했습니다.
+        /// </summary>
+        public bool Internal_TryAddItem(int itemId, int amount, int recoveryCount = 0)
+        {
+            if (!HasStateAuthority || itemId <= 0 || amount <= 0 || HandSlotCount <= 0)
             {
-                if (Items[i].ItemID == itemId && Items[i].RecoveryCount == recoveryCount)
+                return false;
+            }
+
+            int maxStack = ResolveMaxStack(itemId);
+            long availableCapacity = 0L;
+            for (int i = 0; i < HandSlotCount; i++)
+            {
+                InventoryItem item = Items[i];
+                if (item.IsEmpty)
                 {
-                    var item = Items[i];
-                    item.Amount += amount;
-                    Items.Set(i, item);
-                    Debug.Log($"[PlayerInventory] 기존 슬롯 {i}에 아이템 추가: ID={itemId}, NewAmount={item.Amount}");
-                    return;
+                    availableCapacity += maxStack;
+                }
+                else if (item.ItemID == itemId && item.RecoveryCount == recoveryCount)
+                {
+                    availableCapacity += Mathf.Max(0, maxStack - item.Amount);
                 }
             }
-        
-            // 빈 공간 확인 (현재 선택된 슬롯부터 순환 탐색)
-            for (int i = 0; i < Items.Length; i++)
+
+            if (availableCapacity < amount)
             {
-                int targetIndex = (SelectedSlotIndex + i) % Items.Length;
+                Debug.LogWarning($"[PlayerInventory] 인벤토리 용량이 부족해 아이템을 추가하지 않았습니다: ID={itemId}, 요청={amount}, 여유={availableCapacity}");
+                return false;
+            }
+
+            int remainingAmount = amount;
+            for (int i = 0; i < HandSlotCount && remainingAmount > 0; i++)
+            {
+                InventoryItem item = Items[i];
+                if (item.ItemID != itemId || item.RecoveryCount != recoveryCount || item.Amount >= maxStack)
+                {
+                    continue;
+                }
+
+                int addAmount = Mathf.Min(remainingAmount, maxStack - item.Amount);
+                item.Amount += addAmount;
+                remainingAmount -= addAmount;
+                Items.Set(i, item);
+            }
+
+            int startIndex = Mathf.Clamp(SelectedSlotIndex, 0, HandSlotCount - 1);
+            for (int i = 0; i < HandSlotCount; i++)
+            {
+                if (remainingAmount <= 0)
+                {
+                    break;
+                }
+
+                int targetIndex = (startIndex + i) % HandSlotCount;
                 if (Items[targetIndex].IsEmpty)
                 {
-                    Items.Set(targetIndex, new InventoryItem { ItemID = itemId, Amount = amount, RecoveryCount = recoveryCount });
-                    
-                    // 로그 보강: 아이템 데이터베이스에서 이름 가져오기
-                    string itemName = "Unknown";
-                    if (NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
-                    {
-                        var data = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
-                        if (data != null)
-                        {
-                            itemName = data.ItemName;
-                        }
-                    }
-
-                    Debug.Log($"[PlayerInventory] 슬롯 {targetIndex}에 새 아이템 추가 (우선순위 적용): {itemName} (ID:{itemId}), Amount:{amount}");
-                    return;
+                    int addAmount = Mathf.Min(remainingAmount, maxStack);
+                    Items.Set(targetIndex, new InventoryItem { ItemID = itemId, Amount = addAmount, RecoveryCount = recoveryCount });
+                    remainingAmount -= addAmount;
                 }
             }
-            
-            Debug.LogWarning($"[PlayerInventory] 인벤토리가 가득 차서 아이템을 추가할 수 없습니다! (ID: {itemId})");
+
+            Debug.Log($"[PlayerInventory] 아이템 추가 완료: ID={itemId}, 수량={amount}, 회수={recoveryCount}");
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 아이템 데이터에 설정된 최대 스택을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 데이터베이스가 없는 격리 테스트에서는 네트워크 배열 용량을 폴백으로 사용합니다.
+        /// </summary>
+        private int ResolveMaxStack(int itemId)
+        {
+            if (NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
+            {
+                ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
+                if (itemData != null)
+                {
+                    return Mathf.Max(1, itemData.MaxStack);
+                }
+            }
+
+            return 9999;
+        }
+
+        /// <summary>
+        /// [기능]: 아이템을 꺼낼 수 없는 가방 영역에 서버 권한으로 보관합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 가방 적재와 무게 누적을 구현했습니다.
+        /// </summary>
+        public bool Internal_StoreInBag(int itemId, int amount)
+        {
+            if (!HasStateAuthority || itemId <= 0 || amount <= 0 || NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
+            {
+                return false;
+            }
+
+            ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
+            if (itemData == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < BagItems.Length; i++)
+            {
+                InventoryItem bagItem = BagItems[i];
+                if (bagItem.ItemID == itemId)
+                {
+                    bagItem.Amount += amount;
+                    BagItems.Set(i, bagItem);
+                    BagWeight += itemData.CarryWeight * amount;
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < BagItems.Length; i++)
+            {
+                if (BagItems[i].IsEmpty)
+                {
+                    BagItems.Set(i, new InventoryItem { ItemID = itemId, Amount = amount });
+                    BagWeight += itemData.CarryWeight * amount;
+                    return true;
+                }
+            }
+
+            Debug.LogWarning($"[PlayerInventory] 가방이 가득 차 아이템을 보관하지 못했습니다: ItemID={itemId}");
+            return false;
+        }
+
+        /// <summary>
+        /// [기능]: 가방 아이템을 모두 판매하고 획득 금액을 소지금에 반영합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 스테이지 종료 자동 정산을 구현했습니다.
+        /// </summary>
+        public int SettleBag()
+        {
+            if (!HasStateAuthority || NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
+            {
+                return 0;
+            }
+
+            int settlement = 0;
+            for (int i = 0; i < BagItems.Length; i++)
+            {
+                InventoryItem bagItem = BagItems[i];
+                if (bagItem.IsEmpty)
+                {
+                    continue;
+                }
+
+                ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(bagItem.ItemID);
+                if (itemData != null)
+                {
+                    settlement += itemData.SellPrice * bagItem.Amount;
+                }
+
+                BagItems.Set(i, InventoryItem.Empty);
+            }
+
+            Wallet += settlement;
+            BagWeight = 0.0f;
+            Debug.Log($"[PlayerInventory] 가방 정산 완료: 획득 금액=${settlement}, 현재 소지금=${Wallet}");
+            return settlement;
         }
         #endregion
 
         #region 공개 메서드
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_TryAddItem(int itemId, int amount, int recoveryCount = 0)
+        /// <summary>
+        /// [기능]: 서버 권한으로 지정된 손 슬롯의 아이템을 제거합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 임의 클라이언트 호출이 가능했던 공개 RPC를 서버 내부 명령으로 교체했습니다.
+        /// </summary>
+        public bool Internal_RemoveItem(int index)
         {
-            if (itemId <= 0) return;
-            Debug.Log($"[Inventory] RPC_TryAddItem: id={itemId}, amount={amount}, recovery={recoveryCount}");
-            Internal_AddItem(itemId, amount, recoveryCount);
-        }
-
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_RemoveItem(int index)
-        {
-            if (index >= 0 && index < Items.Length)
+            if (!HasStateAuthority || index < 0 || index >= HandSlotCount)
             {
-                Items.Set(index, InventoryItem.Empty);
+                return false;
             }
+
+            Items.Set(index, InventoryItem.Empty);
+            return true;
         }
 
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        public void RPC_ConsumeItem(int index, int amount = 1)
+        /// <summary>
+        /// [기능]: 서버 권한으로 지정된 손 슬롯의 아이템 수량을 소비합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 수량과 권한을 검증하고 성공 여부를 반환하도록 변경했습니다.
+        /// </summary>
+        public bool Internal_ConsumeItem(int index, int amount = 1)
         {
-            if (index < 0 || index >= Items.Length) return;
+            if (!HasStateAuthority || index < 0 || index >= HandSlotCount || amount <= 0)
+            {
+                return false;
+            }
 
             var item = Items[index];
-            if (item.IsEmpty) return;
+            if (item.IsEmpty || item.Amount < amount)
+            {
+                return false;
+            }
 
             if (item.Amount > amount)
             {
@@ -281,12 +535,14 @@ namespace GW_Devpirot.Player
             {
                 Items.Set(index, InventoryItem.Empty);
             }
+
+            return true;
         }
 
         [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
         public void RPC_SetSelectedSlot(int slotIndex)
         {
-            if (slotIndex >= 0 && slotIndex < m_inventorySize)
+            if (slotIndex >= 0 && slotIndex < HandSlotCount)
             {
                 SelectedSlotIndex = slotIndex;
             }

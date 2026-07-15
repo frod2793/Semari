@@ -25,6 +25,7 @@ namespace GW_Devpirot.Player
         // 쿨다운 설정
         private float m_lastKickTime;
         private const float k_KickCooldown = 0.5f;
+        private readonly Collider[] m_hitBuffer = new Collider[10];
         #endregion
 
         #region 초기화
@@ -62,7 +63,8 @@ namespace GW_Devpirot.Player
         /// <param name="runner">네트워크 러너 (물리 씬 접근용)</param>
         /// <param name="playerTransform">플레이어 트랜스폼 (자신 제외용)</param>
         /// <param name="isStrongKick">강력 발차기 여부</param>
-        public void ExecuteKick(Vector3 origin, Vector3 direction, float currentTime, NetworkRunner runner, Transform playerTransform, bool isStrongKick)
+        /// <returns>자신을 제외한 유효 대상을 하나 이상 타격했으면 true를 반환합니다.</returns>
+        public bool ExecuteKick(Vector3 origin, Vector3 direction, float currentTime, NetworkRunner runner, Transform playerTransform, bool isStrongKick)
         {
             // 쿨다운 갱신
             m_lastKickTime = currentTime;
@@ -74,16 +76,20 @@ namespace GW_Devpirot.Player
             float appliedForce = isStrongKick ? m_strongPushForce : m_normalPushForce;
             float damageAmount = isStrongKick ? m_strongDamage : m_normalDamage;
 
-            // 오버랩 구체를 위한 배열
-            Collider[] hits = new Collider[10];
-            int hitCount = runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, hits, m_kickLayer, QueryTriggerInteraction.Ignore);
+            int hitCount = runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore);
 
+            bool hasValidHit = false;
             for (int i = 0; i < hitCount; i++)
             {
-                Collider hit = hits[i];
+                Collider hit = m_hitBuffer[i];
                 
                 // 자기 자신은 제외
-                if (hit == null || hit.transform.root == playerTransform.root) continue;
+                if (hit == null || hit.transform.root == playerTransform.root)
+                {
+                    continue;
+                }
+
+                hasValidHit = true;
 
                 // 1. 물리적 충격 적용 (Rigidbody)
                 Rigidbody rb = hit.attachedRigidbody;
@@ -108,6 +114,8 @@ namespace GW_Devpirot.Player
                     destructible.OnDamage(damageAmount, hit.ClosestPoint(hitCenter), direction);
                 }
             }
+
+            return hasValidHit;
         }
         #endregion
     }

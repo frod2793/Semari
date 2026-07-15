@@ -43,6 +43,7 @@ namespace GW_Devpirot.Tests
             
             var builder = new ContainerBuilder();
             builder.RegisterInstance(new SessionContextService()); // 세션 서비스 추가
+            builder.Register<LinearCarryWeightPolicy>(Lifetime.Singleton).As<ICarryWeightPolicy>();
             builder.RegisterComponent(m_networkManager);
             var container = builder.Build();
             container.Inject(m_networkManager); // 의존성 주입 (Construct 호출)
@@ -81,20 +82,15 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTearDown]
-        public IEnumerator TearDown()
+        public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
         {
-            if (m_runner != null) m_runner.Shutdown();
-            
-            // DontDestroyOnLoad로 인한 유출 방지
-            var managers = Object.FindObjectsByType<NetworkManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var nm in managers)
+            if (m_runner != null)
             {
-                Object.DestroyImmediate(nm.gameObject);
+                await m_runner.Shutdown();
             }
 
             if (m_env != null) Object.DestroyImmediate(m_env);
-            yield return null;
-        }
+        });
 
         /// <summary>
         /// [시나리오]: 인벤토리가 비어있을 때, 현재 선택된 슬롯에 아이템이 우선적으로 들어가는지 검증합니다.
@@ -280,6 +276,66 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
+        /// [기능]: 손 슬롯이 가득 찬 경우 획득 실패가 원자적으로 처리되고 월드 아이템이 유지되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 보상 실패에도 픽업이 소멸하던 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_06_02_FullInventory_PickupRemainsInWorld() => UniTask.ToCoroutine(async () =>
+        {
+            var databaseField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(database, "ItemDatabase 에셋을 로드하지 못했습니다.");
+            databaseField?.SetValue(m_networkManager, database);
+
+            var allItemsField = typeof(ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var allItems = allItemsField?.GetValue(database) as List<ItemData>;
+            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
+            NUnit.Framework.Assert.IsTrue(allItems.Count > 0, "ItemDatabase에 등록된 아이템이 없습니다.");
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            for (int i = 0; i < m_inventory.HandSlotCount; i++)
+            {
+                m_inventory.Items.Set(i, new InventoryItem { ItemID = 9000 + i, Amount = 1 });
+            }
+
+            ItemData itemData = allItems[0];
+            NetworkObject pickupObject = m_runner.Spawn(itemData.WorldPrefab, Vector3.up * 5.0f, Quaternion.identity);
+            ItemPickup pickup = pickupObject.GetComponent<ItemPickup>();
+            pickup.NetworkManagerInjected = m_networkManager;
+            pickup.SetItemID(itemData.ID);
+            await UniTask.DelayFrame(2);
+
+            pickup.RPC_Collect(m_runner.LocalPlayer);
+            await UniTask.DelayFrame(2);
+
+            NUnit.Framework.Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "인벤토리 적재 실패 시 월드 아이템이 유지되어야 합니다.");
+            for (int i = 0; i < m_inventory.HandSlotCount; i++)
+            {
+                NUnit.Framework.Assert.AreNotEqual(itemData.ID, m_inventory.Items[i].ItemID, "실패한 획득은 인벤토리를 부분 변경하면 안 됩니다.");
+            }
+        });
+
+        /// <summary>
+        /// [기능]: 클라이언트가 임의 수량을 요청할 수 있었던 공개 인벤토리 RPC가 제거되었는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: RpcSources.All 기반 치팅 표면의 재도입을 방지합니다.
+        /// </summary>
+        [Test]
+        public void Test_06_03_InventoryMutationRpc_IsNotExposed()
+        {
+            System.Type inventoryType = typeof(PlayerInventory);
+            NUnit.Framework.Assert.IsNull(inventoryType.GetMethod("RPC_AddItem"), "아이템 추가 RPC는 외부에 노출되면 안 됩니다.");
+            NUnit.Framework.Assert.IsNull(inventoryType.GetMethod("RPC_RemoveItem"), "아이템 제거 RPC는 외부에 노출되면 안 됩니다.");
+            NUnit.Framework.Assert.IsNull(inventoryType.GetMethod("RPC_ConsumeItem"), "아이템 소비 RPC는 외부에 노출되면 안 됩니다.");
+        }
+
+        /// <summary>
         /// [시나리오]: 월드에 스폰된 이모지 데칼 카드 아이템을 획득(RPC_Collect)하면, 인벤토리의 빈 슬롯에 정상 등록되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
@@ -439,7 +495,7 @@ namespace GW_Devpirot.Tests
             m_inventory.SelectedSlotIndex = assignedSlot;
             await UniTask.DelayFrame(2);
 
-            // [Act] - 투사체 스폰 및 슬롯 아이템 소모(RPC_ConsumeItem) 시뮬레이션
+            // [Act] - 투사체 스폰 및 서버 내부 슬롯 아이템 소모 시뮬레이션
             Vector3 throwDir = playerObj.transform.forward;
             Vector3 spawnPos = playerObj.transform.position + playerObj.transform.forward * 0.5f + Vector3.up * 1.5f;
 
@@ -449,12 +505,13 @@ namespace GW_Devpirot.Tests
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(emojiCard.ID, throwDir, 0, 25.0f, 2.0f);
+                    projectile.IgnoreOwnerCollisions(playerObj.transform);
                     projectile.NetworkManagerInjected = m_networkManager;
                     thrownProj = projectile;
                 }
             });
 
-            m_inventory.RPC_ConsumeItem(assignedSlot, 1);
+            m_inventory.Internal_ConsumeItem(assignedSlot, 1);
             await UniTask.DelayFrame(2);
 
             // [Assert] - 월드 내 투사체 유효 여부 및 인벤토리 소모 확인
@@ -520,6 +577,7 @@ namespace GW_Devpirot.Tests
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(emojiCard.ID, throwDir, 0, 25.0f, 2.0f);
+                    projectile.IgnoreOwnerCollisions(playerObj.transform);
                     projectile.NetworkManagerInjected = m_networkManager;
                     thrownProj = projectile;
                 }
@@ -542,6 +600,9 @@ namespace GW_Devpirot.Tests
             NetworkBool isStuckNetBool = (NetworkBool)isStuckProp.GetValue(thrownProj);
             bool isStuckValue = isStuckNetBool;
             NUnit.Framework.Assert.IsTrue(isStuckValue, "투사체가 벽과 부딪혀 Stuck(고정) 상태에 진입해야 합니다.");
+            Rigidbody stuckBody = thrownProj.GetComponent<Rigidbody>();
+            NUnit.Framework.Assert.IsNotNull(stuckBody, "EmojiProjectile의 Rigidbody를 찾지 못했습니다.");
+            NUnit.Framework.Assert.Less(stuckBody.angularVelocity.sqrMagnitude, 0.0001f, "부착된 투사체의 회전은 정지해야 합니다.");
 
             // 5. CleanUp
             if (wall != null)
@@ -549,6 +610,230 @@ namespace GW_Devpirot.Tests
                 Object.DestroyImmediate(wall);
             }
         });
+
+        /// <summary>
+        /// [기능]: 투사체가 발사자 콜라이더를 물리적으로 무시하고 초기 조준 회전을 유지하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 발사 직후 플레이어 본체에 튕겨 투척 궤도가 이탈하는 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_05_Projectile_IgnoresOwnerCollisionAndKeepsAim() => UniTask.ToCoroutine(async () =>
+        {
+            ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(database, "ItemDatabase 에셋을 로드하지 못했습니다.");
+
+            var allItemsField = typeof(ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var allItems = allItemsField?.GetValue(database) as List<ItemData>;
+            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
+
+            EmojiCardData emojiCard = null;
+            for (int itemIndex = 0; itemIndex < allItems.Count; itemIndex++)
+            {
+                EmojiCardData candidate = allItems[itemIndex] as EmojiCardData;
+                if (candidate != null && candidate.ProjectilePrefab != null)
+                {
+                    emojiCard = candidate;
+                    break;
+                }
+            }
+            NUnit.Framework.Assert.IsNotNull(emojiCard, "유효한 이모지 카드 데이터를 찾지 못했습니다.");
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            Vector3 throwDirection = new Vector3(0.6f, -0.5f, 0.6245f).normalized;
+            Quaternion throwRotation = Quaternion.LookRotation(throwDirection, Vector3.up);
+            EmojiProjectile projectile = null;
+            m_runner.Spawn(emojiCard.ProjectilePrefab, playerObject.transform.position, throwRotation, m_runner.LocalPlayer, (runner, spawnedObject) =>
+            {
+                if (spawnedObject.TryGetComponent(out EmojiProjectile spawnedProjectile))
+                {
+                    projectile = spawnedProjectile;
+                    projectile.Initialize(emojiCard.ID, throwDirection, 0, 15.0f, 2.0f);
+                    projectile.IgnoreOwnerCollisions(playerObject.transform);
+                }
+            });
+            NUnit.Framework.Assert.IsNotNull(projectile, "EmojiProjectile 스폰에 실패했습니다.");
+            NUnit.Framework.Assert.Greater(Vector3.Dot(projectile.transform.forward, throwDirection), 0.999f, "투사체 초기 회전은 조준 방향과 일치해야 합니다.");
+            Rigidbody projectileBody = projectile.GetComponent<Rigidbody>();
+            NUnit.Framework.Assert.IsNotNull(projectileBody, "EmojiProjectile의 Rigidbody를 찾지 못했습니다.");
+            NUnit.Framework.Assert.Greater(projectileBody.angularVelocity.magnitude, 0.1f, "비행 중인 투사체에는 회전 각속도가 적용되어야 합니다.");
+            NUnit.Framework.Assert.Greater(
+                Mathf.Abs(Vector3.Dot(projectileBody.angularVelocity.normalized, projectile.transform.up)),
+                0.999f,
+                "투사체는 카드의 로컬 Y축을 기준으로 회전해야 합니다.");
+
+            Collider[] projectileColliders = projectile.GetComponentsInChildren<Collider>(true);
+            Collider[] ownerColliders = playerObject.GetComponentsInChildren<Collider>(true);
+            for (int projectileIndex = 0; projectileIndex < projectileColliders.Length; projectileIndex++)
+            {
+                for (int ownerIndex = 0; ownerIndex < ownerColliders.Length; ownerIndex++)
+                {
+                    NUnit.Framework.Assert.IsTrue(
+                        Physics.GetIgnoreCollision(projectileColliders[projectileIndex], ownerColliders[ownerIndex]),
+                        "투사체와 발사자 콜라이더 조합은 모두 충돌 제외되어야 합니다.");
+                }
+            }
+
+            await UniTask.CompletedTask;
+        });
+
+        /// <summary>
+        /// [기능]: 이모지 투척이 네트워크 입력의 State Authority 단일 경로로만 제공되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 입력 처리와 별도 RPC가 동시에 실행되어 투사체가 중복 생성되는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void Test_07_06_ThrowRequestRpc_IsNotExposed()
+        {
+            System.Reflection.MethodInfo throwRpc = typeof(PlayerInteractionController).GetMethod("RPC_RequestThrowEmojiCard");
+            NUnit.Framework.Assert.IsNull(throwRpc, "이모지 투척 요청 RPC가 재도입되면 중복 생성 위험이 발생합니다.");
+        }
+
+        /// <summary>
+        /// [기능]: 부착된 이모지 카드를 회수하면 회수 횟수가 증가한 상태로 인벤토리에 들어오는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 카드 회수 횟수 증가 통합 테스트를 추가했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_07_StuckEmojiRecovery_IncrementsRecoveryCount() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
+            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, emojiCard.MaxRecoveryCount - 1);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+
+            pickup.RPC_Collect(m_runner.LocalPlayer);
+            await UniTask.DelayFrame(2);
+
+            bool foundRecoveredCard = false;
+            for (int index = 0; index < m_inventory.Items.Length; index++)
+            {
+                InventoryItem item = m_inventory.Items[index];
+                if (item.ItemID == emojiCard.ID && item.RecoveryCount == emojiCard.MaxRecoveryCount)
+                {
+                    foundRecoveredCard = true;
+                    break;
+                }
+            }
+
+            NUnit.Framework.Assert.IsTrue(foundRecoveredCard, "회수된 카드는 회수 횟수가 1 증가한 상태로 인벤토리에 들어와야 합니다.");
+            NUnit.Framework.Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "회수에 성공한 월드 카드는 제거되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 최대 회수 횟수를 넘긴 이모지 카드는 보상 없이 월드에서 제거되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 카드 회수 한도 초과 경계 테스트를 추가했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_08_RecoveryLimitExceeded_DespawnsWithoutInventoryReward() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
+            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, emojiCard.MaxRecoveryCount);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+
+            pickup.RPC_Collect(m_runner.LocalPlayer);
+            await UniTask.DelayFrame(2);
+
+            for (int index = 0; index < m_inventory.Items.Length; index++)
+            {
+                NUnit.Framework.Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[index].ItemID,
+                    "회수 한도를 넘긴 카드는 인벤토리에 지급되면 안 됩니다.");
+            }
+
+            NUnit.Framework.Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
+                "회수 한도를 넘긴 카드는 월드에서 제거되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 손 슬롯이 가득 찬 상태에서는 이모지 카드 회수가 실패하고 부착 카드가 유지되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 회수 실패의 원자성 테스트를 추가했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_09_FullInventory_StuckEmojiRemainsRecoverable() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
+            for (int index = 0; index < m_inventory.HandSlotCount; index++)
+            {
+                m_inventory.Items.Set(index, new InventoryItem { ItemID = 8000 + index, Amount = 1 });
+            }
+
+            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, 0);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+
+            pickup.RPC_Collect(m_runner.LocalPlayer);
+            await UniTask.DelayFrame(2);
+
+            NUnit.Framework.Assert.IsTrue(pickupObject != null && pickupObject.IsValid,
+                "인벤토리가 가득 차 회수하지 못한 카드는 월드에 남아야 합니다.");
+            for (int index = 0; index < m_inventory.HandSlotCount; index++)
+            {
+                NUnit.Framework.Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[index].ItemID,
+                    "실패한 회수는 인벤토리를 부분 변경하면 안 됩니다.");
+            }
+        });
+
+        /// <summary>
+        /// [기능]: 데이터베이스와 플레이어 등록을 준비하고 회수 제한이 있는 이모지 카드를 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 회수 테스트 공통 준비 로직을 추가했습니다.
+        /// </summary>
+        private EmojiCardData PrepareRecoverableEmojiCard()
+        {
+            ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            NUnit.Framework.Assert.IsNotNull(database, "ItemDatabase 에셋을 로드하지 못했습니다.");
+            System.Reflection.FieldInfo databaseField = typeof(NetworkManager).GetField(
+                "m_itemDatabase",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            databaseField.SetValue(m_networkManager, database);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+
+            System.Reflection.FieldInfo itemsField = typeof(ItemDatabase).GetField(
+                "m_allItemData",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            List<ItemData> items = itemsField.GetValue(database) as List<ItemData>;
+            for (int index = 0; index < items.Count; index++)
+            {
+                EmojiCardData emojiCard = items[index] as EmojiCardData;
+                if (emojiCard != null && emojiCard.MaxRecoveryCount > 0 && emojiCard.WorldItemPrefab != null)
+                {
+                    return emojiCard;
+                }
+            }
+
+            NUnit.Framework.Assert.Fail("회수 제한이 설정된 이모지 카드를 찾지 못했습니다.");
+            return null;
+        }
+
+        /// <summary>
+        /// [기능]: 지정된 회수 횟수를 가진 이모지 월드 픽업을 네트워크에 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 회수 테스트용 픽업 생성 로직을 추가했습니다.
+        /// </summary>
+        private NetworkObject SpawnRecoveryPickup(EmojiCardData emojiCard, int recoveryCount)
+        {
+            NetworkObject pickupObject = m_runner.Spawn(emojiCard.WorldItemPrefab, Vector3.up * 3.0f, Quaternion.identity);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            NUnit.Framework.Assert.IsNotNull(pickup, "이모지 월드 프리팹에 ItemPickup이 필요합니다.");
+            pickup.NetworkManagerInjected = m_networkManager;
+            pickup.SetItemID(emojiCard.ID);
+            pickup.RecoveryCount = recoveryCount;
+            return pickupObject;
+        }
     }
 }
-

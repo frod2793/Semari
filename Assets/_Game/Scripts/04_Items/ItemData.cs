@@ -16,6 +16,12 @@ namespace GW_Devpirot.Items
         
         [Header("설정 (Settings)")]
         [SerializeField] private int m_maxStack = 99;
+
+        [SerializeField, Min(0.0f), Tooltip("가방에 보관했을 때 적용되는 개당 운반 무게입니다.")]
+        private float m_carryWeight = 1.0f;
+
+        [SerializeField, Min(0), Tooltip("스테이지 종료 정산 시 적용되는 개당 판매 가격입니다.")]
+        private int m_sellPrice = 10;
         
         [UnityEngine.Serialization.FormerlySerializedAs("m_worldPrefab")]
         [SerializeField] private GameObject m_worldItemPrefab; // 이름을 변경하여 상속 구조 충돌 방지
@@ -26,6 +32,8 @@ namespace GW_Devpirot.Items
         public string ItemName => m_itemName;
         public Sprite Icon => m_icon;
         public int MaxStack => m_maxStack;
+        public float CarryWeight => m_carryWeight;
+        public int SellPrice => m_sellPrice;
         public GameObject WorldPrefab => m_worldItemPrefab;
         public GameObject EquipPrefab => m_equipPrefab;
     }

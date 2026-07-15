@@ -19,7 +19,24 @@ namespace GW_Devpirot.Systems
         /// <summary>
         /// [설명]: 현재 활성화된(플레이어들이 위치한) 구역의 인덱스입니다.
         /// </summary>
-        [Networked] public int CurrentZoneIndex { get; set; }
+        [Networked, OnChangedRender(nameof(OnCurrentZoneChanged))]
+        public int CurrentZoneIndex { get; set; }
+
+        public bool HasRemainingGate => m_gates != null && CurrentZoneIndex < m_gates.Length;
+        #endregion
+
+        #region 네트워크 생명주기
+        /// <summary>
+        /// [기능]: 스폰 시 동기화된 구역 인덱스를 기준으로 게이트 상태를 복원합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 늦은 참가자도 기존 게이트 개방 상태를 재구성하도록 추가했습니다.
+        /// </summary>
+        public override void Spawned()
+        {
+            ApplyGateState();
+        }
         #endregion
 
         #region 퍼블릭 메서드
@@ -35,8 +52,8 @@ namespace GW_Devpirot.Systems
 
             if (m_gates != null && CurrentZoneIndex < m_gates.Length)
             {
-                RPC_OpenGateOnClients(CurrentZoneIndex);
                 CurrentZoneIndex++;
+                ApplyGateState();
                 Debug.Log($"[스테이지] {CurrentZoneIndex}번째 구역으로 진입합니다.");
             }
             else
@@ -46,21 +63,40 @@ namespace GW_Devpirot.Systems
         }
         #endregion
 
-        #region 네트워크 RPC
         /// <summary>
-        /// [기능]: 모든 클라이언트에서 게이트를 비활성화(개방) 처리합니다.
+        /// [기능]: 구역 인덱스 변경 시 각 클라이언트의 게이트 활성 상태를 갱신합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 일회성 RPC 대신 네트워크 상태 기반 복원 방식으로 변경했습니다.
         /// </summary>
-        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-        private void RPC_OpenGateOnClients(int gateIndex)
+        private void OnCurrentZoneChanged()
         {
-            if (m_gates != null && gateIndex < m_gates.Length && m_gates[gateIndex] != null)
+            ApplyGateState();
+        }
+
+        /// <summary>
+        /// [기능]: 현재 구역보다 앞선 게이트를 개방하고 이후 게이트를 닫힌 상태로 맞춥니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 스폰 및 상태 변경이 동일한 멱등 로직을 사용하도록 통합했습니다.
+        /// </summary>
+        private void ApplyGateState()
+        {
+            if (m_gates == null)
             {
-                m_gates[gateIndex].SetActive(false);
-                Debug.Log($"[스테이지] {gateIndex + 1}번 게이트 개방 완료!");
-                
-                // TODO: 게이트 열림 파티클/사운드 재생
+                return;
+            }
+
+            for (int i = 0; i < m_gates.Length; i++)
+            {
+                GameObject gate = m_gates[i];
+                if (gate != null)
+                {
+                    gate.SetActive(i >= CurrentZoneIndex);
+                }
             }
         }
-        #endregion
     }
 }

@@ -60,7 +60,9 @@ namespace GW_Devpirot.Player
         public bool KickInput { get; private set; }
         public bool StrongKickInput { get; private set; }
         public bool CrouchInput { get; private set; }
+        public bool StoreInBagInput { get; private set; }
         public int HotbarInput { get; private set; }
+        public int HotbarDirectionInput { get; private set; }
         
         public float SensitivityMultiplier { get; set; } = 1.0f;
         public float ViewPitch { get; private set; }
@@ -231,14 +233,147 @@ namespace GW_Devpirot.Player
             CrouchInput = value.isPressed;
         }
 
-        public void OnHotbar1(InputValue value) { if (IsInputBlocked()) return; if (value.isPressed) HotbarInput = 1; }
-        public void OnHotbar2(InputValue value) { if (IsInputBlocked()) return; if (value.isPressed) HotbarInput = 2; }
-        public void OnHotbar3(InputValue value) { if (IsInputBlocked()) return; if (value.isPressed) HotbarInput = 3; }
-        public void OnHotbar4(InputValue value) { if (IsInputBlocked()) return; if (value.isPressed) HotbarInput = 4; }
-        public void OnHotbar5(InputValue value) { if (IsInputBlocked()) return; if (value.isPressed) HotbarInput = 5; }
+        /// <summary>
+        /// [기능]: 바라보는 아이템을 가방에 보관하도록 요청합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 가방 보관 전용 입력을 추가했습니다.
+        /// </summary>
+        public void OnStoreInBag(InputValue value)
+        {
+            if (IsInputBlocked())
+            {
+                StoreInBagInput = false;
+                return;
+            }
+
+            if (value.isPressed)
+            {
+                StoreInBagInput = true;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 1 입력을 첫 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 핫바 입력 처리기로 위임합니다.
+        /// </summary>
+        public void OnHotbar1(InputValue value)
+        {
+            HandleHotbarInput(value, 1);
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 2 입력을 두 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 핫바 입력 처리기로 위임합니다.
+        /// </summary>
+        public void OnHotbar2(InputValue value)
+        {
+            HandleHotbarInput(value, 2);
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 3 입력을 세 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 핫바 입력 처리기로 위임합니다.
+        /// </summary>
+        public void OnHotbar3(InputValue value)
+        {
+            HandleHotbarInput(value, 3);
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 4 입력을 네 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 핫바 입력 처리기로 위임합니다.
+        /// </summary>
+        public void OnHotbar4(InputValue value)
+        {
+            HandleHotbarInput(value, 4);
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 5 입력을 다섯 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 공통 핫바 입력 처리기로 위임합니다.
+        /// </summary>
+        public void OnHotbar5(InputValue value)
+        {
+            HandleHotbarInput(value, 5);
+        }
+
+        /// <summary>
+        /// [기능]: 숫자 6 입력을 여섯 번째 핫바 슬롯 선택으로 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 여섯 번째 슬롯 선택 입력을 추가했습니다.
+        /// </summary>
+        public void OnHotbar6(InputValue value)
+        {
+            HandleHotbarInput(value, 6);
+        }
+
+        /// <summary>
+        /// [기능]: 마우스 휠 입력을 핫바 순환 방향으로 변환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: PDF 요구사항에 맞춰 마우스 휠 슬롯 선택을 추가했습니다.
+        /// </summary>
+        public void OnHotbarScroll(InputValue value)
+        {
+            if (IsInputBlocked())
+            {
+                HotbarDirectionInput = 0;
+                return;
+            }
+
+            float scrollY = value.Get<Vector2>().y;
+            if (scrollY > 0.0f)
+            {
+                HotbarDirectionInput = -1;
+            }
+            else if (scrollY < 0.0f)
+            {
+                HotbarDirectionInput = 1;
+            }
+        }
         #endregion
 
         #region 내부 로직
+        /// <summary>
+        /// [기능]: 입력 차단과 버튼 눌림 상태를 검사하여 핫바 인덱스를 기록합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 여섯 개 숫자 입력의 중복 검사를 통합했습니다.
+        /// </summary>
+        private void HandleHotbarInput(InputValue value, int slotNumber)
+        {
+            if (IsInputBlocked())
+            {
+                return;
+            }
+
+            if (value.isPressed)
+            {
+                HotbarInput = slotNumber;
+            }
+        }
+
         private void AccumulateLookInput()
         {
             // [Fix]: 입력이 차단된 상태(퍼즈 등)에서는 누적된 델타만 비우고 회전값은 갱신하지 않습니다.
@@ -287,6 +422,8 @@ namespace GW_Devpirot.Player
             KickInput = false;
             StrongKickInput = false;
             CrouchInput = false;
+            StoreInBagInput = false;
+            HotbarDirectionInput = 0;
         }
         #endregion
     }

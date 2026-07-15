@@ -34,9 +34,7 @@ namespace GW_Devpirot.Tests
             Debug.Log("[InventoryUISyncTest] SetUp 시작 - 테스트 환경 및 VContainer 컨테이너 구성 중...");
             m_env = new GameObject("TestEnv");
 
-            // 1. 기존 전역 객체 정리 (테스트 간 간섭 방지)
-            var oldManagers = GameObject.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
-            foreach (var m in oldManagers) GameObject.DestroyImmediate(m.gameObject);
+            // 1. RootLifetimeScope의 전역 객체는 유지하고 테스트가 생성한 객체만 격리합니다.
 
             // 2. NetworkManager 생성 및 설정
             var managerGo = new GameObject("NetworkManager_Test");
@@ -126,9 +124,6 @@ namespace GW_Devpirot.Tests
             if (m_runner != null) await m_runner.Shutdown();
             if (m_uiInstance != null) Object.DestroyImmediate(m_uiInstance);
             if (m_env != null) Object.DestroyImmediate(m_env);
-            
-            var managers = GameObject.FindObjectsByType<NetworkManager>(FindObjectsSortMode.None);
-            foreach (var m in managers) Object.DestroyImmediate(m.gameObject);
             
             Debug.Log("[테스트] TearDown 완료.");
         });

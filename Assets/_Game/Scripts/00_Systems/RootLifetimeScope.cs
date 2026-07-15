@@ -43,6 +43,23 @@ namespace GW_Devpirot
             {
                 Debug.LogWarning("[RootLifetimeScope] NetworkManager가 할당되지 않았습니다. 인스펙터 확인이 필요합니다.");
             }
+
+            ConfigureMultiplayerTest(builder);
+        }
+
+        /// <summary>
+        /// [기능]: 에디터 또는 Development Build에서만 멀티 프로세스 테스트 진입점을 등록합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-15
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 일반 실행에 영향을 주지 않는 명령행 기반 멀티플레이 테스트 진입점을 추가했습니다.
+        /// </summary>
+        /// <param name="builder">VContainer 빌더 객체</param>
+        private static void ConfigureMultiplayerTest(IContainerBuilder builder)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            builder.RegisterEntryPoint<Automation.Multiplayer.MultiplayerTestAgent>();
+#endif
         }
         #endregion
     }

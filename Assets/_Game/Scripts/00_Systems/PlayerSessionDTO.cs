@@ -12,6 +12,7 @@ namespace GW_Devpirot.Systems
     {
         public string Nickname;
         public int CharacterTypeId;
+        public int Wallet;
         public List<int> InitialItemIds = new List<int>();
         
         // 향후 확장성: 코스튬, 스탯, 업적 등 추가 가능

@@ -131,10 +131,16 @@ namespace GW_Devpirot.Player
             // 의존성 수동 복구 재시도
             TryRecoverDependency();
 
-            if (m_inventory == null || m_handTransform == null) return;
+            if (m_inventory == null || m_handTransform == null)
+            {
+                return;
+            }
             
             // [Optimization] DB 참조 확인
-            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null) return;
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
+            {
+                return;
+            }
 
             int selectedIndex = m_inventory.SelectedSlotIndex;
             
@@ -219,6 +225,8 @@ namespace GW_Devpirot.Player
                 Destroy(m_currentEquippedModel);
                 m_currentEquippedModel = null;
             }
+
+            m_currentEquippedItemID = -1;
         }
         #endregion
     }

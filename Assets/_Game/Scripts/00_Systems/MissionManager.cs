@@ -4,6 +4,8 @@ using System.Linq;
 using UnityEngine;
 using GW_Devpirot.Data;
 using GW_Devpirot.Player;
+using GW_Devpirot.Managers;
+using VContainer;
 
 namespace GW_Devpirot.Systems
 {
@@ -24,6 +26,13 @@ namespace GW_Devpirot.Systems
         /// [설명]: 현재 구역에서 활성화된 전체 미션 조각들입니다. (서버 전용 데이터)
         /// </summary>
         private List<MissionComponentDTO> m_activeMissionPieces = new List<MissionComponentDTO>();
+        private readonly MissionProgressLogic m_progressLogic = new MissionProgressLogic();
+        private bool m_hasGeneratedCurrentMission;
+        private bool m_isMissionCompleted;
+        private float m_missionStartSimulationTime;
+
+        [Inject]
+        public GameManager GameManagerInjected { get; set; }
         #endregion
 
         #region 네트워크 생명주기
@@ -34,6 +43,27 @@ namespace GW_Devpirot.Systems
                 Debug.Log("[미션] MissionManager 스폰됨 (서버)");
             }
         }
+
+        /// <summary>
+        /// [기능]: 게임 시작 후 플레이어 스폰이 완료되는 즉시 현재 구역의 미션을 자동 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비활성 디버그 버튼에 의존하던 미션 시작 경로를 서버 틱에 연결했습니다.
+        /// </summary>
+        public override void FixedUpdateNetwork()
+        {
+            if (!Object.HasStateAuthority || m_hasGeneratedCurrentMission || GameManagerInjected == null || GameManagerInjected.CurrentState != GameState.Playing)
+            {
+                return;
+            }
+
+            var playerEnumerator = Runner.ActivePlayers.GetEnumerator();
+            if (playerEnumerator.MoveNext())
+            {
+                func_GenerateAndDistributeMissions();
+            }
+        }
         #endregion
 
         #region 퍼블릭 메서드 (API)
@@ -42,9 +72,13 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void func_GenerateAndDistributeMissions()
         {
-            if (!Object.HasStateAuthority) return;
+            if (!Object.HasStateAuthority)
+            {
+                return;
+            }
 
             m_activeMissionPieces.Clear();
+            m_isMissionCompleted = false;
 
             var activeHandlers = GetActivePlayerHandlers();
             if (activeHandlers.Count == 0)
@@ -58,7 +92,10 @@ namespace GW_Devpirot.Systems
 
             // 2. MissionGenerator를 통한 생성 및 분배 계산
             var distribution = MissionGenerator.GenerateAndDistribute(activeHandlers.Count, playerIds);
-            if (distribution == null) return;
+            if (distribution == null)
+            {
+                return;
+            }
 
             // 3. 전체 활성 미션 조각 수집 (나중에 전체 공개용)
             foreach (var pieceList in distribution.Values)
@@ -69,13 +106,17 @@ namespace GW_Devpirot.Systems
                     {
                         m_activeMissionPieces.Add(piece);
                     }
+
                 }
             }
+
+            m_progressLogic.Configure(m_activeMissionPieces);
 
             // 4. 각 플레이어에게 정보 전송
             foreach (var handler in activeHandlers)
             {
                 handler.ClearConditions();
+                handler.RPC_ClearConditions();
                 int pId = handler.Object.InputAuthority.RawEncoded;
                 
                 if (distribution.ContainsKey(pId))
@@ -88,6 +129,35 @@ namespace GW_Devpirot.Systems
             }
 
             Debug.Log($"[미션] 새로운 구역 미션 생성 및 분배 완료. (총 {m_activeMissionPieces.Count}개 조각)");
+            m_missionStartSimulationTime = Runner.SimulationTime;
+            m_hasGeneratedCurrentMission = true;
+        }
+
+        /// <summary>
+        /// [기능]: 서버가 확정한 플레이어 행동을 현재 미션과 대조하고 충족 시 완료 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 입력 경로가 미션 완료 판정으로 이어지도록 서버 권위 행동 보고 API를 추가했습니다.
+        /// </summary>
+        /// <param name="actor">행동을 수행한 플레이어입니다.</param>
+        /// <param name="behavior">서버가 검증한 행동 유형입니다.</param>
+        public void ReportBehavior(PlayerRef actor, EMissionBehavior behavior)
+        {
+            if (!Object.HasStateAuthority || !m_hasGeneratedCurrentMission || m_isMissionCompleted)
+            {
+                return;
+            }
+
+            float elapsedSeconds = Runner.SimulationTime - m_missionStartSimulationTime;
+            if (!m_progressLogic.CanComplete(behavior, elapsedSeconds))
+            {
+                Debug.Log($"[MissionManager] 미션 조건과 일치하지 않는 행동을 무시합니다: 플레이어={actor}, 행동={behavior}, 경과={elapsedSeconds:F1}초, 요구시간={m_progressLogic.TimeConstraintSeconds:F1}초");
+                return;
+            }
+
+            Debug.Log($"[MissionManager] 미션 행동을 확인했습니다: 플레이어={actor}, 행동={behavior}");
+            func_CompleteCurrentMission();
         }
 
         /// <summary>
@@ -95,7 +165,17 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void func_CompleteCurrentMission()
         {
-            if (!Object.HasStateAuthority) return;
+            if (!Object.HasStateAuthority)
+            {
+                return;
+            }
+
+            if (m_isMissionCompleted)
+            {
+                return;
+            }
+
+            m_isMissionCompleted = true;
 
             if (m_stageManager != null)
             {
@@ -106,6 +186,11 @@ namespace GW_Devpirot.Systems
             foreach (var handler in GetActivePlayerHandlers())
             {
                 handler.RPC_ReceiveAllConditions(allPiecesArray);
+            }
+
+            if (m_stageManager != null && m_stageManager.HasRemainingGate)
+            {
+                m_hasGeneratedCurrentMission = false;
             }
         }
 
@@ -118,10 +203,16 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void func_RevealRandomConditionToPlayer(PlayerRef targetPlayer)
         {
-            if (!Object.HasStateAuthority) return;
+            if (!Object.HasStateAuthority)
+            {
+                return;
+            }
 
             var playerObj = Runner.GetPlayerObject(targetPlayer);
-            if (playerObj == null) return;
+            if (playerObj == null)
+            {
+                return;
+            }
 
             var handler = playerObj.GetComponentInChildren<PlayerMissionHandler>();
             if (handler != null)

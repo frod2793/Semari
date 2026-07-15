@@ -77,6 +77,19 @@ namespace GW_Devpirot.Player
             Debug.Log("[미션] 게이트 개방! 해당 구역의 모든 미션 조건이 공개되었습니다.");
             OnAllConditionsRevealed?.Invoke(allConditions);
         }
+
+        /// <summary>
+        /// [기능]: 서버가 새 구역 미션을 시작할 때 입력 권한 클라이언트의 이전 단서를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 서버 로컬 목록만 지워지던 단서 누적 문제를 수정했습니다.
+        /// </summary>
+        [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+        public void RPC_ClearConditions()
+        {
+            ClearConditions();
+        }
         #endregion
 
         #region 퍼블릭 메서드

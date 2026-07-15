@@ -138,7 +138,9 @@ namespace GW_Devpirot.UI
         {
             if (m_Selectable != null)
             {
-                Color targetColor = isSelected ? Color.yellow : new Color(1f, 1f, 1f, 0f);
+                Color targetColor = isSelected
+                    ? new Color(1.0f, 0.82f, 0.12f, 0.9f)
+                    : new Color(0.08f, 0.1f, 0.14f, 0.72f);
                 // [Optimization]: 색상이 이미 같으면 갱신하지 않음
                 if (m_Selectable.color != targetColor)
                 {

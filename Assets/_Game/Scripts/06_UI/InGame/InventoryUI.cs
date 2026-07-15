@@ -39,7 +39,7 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [설명]: HUD에 표시할 최대 슬롯 개수입니다.
         /// </summary>
-        private const int k_MaxHudSlots = 5;
+        private const int k_MaxHudSlots = 6;
         #endregion
 
         #region 초기화
@@ -48,6 +48,8 @@ namespace GW_Devpirot.UI
             base.Initialize(viewModel);
             
             if (m_mainPanel != null) m_mainPanel.SetActive(true);
+
+            EnsureSlotCount(k_MaxHudSlots);
             
             m_cts = new CancellationTokenSource();
             InitializeViewModelAsync(m_cts.Token).Forget();
@@ -105,17 +107,7 @@ namespace GW_Devpirot.UI
                 var items = m_viewModel.Items;
                 int targetCount = Mathf.Min(items.Length, k_MaxHudSlots);
 
-                while (m_slots.Count < targetCount)
-                {
-                    if (m_slotPrefab == null) break;
-                    var go = Instantiate(m_slotPrefab, m_slotParent);
-                    var slot = go.GetComponent<InventorySlotUI>();
-                    if (slot != null)
-                    {
-                        slot.Initialize(m_slots.Count, this);
-                        m_slots.Add(slot);
-                    }
-                }
+                EnsureSlotCount(k_MaxHudSlots);
 
                 for (int i = 0; i < targetCount; i++)
                 {
@@ -141,6 +133,36 @@ namespace GW_Devpirot.UI
             catch (Exception ex)
             {
                 Debug.LogError($"[인벤토리UI] RefreshUI 예외: {ex.Message}\n{ex.StackTrace}");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 네트워크 플레이어 초기화 전에도 PDF 기준 6개 슬롯이 항상 보이도록 슬롯 풀을 준비합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: HUD 슬롯 고정 개수 생성을 추가했습니다.
+        /// </summary>
+        private void EnsureSlotCount(int targetCount)
+        {
+            while (m_slots.Count < targetCount)
+            {
+                if (m_slotPrefab == null || m_slotParent == null)
+                {
+                    return;
+                }
+
+                GameObject slotObject = Instantiate(m_slotPrefab, m_slotParent);
+                InventorySlotUI slot = slotObject.GetComponent<InventorySlotUI>();
+                if (slot == null)
+                {
+                    Destroy(slotObject);
+                    return;
+                }
+
+                slot.Initialize(m_slots.Count, this);
+                slot.ClearSlot();
+                m_slots.Add(slot);
             }
         }
 

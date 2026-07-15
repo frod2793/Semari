@@ -4,6 +4,7 @@ using GW_Devpirot.Network;
 using GW_Devpirot.Items;
 using GW_Devpirot.Projectiles;
 using GW_Devpirot.Systems;
+using GW_Devpirot.Data;
 using GW_Devpirot.UI;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -74,6 +75,7 @@ namespace GW_Devpirot.Player
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
         [Inject] public InteractionViewModel InteractionViewModel { get; set; }
         [Inject] public IObjectResolver Resolver { get; set; }
+        [Inject] public MissionManager MissionManagerInjected { get; set; }
         #endregion
 
         #region 유니티 생명주기 및 초기화
@@ -128,7 +130,10 @@ namespace GW_Devpirot.Player
         public override void Render()
         {
             // [Fix]: 로컬 권한 및 뷰모델 확인
-            if (!Object.HasInputAuthority || InteractionViewModel == null) return;
+            if (!Object.HasInputAuthority || InteractionViewModel == null)
+            {
+                return;
+            }
 
             ProcessDetection();
         }
@@ -212,6 +217,11 @@ namespace GW_Devpirot.Player
                 {
                     HandleThrow(input);
                 }
+
+                if (pressed.IsSet(MyButtons.StoreInBag))
+                {
+                    HandleStoreInBag(input);
+                }
             }
 
             // 들고 있는 물건 위치 동기화 (서버 권한)
@@ -258,14 +268,23 @@ namespace GW_Devpirot.Player
             // 1. 가시성 가드: 물리 객체를 들고 있다면 즉시 숨기고 중단
             if (m_heldObjectId.IsValid)
             {
-                if (InteractionViewModel.IsVisible) InteractionViewModel.Hide();
+                if (InteractionViewModel.IsVisible)
+                {
+                    InteractionViewModel.Hide();
+                }
                 m_lastHitObject = null;
                 return;
             }
 
             // 2. 카메라 참조 복구
-            if (m_cameraTransform == null) RefreshCameraReference();
-            if (m_cameraTransform == null) return;
+            if (m_cameraTransform == null)
+            {
+                RefreshCameraReference();
+            }
+            if (m_cameraTransform == null)
+            {
+                return;
+            }
 
             Vector3 origin = GetInteractionOrigin();
             Vector3 direction = m_cameraTransform.forward;
@@ -391,8 +410,19 @@ namespace GW_Devpirot.Player
         #region 실행 핸들러 (Server Side)
         private void HandleInteract(NetworkInputData data)
         {
-            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner)) return;
-            if (m_heldObjectId.IsValid) return;
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
+            {
+                return;
+            }
+            if (m_heldObjectId.IsValid)
+            {
+                return;
+            }
 
             // 서버 기준으로 Origin과 Direction 재계산
             Vector3 rayOrigin = GetInteractionOrigin();
@@ -432,15 +462,49 @@ namespace GW_Devpirot.Player
             }
         }
 
-        [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
-        public void RPC_RequestThrowEmojiCard(NetworkInputData input)
+        /// <summary>
+        /// [기능]: 바라보는 아이템을 서버 권한으로 가방에 보관합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-14
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 손 슬롯과 분리된 가방 상호작용을 추가했습니다.
+        /// </summary>
+        private void HandleStoreInBag(NetworkInputData data)
         {
-            Debug.Log($"[PlayerInteractionController] 클라이언트의 투척 요청 RPC 접수 - Owner: {Object.InputAuthority}");
-            TryThrowEmojiCard(input);
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner) || m_heldObjectId.IsValid)
+            {
+                return;
+            }
+
+            Vector3 rayOrigin = GetInteractionOrigin();
+            Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0.0f);
+            Vector3 rayDirection = lookRotation * Vector3.forward;
+            if (!TryGetInteractionTarget(rayOrigin, rayDirection, out _, out IInteractable interactable, out _))
+            {
+                return;
+            }
+
+            ItemPickup itemPickup = interactable as ItemPickup;
+            if (itemPickup != null && itemPickup.CanInteract() && Runner.IsServer)
+            {
+                itemPickup.RPC_StoreInBag(Object.InputAuthority);
+                RPC_PlayInteractAnimation();
+                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+            }
         }
 
         private void HandleThrow(NetworkInputData data)
         {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
             if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
             {
                 Debug.LogWarning($"[PlayerInteractionController] 투척 쿨다운이 경과하지 않아 투사체 입력을 스킵합니다.");
@@ -449,36 +513,30 @@ namespace GW_Devpirot.Player
 
             if (m_heldObjectId.IsValid)
             {
-                if (Runner.IsServer)
+                if (Runner.TryFindObject(m_heldObjectId, out var no))
                 {
-                    if (Runner.TryFindObject(m_heldObjectId, out var no))
+                    var pickable = no.GetComponent<IPickable>();
+                    if (pickable != null)
                     {
-                        var pickable = no.GetComponent<IPickable>();
-                        if (pickable != null)
+                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
+                        Vector3 throwDir = lookRotation * Vector3.forward;
+                        Vector3 force = (throwDir * m_throwForce) + (Vector3.up * m_throwUpwardForce);
+
+                        pickable.OnDropped(force);
+                        if (MissionManagerInjected != null)
                         {
-                            Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
-                            Vector3 throwDir = lookRotation * Vector3.forward;
-                            Vector3 force = (throwDir * m_throwForce) + (Vector3.up * m_throwUpwardForce);
-                            
-                            pickable.OnDropped(force);
+                            MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Put);
                         }
                     }
-                    m_heldObjectId = default;
-                    m_heldObject = null;
                 }
+
+                m_heldObjectId = default;
+                m_heldObject = null;
                 m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
             }
             else
             {
-                if (Runner.IsServer)
-                {
-                    TryThrowEmojiCard(data);
-                }
-                else if (Object.HasInputAuthority)
-                {
-                    // 클라이언트는 서버로 투척 RPC를 전송하여 100% 전송 보장
-                    RPC_RequestThrowEmojiCard(data);
-                }
+                TryThrowEmojiCard(data);
             }
         }
 
@@ -569,7 +627,7 @@ namespace GW_Devpirot.Player
                 {
                     Debug.Log($"[PlayerInteractionController] 서버 권한으로 투사체 스폰을 기동합니다. Item={emojiCard.ItemName}");
                     SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
-                    m_inventory.RPC_ConsumeItem(selectedIndex, 1);
+                    m_inventory.Internal_ConsumeItem(selectedIndex, 1);
                 }
                 else
                 {
@@ -601,7 +659,7 @@ namespace GW_Devpirot.Player
 
             Debug.Log($"[PlayerInteractionController] Runner.Spawn 스폰 호출 기동 - Pos: {spawnPos}, Dir: {throwDir}, Owner: {Object.InputAuthority}");
 
-            Runner.Spawn(card.ProjectilePrefab, spawnPos, Quaternion.identity, Object.InputAuthority, (runner, obj) => 
+            Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) =>
             {
                 if (Resolver != null)
                 {
@@ -616,8 +674,9 @@ namespace GW_Devpirot.Player
                         { 
                             Resolver.Inject(comp); 
                         } 
-                        catch 
-                        { 
+                        catch (System.Exception exception)
+                        {
+                            Debug.LogWarning($"[PlayerInteractionController] 투사체 의존성 주입 실패: Component={comp.GetType().Name}, Error={exception.Message}");
                         }
                     }
                 }
@@ -625,6 +684,7 @@ namespace GW_Devpirot.Player
                 if (obj.TryGetComponent(out EmojiProjectile projectile))
                 {
                     projectile.Initialize(card.ID, throwDir, recoveryCount, m_throwForce, m_throwUpwardForce);
+                    projectile.IgnoreOwnerCollisions(transform.root);
                     Debug.Log($"[PlayerInteractionController] 스폰된 투사체({obj.Id}) 초기화 처리 완료.");
                 }
                 else

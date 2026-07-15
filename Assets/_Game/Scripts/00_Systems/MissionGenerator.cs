@@ -30,12 +30,9 @@ namespace GW_Devpirot.Systems
         /// </summary>
         private static readonly List<MissionSet> m_combinationPool = new List<MissionSet>
         {
-            new MissionSet(EMissionPlace.Top, EMissionTarget.Object, EMissionBehavior.Kick),
-            new MissionSet(EMissionPlace.Top, EMissionTarget.Object, EMissionBehavior.Put),
-            new MissionSet(EMissionPlace.Top, EMissionTarget.Player, EMissionBehavior.Kick),
-            new MissionSet(EMissionPlace.Top, EMissionTarget.Player, EMissionBehavior.Gaze),
-            new MissionSet(EMissionPlace.Top, EMissionTarget.Anyone, EMissionBehavior.Kick)
-            // ... 추후 기획 확정에 따라 추가 가능
+            new MissionSet(EMissionPlace.Anywhere, EMissionTarget.Anyone, EMissionBehavior.Kick),
+            new MissionSet(EMissionPlace.Anywhere, EMissionTarget.Anyone, EMissionBehavior.Jump),
+            new MissionSet(EMissionPlace.Anywhere, EMissionTarget.Anyone, EMissionBehavior.Put)
         };
         #endregion
 
@@ -47,11 +44,18 @@ namespace GW_Devpirot.Systems
         /// <param name="allPlayers">플레이어 식별자 리스트 (예: PlayerRef)</param>
         public static Dictionary<int, List<MissionComponentDTO>> GenerateAndDistribute(int playerCount, List<int> allPlayers)
         {
-            if (playerCount <= 0) return null;
+            if (playerCount <= 0 || allPlayers == null || allPlayers.Count == 0)
+            {
+                return null;
+            }
+
+            int validPlayerCount = Mathf.Min(playerCount, allPlayers.Count);
 
             // 1. 미션 조합 및 제약 조건 결정
             var selectedSet = m_combinationPool[Random.Range(0, m_combinationPool.Count)];
-            var selectedConstraint = (EMissionConstraint)Random.Range(0, System.Enum.GetValues(typeof(EMissionConstraint)).Length);
+            EMissionConstraint selectedConstraint = Random.Range(0, 2) == 0
+                ? EMissionConstraint.None
+                : EMissionConstraint.Time;
 
             // 2. DTO 조각 생성 (None 제외)
             List<MissionComponentDTO> missionPieces = new List<MissionComponentDTO>();
@@ -76,7 +80,7 @@ namespace GW_Devpirot.Systems
             Shuffle(missionPieces);
             for (int i = 0; i < missionPieces.Count; i++)
             {
-                int targetPlayerIdx = i % playerCount;
+                int targetPlayerIdx = i % validPlayerCount;
                 distribution[allPlayers[targetPlayerIdx]].Add(missionPieces[i]);
             }
 
@@ -94,13 +98,11 @@ namespace GW_Devpirot.Systems
         }
         #endregion
 
-        #region 상세 데이터 결정 로직 (가상 구현)
+        #region 상세 데이터 결정 로직
         private static string GetDetailForPlace(EMissionPlace place)
         {
             return place switch
             {
-                EMissionPlace.Top => "상자", // 실제로는 맵 데이터에서 가져와야 함
-                EMissionPlace.From => "A 구역",
                 _ => ""
             };
         }
@@ -109,8 +111,6 @@ namespace GW_Devpirot.Systems
         {
             return target switch
             {
-                EMissionTarget.Object => "빨간 공",
-                EMissionTarget.Player => "Player_2", // 실제 닉네임
                 _ => ""
             };
         }
@@ -119,8 +119,7 @@ namespace GW_Devpirot.Systems
         {
             return constraint switch
             {
-                EMissionConstraint.Time => (Random.Range(2, 6) * 10).ToString(), // 20~50초
-                EMissionConstraint.Except => "Player_3",
+                EMissionConstraint.Time => (Random.Range(9, 19) * 10).ToString(), // 90~180초
                 _ => ""
             };
         }
