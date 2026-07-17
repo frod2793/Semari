@@ -44,13 +44,20 @@ namespace GW_Devpirot.Tests
             selectedSpriteField.SetValue(slot, m_selectedSprite);
 
             background.color = Color.gray;
+            background.preserveAspect = false;
             slot.SetSelected(false);
             Assert.That(background.sprite, Is.SameAs(m_defaultSprite));
             Assert.That(background.color, Is.EqualTo(Color.white));
+            Assert.That(background.preserveAspect, Is.True, "기본 슬롯도 원본 비율을 유지해야 합니다.");
+            Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(2f, 2f)), "기본 슬롯은 Sprite 네이티브 크기를 사용해야 합니다.");
 
+            background.preserveAspect = false;
+            background.rectTransform.sizeDelta = Vector2.one;
             slot.SetSelected(true);
             Assert.That(background.sprite, Is.SameAs(m_selectedSprite));
             Assert.That(background.color, Is.EqualTo(Color.white));
+            Assert.That(background.preserveAspect, Is.True, "선택 슬롯도 원본 비율을 유지해야 합니다.");
+            Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(2f, 2f)), "선택 슬롯은 Sprite 네이티브 크기를 사용해야 합니다.");
 
             slot.SetSelected(false);
             Assert.That(background.sprite, Is.SameAs(m_defaultSprite));

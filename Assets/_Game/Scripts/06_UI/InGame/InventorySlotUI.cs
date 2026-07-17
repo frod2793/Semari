@@ -144,10 +144,20 @@ namespace GW_Devpirot.UI
         {
             if (m_Selectable != null)
             {
+                if (!m_Selectable.preserveAspect)
+                {
+                    m_Selectable.preserveAspect = true;
+                }
+
                 Sprite targetSprite = isSelected ? m_selectedSlotSprite : m_defaultSlotSprite;
                 if (targetSprite != null && m_Selectable.sprite != targetSprite)
                 {
                     m_Selectable.sprite = targetSprite;
+                }
+
+                if (targetSprite != null)
+                {
+                    m_Selectable.SetNativeSize();
                 }
 
                 if (m_Selectable.color != Color.white)

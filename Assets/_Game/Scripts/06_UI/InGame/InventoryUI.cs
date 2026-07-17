@@ -17,6 +17,7 @@ namespace GW_Devpirot.UI
     /// [설명]: 플레이어 로컬 인벤토리 데이터를 UI로 시각화합니다. (인게임 서브 뷰)
     /// [작성자]: 윤승종
     /// </summary>
+    [ExecuteAlways]
     public class InventoryUI : InGameSubViewBase<InventoryViewModel>
     {
         #region 에디터 설정
@@ -40,7 +41,306 @@ namespace GW_Devpirot.UI
         /// [설명]: HUD에 표시할 최대 슬롯 개수입니다.
         /// </summary>
         private const int k_MaxHudSlots = 6;
+
+#if UNITY_EDITOR
+        private const string k_EditorPreviewSuffix = " (Preview)";
+        private const double k_EditorPreviewCheckInterval = 1d;
+        private static double s_nextEditorPreviewCheckTime;
+        private bool m_editorPreviewRefreshScheduled;
+        [NonSerialized] private Transform m_editorPreviewParent;
+#endif
         #endregion
+
+#if UNITY_EDITOR
+        static InventoryUI()
+        {
+            UnityEditor.EditorApplication.playModeStateChanged -= OnEditorPlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += OnEditorPlayModeStateChanged;
+            UnityEditor.EditorApplication.update -= EnsureAllEditorPreviews;
+            UnityEditor.EditorApplication.update += EnsureAllEditorPreviews;
+            UnityEditor.EditorApplication.delayCall += RefreshAllEditorPreviews;
+        }
+
+        private static void EnsureAllEditorPreviews()
+        {
+            if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode
+                || UnityEditor.EditorApplication.timeSinceStartup < s_nextEditorPreviewCheckTime)
+            {
+                return;
+            }
+
+            s_nextEditorPreviewCheckTime = UnityEditor.EditorApplication.timeSinceStartup + k_EditorPreviewCheckInterval;
+            InventoryUI[] inventoryUIs = Resources.FindObjectsOfTypeAll<InventoryUI>();
+            foreach (InventoryUI inventoryUI in inventoryUIs)
+            {
+                if (inventoryUI != null
+                    && inventoryUI.gameObject.scene.IsValid()
+                    && inventoryUI.isActiveAndEnabled
+                    && !inventoryUI.HasCompleteEditorPreview())
+                {
+                    inventoryUI.RefreshEditorPreview();
+                }
+            }
+        }
+
+        private static void OnEditorPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            InventoryUI[] inventoryUIs = Resources.FindObjectsOfTypeAll<InventoryUI>();
+            foreach (InventoryUI inventoryUI in inventoryUIs)
+            {
+                if (inventoryUI != null && inventoryUI.gameObject.scene.IsValid())
+                {
+                    inventoryUI.HandleEditorPlayModeStateChange(state);
+                }
+            }
+        }
+
+        private void HandleEditorPlayModeStateChange(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.ExitingEditMode)
+            {
+                ClearEditorPreview();
+            }
+            else if (state == UnityEditor.PlayModeStateChange.EnteredEditMode && isActiveAndEnabled)
+            {
+                RefreshEditorPreview();
+            }
+        }
+
+        [UnityEditor.Callbacks.DidReloadScripts]
+        private static void ScheduleAllEditorPreviewsAfterScriptReload()
+        {
+            RefreshAllEditorPreviews();
+        }
+
+        private static void RefreshAllEditorPreviews()
+        {
+            UnityEditor.EditorApplication.delayCall -= RefreshAllEditorPreviews;
+
+            if (Application.isPlaying || UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            InventoryUI[] inventoryUIs = Resources.FindObjectsOfTypeAll<InventoryUI>();
+            foreach (InventoryUI inventoryUI in inventoryUIs)
+            {
+                if (inventoryUI != null && inventoryUI.gameObject.scene.IsValid() && inventoryUI.isActiveAndEnabled)
+                {
+                    inventoryUI.RefreshEditorPreview();
+                }
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (!Application.isPlaying)
+            {
+                ScheduleEditorPreviewRefresh();
+            }
+        }
+
+        private void OnValidate()
+        {
+            if (!Application.isPlaying)
+            {
+                ScheduleEditorPreviewRefresh();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UnityEditor.EditorApplication.delayCall -= RunScheduledEditorPreviewRefresh;
+            m_editorPreviewRefreshScheduled = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (!Application.isPlaying)
+            {
+                ClearEditorPreview();
+            }
+        }
+
+        private void ScheduleEditorPreviewRefresh()
+        {
+            if (m_editorPreviewRefreshScheduled)
+            {
+                return;
+            }
+
+            m_editorPreviewRefreshScheduled = true;
+            UnityEditor.EditorApplication.delayCall += RunScheduledEditorPreviewRefresh;
+        }
+
+        private void RunScheduledEditorPreviewRefresh()
+        {
+            UnityEditor.EditorApplication.delayCall -= RunScheduledEditorPreviewRefresh;
+            m_editorPreviewRefreshScheduled = false;
+
+            if (this != null && isActiveAndEnabled && !Application.isPlaying)
+            {
+                RefreshEditorPreview();
+            }
+        }
+
+        /// <summary>
+        /// [설명]: 씬을 변경하지 않고 Edit Mode에서만 최종 핫바 외형을 미리 보여줍니다.
+        /// </summary>
+        private void RefreshEditorPreview()
+        {
+            if (Application.isPlaying)
+            {
+                return;
+            }
+
+            if (m_editorPreviewParent != null && m_editorPreviewParent != m_slotParent)
+            {
+                ClearEditorPreview(m_editorPreviewParent);
+            }
+
+            m_editorPreviewParent = m_slotParent;
+            if (m_slotPrefab == null || m_slotParent == null)
+            {
+                ClearEditorPreview(m_slotParent);
+                return;
+            }
+
+            if (TryUpdateExistingEditorPreview())
+            {
+                RebuildEditorPreviewLayout();
+                return;
+            }
+
+            ClearEditorPreview();
+
+            for (int i = 0; i < k_MaxHudSlots; i++)
+            {
+                GameObject slotObject = Instantiate(m_slotPrefab, m_slotParent);
+                slotObject.name = $"Hotbar Slot {i + 1}{k_EditorPreviewSuffix}";
+                slotObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+
+                InventorySlotUI slot = slotObject.GetComponent<InventorySlotUI>();
+                if (slot == null)
+                {
+                    DestroyImmediate(slotObject);
+                    continue;
+                }
+
+                ConfigureEditorPreviewSlot(slot, i);
+            }
+
+            RebuildEditorPreviewLayout();
+        }
+
+        private bool TryUpdateExistingEditorPreview()
+        {
+            int previewIndex = 0;
+            for (int i = 0; i < m_slotParent.childCount; i++)
+            {
+                Transform child = m_slotParent.GetChild(i);
+                if (!child.name.EndsWith(k_EditorPreviewSuffix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!IsOwnedEditorPreview(child))
+                {
+                    continue;
+                }
+
+                if (previewIndex >= k_MaxHudSlots || child.name != $"Hotbar Slot {previewIndex + 1}{k_EditorPreviewSuffix}")
+                {
+                    return false;
+                }
+
+                InventorySlotUI slot = child.GetComponent<InventorySlotUI>();
+                if (slot == null)
+                {
+                    return false;
+                }
+
+                child.gameObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+                ConfigureEditorPreviewSlot(slot, previewIndex);
+                previewIndex++;
+            }
+
+            return previewIndex == k_MaxHudSlots;
+        }
+
+        private bool HasCompleteEditorPreview()
+        {
+            if (m_slotPrefab == null || m_slotParent == null)
+            {
+                return true;
+            }
+
+            int previewIndex = 0;
+            for (int i = 0; i < m_slotParent.childCount; i++)
+            {
+                Transform child = m_slotParent.GetChild(i);
+                if (!IsOwnedEditorPreview(child))
+                {
+                    continue;
+                }
+
+                if (previewIndex >= k_MaxHudSlots || child.name != $"Hotbar Slot {previewIndex + 1}{k_EditorPreviewSuffix}")
+                {
+                    return false;
+                }
+
+                previewIndex++;
+            }
+
+            return previewIndex == k_MaxHudSlots;
+        }
+
+        private void ConfigureEditorPreviewSlot(InventorySlotUI slot, int index)
+        {
+            slot.Initialize(index, this);
+            slot.ClearSlot();
+            slot.SetSelected(index == 0);
+        }
+
+        private void RebuildEditorPreviewLayout()
+        {
+            if (m_slotParent is RectTransform slotParentRect)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(slotParentRect);
+            }
+        }
+
+        private void ClearEditorPreview()
+        {
+            ClearEditorPreview(m_slotParent);
+        }
+
+        private static void ClearEditorPreview(Transform parent)
+        {
+            if (parent == null)
+            {
+                return;
+            }
+
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                Transform child = parent.GetChild(i);
+                if (IsOwnedEditorPreview(child))
+                {
+                    DestroyImmediate(child.gameObject);
+                }
+            }
+        }
+
+        private static bool IsOwnedEditorPreview(Transform child)
+        {
+            HideFlags requiredFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+            return child != null
+                && child.name.EndsWith(k_EditorPreviewSuffix, StringComparison.Ordinal)
+                && (child.gameObject.hideFlags & requiredFlags) == requiredFlags
+                && child.GetComponent<InventorySlotUI>() != null;
+        }
+#endif
 
         #region 초기화
         public override void Initialize(InventoryViewModel viewModel)
