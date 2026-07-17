@@ -18,6 +18,10 @@ namespace GW_Devpirot.UI
         ISelectHandler,
         IDeselectHandler
     {
+        #region 내부 상수 (Private Constants)
+        private const string k_InteractionOverlayName = "InteractionColorOverlay";
+        #endregion
+
         #region 직렬화 필드 (Serialized Fields)
         [Header("호버 대상")]
         [SerializeField] private RectTransform m_scaleTarget;
@@ -48,9 +52,16 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void Awake()
         {
+            EnsureInteractionOverlay();
+
             if (m_scaleTarget == null)
             {
                 m_scaleTarget = transform as RectTransform;
+            }
+
+            if (m_label == null)
+            {
+                m_label = GetComponentInChildren<TMP_Text>(true);
             }
 
             m_normalScale = m_scaleTarget != null ? m_scaleTarget.localScale : Vector3.one;
@@ -122,6 +133,68 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 내부 메서드 (Private Methods)
+        /// <summary>
+        /// [기능]: 원본 버튼 이미지를 보존하면서 상호작용 색상 전용 흰색 오버레이를 준비합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void EnsureInteractionOverlay()
+        {
+            Button button = GetComponent<Button>();
+            Image sourceImage = button.targetGraphic as Image;
+            if (sourceImage == null)
+            {
+                sourceImage = GetComponent<Image>();
+            }
+
+            if (m_background != null && m_background != sourceImage)
+            {
+                m_background.raycastTarget = false;
+                return;
+            }
+
+            Transform existingOverlay = transform.Find(k_InteractionOverlayName);
+            if (existingOverlay != null && existingOverlay.TryGetComponent(out Image existingImage))
+            {
+                m_background = existingImage;
+                m_background.raycastTarget = false;
+                return;
+            }
+
+            if (sourceImage == null)
+            {
+                return;
+            }
+
+            Mask silhouetteMask = GetComponent<Mask>();
+            if (silhouetteMask == null)
+            {
+                silhouetteMask = gameObject.AddComponent<Mask>();
+            }
+            silhouetteMask.showMaskGraphic = true;
+
+            GameObject overlayObject = new(
+                k_InteractionOverlayName,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image));
+            RectTransform overlayTransform = overlayObject.GetComponent<RectTransform>();
+            overlayTransform.SetParent(transform, false);
+            overlayTransform.anchorMin = Vector2.zero;
+            overlayTransform.anchorMax = Vector2.one;
+            overlayTransform.offsetMin = Vector2.zero;
+            overlayTransform.offsetMax = Vector2.zero;
+            overlayTransform.SetAsFirstSibling();
+
+            Image overlayImage = overlayObject.GetComponent<Image>();
+            overlayImage.sprite = null;
+            overlayImage.type = Image.Type.Simple;
+            overlayImage.raycastTarget = false;
+            overlayImage.color = new Color(1f, 1f, 1f, 0f);
+            m_background = overlayImage;
+
+            button.transition = Selectable.Transition.None;
+        }
+
         /// <summary>
         /// [기능]: 현재 포인터 및 선택 상태에 맞는 Tween을 시작합니다.
         /// [작성자]: 윤승종
