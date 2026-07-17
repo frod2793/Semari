@@ -412,3 +412,27 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 - `lastStep: "완료"`
 
 이 기준선보다 참가자 수, 스폰 수 또는 씬 인덱스가 낮아진 경우 멀티플레이 핵심 진입 경로의 회귀로 판단해야 합니다. 단, Build Settings의 GameScene 인덱스를 의도적으로 변경했다면 문서와 기대값을 함께 갱신해야 합니다.
+
+## 13. 인게임 상호작용 동기화 검증
+
+외부 Host/Client 테스트는 GameScene 진입 후 다음 8개 단계를 추가로 검증합니다.
+
+1. Host 물건 잡기 및 드롭 위치·회전·상태
+2. Client 역할 물건 잡기 및 드롭 위치·회전·상태
+3. Host 대상 아이템 수집, 월드 제거 및 인벤토리 반영
+4. Client 대상 아이템 수집, 월드 제거 및 인벤토리 반영
+5. Host 소유 이모지 부착 위치·회전·상태
+6. Client 소유 이모지 부착 위치·회전·상태
+
+물건 잡기/드롭은 각각 별도 단계이므로 총 판정 수는 8개입니다. 위치 오차는 `0.10m` 이하, 회전 오차는 `2도` 이하, 각 상태 전파는 `2초` 이내여야 합니다.
+
+최종 결과 JSON에는 다음 진단 필드가 포함됩니다.
+
+- `interactionChecksPassed`: 통과한 상호작용 판정 수
+- `interactionChecksTotal`: 실행한 상호작용 판정 수
+- `interactionFailureStep`: 실패 단계 이름
+- `interactionFailureObject`: 실패 오브젝트 종류와 Fusion Network ID
+- `positionError`: 마지막 실패의 위치 오차(m)
+- `rotationError`: 마지막 실패의 회전 오차(도)
+
+정상 완료 기준은 Host와 Client 모두 `interactionChecksPassed == 8`, `interactionChecksTotal == 8`이며 실패 단계와 오차 값이 비어 있거나 0이어야 합니다. 실행 폴더의 `interaction-XX-command.json`, `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`, `interaction-XX-verdict.json`은 단계별 원인 분석 증거로 사용합니다.

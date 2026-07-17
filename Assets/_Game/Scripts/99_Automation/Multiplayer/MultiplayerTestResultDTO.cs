@@ -21,6 +21,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         public int PlayerCount { get; set; }
         public int SpawnedPlayerCount { get; set; }
         public int SceneIndex { get; set; }
+        public int InteractionChecksPassed { get; set; }
+        public int InteractionChecksTotal { get; set; }
+        public string InteractionFailureStep { get; set; }
+        public string InteractionFailureObject { get; set; }
+        public float PositionError { get; set; }
+        public float RotationError { get; set; }
         public float ElapsedSeconds { get; set; }
 
         #endregion
@@ -64,6 +70,12 @@ namespace GW_Devpirot.Automation.Multiplayer
             AppendInteger(builder, "playerCount", PlayerCount, true);
             AppendInteger(builder, "spawnedPlayerCount", SpawnedPlayerCount, true);
             AppendInteger(builder, "sceneIndex", SceneIndex, true);
+            AppendInteger(builder, "interactionChecksPassed", InteractionChecksPassed, true);
+            AppendInteger(builder, "interactionChecksTotal", InteractionChecksTotal, true);
+            AppendString(builder, "interactionFailureStep", InteractionFailureStep, true);
+            AppendString(builder, "interactionFailureObject", InteractionFailureObject, true);
+            AppendFloat(builder, "positionError", PositionError, true);
+            AppendFloat(builder, "rotationError", RotationError, true);
             builder.Append("  \"elapsedSeconds\": ");
             builder.AppendLine(ElapsedSeconds.ToString("0.000", CultureInfo.InvariantCulture));
             builder.Append('}');
@@ -104,6 +116,15 @@ namespace GW_Devpirot.Automation.Multiplayer
             builder.Append(key);
             builder.Append("\": ");
             builder.Append(value);
+            AppendLineEnding(builder, hasNext);
+        }
+
+        private static void AppendFloat(StringBuilder builder, string key, float value, bool hasNext)
+        {
+            builder.Append("  \"");
+            builder.Append(key);
+            builder.Append("\": ");
+            builder.Append(value.ToString("0.000", CultureInfo.InvariantCulture));
             AppendLineEnding(builder, hasNext);
         }
 

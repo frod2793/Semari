@@ -124,6 +124,38 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("줄1\\n\\\"줄2\\\"", json);
         }
 
+        [Test]
+        public void ToJson_WithInteractionEvidence_ContainsSynchronizationFields()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = false,
+                Role = "Client",
+                SessionName = "GW_AUTO_INTERACTION",
+                LastStep = "emoji-client-attached",
+                Error = "pose mismatch",
+                PlayerCount = 2,
+                SpawnedPlayerCount = 2,
+                SceneIndex = 1,
+                InteractionChecksPassed = 11,
+                InteractionChecksTotal = 12,
+                InteractionFailureStep = "emoji-client-attached",
+                InteractionFailureObject = "EmojiProjectile:27",
+                PositionError = 0.125f,
+                RotationError = 2.5f,
+                ElapsedSeconds = 7.5f
+            };
+
+            string json = result.ToJson();
+
+            StringAssert.Contains("\"interactionChecksPassed\": 11", json);
+            StringAssert.Contains("\"interactionChecksTotal\": 12", json);
+            StringAssert.Contains("\"interactionFailureStep\": \"emoji-client-attached\"", json);
+            StringAssert.Contains("\"interactionFailureObject\": \"EmojiProjectile:27\"", json);
+            StringAssert.Contains("\"positionError\": 0.125", json);
+            StringAssert.Contains("\"rotationError\": 2.500", json);
+        }
+
         #endregion
     }
 }
