@@ -1,0 +1,76 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 대기실 플레이어 한 명의 카드형 표시를 담당합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public sealed class PlayerWaitingCardView : MonoBehaviour
+    {
+        #region UI 참조 (Inspector)
+        [SerializeField] private Image m_pinImage;
+        [SerializeField] private TextMeshProUGUI m_nicknameText;
+        [SerializeField] private TextMeshProUGUI m_statusText;
+        #endregion
+
+        /// <summary>
+        /// [기능]: 플레이어 카드의 닉네임, 로컬 여부, 준비 상태와 구분 색상을 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="displayName">화면에 표시할 플레이어 닉네임입니다.</param>
+        /// <param name="isLocal">로컬 플레이어 여부입니다.</param>
+        /// <param name="isReady">준비 완료 여부입니다.</param>
+        /// <param name="accentColor">플레이어를 구분할 핀 색상입니다.</param>
+        public void Apply(string displayName, bool isLocal, bool isReady, Color accentColor)
+        {
+            SetAccentColor(accentColor);
+
+            if (m_nicknameText != null)
+            {
+                string localSuffix = isLocal ? " (나)" : string.Empty;
+                m_nicknameText.text = $"{displayName}{localSuffix}";
+            }
+
+            if (m_statusText != null)
+            {
+                m_statusText.text = isReady ? "준비" : "대기 중";
+                m_statusText.color = isReady
+                    ? new Color(0.93f, 0.28f, 0.42f, 1f)
+                    : new Color(0.12f, 0.11f, 0.30f, 1f);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 참가자를 기다리는 빈 카드 슬롯으로 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void SetEmpty()
+        {
+            if (m_nicknameText != null)
+            {
+                m_nicknameText.text = string.Empty;
+            }
+
+            if (m_statusText != null)
+            {
+                m_statusText.text = string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 빈 슬롯을 포함한 카드의 플레이어 구분 색상을 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="accentColor">핀에 적용할 플레이어 구분 색상입니다.</param>
+        public void SetAccentColor(Color accentColor)
+        {
+            if (m_pinImage != null)
+            {
+                m_pinImage.color = accentColor;
+            }
+        }
+    }
+}

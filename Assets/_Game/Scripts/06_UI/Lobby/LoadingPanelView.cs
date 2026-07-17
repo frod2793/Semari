@@ -2,6 +2,7 @@ using UnityEngine;
 using TMPro;
 using VContainer;
 using Cysharp.Threading.Tasks;
+using DG.Tweening;
 
 namespace GW_Devpirot.UI
 {
@@ -14,11 +15,13 @@ namespace GW_Devpirot.UI
         #region UI 참조 (Inspector)
         [SerializeField] private GameObject m_rootPanel;
         [SerializeField] private TextMeshProUGUI m_loadingText;
+        [SerializeField] private RectTransform m_loadingIcon;
         #endregion
 
         #region 내부 필드 (Private Fields)
         private LoadingPanelViewModel m_viewModel;
         private System.Threading.CancellationTokenSource m_animationCts;
+        private Tween m_iconRotationTween;
         #endregion
 
         #region 초기화 (Initialization)
@@ -102,6 +105,7 @@ namespace GW_Devpirot.UI
         {
             StopAnimation();
             m_animationCts = new System.Threading.CancellationTokenSource();
+            StartIconRotation();
             AnimateTextAsync(baseText, m_animationCts.Token).Forget();
         }
 
@@ -119,6 +123,30 @@ namespace GW_Devpirot.UI
                 m_animationCts.Dispose();
                 m_animationCts = null;
             }
+
+            if (!ReferenceEquals(m_iconRotationTween, null))
+            {
+                m_iconRotationTween.Kill();
+                m_iconRotationTween = null;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로딩 아이콘을 시간 배율과 무관하게 계속 회전시킵니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void StartIconRotation()
+        {
+            if (m_loadingIcon == null)
+            {
+                return;
+            }
+
+            m_iconRotationTween = m_loadingIcon
+                .DOLocalRotate(new Vector3(0f, 0f, -360f), 1f, RotateMode.FastBeyond360)
+                .SetEase(Ease.Linear)
+                .SetLoops(-1, LoopType.Restart)
+                .SetUpdate(true);
         }
 
         /// <summary>

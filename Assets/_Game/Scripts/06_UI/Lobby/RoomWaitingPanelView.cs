@@ -19,7 +19,7 @@ namespace GW_Devpirot.UI
         [SerializeField] private TextMeshProUGUI m_roomNameText;
         [SerializeField] private TextMeshProUGUI m_playerCountText;
         [SerializeField] private Transform m_playerListContent;
-        [SerializeField] private TextMeshProUGUI m_playerItemPrefab;
+        [SerializeField] private PlayerWaitingCardView m_playerCardPrefab;
         [SerializeField] private Button m_readyButton;
         [SerializeField] private TextMeshProUGUI m_readyButtonText;
         [SerializeField] private Button m_startGameButton;
@@ -29,7 +29,17 @@ namespace GW_Devpirot.UI
 
         #region 내부 필드 (Private Fields)
 
-        private readonly Dictionary<PlayerRef, GameObject> m_playerListEntries = new Dictionary<PlayerRef, GameObject>();
+        private static readonly Color[] s_PlayerAccentColors =
+        {
+            new Color(0.93f, 0.28f, 0.42f, 1f),
+            new Color(1f, 0.85f, 0.20f, 1f),
+            new Color(0.45f, 0.75f, 0.28f, 1f),
+            new Color(0.35f, 0.58f, 0.85f, 1f)
+        };
+
+        private readonly Dictionary<PlayerRef, PlayerWaitingCardView> m_playerListEntries =
+            new Dictionary<PlayerRef, PlayerWaitingCardView>();
+        private readonly List<PlayerWaitingCardView> m_playerCardSlots = new List<PlayerWaitingCardView>();
         private readonly HashSet<PlayerRef> m_activePlayerSet = new HashSet<PlayerRef>();
         private readonly List<PlayerRef> m_playersToRemove = new List<PlayerRef>();
         private RoomWaitingPanelViewModel m_waitingPanelViewModel;
@@ -195,7 +205,7 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 시작 버튼 상호작용 가능 상태를 전원 준비 조건에 연결했습니다.
         /// </summary>
-        private void UpdateRoomInfo(string roomName, string playerCount, bool isHost, bool canStart)
+        private void UpdateRoomInfo(string roomName, string playerCount, int maxPlayers, bool isHost, bool canStart)
         {
             if (m_roomNameText != null)
             {
@@ -210,6 +220,7 @@ namespace GW_Devpirot.UI
             if (m_playerListContent != null)
             {
                 m_playerListContent.gameObject.SetActive(true);
+                EnsureCardSlotCount(maxPlayers);
             }
 
             if (m_startGameButton != null)
@@ -228,20 +239,16 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdatePlayerEntry(PlayerRef player, string displayName, bool isLocal, bool isReady)
         {
-            if (!m_playerListEntries.TryGetValue(player, out GameObject entry))
+            if (!m_playerListEntries.TryGetValue(player, out PlayerWaitingCardView entry))
             {
                 entry = CreatePlayerEntry(player);
             }
 
             if (entry != null)
             {
-                TextMeshProUGUI textObject = entry.GetComponent<TextMeshProUGUI>();
-                if (textObject != null)
-                {
-                    string localSuffix = isLocal ? " (나)" : string.Empty;
-                    string readyPrefix = isReady ? "[준비] " : "[대기] ";
-                    textObject.text = $"{readyPrefix}{displayName}{localSuffix}";
-                }
+                int slotIndex = m_playerCardSlots.IndexOf(entry);
+                Color accentColor = s_PlayerAccentColors[slotIndex % s_PlayerAccentColors.Length];
+                entry.Apply(displayName, isLocal, isReady, accentColor);
             }
 
             if (isLocal && m_readyButtonText != null)
@@ -266,7 +273,7 @@ namespace GW_Devpirot.UI
             }
 
             m_playersToRemove.Clear();
-            foreach (KeyValuePair<PlayerRef, GameObject> pair in m_playerListEntries)
+            foreach (KeyValuePair<PlayerRef, PlayerWaitingCardView> pair in m_playerListEntries)
             {
                 if (!m_activePlayerSet.Contains(pair.Key))
                 {
@@ -277,9 +284,9 @@ namespace GW_Devpirot.UI
             for (int index = 0; index < m_playersToRemove.Count; index++)
             {
                 PlayerRef player = m_playersToRemove[index];
-                if (m_playerListEntries.TryGetValue(player, out GameObject entry) && entry != null)
+                if (m_playerListEntries.TryGetValue(player, out PlayerWaitingCardView entry) && entry != null)
                 {
-                    Destroy(entry);
+                    entry.SetEmpty();
                 }
 
                 m_playerListEntries.Remove(player);
@@ -293,21 +300,69 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 목록 항목 생성 책임을 별도 메서드로 분리했습니다.
         /// </summary>
-        private GameObject CreatePlayerEntry(PlayerRef player)
+        private PlayerWaitingCardView CreatePlayerEntry(PlayerRef player)
         {
-            if (m_playerItemPrefab == null || m_playerListContent == null)
+            if (m_playerCardPrefab == null || m_playerListContent == null)
             {
                 return null;
             }
 
-            GameObject entry = Instantiate(m_playerItemPrefab.gameObject, m_playerListContent);
+            PlayerWaitingCardView entry = FindAvailableCardSlot();
+            if (entry == null)
+            {
+                entry = Instantiate(m_playerCardPrefab, m_playerListContent);
+                m_playerCardSlots.Add(entry);
+            }
+
             if (entry != null)
             {
-                entry.SetActive(true);
+                entry.gameObject.SetActive(true);
                 m_playerListEntries.Add(player, entry);
             }
 
             return entry;
+        }
+
+        /// <summary>
+        /// [기능]: 방 최대 인원만큼 빈 플레이어 카드 슬롯을 준비합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="maxPlayers">현재 방의 최대 참가 인원입니다.</param>
+        private void EnsureCardSlotCount(int maxPlayers)
+        {
+            if (m_playerCardPrefab == null || m_playerListContent == null)
+            {
+                return;
+            }
+
+            int requiredSlotCount = Mathf.Clamp(maxPlayers, 0, 8);
+            while (m_playerCardSlots.Count < requiredSlotCount)
+            {
+                PlayerWaitingCardView card = Instantiate(m_playerCardPrefab, m_playerListContent);
+                card.gameObject.SetActive(true);
+                card.SetEmpty();
+                card.SetAccentColor(s_PlayerAccentColors[m_playerCardSlots.Count % s_PlayerAccentColors.Length]);
+                m_playerCardSlots.Add(card);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 아직 플레이어에게 할당되지 않은 첫 번째 카드 슬롯을 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <returns>사용 가능한 카드 슬롯 또는 null입니다.</returns>
+        private PlayerWaitingCardView FindAvailableCardSlot()
+        {
+            for (int slotIndex = 0; slotIndex < m_playerCardSlots.Count; slotIndex++)
+            {
+                PlayerWaitingCardView candidate = m_playerCardSlots[slotIndex];
+                if (!m_playerListEntries.ContainsValue(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
 
         #endregion

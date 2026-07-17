@@ -28,7 +28,7 @@ namespace GW_Devpirot.UI
 
         #region 이벤트 (Actions)
 
-        public event Action<string, string, bool, bool> OnRoomDataUpdated;
+        public event Action<string, string, int, bool, bool> OnRoomDataUpdated;
         public event Action<List<PlayerRef>> OnPlayerListUpdated;
         public event Action<PlayerRef, string, bool, bool> OnPlayerItemUpdated;
         public event Action OnReturnedToLobby;
@@ -189,7 +189,7 @@ namespace GW_Devpirot.UI
             NetworkRunner runner = GetRunningRunner();
             if (runner == null)
             {
-                OnRoomDataUpdated?.Invoke("연결되지 않음", "플레이어: 0/0", false, false);
+                OnRoomDataUpdated?.Invoke("연결되지 않음", "플레이어: 0/0", 0, false, false);
                 return;
             }
 
@@ -204,7 +204,7 @@ namespace GW_Devpirot.UI
             string playerCount = $"플레이어: {m_activePlayers.Count}/{maxPlayers}";
             bool isHost = runner.IsServer;
             bool canStart = isHost && AreAllPlayersReady();
-            OnRoomDataUpdated?.Invoke(roomName, playerCount, isHost, canStart);
+            OnRoomDataUpdated?.Invoke(roomName, playerCount, maxPlayers, isHost, canStart);
             OnPlayerListUpdated?.Invoke(m_activePlayers);
 
             for (int index = 0; index < m_activePlayers.Count; index++)

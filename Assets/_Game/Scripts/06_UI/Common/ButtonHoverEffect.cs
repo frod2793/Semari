@@ -1,0 +1,212 @@
+using DG.Tweening;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace GW_Devpirot.UI
+{
+    /// <summary>
+    /// [기능]: 버튼의 포인터 호버 및 선택 상태를 공통 시각 효과로 표현합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(Button))]
+    public sealed class ButtonHoverEffect : MonoBehaviour,
+        IPointerEnterHandler,
+        IPointerExitHandler,
+        ISelectHandler,
+        IDeselectHandler
+    {
+        #region 직렬화 필드 (Serialized Fields)
+        [Header("호버 대상")]
+        [SerializeField] private RectTransform m_scaleTarget;
+        [SerializeField] private Image m_background;
+        [SerializeField] private TMP_Text m_label;
+
+        [Header("호버 연출")]
+        [SerializeField, Min(1f)] private float m_hoverScale = 1.06f;
+        [SerializeField, Min(0f)] private float m_duration = 0.12f;
+        [SerializeField] private Color m_normalTextColor = Color.white;
+        [SerializeField] private Color m_hoverTextColor = new(1f, 0.8509804f, 0.33333334f, 1f);
+        [SerializeField] private Color m_hoverBackgroundColor = new(0.93333334f, 0.28235295f, 0.41568628f, 1f);
+        #endregion
+
+        #region 내부 상태 (Private State)
+        private Vector3 m_normalScale;
+        private bool m_isPointerOver;
+        private bool m_isSelected;
+        private Tween m_scaleTween;
+        private Tween m_backgroundTween;
+        private Tween m_labelTween;
+        #endregion
+
+        #region 유니티 생명주기 (Unity Lifecycle)
+        /// <summary>
+        /// [기능]: 직렬화 참조와 최초 비호버 상태를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void Awake()
+        {
+            if (m_scaleTarget == null)
+            {
+                m_scaleTarget = transform as RectTransform;
+            }
+
+            m_normalScale = m_scaleTarget != null ? m_scaleTarget.localScale : Vector3.one;
+            ApplyImmediate(false);
+        }
+
+        /// <summary>
+        /// [기능]: 비활성화될 때 진행 중인 연출을 종료하고 기본 상태로 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDisable()
+        {
+            m_isPointerOver = false;
+            m_isSelected = false;
+            KillTweens();
+            ApplyImmediate(false);
+        }
+
+        /// <summary>
+        /// [기능]: 오브젝트 제거 시 남아 있는 Tween을 정리합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDestroy()
+        {
+            KillTweens();
+        }
+        #endregion
+
+        #region 이벤트 처리 (Event Handlers)
+        /// <summary>
+        /// [기능]: 포인터 진입 상태를 호버 연출에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            m_isPointerOver = true;
+            RefreshState();
+        }
+
+        /// <summary>
+        /// [기능]: 포인터 이탈 상태를 호버 연출에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            m_isPointerOver = false;
+            RefreshState();
+        }
+
+        /// <summary>
+        /// [기능]: 키보드 또는 게임패드 선택 상태를 호버 연출에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnSelect(BaseEventData eventData)
+        {
+            m_isSelected = true;
+            RefreshState();
+        }
+
+        /// <summary>
+        /// [기능]: 키보드 또는 게임패드 선택 해제를 호버 연출에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnDeselect(BaseEventData eventData)
+        {
+            m_isSelected = false;
+            RefreshState();
+        }
+        #endregion
+
+        #region 내부 메서드 (Private Methods)
+        /// <summary>
+        /// [기능]: 현재 포인터 및 선택 상태에 맞는 Tween을 시작합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void RefreshState()
+        {
+            bool isHighlighted = m_isPointerOver || m_isSelected;
+            KillTweens();
+
+            if (m_scaleTarget != null)
+            {
+                Vector3 targetScale = isHighlighted ? m_normalScale * m_hoverScale : m_normalScale;
+                m_scaleTween = m_scaleTarget
+                    .DOScale(targetScale, m_duration)
+                    .SetEase(isHighlighted ? Ease.OutBack : Ease.OutCubic)
+                    .SetUpdate(true);
+            }
+
+            if (m_background != null)
+            {
+                Color targetColor = m_hoverBackgroundColor;
+                targetColor.a = isHighlighted ? m_hoverBackgroundColor.a : 0f;
+                m_backgroundTween = DOTween
+                    .To(() => m_background.color, color => m_background.color = color, targetColor, m_duration)
+                    .SetUpdate(true);
+            }
+
+            if (m_label != null)
+            {
+                Color targetColor = isHighlighted ? m_hoverTextColor : m_normalTextColor;
+                m_labelTween = DOTween
+                    .To(() => m_label.color, color => m_label.color = color, targetColor, m_duration)
+                    .SetUpdate(true);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: Tween 없이 지정한 호버 상태를 즉시 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ApplyImmediate(bool isHighlighted)
+        {
+            if (m_scaleTarget != null)
+            {
+                m_scaleTarget.localScale = isHighlighted ? m_normalScale * m_hoverScale : m_normalScale;
+            }
+
+            if (m_background != null)
+            {
+                Color backgroundColor = m_hoverBackgroundColor;
+                backgroundColor.a = isHighlighted ? m_hoverBackgroundColor.a : 0f;
+                m_background.color = backgroundColor;
+            }
+
+            if (m_label != null)
+            {
+                m_label.color = isHighlighted ? m_hoverTextColor : m_normalTextColor;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 이 컴포넌트가 생성한 Tween만 안전하게 종료합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void KillTweens()
+        {
+            if (!ReferenceEquals(m_scaleTween, null))
+            {
+                m_scaleTween.Kill();
+            }
+
+            if (!ReferenceEquals(m_backgroundTween, null))
+            {
+                m_backgroundTween.Kill();
+            }
+
+            if (!ReferenceEquals(m_labelTween, null))
+            {
+                m_labelTween.Kill();
+            }
+
+            m_scaleTween = null;
+            m_backgroundTween = null;
+            m_labelTween = null;
+        }
+        #endregion
+    }
+}

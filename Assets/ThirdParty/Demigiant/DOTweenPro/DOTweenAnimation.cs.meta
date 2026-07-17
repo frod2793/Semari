@@ -10,6 +10,6 @@ AssetOrigin:
   serializedVersion: 1
   productId: 32416
   packageName: DOTween Pro
-  packageVersion: 1.0.410
-  assetPath: Assets/Plugins/Demigiant/DOTweenPro/DOTweenAnimation.cs
-  uploadId: 862446
+  packageVersion: 1.0.430
+  assetPath: Assets/ThirdParty/Demigiant/DOTweenPro/DOTweenAnimation.cs
+  uploadId: 939690

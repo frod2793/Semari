@@ -132,11 +132,15 @@ namespace GW_Devpirot.Tests
                 "m_roomNameText",
                 "m_playerCountText",
                 "m_playerListContent",
-                "m_playerItemPrefab",
+                "m_playerCardPrefab",
                 "m_readyButton",
                 "m_readyButtonText",
                 "m_startGameButton",
                 "m_leaveButton");
+            AssertViewReferencesAssigned<LoadingPanelView>(
+                "m_rootPanel",
+                "m_loadingText",
+                "m_loadingIcon");
             AssertViewReferencesAssigned<RoomPasswordPanelView>(
                 "m_panelRoot",
                 "m_roomNameText",
