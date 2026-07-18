@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 using GW_Devpirot.UI;
@@ -45,30 +46,66 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void RegisterEditorCallbacks_RegistersSingleHierarchyChangedHandler()
+        public void HierarchyChangeHandler_CoalescesDelayedAllPreviewRefresh()
         {
-            MethodInfo register = typeof(InventoryUI).GetMethod("RegisterEditorCallbacks", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(register, Is.Not.Null, "Editor callback registration must be explicit and defensively repeatable.");
+            InventoryUIEditorPreviewSpy spy = CreateSpy();
+            ResetScheduledRefreshes(spy);
 
+            InvokeStatic("OnEditorHierarchyChanged");
+            InvokeStatic("OnEditorHierarchyChanged");
+            InvokeStatic("OnEditorHierarchyChanged");
+
+            Assert.That(spy.RefreshCount, Is.Zero, "Hierarchy changes must use the delayed refresh path.");
+            InvokeStatic("RunScheduledAllEditorPreviewRefresh");
+            Assert.That(spy.RefreshCount, Is.EqualTo(1), "Repeated notifications before delayCall must coalesce.");
+            InvokeStatic("RunScheduledAllEditorPreviewRefresh");
+            Assert.That(spy.RefreshCount, Is.EqualTo(1), "A consumed delayed callback must not refresh twice.");
+        }
+
+        [Test]
+        public void RegisterEditorCallbacks_RepeatedRegistrationLeavesOneHierarchyHandler()
+        {
+            InventoryUIEditorPreviewSpy spy = CreateSpy();
+            ResetScheduledRefreshes(spy);
+
+            MethodInfo register = GetStaticMethod("RegisterEditorCallbacks");
             register.Invoke(null, null);
             register.Invoke(null, null);
+            Assert.That(CountInventoryHierarchyHandlers(), Is.EqualTo(1));
 
-            MethodInfo hierarchyHandler = typeof(InventoryUI).GetMethod("OnEditorHierarchyChanged", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(hierarchyHandler, Is.Not.Null);
+            InvokeStatic("OnEditorHierarchyChanged");
+            Assert.That(IsAllPreviewRefreshScheduled(), Is.True,
+                "The registered hierarchy callback must schedule the all-preview path.");
+            InvokeStatic("RunScheduledAllEditorPreviewRefresh");
+            Assert.That(spy.RefreshCount, Is.EqualTo(1));
+        }
 
-            m_inventoryObject = new GameObject("Inventory UI");
-            InventoryUI inventoryUI = m_inventoryObject.AddComponent<InventoryUI>();
-            string source = ReadSource(inventoryUI);
-            Assert.That(CountOccurrences(source, "EditorApplication.hierarchyChanged -= OnEditorHierarchyChanged;"), Is.EqualTo(1));
-            Assert.That(CountOccurrences(source, "EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;"), Is.EqualTo(1));
-            Assert.That(source, Does.Contain("private static void OnEditorHierarchyChanged()"));
-            Assert.That(source, Does.Contain("ScheduleAllEditorPreviewRefresh();"));
+        [Test]
+        public void OnValidate_SchedulesDelayedPreviewRefresh()
+        {
+            InventoryUIEditorPreviewSpy spy = CreateSpy();
+            ResetScheduledRefreshes(spy);
 
-            Assert.That(typeof(InventoryUI).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic), Is.Not.Null);
-            Assert.That(typeof(InventoryUI).GetMethod("OnValidate", BindingFlags.Instance | BindingFlags.NonPublic), Is.Not.Null);
-            MethodInfo scriptReload = typeof(InventoryUI).GetMethod("ScheduleAllEditorPreviewsAfterScriptReload", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(scriptReload, Is.Not.Null);
-            Assert.That(scriptReload.GetCustomAttributes(typeof(UnityEditor.Callbacks.DidReloadScripts), false), Has.Length.EqualTo(1));
+            MethodInfo onValidate = typeof(InventoryUI).GetMethod("OnValidate", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(onValidate, Is.Not.Null);
+            onValidate.Invoke(spy, null);
+
+            Assert.That(spy.RefreshCount, Is.Zero);
+            InvokeInstance(spy, "RunScheduledEditorPreviewRefresh");
+            Assert.That(spy.RefreshCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ScriptReloadCallback_SchedulesSameDelayedPreviewRefresh()
+        {
+            InventoryUIEditorPreviewSpy spy = CreateSpy();
+            ResetScheduledRefreshes(spy);
+
+            InvokeStatic("ScheduleAllEditorPreviewsAfterScriptReload");
+
+            Assert.That(spy.RefreshCount, Is.Zero);
+            InvokeStatic("RunScheduledAllEditorPreviewRefresh");
+            Assert.That(spy.RefreshCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -159,9 +196,93 @@ namespace GW_Devpirot.Tests
             return File.ReadAllText(scriptPath);
         }
 
-        private static int CountOccurrences(string source, string value)
+        private InventoryUIEditorPreviewSpy CreateSpy()
         {
-            return (source.Length - source.Replace(value, string.Empty).Length) / value.Length;
+            m_inventoryObject = new GameObject("Inventory UI Spy");
+            return m_inventoryObject.AddComponent<InventoryUIEditorPreviewSpy>();
+        }
+
+        private static MethodInfo GetStaticMethod(string methodName)
+        {
+            MethodInfo method = typeof(InventoryUI).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            return method;
+        }
+
+        private static void InvokeStatic(string methodName)
+        {
+            GetStaticMethod(methodName).Invoke(null, null);
+        }
+
+        private static void InvokeInstance(InventoryUI inventoryUI, string methodName)
+        {
+            MethodInfo method = typeof(InventoryUI).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(inventoryUI, null);
+        }
+
+        private static bool IsAllPreviewRefreshScheduled()
+        {
+            FieldInfo field = typeof(InventoryUI).GetField("s_allEditorPreviewRefreshScheduled", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            return (bool)field.GetValue(null);
+        }
+
+        private static int CountInventoryHierarchyHandlers()
+        {
+            FieldInfo eventStorage = typeof(EditorApplication).GetField("m_HierarchyChangedEvent", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(eventStorage, Is.Not.Null);
+            object tracker = eventStorage.GetValue(null);
+            FieldInfo delegateStorage = tracker.GetType().GetField("m_Delegate", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(delegateStorage, Is.Not.Null);
+            object delegateWithHandle = delegateStorage.GetValue(tracker);
+            FieldInfo entryStorage = delegateWithHandle.GetType().GetField("m_DelegateOrList", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(entryStorage, Is.Not.Null);
+            return CountInventoryHierarchyHandlersIn(entryStorage.GetValue(delegateWithHandle));
+        }
+
+        private static int CountInventoryHierarchyHandlersIn(object value)
+        {
+            if (value == null)
+            {
+                return 0;
+            }
+
+            if (value is Delegate callback)
+            {
+                int count = 0;
+                foreach (Delegate invocation in callback.GetInvocationList())
+                {
+                    if (invocation.Method.DeclaringType == typeof(InventoryUI)
+                        && invocation.Method.Name == "OnEditorHierarchyChanged")
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+
+            if (value is Array values)
+            {
+                int count = 0;
+                foreach (object item in values)
+                {
+                    count += CountInventoryHierarchyHandlersIn(item);
+                }
+
+                return count;
+            }
+
+            FieldInfo reference = value.GetType().GetField("Reference", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            return reference == null ? 0 : CountInventoryHierarchyHandlersIn(reference.GetValue(value));
+        }
+
+        private static void ResetScheduledRefreshes(InventoryUIEditorPreviewSpy spy)
+        {
+            InvokeInstance(spy, "RunScheduledEditorPreviewRefresh");
+            InvokeStatic("RunScheduledAllEditorPreviewRefresh");
+            spy.RefreshCount = 0;
         }
 
         private static void InvokeRefreshEditorPreview(InventoryUI inventoryUI)
@@ -176,6 +297,16 @@ namespace GW_Devpirot.Tests
             MethodInfo method = typeof(InventoryUI).GetMethod("HandleEditorPlayModeStateChange", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null);
             method.Invoke(inventoryUI, new object[] { state });
+        }
+    }
+
+    public sealed class InventoryUIEditorPreviewSpy : InventoryUI
+    {
+        public int RefreshCount { get; set; }
+
+        protected override void RefreshEditorPreview()
+        {
+            RefreshCount++;
         }
     }
 }

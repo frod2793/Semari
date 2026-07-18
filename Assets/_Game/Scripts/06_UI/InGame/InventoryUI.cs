@@ -44,6 +44,8 @@ namespace GW_Devpirot.UI
 
 #if UNITY_EDITOR
         private const string k_EditorPreviewSuffix = " (Preview)";
+        private static bool s_editorCallbacksRegistered;
+        private static bool s_allEditorPreviewRefreshScheduled;
         private bool m_editorPreviewRefreshScheduled;
         [NonSerialized] private Transform m_editorPreviewParent;
 #endif
@@ -58,10 +60,16 @@ namespace GW_Devpirot.UI
 
         private static void RegisterEditorCallbacks()
         {
+            if (s_editorCallbacksRegistered)
+            {
+                return;
+            }
+
             UnityEditor.EditorApplication.playModeStateChanged -= OnEditorPlayModeStateChanged;
             UnityEditor.EditorApplication.playModeStateChanged += OnEditorPlayModeStateChanged;
             UnityEditor.EditorApplication.hierarchyChanged -= OnEditorHierarchyChanged;
             UnityEditor.EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;
+            s_editorCallbacksRegistered = true;
         }
 
         private static void OnEditorHierarchyChanged()
@@ -71,8 +79,25 @@ namespace GW_Devpirot.UI
 
         private static void ScheduleAllEditorPreviewRefresh()
         {
-            UnityEditor.EditorApplication.delayCall -= RefreshAllEditorPreviews;
-            UnityEditor.EditorApplication.delayCall += RefreshAllEditorPreviews;
+            if (s_allEditorPreviewRefreshScheduled)
+            {
+                return;
+            }
+
+            s_allEditorPreviewRefreshScheduled = true;
+            UnityEditor.EditorApplication.delayCall += RunScheduledAllEditorPreviewRefresh;
+        }
+
+        private static void RunScheduledAllEditorPreviewRefresh()
+        {
+            UnityEditor.EditorApplication.delayCall -= RunScheduledAllEditorPreviewRefresh;
+            if (!s_allEditorPreviewRefreshScheduled)
+            {
+                return;
+            }
+
+            s_allEditorPreviewRefreshScheduled = false;
+            RefreshAllEditorPreviews();
         }
 
         private static void OnEditorPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
@@ -107,8 +132,6 @@ namespace GW_Devpirot.UI
 
         private static void RefreshAllEditorPreviews()
         {
-            UnityEditor.EditorApplication.delayCall -= RefreshAllEditorPreviews;
-
             if (Application.isPlaying || UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 return;
@@ -179,7 +202,7 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [설명]: 씬을 변경하지 않고 Edit Mode에서만 최종 핫바 외형을 미리 보여줍니다.
         /// </summary>
-        private void RefreshEditorPreview()
+        protected virtual void RefreshEditorPreview()
         {
             if (Application.isPlaying)
             {
