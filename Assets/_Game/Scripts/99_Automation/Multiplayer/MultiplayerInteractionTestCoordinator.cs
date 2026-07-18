@@ -309,7 +309,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     cancellationToken);
                 await TriggerLocalActionAsync(expected, cancellationToken);
                 MultiplayerInteractionObservationDTO observed = await ObserveExpectedAsync(expected, cancellationToken);
-                observed.WriteAtomic(GetPath("client-observation", phase));
+                observed.Write(GetPath("client-observation", phase));
                 MultiplayerInteractionObservationDTO verdict = await WaitForObservationFileAsync(
                     GetPath("verdict", phase),
                     cancellationToken);
@@ -329,10 +329,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             MultiplayerInteractionObservationDTO expected,
             CancellationToken cancellationToken)
         {
-            expected.WriteAtomic(GetPath("command", phase));
+            expected.Write(GetPath("command", phase));
             await TriggerLocalActionAsync(expected, cancellationToken);
             MultiplayerInteractionObservationDTO hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
-            hostObservation.WriteAtomic(GetPath("host-observation", phase));
+            hostObservation.Write(GetPath("host-observation", phase));
             MultiplayerInteractionObservationDTO clientObservation = await WaitForObservationFileAsync(
                 GetPath("client-observation", phase),
                 cancellationToken);
@@ -375,7 +375,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 HudColor = expected.HudColor,
                 Error = phaseError ?? string.Empty
             };
-            verdict.WriteAtomic(GetPath("verdict", phase));
+            verdict.Write(GetPath("verdict", phase));
             if (!string.IsNullOrEmpty(verdict.Error))
             {
                 RecordFailure(expected, verdict.Error);

@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Text;
 using Fusion;
 using GW_Devpirot.Systems;
@@ -10,6 +9,7 @@ namespace GW_Devpirot.Automation.Multiplayer
     [Serializable]
     public sealed class MultiplayerInteractionObservationDTO
     {
+        public int ProtocolVersion = MultiplayerAutomationProtocol.CurrentVersion;
         public string Step;
         public string ActorRole;
         public int NetworkObjectId;
@@ -38,27 +38,9 @@ namespace GW_Devpirot.Automation.Multiplayer
         public Color HudColor;
         public string Error;
 
-        public void WriteAtomic(string path)
+        public void Write(string path)
         {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new ArgumentException("Observation path is required.", nameof(path));
-            }
-
-            string directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            string temporaryPath = path + ".tmp";
-            File.WriteAllText(temporaryPath, JsonUtility.ToJson(this, true), Encoding.UTF8);
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-
-            File.Move(temporaryPath, path);
+            MultiplayerAutomationJsonFile.Write(path, this);
         }
 
         public static bool TryRead(
@@ -66,33 +48,33 @@ namespace GW_Devpirot.Automation.Multiplayer
             out MultiplayerInteractionObservationDTO observation,
             out string error)
         {
-            observation = null;
-            error = string.Empty;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return MultiplayerAutomationJsonFile.TryRead(
+                path,
+                Validate,
+                out observation,
+                out error);
+        }
+
+        private static string Validate(MultiplayerInteractionObservationDTO observation)
+        {
+            if (observation == null)
             {
-                error = $"Observation file does not exist: {path}";
-                return false;
+                return "Observation file is malformed.";
             }
 
-            try
+            if (observation.ProtocolVersion == 0)
             {
-                observation = JsonUtility.FromJson<MultiplayerInteractionObservationDTO>(
-                    File.ReadAllText(path, Encoding.UTF8));
-                if (observation == null || string.IsNullOrWhiteSpace(observation.Step))
-                {
-                    observation = null;
-                    error = $"Observation file is malformed: {path}";
-                    return false;
-                }
+                return "Observation ProtocolVersion is missing.";
+            }
 
-                return true;
-            }
-            catch (Exception exception)
+            if (observation.ProtocolVersion != MultiplayerAutomationProtocol.CurrentVersion)
             {
-                observation = null;
-                error = $"Observation file could not be read: {exception.Message}";
-                return false;
+                return $"Observation ProtocolVersion {observation.ProtocolVersion} is unsupported.";
             }
+
+            return string.IsNullOrWhiteSpace(observation.Step)
+                ? "Observation file is malformed: Step is required."
+                : string.Empty;
         }
     }
 

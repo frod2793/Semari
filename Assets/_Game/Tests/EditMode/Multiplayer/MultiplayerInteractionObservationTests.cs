@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using GW_Devpirot.Automation.Multiplayer;
 using GW_Devpirot.Player;
 using NUnit.Framework;
@@ -77,7 +78,7 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void WriteAtomic_ThenTryRead_RoundTripsObservationAndRemovesTemporaryFile()
+        public void Write_ThenTryRead_RoundTripsObservationWithCurrentProtocolVersion()
         {
             string path = Path.Combine(m_testDirectory, "host-prop-held.json");
             var source = new MultiplayerInteractionObservationDTO
@@ -110,13 +111,22 @@ namespace GW_Devpirot.Tests
                 Error = string.Empty
             };
 
-            source.WriteAtomic(path);
+            source.Write(path);
+            byte[] writtenBytes = File.ReadAllBytes(path);
             bool read = MultiplayerInteractionObservationDTO.TryRead(
                 path,
                 out MultiplayerInteractionObservationDTO observed,
                 out string error);
 
             Assert.IsTrue(read, error);
+            Assert.AreEqual(1, MultiplayerAutomationProtocol.CurrentVersion);
+            Assert.AreEqual(MultiplayerAutomationProtocol.CurrentVersion, observed.ProtocolVersion);
+            Assert.IsFalse(
+                writtenBytes.Length >= 3 &&
+                writtenBytes[0] == 0xEF &&
+                writtenBytes[1] == 0xBB &&
+                writtenBytes[2] == 0xBF,
+                "Observation JSON must be UTF-8 without a BOM.");
             Assert.AreEqual(source.Step, observed.Step);
             Assert.AreEqual(source.ActorRole, observed.ActorRole);
             Assert.AreEqual(source.NetworkObjectId, observed.NetworkObjectId);
@@ -142,7 +152,110 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(source.HudFillAmount, observed.HudFillAmount, 0.0001f);
             Assert.AreEqual(source.HudIsWarning, observed.HudIsWarning);
             Assert.AreEqual(source.HudHasNumericText, observed.HudHasNumericText);
-            Assert.IsFalse(File.Exists(path + ".tmp"));
+            AssertNoPublicationArtifacts();
+        }
+
+        [Test]
+        public void Write_ReplacingExistingObservation_LeavesNoTemporaryOrBackupArtifacts()
+        {
+            string path = Path.Combine(m_testDirectory, "host-prop-held.json");
+            new MultiplayerInteractionObservationDTO { Step = "first" }.Write(path);
+
+            new MultiplayerInteractionObservationDTO { Step = "second" }.Write(path);
+
+            bool read = MultiplayerInteractionObservationDTO.TryRead(
+                path,
+                out MultiplayerInteractionObservationDTO observed,
+                out string error);
+            Assert.IsTrue(read, error);
+            Assert.AreEqual("second", observed.Step);
+            AssertNoPublicationArtifacts();
+        }
+
+        [Test]
+        public void TryRead_MissingOrUnsupportedProtocolVersion_RejectsBeforeStepValidation()
+        {
+            string missingVersionPath = Path.Combine(m_testDirectory, "missing-version.json");
+            string unsupportedVersionPath = Path.Combine(m_testDirectory, "unsupported-version.json");
+            File.WriteAllText(missingVersionPath, "{\"Step\":\"\"}");
+            File.WriteAllText(unsupportedVersionPath, "{\"ProtocolVersion\":999,\"Step\":\"\"}");
+
+            Assert.IsFalse(MultiplayerInteractionObservationDTO.TryRead(
+                missingVersionPath,
+                out _,
+                out string missingError));
+            StringAssert.Contains("ProtocolVersion", missingError);
+
+            Assert.IsFalse(MultiplayerInteractionObservationDTO.TryRead(
+                unsupportedVersionPath,
+                out _,
+                out string unsupportedError));
+            StringAssert.Contains("ProtocolVersion", unsupportedError);
+            StringAssert.Contains("unsupported", unsupportedError.ToLowerInvariant());
+        }
+
+        [Test]
+        public void Write_WhenReplaceFails_PreservesOldContentsAndCleansTemporaryFile()
+        {
+            string path = Path.Combine(m_testDirectory, "host-prop-held.json");
+            File.WriteAllText(path, "old completed contents");
+            var fileSystem = new TestAtomicFileSystem
+            {
+                ReplaceException = new IOException("Injected replace failure")
+            };
+
+            IOException exception = Assert.Throws<IOException>(() =>
+                MultiplayerAutomationJsonFile.Write(
+                    path,
+                    new MultiplayerInteractionObservationDTO { Step = "new" },
+                    fileSystem));
+
+            Assert.AreEqual("Injected replace failure", exception.Message);
+            Assert.AreEqual("old completed contents", File.ReadAllText(path));
+            AssertNoPublicationArtifacts();
+        }
+
+        [Test]
+        public void Write_WhenReplaceIsUnsupported_UsesFallbackAndPublishesNewContents()
+        {
+            string path = Path.Combine(m_testDirectory, "host-prop-held.json");
+            new MultiplayerInteractionObservationDTO { Step = "old" }.Write(path);
+            var fileSystem = new TestAtomicFileSystem
+            {
+                ThrowPlatformNotSupportedOnReplace = true
+            };
+
+            MultiplayerAutomationJsonFile.Write(
+                path,
+                new MultiplayerInteractionObservationDTO { Step = "new" },
+                fileSystem);
+
+            Assert.IsTrue(MultiplayerInteractionObservationDTO.TryRead(path, out var observed, out var error), error);
+            Assert.AreEqual("new", observed.Step);
+            AssertNoPublicationArtifacts();
+        }
+
+        [Test]
+        public void Write_WhenFallbackMoveFails_RestoresOldDestination()
+        {
+            string path = Path.Combine(m_testDirectory, "host-prop-held.json");
+            new MultiplayerInteractionObservationDTO { Step = "old" }.Write(path);
+            string oldContents = File.ReadAllText(path);
+            var fileSystem = new TestAtomicFileSystem
+            {
+                ThrowPlatformNotSupportedOnReplace = true,
+                ThrowOnTemporaryMove = true
+            };
+
+            IOException exception = Assert.Throws<IOException>(() =>
+                MultiplayerAutomationJsonFile.Write(
+                    path,
+                    new MultiplayerInteractionObservationDTO { Step = "new" },
+                    fileSystem));
+
+            Assert.AreEqual("Injected fallback move failure", exception.Message);
+            Assert.AreEqual(oldContents, File.ReadAllText(path));
+            AssertNoPublicationArtifacts();
         }
 
         [Test]
@@ -291,6 +404,53 @@ namespace GW_Devpirot.Tests
             {
                 UnityEngine.Object.DestroyImmediate(playerRoot);
             }
+        }
+
+        private void AssertNoPublicationArtifacts()
+        {
+            Assert.IsEmpty(Directory.GetFiles(m_testDirectory, "*.tmp-*"));
+            Assert.IsEmpty(Directory.GetFiles(m_testDirectory, "*.bak-*"));
+        }
+
+        private sealed class TestAtomicFileSystem : IAtomicFileSystem
+        {
+            public Exception ReplaceException { get; set; }
+            public bool ThrowPlatformNotSupportedOnReplace { get; set; }
+            public bool ThrowOnTemporaryMove { get; set; }
+
+            public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+            public void DeleteFile(string path) => File.Delete(path);
+
+            public bool FileExists(string path) => File.Exists(path);
+
+            public void MoveFile(string sourcePath, string destinationPath)
+            {
+                if (ThrowOnTemporaryMove && sourcePath.Contains(".tmp-"))
+                {
+                    throw new IOException("Injected fallback move failure");
+                }
+
+                File.Move(sourcePath, destinationPath);
+            }
+
+            public void ReplaceFile(string sourcePath, string destinationPath)
+            {
+                if (ThrowPlatformNotSupportedOnReplace)
+                {
+                    throw new PlatformNotSupportedException("Injected unsupported replace");
+                }
+
+                if (ReplaceException != null)
+                {
+                    throw ReplaceException;
+                }
+
+                File.Replace(sourcePath, destinationPath, null);
+            }
+
+            public void WriteAllText(string path, string contents, Encoding encoding) =>
+                File.WriteAllText(path, contents, encoding);
         }
     }
 }
