@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Reflection;
 using GW_Devpirot.Automation.Multiplayer;
+using GW_Devpirot.Player;
 using NUnit.Framework;
 using UnityEngine;
 using PlayerRef = Fusion.PlayerRef;
@@ -87,9 +89,24 @@ namespace GW_Devpirot.Tests
                 IsPresent = true,
                 Position = new Vector3(1.0f, 2.0f, 3.0f),
                 Rotation = Quaternion.Euler(10.0f, 20.0f, 30.0f),
+                CheckPose = true,
+                CheckActorHoldPoint = true,
                 State = "Held",
                 ItemId = 42,
                 ItemCount = 3,
+                InputAction = "StoreInBag",
+                InputYaw = 135.0f,
+                InputPitch = -5.0f,
+                CheckInventory = true,
+                UsedBagCapacity = 250,
+                Wallet = 600,
+                BagSpeedMultiplier = 0.9f,
+                CheckHeldObject = true,
+                HeldObjectId = 17,
+                CheckHud = true,
+                HudFillAmount = 0.8f,
+                HudIsWarning = true,
+                HudHasNumericText = false,
                 Error = string.Empty
             };
 
@@ -107,10 +124,102 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(source.IsPresent, observed.IsPresent);
             Assert.AreEqual(source.Position, observed.Position);
             Assert.LessOrEqual(Quaternion.Angle(source.Rotation, observed.Rotation), 0.001f);
+            Assert.AreEqual(source.CheckPose, observed.CheckPose);
+            Assert.AreEqual(source.CheckActorHoldPoint, observed.CheckActorHoldPoint);
             Assert.AreEqual(source.State, observed.State);
             Assert.AreEqual(source.ItemId, observed.ItemId);
             Assert.AreEqual(source.ItemCount, observed.ItemCount);
+            Assert.AreEqual(source.InputAction, observed.InputAction);
+            Assert.AreEqual(source.InputYaw, observed.InputYaw, 0.0001f);
+            Assert.AreEqual(source.InputPitch, observed.InputPitch, 0.0001f);
+            Assert.AreEqual(source.CheckInventory, observed.CheckInventory);
+            Assert.AreEqual(source.UsedBagCapacity, observed.UsedBagCapacity);
+            Assert.AreEqual(source.Wallet, observed.Wallet);
+            Assert.AreEqual(source.BagSpeedMultiplier, observed.BagSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(source.CheckHeldObject, observed.CheckHeldObject);
+            Assert.AreEqual(source.HeldObjectId, observed.HeldObjectId);
+            Assert.AreEqual(source.CheckHud, observed.CheckHud);
+            Assert.AreEqual(source.HudFillAmount, observed.HudFillAmount, 0.0001f);
+            Assert.AreEqual(source.HudIsWarning, observed.HudIsWarning);
+            Assert.AreEqual(source.HudHasNumericText, observed.HudHasNumericText);
             Assert.IsFalse(File.Exists(path + ".tmp"));
+        }
+
+        [Test]
+        public void IsBagStateMatch_WithIdenticalReplicatedState_ReturnsTrue()
+        {
+            var expected = new MultiplayerInteractionObservationDTO
+            {
+                CheckInventory = true,
+                UsedBagCapacity = 800,
+                Wallet = 4000,
+                BagSpeedMultiplier = 0.68f,
+                CheckHeldObject = true,
+                HeldObjectId = 91
+            };
+            var observed = new MultiplayerInteractionObservationDTO
+            {
+                UsedBagCapacity = 800,
+                Wallet = 4000,
+                BagSpeedMultiplier = 0.68f,
+                HeldObjectId = 91
+            };
+
+            bool result = MultiplayerInteractionVerifier.IsBagStateMatch(expected, observed, out string error);
+
+            Assert.IsTrue(result, error);
+            Assert.IsEmpty(error);
+        }
+
+        [Test]
+        public void IsBagStateMatch_WithWalletOrHeldMismatch_ReturnsFalseWithEvidence()
+        {
+            var expected = new MultiplayerInteractionObservationDTO
+            {
+                CheckInventory = true,
+                UsedBagCapacity = 20,
+                Wallet = 100,
+                BagSpeedMultiplier = 0.992f,
+                CheckHeldObject = true,
+                HeldObjectId = 0
+            };
+            var observed = new MultiplayerInteractionObservationDTO
+            {
+                UsedBagCapacity = 20,
+                Wallet = 200,
+                BagSpeedMultiplier = 0.992f,
+                HeldObjectId = 77
+            };
+
+            bool result = MultiplayerInteractionVerifier.IsBagStateMatch(expected, observed, out string error);
+
+            Assert.IsFalse(result);
+            StringAssert.Contains("Wallet", error);
+            StringAssert.Contains("HeldObjectId", error);
+        }
+
+        [Test]
+        public void IsHudStateMatch_AtWarningThreshold_RequiresFillWarningColorAndNoNumericText()
+        {
+            var expected = new MultiplayerInteractionObservationDTO
+            {
+                CheckHud = true,
+                HudFillAmount = 0.8f,
+                HudIsWarning = true,
+                HudHasNumericText = false,
+                HudColor = new Color32(0xEE, 0x48, 0x6A, 0xFF)
+            };
+            var observed = new MultiplayerInteractionObservationDTO
+            {
+                HudFillAmount = 0.8f,
+                HudIsWarning = true,
+                HudHasNumericText = false,
+                HudColor = new Color32(0xEE, 0x48, 0x6A, 0xFF)
+            };
+
+            bool result = MultiplayerInteractionVerifier.IsHudStateMatch(expected, observed, out string error);
+
+            Assert.IsTrue(result, error);
         }
 
         [Test]
@@ -125,6 +234,63 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(
                 MultiplayerTestRole.Client,
                 MultiplayerInteractionVerifier.GetActorRole(higher, lower, higher));
+        }
+
+        [Test]
+        public void GetRawNetworkObjectId_UsesNetworkIdRawValueWithoutRunnerLookup()
+        {
+            var networkId = new Fusion.NetworkId { Raw = 1047 };
+
+            Assert.AreEqual(1047, MultiplayerInteractionVerifier.GetRawNetworkObjectId(networkId));
+            Assert.AreEqual(0, MultiplayerInteractionVerifier.GetRawNetworkObjectId(default));
+        }
+
+        [Test]
+        public void ResolveBagSpeedMultiplier_WhenProxyPolicyIsNotInjected_UsesProductionLinearPolicy()
+        {
+            float speed = MultiplayerInteractionVerifier.ResolveBagSpeedMultiplier(null, 60, 1000);
+
+            Assert.AreEqual(0.976f, speed, 0.0001f);
+        }
+
+        [Test]
+        public void SelectFirstClearInteractionDirection_WhenForwardIsBlocked_UsesNextClearDirection()
+        {
+            Assert.AreEqual(
+                2,
+                MultiplayerInteractionVerifier.SelectFirstClearInteractionDirection(
+                    new[] { true, true, false, true }));
+            Assert.AreEqual(
+                -1,
+                MultiplayerInteractionVerifier.SelectFirstClearInteractionDirection(
+                    new[] { true, true, true, true }));
+        }
+
+        [Test]
+        public void ResolveFallbackInteractionOrigin_ForRemoteNestedController_UsesPlayerRoot()
+        {
+            var playerRoot = new GameObject("PlayerRoot");
+            var interactionChild = new GameObject("Interaction");
+            try
+            {
+                playerRoot.transform.position = new Vector3(18.0f, 0.5f, -12.0f);
+                interactionChild.transform.SetParent(playerRoot.transform, false);
+                interactionChild.transform.localPosition = new Vector3(-219.0f, -1.5f, 78.0f);
+                MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                    "ResolveFallbackInteractionOrigin",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+
+                Assert.IsNotNull(method);
+                Vector3 origin = (Vector3)method.Invoke(
+                    null,
+                    new object[] { interactionChild.transform, playerRoot.transform, 1.6f });
+
+                Assert.AreEqual(playerRoot.transform.position + Vector3.up * 1.6f, origin);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(playerRoot);
+            }
         }
     }
 }

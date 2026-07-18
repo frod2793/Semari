@@ -1,5 +1,7 @@
+using System.IO;
 using GW_Devpirot.Automation.Multiplayer;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests
 {
@@ -101,6 +103,80 @@ namespace GW_Devpirot.Tests
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 오케스트레이터가 사용하는 성공 플래그와 문자열 이스케이프를 확인합니다.
         /// </summary>
+        [Test]
+        public void MultiplayerTestOrchestrator_CurrentEditorBuildSupportsWindowsExecutable()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/Editor/MultiplayerTests/MultiplayerTestOrchestrator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("BuildTarget.StandaloneWindows64", source);
+            StringAssert.Contains("RuntimePlatform.WindowsEditor", source);
+            StringAssert.Contains(".exe", source);
+        }
+
+        [Test]
+        public void InteractionCoordinator_DuplicateStoreUsesCapturedIdentityAfterDespawn()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("int pickupObjectId,", source);
+            StringAssert.Contains("int itemId,", source);
+            StringAssert.DoesNotContain("NetworkObject pickupObject,\r\n            string state", source);
+            StringAssert.DoesNotContain("NetworkObject pickupObject,\n            string state", source);
+        }
+
+        [Test]
+        public void InteractionCoordinator_UsesLeanProductionPathScenario()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_ExpectedChecks = 10;", source);
+            StringAssert.Contains("GetHoldPoint(", source);
+            StringAssert.Contains("CheckActorHoldPoint", source);
+            StringAssert.Contains("CreateEmojiCollisionTarget(", source);
+            StringAssert.Contains("IsTargetLocalSnapped", source);
+            StringAssert.DoesNotContain("ApplyAttachedEmojiPose", source);
+            StringAssert.DoesNotContain("s_isEmojiStuckProperty", source);
+            StringAssert.DoesNotContain("s_setEmojiStuckStateMethod", source);
+            StringAssert.DoesNotContain("prop-host-held", source);
+            StringAssert.DoesNotContain("bag-host-duplicate-b-rejected", source);
+        }
+
+        [Test]
+        public void InteractionCoordinator_WaitsForProductionCooldownBeforeHeldBagStore()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_InteractionCooldownSettleMilliseconds = 600;", source);
+            Assert.AreEqual(
+                2,
+                source.Split(new[] { "UniTask.Delay(k_InteractionCooldownSettleMilliseconds" },
+                    System.StringSplitOptions.None).Length - 1);
+        }
+
+        [Test]
+        public void InteractionCoordinator_ClearRaySetupIgnoresOverlappingPlayers()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("IsPlayerCollider(", source);
+            StringAssert.Contains("GetComponentInParent<NetworkCharacterBridge>()", source);
+        }
+
         [Test]
         public void ToJson_WithSuccessResult_ContainsStableFields()
         {

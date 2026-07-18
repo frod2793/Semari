@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
+using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using NUnit.Framework;
+using Assert = NUnit.Framework.Assert;
 using GW_Devpirot.Projectiles;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
@@ -28,7 +30,9 @@ namespace GW_Devpirot.Tests
         private NetworkRunner m_runner;
         private PlayerInventory m_inventory;
         private NetworkManager m_networkManager;
+        private IObjectResolver m_container;
         private GameObject m_env;
+        private readonly List<ScriptableObject> m_createdScriptableObjects = new List<ScriptableObject>();
 
         [UnitySetUp]
         public IEnumerator SetUp() => UniTask.ToCoroutine(async () =>
@@ -43,13 +47,15 @@ namespace GW_Devpirot.Tests
             
             var builder = new ContainerBuilder();
             builder.RegisterInstance(new SessionContextService()); // 세션 서비스 추가
-            builder.Register<LinearCarryWeightPolicy>(Lifetime.Singleton).As<ICarryWeightPolicy>();
+            builder.Register<LinearBagCapacityPolicy>(Lifetime.Singleton).As<IBagCapacityPolicy>();
             builder.RegisterComponent(m_networkManager);
-            var container = builder.Build();
-            container.Inject(m_networkManager); // 의존성 주입 (Construct 호출)
+            m_container = builder.Build();
+            m_container.Inject(m_networkManager); // 의존성 주입 (Construct 호출)
 
             // 2. NetworkRunner 시작 (Single 모드)
             m_runner = m_env.AddComponent<NetworkRunner>();
+            VContainerNetworkObjectProvider provider = m_env.AddComponent<VContainerNetworkObjectProvider>();
+            m_container.Inject(provider);
             var result = await m_runner.StartGame(new StartGameArgs
             {
                 GameMode = GameMode.Single,
@@ -75,7 +81,7 @@ namespace GW_Devpirot.Tests
             m_inventory = obj.GetComponentInChildren<PlayerInventory>();
             
             // 의존성 주입 (NetworkManager 등)
-            container.Inject(m_inventory);
+            m_container.Inject(m_inventory);
 
             // 초기화 대기
             await UniTask.DelayFrame(1);
@@ -90,7 +96,654 @@ namespace GW_Devpirot.Tests
             }
 
             if (m_env != null) Object.DestroyImmediate(m_env);
+
+            for (int index = 0; index < m_createdScriptableObjects.Count; index++)
+            {
+                if (m_createdScriptableObjects[index] != null)
+                {
+                    Object.DestroyImmediate(m_createdScriptableObjects[index]);
+                }
+            }
+
+            m_createdScriptableObjects.Clear();
         });
+
+        [UnityTest]
+        public IEnumerator Test_08_01_StoreInBag_CommitsCapacityWalletAndStackAtomically() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8101, 125, 300);
+            InstallItemDatabase(item);
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 2);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(stored);
+            Assert.AreEqual(250, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(600, m_inventory.Wallet);
+            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID);
+            Assert.AreEqual(2, m_inventory.BagItems[0].Amount);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_02_StoreInBag_RejectsCapacityOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8102, 101, 300);
+            InstallItemDatabase(item);
+            m_inventory.UsedBagCapacity = 900;
+            m_inventory.Wallet = 45;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 900, 45);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_03_StoreInBag_RejectsFullBagWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8103, 1, 5);
+            InstallItemDatabase(item);
+            for (int index = 0; index < m_inventory.BagItems.Length; index++)
+            {
+                m_inventory.BagItems.Set(index, new InventoryItem { ItemID = 9000 + index, Amount = 1 });
+            }
+
+            m_inventory.UsedBagCapacity = 20;
+            m_inventory.Wallet = 77;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 20, 77);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_04_StoreInBag_RejectsInvalidInputsAndMissingItemWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8104, 10, 20);
+            InstallItemDatabase(item);
+            m_inventory.UsedBagCapacity = 12;
+            m_inventory.Wallet = 34;
+            InventoryItem[] before = CaptureBagItems();
+
+            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(0, 1));
+            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(item.ID, 0));
+            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(item.ID, -1));
+            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(999999, 1));
+            await UniTask.DelayFrame(1);
+
+            AssertBagUnchanged(before, 12, 34);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_05_StoreInBag_RejectsIntegerOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8105, 2, 2);
+            InstallItemDatabase(item);
+            m_inventory.Wallet = int.MaxValue - 1;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, int.MaxValue);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 0, int.MaxValue - 1);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_06_BagMutations_RejectWithoutStateAuthority() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8106, 1, 1);
+            InstallItemDatabase(item);
+            GameObject authorityEnvironment = new GameObject("AuthorityProxyTest");
+            NetworkRunner authorityRunner = authorityEnvironment.AddComponent<NetworkRunner>();
+            VContainerNetworkObjectProvider authorityProvider = authorityEnvironment.AddComponent<VContainerNetworkObjectProvider>();
+            m_container.Inject(authorityProvider);
+            GameObject proxyEnvironment = new GameObject("ProxyRunner");
+            NetworkRunner proxyRunner = proxyEnvironment.AddComponent<NetworkRunner>();
+            VContainerNetworkObjectProvider proxyProvider = proxyEnvironment.AddComponent<VContainerNetworkObjectProvider>();
+            m_container.Inject(proxyProvider);
+            string sessionName = $"BagAuthority_{System.Guid.NewGuid():N}";
+
+            try
+            {
+                StartGameResult authorityStart = await authorityRunner.StartGame(new StartGameArgs
+                {
+                    GameMode = GameMode.Shared,
+                    SessionName = sessionName,
+                    PlayerCount = 2,
+                    SceneManager = authorityRunner.gameObject.AddComponent<NetworkSceneManagerDefault>()
+                });
+                StartGameResult proxyStart = await proxyRunner.StartGame(new StartGameArgs
+                {
+                    GameMode = GameMode.Shared,
+                    SessionName = sessionName,
+                    PlayerCount = 2,
+                    SceneManager = proxyRunner.gameObject.AddComponent<NetworkSceneManagerDefault>()
+                });
+                Assert.IsTrue(authorityStart.Ok, authorityStart.ShutdownReason.ToString());
+                Assert.IsTrue(proxyStart.Ok, proxyStart.ShutdownReason.ToString());
+
+                NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+                NetworkObject authorityObject = authorityRunner.Spawn(playerPrefab);
+                authorityRunner.SetPlayerObject(authorityObject.StateAuthority, authorityObject);
+                NetworkObject proxyObject = null;
+                for (int frame = 0; frame < 180 && proxyObject == null; frame++)
+                {
+                    proxyRunner.TryFindObject(authorityObject.Id, out proxyObject);
+                    await UniTask.DelayFrame(1);
+                }
+
+                Assert.IsNotNull(proxyObject, "Remote runner did not receive the spawned inventory proxy.");
+                PlayerInventory proxyInventory = proxyObject.GetComponentInChildren<PlayerInventory>();
+                proxyInventory.NetworkManagerInjected = m_networkManager;
+                proxyInventory.BagCapacityPolicy = new LinearBagCapacityPolicy();
+                Assert.IsFalse(proxyInventory.HasStateAuthority);
+                Assert.IsFalse(proxyInventory.Internal_TryStoreInBag(item.ID, 1));
+                Assert.AreEqual(0, proxyInventory.UsedBagCapacity);
+                Assert.AreEqual(0, proxyInventory.Wallet);
+                for (int index = 0; index < proxyInventory.BagItems.Length; index++)
+                {
+                    Assert.IsTrue(proxyInventory.BagItems[index].IsEmpty);
+                }
+
+                PlayerInventory authorityInventory = authorityObject.GetComponentInChildren<PlayerInventory>();
+                authorityInventory.BagItems.Set(0, new InventoryItem { ItemID = item.ID, Amount = 1 });
+                authorityInventory.UsedBagCapacity = 1;
+                authorityInventory.Wallet = 77;
+                for (int frame = 0; frame < 180 && proxyInventory.UsedBagCapacity != 1; frame++)
+                {
+                    await UniTask.DelayFrame(1);
+                }
+
+                Assert.AreEqual(1, proxyInventory.UsedBagCapacity, "Remote inventory did not receive authoritative bag state.");
+                proxyInventory.ClearBagForStageEnd();
+                await UniTask.DelayFrame(3);
+
+                Assert.AreEqual(item.ID, authorityInventory.BagItems[0].ItemID);
+                Assert.AreEqual(1, authorityInventory.UsedBagCapacity);
+                Assert.AreEqual(77, authorityInventory.Wallet);
+
+                authorityRunner.SetPlayerObject(authorityObject.StateAuthority, authorityObject);
+                Assert.AreEqual(authorityObject, authorityRunner.GetPlayerObject(authorityObject.StateAuthority), "Authority runner lost its registered player object.");
+                Assert.IsTrue(authorityInventory.HasStateAuthority, "Spawn owner must retain state authority before stage-end clearing.");
+                int authorityActivePlayerCount = 0;
+                foreach (PlayerRef activePlayer in authorityRunner.ActivePlayers)
+                {
+                    authorityActivePlayerCount++;
+                }
+
+                Assert.GreaterOrEqual(authorityActivePlayerCount, 1, "Authority runner must expose its local player through ActivePlayers.");
+                StageEndBagClearer.ClearAll(authorityRunner);
+                for (int frame = 0; frame < 180 && proxyInventory.UsedBagCapacity != 0; frame++)
+                {
+                    await UniTask.DelayFrame(1);
+                }
+
+                Assert.AreEqual(0, authorityInventory.UsedBagCapacity, "Authoritative stage-end clear did not reset the owned inventory.");
+                Assert.AreEqual(77, authorityInventory.Wallet);
+                Assert.AreEqual(0, proxyInventory.UsedBagCapacity, "Proxy did not receive the authoritative stage-end capacity reset.");
+                Assert.AreEqual(77, proxyInventory.Wallet, "Proxy wallet changed during authoritative stage-end clearing.");
+                for (int index = 0; index < proxyInventory.BagItems.Length; index++)
+                {
+                    Assert.IsTrue(proxyInventory.BagItems[index].IsEmpty, $"Replicated bag slot {index} should be empty after stage end.");
+                }
+
+                StageEndBagClearer.ClearAll(authorityRunner);
+                await UniTask.DelayFrame(3);
+                Assert.AreEqual(0, proxyInventory.UsedBagCapacity);
+                Assert.AreEqual(77, proxyInventory.Wallet, "Repeated stage-end clear must not alter wallet cash.");
+            }
+            finally
+            {
+                if (proxyRunner != null && proxyRunner.IsRunning)
+                {
+                    await proxyRunner.Shutdown();
+                }
+
+                if (authorityRunner != null && authorityRunner.IsRunning)
+                {
+                    await authorityRunner.Shutdown();
+                }
+
+                Object.DestroyImmediate(authorityEnvironment);
+                Object.DestroyImmediate(proxyEnvironment);
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_07_ClearBagForStageEnd_ClearsBagAndCapacityButPreservesWallet() => UniTask.ToCoroutine(async () =>
+        {
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8107, Amount = 3 });
+            m_inventory.BagItems.Set(1, new InventoryItem { ItemID = 8108, Amount = 4 });
+            m_inventory.UsedBagCapacity = 700;
+            m_inventory.Wallet = 1234;
+
+            m_inventory.ClearBagForStageEnd();
+            await UniTask.DelayFrame(1);
+
+            AssertBagEmpty();
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(1234, m_inventory.Wallet);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_08_StageEndBagClearer_ClearsActivePlayerAndIsIdempotent() => UniTask.ToCoroutine(async () =>
+        {
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8109, Amount = 3 });
+            m_inventory.UsedBagCapacity = 375;
+            m_inventory.Wallet = 444;
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+
+            StageEndBagClearer.ClearAll(m_runner);
+            StageEndBagClearer.ClearAll(m_runner);
+            await UniTask.DelayFrame(1);
+
+            AssertBagEmpty();
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(444, m_inventory.Wallet);
+            Assert.IsNull(typeof(PlayerInventory).GetMethod("SettleBag"), "Stage end must not use the legacy delayed-settlement API.");
+        });
+
+        [Test]
+        public void Test_08_09_BagCapacityProperties_UseCapacityPolicyAndSafeMinimums()
+        {
+            ItemData item = CreateBagItem(8110, 0, 0);
+
+            Assert.AreEqual(1, item.BagCapacityCost);
+            Assert.AreEqual(1000, m_inventory.MaxBagCapacity);
+            m_inventory.UsedBagCapacity = 500;
+            Assert.AreEqual(0.5f, m_inventory.BagUsageRatio, 0.0001f);
+            Assert.AreEqual(0.8f, m_inventory.BagSpeedMultiplier, 0.0001f);
+        }
+
+        [UnityTest]
+        public IEnumerator Test_08_10_StoreInBag_RejectsFinalWalletOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8111, 1, 10);
+            InstallItemDatabase(item);
+            m_inventory.Wallet = int.MaxValue - 5;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 0, int.MaxValue - 5);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_11_StoreInBag_AllowsZeroPriceItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8112, 1, 0);
+            InstallItemDatabase(item);
+            m_inventory.Wallet = 9;
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(stored);
+            Assert.AreEqual(1, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(9, m_inventory.Wallet);
+            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID);
+        });
+
+        [Test]
+        public void Test_08_12_StageEndTransition_EndsPlayingStageAndClearsExactlyOnce()
+        {
+            GameState state = GameState.Playing;
+            int clearCount = 0;
+
+            Assert.IsTrue(StageEndTransition.TryEnd(true, ref state, () => clearCount++));
+            Assert.AreEqual(GameState.Ending, state);
+            Assert.AreEqual(1, clearCount);
+
+            Assert.IsFalse(StageEndTransition.TryEnd(true, ref state, () => clearCount++));
+            Assert.AreEqual(GameState.Ending, state);
+            Assert.AreEqual(1, clearCount);
+
+            state = GameState.Playing;
+            Assert.IsFalse(StageEndTransition.TryEnd(false, ref state, () => clearCount++));
+            Assert.AreEqual(GameState.Playing, state);
+            Assert.AreEqual(1, clearCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
+        {
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+
+            var viewModel = new InGameHUDViewModel(
+                m_networkManager,
+                null,
+                null,
+                new InGameClockLogic(),
+                new LinearBagCapacityPolicy());
+            BagCapacityHudState latestState = default;
+            int changeCount = 0;
+            viewModel.OnBagChanged += state =>
+            {
+                latestState = state;
+                changeCount++;
+            };
+
+            try
+            {
+                viewModel.Tick();
+                Assert.AreEqual(1, changeCount, "The HUD must bind the runner's local player inventory on its first update.");
+                Assert.AreEqual(0.0f, latestState.FillAmount, 0.0001f);
+                Assert.IsFalse(latestState.IsWarning);
+
+                m_inventory.UsedBagCapacity = 800;
+                await UniTask.DelayFrame(1);
+                SetPrivateField(viewModel, "m_nextUpdateTime", 0.0f);
+                viewModel.Tick();
+
+                Assert.AreEqual(2, changeCount, "A replicated capacity change must emit one visual-state update.");
+                Assert.AreEqual(0.8f, latestState.FillAmount, 0.0001f);
+                Assert.IsTrue(latestState.IsWarning);
+
+                SetPrivateField(viewModel, "m_nextUpdateTime", 0.0f);
+                viewModel.Tick();
+                Assert.AreEqual(2, changeCount, "Unchanged capacity must not cause repeated Canvas updates.");
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_01_StoreInBag_RejectsUnheldWorldItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8201, 25, 40);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject pickupObject = SpawnBagPickup(item, interaction.transform.position + interaction.transform.forward);
+
+            bool stored = InvokeTryStoreHeldItemInBag(interaction);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(0, m_inventory.Wallet);
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_02_StoreInBag_StoresHeldItemOnceAndClearsHeldState() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8202, 125, 300);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
+            SetHeldObjectId(interaction, pickupObject.Id);
+
+            bool stored = InvokeTryStoreHeldItemInBag(interaction);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(stored);
+            Assert.AreEqual(125, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(300, m_inventory.Wallet);
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
+            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_03_StoreInBag_OverCapacityKeepsHeldItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8203, 11, 50);
+            InstallItemDatabase(item);
+            m_inventory.UsedBagCapacity = 990;
+            m_inventory.Wallet = 70;
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
+            SetHeldObjectId(interaction, pickupObject.Id);
+
+            bool stored = InvokeTryStoreHeldItemInBag(interaction);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            Assert.AreEqual(990, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(70, m_inventory.Wallet);
+            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_04_StoreInBag_RepeatedRequestDoesNotCreditTwice() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8204, 75, 120);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
+            SetHeldObjectId(interaction, pickupObject.Id);
+
+            Assert.IsTrue(InvokeTryStoreHeldItemInBag(interaction));
+            Assert.IsFalse(InvokeTryStoreHeldItemInBag(interaction));
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(75, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(120, m_inventory.Wallet);
+            Assert.AreEqual(1, m_inventory.BagItems[0].Amount);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_05_UnheldItemPromptDoesNotAdvertiseBagAndDirectRpcIsAbsent() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8205, 1, 1);
+            InstallItemDatabase(item);
+            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+
+            Assert.IsFalse(pickup.GetInteractText().Contains("[B]"));
+            Assert.IsNull(typeof(ItemPickup).GetMethod("RPC_StoreInBag"));
+            await UniTask.CompletedTask;
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_06_InteractThenStoreInBag_UsesActualHeldPath() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8206, 90, 150);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+
+            IPickable pickable = pickup as IPickable;
+            Assert.IsNotNull(pickable, "A production ItemPickup must be pickable through the E interaction path.");
+            Assert.IsTrue(pickable.IsPicked);
+            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
+            Assert.IsTrue(pickupObject.IsValid, "Picking up must not collect or despawn the world item.");
+
+            InvokeInteractionHandler(interaction, "HandleStoreInBag", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(90, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(150, m_inventory.Wallet);
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
+            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_07_ItemPickup_InteractThenThrowRestoresPhysics() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8207, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Collider[] pickupColliders = pickupObject.GetComponentsInChildren<Collider>(true);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(((IPickable)pickup).IsPicked);
+            Assert.IsTrue(pickupBody.isKinematic);
+            for (int index = 0; index < pickupColliders.Length; index++)
+            {
+                Assert.IsFalse(pickupColliders[index].enabled);
+            }
+
+            InvokeInteractionHandler(interaction, "HandleThrow", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(((IPickable)pickup).IsPicked);
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
+            Assert.IsTrue(pickupObject.IsValid);
+            Assert.IsFalse(pickupBody.isKinematic);
+            Assert.IsTrue(pickupBody.useGravity, "Thrown ItemPickup must restore Rigidbody gravity after being held.");
+            Assert.Greater(pickupBody.linearVelocity.sqrMagnitude, 0.0f);
+            for (int index = 0; index < pickupColliders.Length; index++)
+            {
+                Assert.IsTrue(pickupColliders[index].enabled);
+            }
+        });
+
+        private ItemData CreateBagItem(int itemId, int bagCapacityCost, int sellPrice)
+        {
+            ItemData item = ScriptableObject.CreateInstance<ItemData>();
+            SetPrivateField(item, "m_id", itemId);
+            SetPrivateField(item, "m_bagCapacityCost", bagCapacityCost);
+            SetPrivateField(item, "m_sellPrice", sellPrice);
+            m_createdScriptableObjects.Add(item);
+            return item;
+        }
+
+        private void InstallItemDatabase(params ItemData[] items)
+        {
+            ItemDatabase database = ScriptableObject.CreateInstance<ItemDatabase>();
+            SetPrivateField(database, "m_allItemData", new List<ItemData>(items));
+            SetPrivateField(m_networkManager, "m_itemDatabase", database);
+            m_createdScriptableObjects.Add(database);
+        }
+
+        private PlayerInteractionController GetInteractionController()
+        {
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            Assert.IsNotNull(playerObject);
+            PlayerInteractionController interaction = playerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            Assert.IsNotNull(interaction, "Player prefab must contain PlayerInteractionController.");
+            Assert.IsTrue(interaction.HasStateAuthority);
+            return interaction;
+        }
+
+        private NetworkObject SpawnBagPickup(ItemData item, Vector3 position)
+        {
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/world_card.prefab");
+            Assert.IsNotNull(prefab, "Bag interaction tests require the networked world_card prefab.");
+            NetworkObject pickupObject = m_runner.Spawn(prefab, position, Quaternion.identity);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Assert.IsNotNull(pickup);
+            pickup.NetworkManagerInjected = m_networkManager;
+            pickup.SetItemID(item.ID);
+            return pickupObject;
+        }
+
+        private static bool InvokeTryStoreHeldItemInBag(PlayerInteractionController interaction)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "TryStoreHeldItemInBag",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, "PlayerInteractionController must expose its held-only server transaction internally.");
+            return (bool)method.Invoke(interaction, null);
+        }
+
+        private static Vector3 InvokeGetInteractionOrigin(PlayerInteractionController interaction)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "GetInteractionOrigin",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, "PlayerInteractionController must expose its production interaction origin internally.");
+            return (Vector3)method.Invoke(interaction, null);
+        }
+
+        private static void InvokeInteractionHandler(
+            PlayerInteractionController interaction,
+            string methodName,
+            NetworkInputData input)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                methodName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, $"Expected interaction handler {methodName}.");
+            method.Invoke(interaction, new object[] { input });
+        }
+
+        private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
+        {
+            System.Reflection.PropertyInfo property = typeof(PlayerInteractionController).GetProperty(
+                "m_heldObjectId",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(property);
+            property.SetValue(interaction, heldObjectId);
+        }
+
+        private static NetworkId GetHeldObjectId(PlayerInteractionController interaction)
+        {
+            System.Reflection.PropertyInfo property = typeof(PlayerInteractionController).GetProperty(
+                "m_heldObjectId",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(property);
+            return (NetworkId)property.GetValue(interaction);
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            System.Reflection.FieldInfo field = target.GetType().GetField(
+                fieldName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
+            field.SetValue(target, value);
+        }
+
+        private InventoryItem[] CaptureBagItems()
+        {
+            InventoryItem[] result = new InventoryItem[m_inventory.BagItems.Length];
+            for (int index = 0; index < result.Length; index++)
+            {
+                result[index] = m_inventory.BagItems[index];
+            }
+
+            return result;
+        }
+
+        private void AssertBagUnchanged(InventoryItem[] expectedItems, int expectedCapacity, int expectedWallet)
+        {
+            Assert.AreEqual(expectedCapacity, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(expectedWallet, m_inventory.Wallet);
+            Assert.AreEqual(expectedItems.Length, m_inventory.BagItems.Length);
+            for (int index = 0; index < expectedItems.Length; index++)
+            {
+                Assert.AreEqual(expectedItems[index].ItemID, m_inventory.BagItems[index].ItemID, $"Bag item ID changed at slot {index}.");
+                Assert.AreEqual(expectedItems[index].Amount, m_inventory.BagItems[index].Amount, $"Bag amount changed at slot {index}.");
+            }
+        }
+
+        private void AssertBagEmpty()
+        {
+            for (int index = 0; index < m_inventory.BagItems.Length; index++)
+            {
+                Assert.IsTrue(m_inventory.BagItems[index].IsEmpty, $"Bag slot {index} should be empty.");
+            }
+        }
 
         /// <summary>
         /// [시나리오]: 인벤토리가 비어있을 때, 현재 선택된 슬롯에 아이템이 우선적으로 들어가는지 검증합니다.

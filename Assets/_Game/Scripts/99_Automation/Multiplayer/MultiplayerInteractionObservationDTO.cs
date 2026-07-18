@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using Fusion;
+using GW_Devpirot.Systems;
 using UnityEngine;
 
 namespace GW_Devpirot.Automation.Multiplayer
@@ -16,9 +17,25 @@ namespace GW_Devpirot.Automation.Multiplayer
         public bool IsPresent;
         public Vector3 Position;
         public Quaternion Rotation;
+        public bool CheckPose;
+        public bool CheckActorHoldPoint;
         public string State;
         public int ItemId;
         public int ItemCount;
+        public string InputAction;
+        public float InputYaw;
+        public float InputPitch;
+        public bool CheckInventory;
+        public int UsedBagCapacity;
+        public int Wallet;
+        public float BagSpeedMultiplier;
+        public bool CheckHeldObject;
+        public int HeldObjectId;
+        public bool CheckHud;
+        public float HudFillAmount;
+        public bool HudIsWarning;
+        public bool HudHasNumericText;
+        public Color HudColor;
         public string Error;
 
         public void WriteAtomic(string path)
@@ -111,6 +128,128 @@ namespace GW_Devpirot.Automation.Multiplayer
             return actor.RawEncoded == hostPlayer
                 ? MultiplayerTestRole.Host
                 : MultiplayerTestRole.Client;
+        }
+
+        public static int GetRawNetworkObjectId(NetworkId networkId)
+        {
+            return networkId.IsValid ? unchecked((int)networkId.Raw) : 0;
+        }
+
+        public static float ResolveBagSpeedMultiplier(
+            IBagCapacityPolicy policy,
+            int usedCapacity,
+            int maxCapacity)
+        {
+            return (policy ?? new LinearBagCapacityPolicy())
+                .CalculateSpeedMultiplier(usedCapacity, maxCapacity);
+        }
+
+        public static int SelectFirstClearInteractionDirection(bool[] blockedDirections)
+        {
+            if (blockedDirections == null) throw new ArgumentNullException(nameof(blockedDirections));
+            for (int index = 0; index < blockedDirections.Length; index++)
+            {
+                if (!blockedDirections[index])
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        public static bool IsBagStateMatch(
+            MultiplayerInteractionObservationDTO expected,
+            MultiplayerInteractionObservationDTO observed,
+            out string error)
+        {
+            if (expected == null) throw new ArgumentNullException(nameof(expected));
+            if (observed == null) throw new ArgumentNullException(nameof(observed));
+
+            var mismatches = new StringBuilder(128);
+            if (expected.CheckInventory)
+            {
+                AppendMismatch(mismatches, "UsedBagCapacity", expected.UsedBagCapacity, observed.UsedBagCapacity);
+                AppendMismatch(mismatches, "Wallet", expected.Wallet, observed.Wallet);
+                if (Mathf.Abs(expected.BagSpeedMultiplier - observed.BagSpeedMultiplier) > 0.001f)
+                {
+                    AppendMismatch(
+                        mismatches,
+                        "BagSpeedMultiplier",
+                        expected.BagSpeedMultiplier.ToString("0.000"),
+                        observed.BagSpeedMultiplier.ToString("0.000"));
+                }
+            }
+
+            if (expected.CheckHeldObject)
+            {
+                AppendMismatch(mismatches, "HeldObjectId", expected.HeldObjectId, observed.HeldObjectId);
+            }
+
+            error = mismatches.ToString();
+            return error.Length == 0;
+        }
+
+        public static bool IsHudStateMatch(
+            MultiplayerInteractionObservationDTO expected,
+            MultiplayerInteractionObservationDTO observed,
+            out string error)
+        {
+            if (expected == null) throw new ArgumentNullException(nameof(expected));
+            if (observed == null) throw new ArgumentNullException(nameof(observed));
+            if (!expected.CheckHud)
+            {
+                error = string.Empty;
+                return true;
+            }
+
+            var mismatches = new StringBuilder(128);
+            if (Mathf.Abs(expected.HudFillAmount - observed.HudFillAmount) > 0.01f)
+            {
+                AppendMismatch(
+                    mismatches,
+                    "HudFillAmount",
+                    expected.HudFillAmount.ToString("0.000"),
+                    observed.HudFillAmount.ToString("0.000"));
+            }
+
+            AppendMismatch(mismatches, "HudIsWarning", expected.HudIsWarning, observed.HudIsWarning);
+            AppendMismatch(mismatches, "HudHasNumericText", expected.HudHasNumericText, observed.HudHasNumericText);
+            if (MaxColorDifference(expected.HudColor, observed.HudColor) > (1.0f / 255.0f))
+            {
+                AppendMismatch(mismatches, "HudColor", expected.HudColor, observed.HudColor);
+            }
+
+            error = mismatches.ToString();
+            return error.Length == 0;
+        }
+
+        private static float MaxColorDifference(Color left, Color right)
+        {
+            return Mathf.Max(
+                Mathf.Abs(left.r - right.r),
+                Mathf.Abs(left.g - right.g),
+                Mathf.Abs(left.b - right.b),
+                Mathf.Abs(left.a - right.a));
+        }
+
+        private static void AppendMismatch(StringBuilder builder, string name, object expected, object observed)
+        {
+            if (Equals(expected, observed))
+            {
+                return;
+            }
+
+            if (builder.Length > 0)
+            {
+                builder.Append("; ");
+            }
+
+            builder.Append(name);
+            builder.Append(" expected=");
+            builder.Append(expected);
+            builder.Append(" observed=");
+            builder.Append(observed);
         }
     }
 }

@@ -1,39 +1,58 @@
 namespace GW_Devpirot.Systems
 {
-    /// <summary>
-    /// [기능]: 가방 무게를 이동속도 배율로 변환하는 전략 계약입니다.
-    /// [작성자]: 윤승종
-    /// </summary>
-    public interface ICarryWeightPolicy
+    public readonly struct BagCapacityHudState
     {
-        /// <summary>
-        /// [기능]: 가방 총 무게에 대응하는 이동속도 배율을 계산합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 운반 무게 감속 계약을 정의했습니다.
-        /// </summary>
-        float CalculateSpeedMultiplier(float totalWeight);
+        public float FillAmount { get; }
+        public bool IsWarning { get; }
+
+        private BagCapacityHudState(float fillAmount, bool isWarning)
+        {
+            FillAmount = fillAmount;
+            IsWarning = isWarning;
+        }
+
+        public static BagCapacityHudState Create(
+            IBagCapacityPolicy policy,
+            int usedCapacity,
+            int maxCapacity)
+        {
+            if (policy == null)
+            {
+                return new BagCapacityHudState(0.0f, false);
+            }
+
+            return new BagCapacityHudState(
+                policy.CalculateUsageRatio(usedCapacity, maxCapacity),
+                policy.IsWarning(usedCapacity, maxCapacity));
+        }
     }
 
-    /// <summary>
-    /// [기능]: 무게 1kg마다 이동속도를 2%씩 낮추되 최저 40%를 보장합니다.
-    /// [작성자]: 윤승종
-    /// </summary>
-    public sealed class LinearCarryWeightPolicy : ICarryWeightPolicy
+    public interface IBagCapacityPolicy
     {
-        /// <summary>
-        /// [기능]: 가방 총 무게를 선형 감속 배율로 변환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 최소 배율을 포함한 순수 계산을 구현했습니다.
-        /// </summary>
-        public float CalculateSpeedMultiplier(float totalWeight)
+        float CalculateUsageRatio(int usedCapacity, int maxCapacity);
+        float CalculateSpeedMultiplier(int usedCapacity, int maxCapacity);
+        bool IsWarning(int usedCapacity, int maxCapacity);
+    }
+
+    public sealed class LinearBagCapacityPolicy : IBagCapacityPolicy
+    {
+        private const float k_MinSpeedMultiplier = 0.6f;
+        private const float k_WarningThreshold = 0.8f;
+
+        public float CalculateUsageRatio(int usedCapacity, int maxCapacity)
         {
-            float clampedWeight = totalWeight < 0.0f ? 0.0f : totalWeight;
-            float multiplier = 1.0f - (clampedWeight * 0.02f);
-            return multiplier < 0.4f ? 0.4f : multiplier;
+            if (maxCapacity <= 0) return 1f;
+            return UnityEngine.Mathf.Clamp01((float)usedCapacity / maxCapacity);
+        }
+
+        public float CalculateSpeedMultiplier(int usedCapacity, int maxCapacity)
+        {
+            return UnityEngine.Mathf.Lerp(1f, k_MinSpeedMultiplier, CalculateUsageRatio(usedCapacity, maxCapacity));
+        }
+
+        public bool IsWarning(int usedCapacity, int maxCapacity)
+        {
+            return CalculateUsageRatio(usedCapacity, maxCapacity) >= k_WarningThreshold;
         }
     }
 

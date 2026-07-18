@@ -292,7 +292,7 @@ namespace GW_Devpirot.Player
 
             if (m_inventory != null)
             {
-                speedMultiplier *= m_inventory.CarrySpeedMultiplier;
+                speedMultiplier *= m_inventory.BagSpeedMultiplier;
             }
 
             if (m_useFixedGravity)

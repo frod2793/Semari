@@ -7,10 +7,16 @@ using Cysharp.Threading.Tasks;
 using Fusion;
 using Fusion.Addons.Physics;
 using GW_Devpirot.Items;
+using GW_Devpirot.Managers;
+using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
-using GW_Devpirot.Props;
+using GW_Devpirot.Systems;
+using GW_Devpirot.UI;
+using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace GW_Devpirot.Automation.Multiplayer
 {
@@ -30,13 +36,28 @@ namespace GW_Devpirot.Automation.Multiplayer
     {
         private const float k_PhaseTimeoutSeconds = 2.0f;
         private const float k_FileTimeoutSeconds = 3.0f;
+        private const float k_EmojiCollisionTimeoutSeconds = 4.0f;
         private const int k_PollMilliseconds = 50;
+        private const int k_ExpectedChecks = 10;
+        private const int k_InputSettleMilliseconds = 250;
+        private const int k_InteractionCooldownSettleMilliseconds = 600;
+        private static readonly Color k_HudWarningColor = new Color32(0xEE, 0x48, 0x6A, 0xFF);
+        private static readonly Color k_HudNormalColor = new Color(0.431f, 0.776f, 0.792f, 1.0f);
 
-        private static readonly PropertyInfo s_isEmojiStuckProperty = typeof(EmojiProjectile).GetProperty(
-            "IsStuck",
+        private static readonly PropertyInfo s_interactInputProperty = typeof(PlayerInputHandler).GetProperty(
+            "InteractInput",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly PropertyInfo s_storeInBagInputProperty = typeof(PlayerInputHandler).GetProperty(
+            "StoreInBagInput",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly PropertyInfo s_heldObjectIdProperty = typeof(PlayerInteractionController).GetProperty(
+            "m_heldObjectId",
             BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly MethodInfo s_setEmojiStuckStateMethod = typeof(EmojiProjectile).GetMethod(
-            "SetStuckState",
+        private static readonly FieldInfo s_holdPointField = typeof(PlayerInteractionController).GetField(
+            "m_holdPoint",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo s_legacyBagWeightTextField = typeof(InGameHUDView).GetField(
+            "m_legacyBagWeightText",
             BindingFlags.Instance | BindingFlags.NonPublic);
 
         private readonly NetworkRunner m_runner;
@@ -73,7 +94,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 }
 
                 m_summary.IsSuccess = m_summary.ChecksPassed == m_summary.ChecksTotal
-                    && m_summary.ChecksTotal == 8;
+                    && m_summary.ChecksTotal == k_ExpectedChecks;
             }
             catch (Exception exception)
             {
@@ -90,130 +111,203 @@ namespace GW_Devpirot.Automation.Multiplayer
 
         private async UniTask RunHostAsync(CancellationToken cancellationToken)
         {
-            InteractableProp[] props = FindRunnerObjects<InteractableProp>();
-            var grabbableProps = new List<InteractableProp>(2);
-            for (int index = 0; index < props.Length && grabbableProps.Count < 2; index++)
-            {
-                if (props[index] != null && props[index].Object != null && props[index].Object.IsValid && props[index].CanPick)
-                {
-                    grabbableProps.Add(props[index]);
-                }
-            }
-
-            if (grabbableProps.Count == 0)
-            {
-                throw new InvalidOperationException("A spawned grabbable InteractableProp object is required.");
-            }
-
             int phase = 0;
-            for (int actorIndex = 0; actorIndex < 2; actorIndex++)
-            {
-                InteractableProp prop = grabbableProps[actorIndex % grabbableProps.Count];
-                string actorRole = actorIndex == 0 ? "Host" : "Client";
-                Vector3 heldPosition = new Vector3(20.0f + actorIndex * 3.0f, 4.0f, 20.0f);
-                Quaternion heldRotation = Quaternion.Euler(0.0f, 35.0f + actorIndex * 40.0f, 0.0f);
-                prop.OnPickedUp(null);
-                SetBodyPose(prop.gameObject, heldPosition, heldRotation, true);
-                await ExecuteHostPhaseAsync(
-                    phase++,
-                    CreatePoseExpectation($"prop-{actorRole.ToLowerInvariant()}-held", actorRole, prop.Object, "InteractableProp", heldPosition, heldRotation, "Held"),
-                    cancellationToken);
+            ItemData bagItemData = FindPickupItemData();
+            PlayerInventory hostInventory = GetInventory(m_players[0]);
+            int hostInitialCapacity = hostInventory.UsedBagCapacity;
+            int hostInitialWallet = hostInventory.Wallet;
+            NetworkObject hostPickup = SpawnPickupForActor(bagItemData, 0, out float hostInputYaw);
+            int hostPickupId = unchecked((int)hostPickup.Id.Raw);
 
-                Vector3 droppedPosition = heldPosition + new Vector3(0.5f, 0.25f, -0.5f);
-                Quaternion droppedRotation = Quaternion.Euler(10.0f, 80.0f + actorIndex * 35.0f, 5.0f);
-                prop.OnDropped(Vector3.zero);
-                SetBodyPose(prop.gameObject, droppedPosition, droppedRotation, true);
-                await ExecuteHostPhaseAsync(
-                    phase++,
-                    CreatePoseExpectation($"prop-{actorRole.ToLowerInvariant()}-dropped", actorRole, prop.Object, "InteractableProp", droppedPosition, droppedRotation, "Dropped"),
-                    cancellationToken);
+            await ExecuteHostPhaseAsync(
+                phase++,
+                CreateBagItemExpectation(
+                    "bag-host-unheld-store-rejected",
+                    "Host",
+                    hostPickupId,
+                    bagItemData.ID,
+                    "Unheld",
+                    "StoreInBag",
+                    hostInputYaw,
+                    hostInitialCapacity,
+                    hostInitialWallet,
+                    0),
+                cancellationToken);
+
+            MultiplayerInteractionObservationDTO hostPickupExpectation = CreateBagItemExpectation(
+                    "bag-host-picked-with-e",
+                    "Host",
+                    hostPickupId,
+                    bagItemData.ID,
+                    "Held",
+                    "Interact",
+                    hostInputYaw,
+                    hostInitialCapacity,
+                    hostInitialWallet,
+                    hostPickupId);
+            hostPickupExpectation.CheckPose = true;
+            hostPickupExpectation.CheckActorHoldPoint = true;
+            await ExecuteHostPhaseAsync(phase++, hostPickupExpectation, cancellationToken);
+            await UniTask.Delay(k_InteractionCooldownSettleMilliseconds, cancellationToken: cancellationToken);
+
+            ItemPickup hostItemPickup = hostPickup.GetComponentInChildren<ItemPickup>(true);
+            int hostAmount = hostItemPickup != null ? hostItemPickup.Amount : 1;
+            int hostStoredCapacity = checked(hostInitialCapacity + bagItemData.BagCapacityCost * hostAmount);
+            int hostStoredWallet = checked(hostInitialWallet + bagItemData.SellPrice * hostAmount);
+            await ExecuteHostPhaseAsync(
+                phase++,
+                CreateBagItemExpectation(
+                    "bag-host-stored-with-b",
+                    "Host",
+                    hostPickupId,
+                    bagItemData.ID,
+                    "Stored",
+                    "StoreInBag",
+                    hostInputYaw,
+                    hostStoredCapacity,
+                    hostStoredWallet,
+                    0),
+                cancellationToken);
+
+            PlayerInventory clientInventory = GetInventory(m_players[1]);
+            int fillAmount = (clientInventory.MaxBagCapacity - clientInventory.UsedBagCapacity)
+                / bagItemData.BagCapacityCost;
+            if (fillAmount <= 0 || !clientInventory.Internal_TryStoreInBag(bagItemData.ID, fillAmount))
+            {
+                throw new InvalidOperationException("Could not prepare the client bag warning/over-capacity state through the production transaction.");
             }
 
-            ItemData pickupData = FindPickupItemData();
-            for (int actorIndex = 0; actorIndex < 2; actorIndex++)
+            int clientFilledCapacity = clientInventory.UsedBagCapacity;
+            int clientFilledWallet = clientInventory.Wallet;
+            if (clientInventory.BagUsageRatio < 0.8f
+                || clientInventory.MaxBagCapacity - clientFilledCapacity >= bagItemData.BagCapacityCost)
             {
-                string actorRole = actorIndex == 0 ? "Host" : "Client";
-                PlayerInventory inventory = GetInventory(m_players[actorIndex]);
-                int expectedCount = CountItem(inventory, pickupData.ID) + 1;
-                NetworkObject pickupObject = null;
-                pickupObject = m_runner.Spawn(
-                    pickupData.WorldPrefab,
-                    new Vector3(28.0f + actorIndex * 2.0f, 4.0f, 20.0f),
-                    Quaternion.identity,
-                    PlayerRef.None,
-                    (_, spawnedObject) =>
-                    {
-                        ItemPickup pickup = spawnedObject.GetComponentInChildren<ItemPickup>(true);
-                        if (pickup != null)
-                        {
-                            pickup.SetItemID(pickupData.ID);
-                        }
-                    });
-                if (pickupObject == null)
-                {
-                    throw new InvalidOperationException("Failed to spawn ItemPickup test object.");
-                }
-
-                uint pickupId = pickupObject.Id.Raw;
-                ItemPickup itemPickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
-                if (itemPickup == null)
-                {
-                    throw new InvalidOperationException("Spawned pickup prefab does not contain ItemPickup.");
-                }
-
-                itemPickup.RPC_Collect(m_players[actorIndex]);
-                var expected = new MultiplayerInteractionObservationDTO
-                {
-                    Step = $"pickup-{actorRole.ToLowerInvariant()}-collected",
-                    ActorRole = actorRole,
-                    NetworkObjectId = unchecked((int)pickupId),
-                    ObjectKind = "ItemPickup",
-                    IsPresent = false,
-                    State = "Collected",
-                    ItemId = pickupData.ID,
-                    ItemCount = expectedCount,
-                    Error = string.Empty
-                };
-                await ExecuteHostPhaseAsync(phase++, expected, cancellationToken);
+                throw new InvalidOperationException(
+                    $"Prepared bag state is not warning/over-capacity capable. Used={clientFilledCapacity}, Max={clientInventory.MaxBagCapacity}, Cost={bagItemData.BagCapacityCost}.");
             }
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                CreateBagStateExpectation(
+                    "bag-client-warning-hud-and-speed",
+                    "Client",
+                    clientFilledCapacity,
+                    clientFilledWallet,
+                    true,
+                    k_HudWarningColor),
+                cancellationToken);
+
+            NetworkObject clientPickup = SpawnPickupForActor(bagItemData, 1, out float clientInputYaw);
+            int clientPickupId = unchecked((int)clientPickup.Id.Raw);
+            MultiplayerInteractionObservationDTO clientPickupExpectation = CreateBagItemExpectation(
+                    "bag-client-picked-with-e",
+                    "Client",
+                    clientPickupId,
+                    bagItemData.ID,
+                    "Held",
+                    "Interact",
+                    clientInputYaw,
+                    clientFilledCapacity,
+                    clientFilledWallet,
+                    clientPickupId);
+            clientPickupExpectation.CheckPose = true;
+            clientPickupExpectation.CheckActorHoldPoint = true;
+            await ExecuteHostPhaseAsync(phase++, clientPickupExpectation, cancellationToken);
+            await UniTask.Delay(k_InteractionCooldownSettleMilliseconds, cancellationToken: cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                CreateBagItemExpectation(
+                    "bag-client-over-capacity-held",
+                    "Client",
+                    clientPickupId,
+                    bagItemData.ID,
+                    "OverCapacityHeld",
+                    "StoreInBag",
+                    clientInputYaw,
+                    clientFilledCapacity,
+                    clientFilledWallet,
+                    clientPickupId),
+                cancellationToken);
 
             EmojiCardData emojiData = FindEmojiData();
             for (int actorIndex = 0; actorIndex < 2; actorIndex++)
             {
                 string actorRole = actorIndex == 0 ? "Host" : "Client";
-                Vector3 attachedPosition = new Vector3(34.0f + actorIndex * 2.0f, 3.0f, 20.0f);
-                Quaternion attachedRotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
-                EmojiProjectile projectile = null;
-                NetworkObject projectileObject = m_runner.Spawn(
-                    emojiData.ProjectilePrefab,
-                    attachedPosition,
-                    attachedRotation,
-                    m_players[actorIndex],
-                    (_, spawnedObject) =>
-                    {
-                        projectile = spawnedObject.GetComponent<EmojiProjectile>();
-                        projectile?.Initialize(emojiData.ID, Vector3.forward, 0, 0.0f, 0.0f);
-                    });
-                if (projectileObject == null || projectile == null)
+                Vector3 collisionTargetPosition = new Vector3(60.0f + actorIndex * 8.0f, 12.0f, 60.0f);
+                GameObject collisionTarget = CreateEmojiCollisionTarget(collisionTargetPosition);
+                try
                 {
-                    throw new InvalidOperationException("Failed to spawn EmojiProjectile test object.");
-                }
+                    const float projectileStartDistance = 2.5f;
+                    Vector3 forward = Vector3.forward;
+                    Vector3 projectileStart = collisionTargetPosition - forward * projectileStartDistance;
+                    EmojiProjectile projectile = null;
+                    NetworkObject projectileObject = m_runner.Spawn(
+                        emojiData.ProjectilePrefab,
+                        projectileStart,
+                        Quaternion.LookRotation(forward, Vector3.up),
+                        m_players[actorIndex],
+                        (_, spawnedObject) =>
+                        {
+                            projectile = spawnedObject.GetComponent<EmojiProjectile>();
+                            projectile?.Initialize(emojiData.ID, forward, 0, 18.0f, 0.0f);
+                        });
+                    if (projectileObject == null || projectile == null)
+                    {
+                        throw new InvalidOperationException("Failed to spawn EmojiProjectile test object.");
+                    }
 
-                ApplyAttachedEmojiPose(projectile, attachedPosition, attachedRotation);
-                await ExecuteHostPhaseAsync(
-                    phase++,
-                    CreatePoseExpectation($"emoji-{actorRole.ToLowerInvariant()}-attached", actorRole, projectileObject, "EmojiProjectile", attachedPosition, attachedRotation, "Attached"),
-                    cancellationToken);
+                    await WaitForEmojiAttachmentAsync(projectile, cancellationToken);
+                    Vector3 attachedPosition = projectile.transform.position;
+                    Quaternion attachedRotation = projectile.transform.rotation;
+                    await ExecuteHostPhaseAsync(
+                        phase++,
+                        CreatePoseExpectation($"emoji-{actorRole.ToLowerInvariant()}-attached", actorRole, projectileObject, "EmojiProjectile", attachedPosition, attachedRotation, "Attached"),
+                        cancellationToken);
+                }
+                finally
+                {
+                    UnityEngine.Object.Destroy(collisionTarget);
+                }
+            }
+
+            int preservedHostWallet = hostInventory.Wallet;
+            int preservedClientWallet = clientInventory.Wallet;
+            MultiplayerInteractionObservationDTO hostStageEnd = CreateBagStateExpectation(
+                "stage-end-host-bag-cleared-wallet-preserved",
+                "Host",
+                0,
+                preservedHostWallet,
+                false,
+                k_HudNormalColor);
+            hostStageEnd.InputAction = "EndStage";
+            hostStageEnd.CheckHeldObject = false;
+            await ExecuteHostPhaseAsync(phase++, hostStageEnd, cancellationToken);
+
+            MultiplayerInteractionObservationDTO clientStageEnd = CreateBagStateExpectation(
+                "stage-end-client-bag-cleared-wallet-preserved",
+                "Client",
+                0,
+                preservedClientWallet,
+                false,
+                k_HudNormalColor);
+            clientStageEnd.CheckHeldObject = false;
+            await ExecuteHostPhaseAsync(phase++, clientStageEnd, cancellationToken);
+
+            if (phase != k_ExpectedChecks)
+            {
+                throw new InvalidOperationException($"Interaction scenario produced {phase} phases, expected {k_ExpectedChecks}.");
             }
         }
 
         private async UniTask RunClientAsync(CancellationToken cancellationToken)
         {
-            for (int phase = 0; phase < 8; phase++)
+            for (int phase = 0; phase < k_ExpectedChecks; phase++)
             {
                 MultiplayerInteractionObservationDTO expected = await WaitForObservationFileAsync(
                     GetPath("command", phase),
                     cancellationToken);
+                await TriggerLocalActionAsync(expected, cancellationToken);
                 MultiplayerInteractionObservationDTO observed = await ObserveExpectedAsync(expected, cancellationToken);
                 observed.WriteAtomic(GetPath("client-observation", phase));
                 MultiplayerInteractionObservationDTO verdict = await WaitForObservationFileAsync(
@@ -236,6 +330,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             CancellationToken cancellationToken)
         {
             expected.WriteAtomic(GetPath("command", phase));
+            await TriggerLocalActionAsync(expected, cancellationToken);
             MultiplayerInteractionObservationDTO hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
             hostObservation.WriteAtomic(GetPath("host-observation", phase));
             MultiplayerInteractionObservationDTO clientObservation = await WaitForObservationFileAsync(
@@ -246,6 +341,20 @@ namespace GW_Devpirot.Automation.Multiplayer
             string phaseError = !string.IsNullOrEmpty(hostObservation.Error)
                 ? $"Host observation failed: {hostObservation.Error}"
                 : clientObservation.Error;
+            if (string.IsNullOrEmpty(phaseError) && expected.CheckPose)
+            {
+                bool peerPoseMatches = MultiplayerInteractionVerifier.IsPoseWithinTolerance(
+                    hostObservation.Position,
+                    hostObservation.Rotation,
+                    clientObservation.Position,
+                    clientObservation.Rotation,
+                    out float peerPositionError,
+                    out float peerRotationError);
+                if (!peerPoseMatches)
+                {
+                    phaseError = $"Peer pose mismatch. PositionError={peerPositionError:0.000}, RotationError={peerRotationError:0.000}, HostPosition={hostObservation.Position}, ClientPosition={clientObservation.Position}.";
+                }
+            }
             var verdict = new MultiplayerInteractionObservationDTO
             {
                 Step = expected.Step,
@@ -253,6 +362,17 @@ namespace GW_Devpirot.Automation.Multiplayer
                 NetworkObjectId = expected.NetworkObjectId,
                 ObjectKind = expected.ObjectKind,
                 State = expected.State,
+                CheckInventory = expected.CheckInventory,
+                UsedBagCapacity = expected.UsedBagCapacity,
+                Wallet = expected.Wallet,
+                BagSpeedMultiplier = expected.BagSpeedMultiplier,
+                CheckHeldObject = expected.CheckHeldObject,
+                HeldObjectId = expected.HeldObjectId,
+                CheckHud = expected.CheckHud,
+                HudFillAmount = expected.HudFillAmount,
+                HudIsWarning = expected.HudIsWarning,
+                HudHasNumericText = expected.HudHasNumericText,
+                HudColor = expected.HudColor,
                 Error = phaseError ?? string.Empty
             };
             verdict.WriteAtomic(GetPath("verdict", phase));
@@ -303,15 +423,79 @@ namespace GW_Devpirot.Automation.Multiplayer
                 State = expected.State,
                 ItemId = expected.ItemId,
                 ItemCount = expected.ItemCount,
+                InputAction = expected.InputAction,
+                InputYaw = expected.InputYaw,
+                InputPitch = expected.InputPitch,
+                CheckPose = expected.CheckPose,
+                CheckActorHoldPoint = expected.CheckActorHoldPoint,
+                CheckInventory = expected.CheckInventory,
+                CheckHeldObject = expected.CheckHeldObject,
+                CheckHud = expected.CheckHud,
                 Error = string.Empty
             };
 
             NetworkObject networkObject = FindNetworkObject(expected.NetworkObjectId);
             observed.IsPresent = networkObject != null;
+            PlayerRef targetPlayer = expected.ActorRole == "Host" ? m_players[0] : m_players[1];
+            PlayerInventory inventory = GetInventory(targetPlayer);
+            PlayerInteractionController interaction = GetInteractionController(targetPlayer);
+
+            if (expected.ObjectKind == "BagState" || expected.ObjectKind == "BagStageEnd")
+            {
+                CaptureBagState(inventory, interaction, observed);
+                ValidateBagAndHudState(expected, observed);
+                return observed;
+            }
+
+            if (expected.ObjectKind == "BagItemPickup")
+            {
+                bool presenceMatches = observed.IsPresent == expected.IsPresent;
+                bool pickupStateMatches = true;
+                if (networkObject != null)
+                {
+                    ItemPickup pickup = networkObject.GetComponentInChildren<ItemPickup>(true);
+                    bool shouldBeHeld = expected.State == "Held" || expected.State == "OverCapacityHeld";
+                    pickupStateMatches = pickup != null && pickup.IsPicked == shouldBeHeld;
+                    observed.Position = networkObject.transform.position;
+                    observed.Rotation = networkObject.transform.rotation;
+                }
+
+                if (!presenceMatches || !pickupStateMatches)
+                {
+                    observed.Error = $"Bag pickup state mismatch. Present={observed.IsPresent}/{expected.IsPresent}, State={expected.State}, PickedStateMatches={pickupStateMatches}.";
+                }
+                else if (expected.CheckPose && networkObject != null)
+                {
+                    Vector3 expectedPosition = expected.Position;
+                    Quaternion expectedRotation = expected.Rotation;
+                    if (expected.CheckActorHoldPoint)
+                    {
+                        Transform holdPoint = GetHoldPoint(targetPlayer);
+                        expectedPosition = holdPoint.position;
+                        expectedRotation = holdPoint.rotation;
+                    }
+
+                    bool bagPoseMatches = MultiplayerInteractionVerifier.IsPoseWithinTolerance(
+                        expectedPosition,
+                        expectedRotation,
+                        observed.Position,
+                        observed.Rotation,
+                        out float bagPositionError,
+                        out float bagRotationError);
+                    if (!bagPoseMatches)
+                    {
+                        observed.Error = $"Bag held pose mismatch. PositionError={bagPositionError:0.000}, RotationError={bagRotationError:0.000}, ExpectedPosition={expectedPosition}, ActualPosition={observed.Position}.";
+                    }
+                }
+
+                CaptureBagState(inventory, interaction, observed);
+                ValidateBagAndHudState(expected, observed);
+                return observed;
+            }
+
             if (expected.ObjectKind == "ItemPickup")
             {
-                PlayerRef targetPlayer = expected.ActorRole == "Host" ? m_players[0] : m_players[1];
-                int itemCount = CountItem(GetInventory(targetPlayer), expected.ItemId);
+                int itemCount = CountItem(inventory, expected.ItemId);
                 observed.ItemCount = itemCount;
                 if (networkObject != null || itemCount < expected.ItemCount)
                 {
@@ -338,16 +522,10 @@ namespace GW_Devpirot.Automation.Multiplayer
                 out float rotationError);
 
             bool stateMatches = true;
-            if (expected.ObjectKind == "InteractableProp")
-            {
-                InteractableProp prop = networkObject.GetComponent<InteractableProp>();
-                bool expectedPicked = expected.State == "Held";
-                stateMatches = prop != null && (bool)prop.IsPicked == expectedPicked;
-            }
-            else if (expected.ObjectKind == "EmojiProjectile")
+            if (expected.ObjectKind == "EmojiProjectile")
             {
                 EmojiProjectile projectile = networkObject.GetComponent<EmojiProjectile>();
-                stateMatches = projectile != null && IsEmojiStuck(projectile);
+                stateMatches = projectile != null && projectile.IsTargetLocalSnapped;
             }
 
             if (!poseMatches || !stateMatches)
@@ -356,6 +534,229 @@ namespace GW_Devpirot.Automation.Multiplayer
             }
 
             return observed;
+        }
+
+        private async UniTask TriggerLocalActionAsync(
+            MultiplayerInteractionObservationDTO expected,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrEmpty(expected.InputAction) || !IsLocalActor(expected.ActorRole))
+            {
+                return;
+            }
+
+            if (expected.InputAction == "EndStage")
+            {
+                GameManager gameManager = FindRunnerObject<GameManager>();
+                if (gameManager == null || !gameManager.HasStateAuthority)
+                {
+                    throw new InvalidOperationException("The authoritative GameManager was not found for the stage-end action.");
+                }
+
+                gameManager.EndGame();
+            }
+            else
+            {
+                NetworkManager networkManager = FindNetworkManager();
+                PlayerInputHandler inputHandler = networkManager != null ? networkManager.LocalInput : null;
+                if (inputHandler == null)
+                {
+                    throw new InvalidOperationException($"Local PlayerInputHandler is unavailable for {expected.ActorRole} {expected.InputAction} input.");
+                }
+
+                PropertyInfo inputProperty = expected.InputAction == "Interact"
+                    ? s_interactInputProperty
+                    : expected.InputAction == "StoreInBag"
+                        ? s_storeInBagInputProperty
+                        : null;
+                if (inputProperty == null)
+                {
+                    throw new InvalidOperationException($"Unsupported multiplayer automation input action '{expected.InputAction}'.");
+                }
+
+                inputHandler.SetInitialRotation(expected.InputPitch, expected.InputYaw);
+                inputProperty.SetValue(inputHandler, true);
+            }
+
+            await UniTask.Delay(k_InputSettleMilliseconds, cancellationToken: cancellationToken);
+        }
+
+        private void CaptureBagState(
+            PlayerInventory inventory,
+            PlayerInteractionController interaction,
+            MultiplayerInteractionObservationDTO observed)
+        {
+            observed.UsedBagCapacity = inventory.UsedBagCapacity;
+            observed.Wallet = inventory.Wallet;
+            observed.BagSpeedMultiplier = MultiplayerInteractionVerifier.ResolveBagSpeedMultiplier(
+                inventory.BagCapacityPolicy,
+                inventory.UsedBagCapacity,
+                inventory.MaxBagCapacity);
+            observed.HeldObjectId = GetHeldObjectIdRaw(interaction);
+        }
+
+        private void ValidateBagAndHudState(
+            MultiplayerInteractionObservationDTO expected,
+            MultiplayerInteractionObservationDTO observed)
+        {
+            if (!MultiplayerInteractionVerifier.IsBagStateMatch(expected, observed, out string bagError))
+            {
+                AppendObservationError(observed, $"Bag replication mismatch. {bagError}");
+            }
+
+            if (expected.CheckHud && IsLocalActor(expected.ActorRole))
+            {
+                if (!TryCaptureLocalHud(observed, out string captureError))
+                {
+                    AppendObservationError(observed, captureError);
+                }
+                else if (!MultiplayerInteractionVerifier.IsHudStateMatch(expected, observed, out string hudError))
+                {
+                    AppendObservationError(observed, $"Bag HUD mismatch. {hudError}");
+                }
+            }
+        }
+
+        private bool TryCaptureLocalHud(
+            MultiplayerInteractionObservationDTO observed,
+            out string error)
+        {
+            error = string.Empty;
+            BagCapacityIndicatorView[] indicators = UnityEngine.Object.FindObjectsByType<BagCapacityIndicatorView>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            BagCapacityIndicatorView indicator = null;
+            for (int index = 0; index < indicators.Length; index++)
+            {
+                if (indicators[index] != null && indicators[index].gameObject.activeInHierarchy)
+                {
+                    indicator = indicators[index];
+                    break;
+                }
+            }
+
+            if (indicator == null)
+            {
+                error = "The local BagCapacityIndicatorView was not found or active.";
+                return false;
+            }
+
+            observed.HudFillAmount = indicator.CurrentFillAmount;
+            observed.HudIsWarning = indicator.IsWarning;
+            Image[] images = indicator.GetComponentsInChildren<Image>(true);
+            for (int index = 0; index < images.Length; index++)
+            {
+                if (images[index] != null && images[index].type == Image.Type.Filled)
+                {
+                    observed.HudColor = images[index].color;
+                    break;
+                }
+            }
+
+            observed.HudHasNumericText = ContainsNumericText(indicator.GetComponentsInChildren<TMP_Text>(true));
+            InGameHUDView hudView = indicator.GetComponentInParent<InGameHUDView>();
+            if (hudView != null && s_legacyBagWeightTextField != null)
+            {
+                TMP_Text legacyText = s_legacyBagWeightTextField.GetValue(hudView) as TMP_Text;
+                observed.HudHasNumericText |= ContainsNumericText(legacyText != null ? new[] { legacyText } : Array.Empty<TMP_Text>());
+            }
+
+            return true;
+        }
+
+        private static bool ContainsNumericText(TMP_Text[] texts)
+        {
+            for (int index = 0; index < texts.Length; index++)
+            {
+                string value = texts[index] != null ? texts[index].text : string.Empty;
+                for (int characterIndex = 0; characterIndex < value.Length; characterIndex++)
+                {
+                    if (char.IsDigit(value[characterIndex]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static void AppendObservationError(
+            MultiplayerInteractionObservationDTO observed,
+            string error)
+        {
+            if (string.IsNullOrEmpty(error))
+            {
+                return;
+            }
+
+            observed.Error = string.IsNullOrEmpty(observed.Error)
+                ? error
+                : $"{observed.Error} {error}";
+        }
+
+        private bool IsLocalActor(string actorRole)
+        {
+            return string.Equals(actorRole, m_scenario.Role.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private NetworkManager FindNetworkManager()
+        {
+            NetworkManager[] managers = UnityEngine.Object.FindObjectsByType<NetworkManager>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            for (int index = 0; index < managers.Length; index++)
+            {
+                if (managers[index] != null && managers[index].Runner == m_runner)
+                {
+                    return managers[index];
+                }
+            }
+
+            return null;
+        }
+
+        private T FindRunnerObject<T>() where T : NetworkBehaviour
+        {
+            T[] objects = FindRunnerObjects<T>();
+            return objects.Length > 0 ? objects[0] : null;
+        }
+
+        private PlayerInteractionController GetInteractionController(PlayerRef player)
+        {
+            NetworkObject playerObject = m_runner.GetPlayerObject(player);
+            PlayerInteractionController interaction = playerObject != null
+                ? playerObject.GetComponentInChildren<PlayerInteractionController>(true)
+                : null;
+            if (interaction == null)
+            {
+                throw new InvalidOperationException($"PlayerInteractionController was not found for {player}.");
+            }
+
+            return interaction;
+        }
+
+        private Transform GetHoldPoint(PlayerRef player)
+        {
+            PlayerInteractionController interaction = GetInteractionController(player);
+            Transform holdPoint = s_holdPointField?.GetValue(interaction) as Transform;
+            if (holdPoint == null)
+            {
+                throw new MissingMemberException($"PlayerInteractionController hold point was not found for {player}.");
+            }
+
+            return holdPoint;
+        }
+
+        private int GetHeldObjectIdRaw(PlayerInteractionController interaction)
+        {
+            if (interaction == null || s_heldObjectIdProperty == null)
+            {
+                return 0;
+            }
+
+            NetworkId heldObjectId = (NetworkId)s_heldObjectIdProperty.GetValue(interaction);
+            return MultiplayerInteractionVerifier.GetRawNetworkObjectId(heldObjectId);
         }
 
         private async UniTask<MultiplayerInteractionObservationDTO> WaitForObservationFileAsync(
@@ -453,6 +854,164 @@ namespace GW_Devpirot.Automation.Multiplayer
             return count;
         }
 
+        private NetworkObject SpawnPickupForActor(
+            ItemData itemData,
+            int actorIndex,
+            out float inputYaw)
+        {
+            NetworkObject playerObject = m_runner.GetPlayerObject(m_players[actorIndex]);
+            if (playerObject == null)
+            {
+                throw new InvalidOperationException($"Player object {actorIndex} is unavailable for bag pickup setup.");
+            }
+
+            Vector3 interactionOrigin = playerObject.transform.position + Vector3.up * 1.6f;
+            const float spawnDistance = 1.0f;
+            Vector3[] candidateDirections =
+            {
+                Vector3.right,
+                Vector3.back,
+                Vector3.left,
+                Vector3.forward
+            };
+            var blockedDirections = new bool[candidateDirections.Length];
+            var hitBuffer = new RaycastHit[16];
+            int pathMask = LayerMask.GetMask("Default", "Environment", "Map") | (1 << 6);
+            PhysicsScene physicsScene = m_runner.GetPhysicsScene();
+            for (int directionIndex = 0; directionIndex < candidateDirections.Length; directionIndex++)
+            {
+                int hitCount = physicsScene.SphereCast(
+                    interactionOrigin,
+                    0.2f,
+                    candidateDirections[directionIndex],
+                    hitBuffer,
+                    spawnDistance,
+                    pathMask,
+                    QueryTriggerInteraction.Ignore);
+                for (int hitIndex = 0; hitIndex < hitCount; hitIndex++)
+                {
+                    Collider collider = hitBuffer[hitIndex].collider;
+                    if (collider != null
+                        && collider.transform.root != playerObject.transform.root
+                        && !IsPlayerCollider(collider))
+                    {
+                        blockedDirections[directionIndex] = true;
+                        break;
+                    }
+                }
+            }
+
+            int clearDirectionIndex = MultiplayerInteractionVerifier.SelectFirstClearInteractionDirection(blockedDirections);
+            if (clearDirectionIndex < 0)
+            {
+                throw new InvalidOperationException($"No clear interaction ray was found around player {actorIndex}.");
+            }
+
+            Vector3 direction = candidateDirections[clearDirectionIndex];
+            Vector3 spawnPosition = interactionOrigin + direction * spawnDistance;
+            inputYaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            NetworkObject pickupObject = m_runner.Spawn(
+                itemData.WorldPrefab,
+                spawnPosition,
+                Quaternion.identity,
+                PlayerRef.None,
+                (_, spawnedObject) =>
+                {
+                    ItemPickup pickup = spawnedObject.GetComponentInChildren<ItemPickup>(true);
+                    if (pickup != null)
+                    {
+                        pickup.SetItemID(itemData.ID);
+                    }
+                });
+            if (pickupObject == null || pickupObject.GetComponentInChildren<ItemPickup>(true) == null)
+            {
+                throw new InvalidOperationException("Failed to spawn a production ItemPickup for the bag scenario.");
+            }
+
+            SetBodyPose(pickupObject.gameObject, spawnPosition, Quaternion.identity, true);
+            return pickupObject;
+        }
+
+        private static bool IsPlayerCollider(Collider collider)
+        {
+            return collider != null
+                && collider.GetComponentInParent<NetworkCharacterBridge>() != null;
+        }
+
+        private MultiplayerInteractionObservationDTO CreateBagItemExpectation(
+            string step,
+            string actorRole,
+            int pickupObjectId,
+            int itemId,
+            string state,
+            string inputAction,
+            float inputYaw,
+            int usedBagCapacity,
+            int wallet,
+            int heldObjectId)
+        {
+            PlayerInventory inventory = GetInventory(actorRole == "Host" ? m_players[0] : m_players[1]);
+            float speedMultiplier = inventory.BagCapacityPolicy != null
+                ? inventory.BagCapacityPolicy.CalculateSpeedMultiplier(usedBagCapacity, inventory.MaxBagCapacity)
+                : Mathf.Lerp(1.0f, 0.6f, Mathf.Clamp01((float)usedBagCapacity / inventory.MaxBagCapacity));
+            return new MultiplayerInteractionObservationDTO
+            {
+                Step = step,
+                ActorRole = actorRole,
+                NetworkObjectId = pickupObjectId,
+                ObjectKind = "BagItemPickup",
+                IsPresent = state != "Stored",
+                State = state,
+                ItemId = itemId,
+                InputAction = inputAction,
+                InputYaw = inputYaw,
+                InputPitch = 0.0f,
+                CheckInventory = true,
+                UsedBagCapacity = usedBagCapacity,
+                Wallet = wallet,
+                BagSpeedMultiplier = speedMultiplier,
+                CheckHeldObject = true,
+                HeldObjectId = heldObjectId,
+                Error = string.Empty
+            };
+        }
+
+        private MultiplayerInteractionObservationDTO CreateBagStateExpectation(
+            string step,
+            string actorRole,
+            int usedBagCapacity,
+            int wallet,
+            bool isWarning,
+            Color hudColor)
+        {
+            PlayerInventory inventory = GetInventory(actorRole == "Host" ? m_players[0] : m_players[1]);
+            float fillAmount = inventory.BagCapacityPolicy != null
+                ? inventory.BagCapacityPolicy.CalculateUsageRatio(usedBagCapacity, inventory.MaxBagCapacity)
+                : Mathf.Clamp01((float)usedBagCapacity / inventory.MaxBagCapacity);
+            float speedMultiplier = inventory.BagCapacityPolicy != null
+                ? inventory.BagCapacityPolicy.CalculateSpeedMultiplier(usedBagCapacity, inventory.MaxBagCapacity)
+                : Mathf.Lerp(1.0f, 0.6f, fillAmount);
+            return new MultiplayerInteractionObservationDTO
+            {
+                Step = step,
+                ActorRole = actorRole,
+                ObjectKind = "BagState",
+                State = isWarning ? "Warning" : "Normal",
+                CheckInventory = true,
+                UsedBagCapacity = usedBagCapacity,
+                Wallet = wallet,
+                BagSpeedMultiplier = speedMultiplier,
+                CheckHeldObject = true,
+                HeldObjectId = 0,
+                CheckHud = true,
+                HudFillAmount = fillAmount,
+                HudIsWarning = isWarning,
+                HudHasNumericText = false,
+                HudColor = hudColor,
+                Error = string.Empty
+            };
+        }
+
         private static ItemData FindPickupItemData()
         {
             ItemData[] items = Resources.FindObjectsOfTypeAll<ItemData>();
@@ -490,6 +1049,48 @@ namespace GW_Devpirot.Automation.Multiplayer
             throw new InvalidOperationException("No networked EmojiProjectile production prefab is loaded.");
         }
 
+        private GameObject CreateEmojiCollisionTarget(Vector3 position)
+        {
+            var target = new GameObject("AutomationEmojiCollisionTarget");
+            Scene runnerScene = m_runner.gameObject.scene;
+            if (runnerScene.IsValid() && runnerScene.isLoaded && target.scene != runnerScene)
+            {
+                SceneManager.MoveGameObjectToScene(target, runnerScene);
+            }
+
+            int defaultLayer = LayerMask.NameToLayer("Default");
+            target.layer = defaultLayer >= 0 ? defaultLayer : 0;
+            target.transform.SetPositionAndRotation(position, Quaternion.identity);
+            BoxCollider collider = target.AddComponent<BoxCollider>();
+            collider.size = new Vector3(4.0f, 4.0f, 0.5f);
+            Physics.SyncTransforms();
+            return target;
+        }
+
+        private static async UniTask WaitForEmojiAttachmentAsync(
+            EmojiProjectile projectile,
+            CancellationToken cancellationToken)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_EmojiCollisionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (projectile == null)
+                {
+                    throw new InvalidOperationException("EmojiProjectile was despawned before collision attachment.");
+                }
+
+                if (projectile.IsTargetLocalSnapped)
+                {
+                    return;
+                }
+
+                await UniTask.Delay(20, cancellationToken: cancellationToken);
+            }
+
+            throw new TimeoutException("EmojiProjectile did not attach through the production collision path before timeout.");
+        }
+
         private static void SetBodyPose(GameObject target, Vector3 position, Quaternion rotation, bool freeze)
         {
             Rigidbody body = target.GetComponent<Rigidbody>();
@@ -515,37 +1116,6 @@ namespace GW_Devpirot.Automation.Multiplayer
             }
         }
 
-        private static void ApplyAttachedEmojiPose(
-            EmojiProjectile projectile,
-            Vector3 position,
-            Quaternion rotation)
-        {
-            if (s_isEmojiStuckProperty == null || s_setEmojiStuckStateMethod == null)
-            {
-                throw new MissingMemberException("EmojiProjectile attachment state members were not found.");
-            }
-
-            projectile.transform.SetParent(null, true);
-            projectile.transform.SetPositionAndRotation(position, rotation);
-            projectile.StuckNormal = Vector3.forward;
-            projectile.TargetLocalPos = position;
-            projectile.TargetLocalRot = rotation;
-            projectile.IsTargetLocalSnapped = true;
-            s_isEmojiStuckProperty.SetValue(projectile, (NetworkBool)true);
-            s_setEmojiStuckStateMethod.Invoke(projectile, new object[] { true });
-        }
-
-        private static bool IsEmojiStuck(EmojiProjectile projectile)
-        {
-            if (s_isEmojiStuckProperty == null)
-            {
-                return false;
-            }
-
-            object value = s_isEmojiStuckProperty.GetValue(projectile);
-            return value is NetworkBool networkBool && networkBool;
-        }
-
         private static MultiplayerInteractionObservationDTO CreatePoseExpectation(
             string step,
             string actorRole,
@@ -564,6 +1134,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 IsPresent = true,
                 Position = position,
                 Rotation = rotation,
+                CheckPose = true,
                 State = state,
                 Error = string.Empty
             };

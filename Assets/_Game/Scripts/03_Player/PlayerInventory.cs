@@ -20,6 +20,7 @@ namespace GW_Devpirot.Player
         #region 에디터 설정
         [Header("인벤토리 설정")]
         [SerializeField] private int m_inventorySize = 6;
+        [SerializeField, Min(1)] private int m_maxBagCapacity = 1000;
 
 
         
@@ -32,17 +33,17 @@ namespace GW_Devpirot.Player
         public NetworkArray<InventoryItem> Items => default;
 
         /// <summary>
-        /// [설명]: 스테이지 종료 시 자동 판매되는 가방 아이템 배열입니다.
+        /// [설명]: 즉시 현금화되어 다시 꺼낼 수 없는 가방 아이템 배열입니다.
         /// </summary>
         [Networked, Capacity(20)]
         [OnChangedRender(nameof(OnBagItemsChanged))]
         public NetworkArray<InventoryItem> BagItems => default;
 
         /// <summary>
-        /// [설명]: 가방에 보관된 아이템의 총 운반 무게입니다.
+        /// [설명]: 가방에 보관된 아이템이 차지하는 현재 총 용량입니다.
         /// </summary>
         [Networked, OnChangedRender(nameof(OnBagStateChanged))]
-        public float BagWeight { get; set; }
+        public int UsedBagCapacity { get; set; }
 
         /// <summary>
         /// [설명]: 현재 플레이어의 정수형 소지금입니다.
@@ -94,7 +95,7 @@ namespace GW_Devpirot.Player
         public event System.Action<int> OnSelectionChangedEvent;
 
         /// <summary>
-        /// [설명]: 가방 내용이나 총 무게가 변경되었을 때 호출됩니다.
+        /// [설명]: 가방 내용이나 사용 용량이 변경되었을 때 호출됩니다.
         /// </summary>
         public event System.Action BagChangedEvent;
 
@@ -109,12 +110,20 @@ namespace GW_Devpirot.Player
         public int HandSlotCount => Mathf.Min(m_inventorySize, 6);
 
         /// <summary>
-        /// [설명]: 가방 무게에 따라 적용되는 이동속도 배율입니다.
+        /// [설명]: 가방 사용 용량 비율에 따라 적용되는 이동속도 배율입니다.
         /// </summary>
-        public float CarrySpeedMultiplier => CarryWeightPolicy != null ? CarryWeightPolicy.CalculateSpeedMultiplier(BagWeight) : 1.0f;
+        public int MaxBagCapacity => Mathf.Max(1, m_maxBagCapacity);
+
+        public float BagUsageRatio => BagCapacityPolicy != null
+            ? BagCapacityPolicy.CalculateUsageRatio(UsedBagCapacity, MaxBagCapacity)
+            : 0.0f;
+
+        public float BagSpeedMultiplier => BagCapacityPolicy != null
+            ? BagCapacityPolicy.CalculateSpeedMultiplier(UsedBagCapacity, MaxBagCapacity)
+            : 1.0f;
 
         [Inject]
-        public ICarryWeightPolicy CarryWeightPolicy { get; set; }
+        public IBagCapacityPolicy BagCapacityPolicy { get; set; }
 
         [Inject]
         public SessionContextService SessionContext { get; set; }
@@ -217,11 +226,11 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 가방 무게 변경을 HUD에 통지합니다.
+        /// [기능]: 가방 사용 용량 변경을 HUD에 통지합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 운반 무게 변화 이벤트를 추가했습니다.
+        /// [수정 내용]: 가방 사용 용량 변화 이벤트를 추가했습니다.
         /// </summary>
         public void OnBagStateChanged()
         {
@@ -407,9 +416,9 @@ namespace GW_Devpirot.Player
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 가방 적재와 무게 누적을 구현했습니다.
+        /// [수정 내용]: 가방 적재, 사용 용량 누적, 즉시 현금 지급을 구현했습니다.
         /// </summary>
-        public bool Internal_StoreInBag(int itemId, int amount)
+        public bool Internal_TryStoreInBag(int itemId, int amount)
         {
             if (!HasStateAuthority || itemId <= 0 || amount <= 0 || NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
             {
@@ -422,69 +431,90 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
+            int capacityCost = itemData.BagCapacityCost;
+            int sellPrice = itemData.SellPrice;
+            if (capacityCost < 1 || sellPrice < 0)
+            {
+                return false;
+            }
+
+            long capacityDelta = (long)capacityCost * amount;
+            long walletDelta = (long)sellPrice * amount;
+            long finalCapacity = (long)UsedBagCapacity + capacityDelta;
+            long finalWallet = (long)Wallet + walletDelta;
+            if (capacityDelta > int.MaxValue || walletDelta > int.MaxValue ||
+                finalCapacity < 0L || finalCapacity > int.MaxValue || finalCapacity > MaxBagCapacity ||
+                finalWallet < int.MinValue || finalWallet > int.MaxValue)
+            {
+                return false;
+            }
+
+            int targetIndex = -1;
+            InventoryItem targetItem = InventoryItem.Empty;
             for (int i = 0; i < BagItems.Length; i++)
             {
                 InventoryItem bagItem = BagItems[i];
                 if (bagItem.ItemID == itemId)
                 {
-                    bagItem.Amount += amount;
-                    BagItems.Set(i, bagItem);
-                    BagWeight += itemData.CarryWeight * amount;
-                    return true;
+                    long finalAmount = (long)bagItem.Amount + amount;
+                    if (finalAmount < 1L || finalAmount > int.MaxValue)
+                    {
+                        return false;
+                    }
+
+                    targetIndex = i;
+                    targetItem = bagItem;
+                    targetItem.Amount = (int)finalAmount;
+                    break;
                 }
             }
 
-            for (int i = 0; i < BagItems.Length; i++)
+            if (targetIndex < 0)
             {
-                if (BagItems[i].IsEmpty)
+                for (int i = 0; i < BagItems.Length; i++)
                 {
-                    BagItems.Set(i, new InventoryItem { ItemID = itemId, Amount = amount });
-                    BagWeight += itemData.CarryWeight * amount;
-                    return true;
+                    if (BagItems[i].IsEmpty)
+                    {
+                        targetIndex = i;
+                        targetItem = new InventoryItem { ItemID = itemId, Amount = amount };
+                        break;
+                    }
                 }
             }
 
-            Debug.LogWarning($"[PlayerInventory] 가방이 가득 차 아이템을 보관하지 못했습니다: ItemID={itemId}");
-            return false;
+            if (targetIndex < 0)
+            {
+                return false;
+            }
+
+            BagItems.Set(targetIndex, targetItem);
+            UsedBagCapacity = (int)finalCapacity;
+            Wallet = (int)finalWallet;
+            return true;
         }
 
         /// <summary>
-        /// [기능]: 가방 아이템을 모두 판매하고 획득 금액을 소지금에 반영합니다.
+        /// [기능]: 스테이지 종료 시 가방 아이템과 사용 용량을 초기화하고 기존 소지금은 유지합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 스테이지 종료 자동 정산을 구현했습니다.
+        /// [수정 내용]: 이미 즉시 현금화된 가방 내용의 스테이지 종료 초기화를 구현했습니다.
         /// </summary>
-        public int SettleBag()
+        public void ClearBagForStageEnd()
         {
-            if (!HasStateAuthority || NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
+            if (!HasStateAuthority)
             {
-                return 0;
+                return;
             }
 
-            int settlement = 0;
             for (int i = 0; i < BagItems.Length; i++)
             {
-                InventoryItem bagItem = BagItems[i];
-                if (bagItem.IsEmpty)
-                {
-                    continue;
-                }
-
-                ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(bagItem.ItemID);
-                if (itemData != null)
-                {
-                    settlement += itemData.SellPrice * bagItem.Amount;
-                }
-
                 BagItems.Set(i, InventoryItem.Empty);
             }
 
-            Wallet += settlement;
-            BagWeight = 0.0f;
-            Debug.Log($"[PlayerInventory] 가방 정산 완료: 획득 금액=${settlement}, 현재 소지금=${Wallet}");
-            return settlement;
+            UsedBagCapacity = 0;
         }
+
         #endregion
 
         #region 공개 메서드

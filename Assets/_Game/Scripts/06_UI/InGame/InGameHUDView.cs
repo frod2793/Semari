@@ -14,6 +14,8 @@ namespace GW_Devpirot.UI
     /// </summary>
     public sealed class InGameHUDView : MonoBehaviour
     {
+        private const string k_BagCapacityIndicatorResourcePath = "UI/BagCapacityIndicator";
+
         #region UI 참조 (Inspector)
         [SerializeField] private TMP_Text m_clueText;
         [SerializeField] private TMP_Text m_walletText;
@@ -28,7 +30,9 @@ namespace GW_Devpirot.UI
         [SerializeField] private RectTransform[] m_playerMarkers;
         [SerializeField] private RectTransform m_emojiMapMarker;
         [SerializeField] private TMP_Text m_emojiMapMarkerText;
-        [SerializeField] private TMP_Text m_bagWeightText;
+        [FormerlySerializedAs("m_bagWeightText")]
+        [SerializeField] private TMP_Text m_legacyBagWeightText;
+        [SerializeField] private BagCapacityIndicatorView m_bagCapacityIndicator;
         #endregion
 
         #region 내부 필드 (Private Fields)
@@ -36,6 +40,7 @@ namespace GW_Devpirot.UI
         private Sequence m_clockWarningSequence;
         private Tween m_emojiTween;
         private Color m_clockDefaultColor;
+        private bool m_areEventsBound;
         #endregion
 
         #region 초기화 (Initialization)
@@ -49,6 +54,7 @@ namespace GW_Devpirot.UI
         [Inject]
         public void Construct(InGameHUDViewModel viewModel)
         {
+            UnbindEvents();
             m_viewModel = viewModel;
             if (m_clockBackground != null)
             {
@@ -59,6 +65,8 @@ namespace GW_Devpirot.UI
             {
                 m_legacyEmojiFeedText.gameObject.SetActive(false);
             }
+
+            PrepareBagCapacityIndicator();
 
             BindEvents();
         }
@@ -95,7 +103,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void BindEvents()
         {
-            if (m_viewModel == null)
+            if (m_viewModel == null || m_areEventsBound)
             {
                 return;
             }
@@ -107,6 +115,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapChanged += HandleEmojiMapChanged;
             m_viewModel.OnMinimapChanged += HandleMinimapChanged;
+            m_areEventsBound = true;
         }
 
         /// <summary>
@@ -118,7 +127,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UnbindEvents()
         {
-            if (m_viewModel == null)
+            if (m_viewModel == null || !m_areEventsBound)
             {
                 return;
             }
@@ -130,6 +139,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapChanged -= HandleEmojiMapChanged;
             m_viewModel.OnMinimapChanged -= HandleMinimapChanged;
+            m_areEventsBound = false;
         }
         #endregion
 
@@ -171,12 +181,39 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 가방 적재 상태 표시를 추가했습니다.
         /// </summary>
-        private void HandleBagChanged(string weight)
+        private void HandleBagChanged(GW_Devpirot.Systems.BagCapacityHudState state)
         {
-            if (m_bagWeightText != null)
+            if (m_bagCapacityIndicator != null)
             {
-                m_bagWeightText.text = weight;
+                m_bagCapacityIndicator.Apply(state);
             }
+        }
+
+        private void PrepareBagCapacityIndicator()
+        {
+            Transform indicatorParent = transform;
+            if (m_legacyBagWeightText != null)
+            {
+                m_legacyBagWeightText.text = string.Empty;
+                indicatorParent = m_legacyBagWeightText.rectTransform.parent;
+                m_legacyBagWeightText.gameObject.SetActive(false);
+            }
+
+            if (m_bagCapacityIndicator != null)
+            {
+                m_bagCapacityIndicator.gameObject.SetActive(true);
+                return;
+            }
+
+            BagCapacityIndicatorView prefab = Resources.Load<BagCapacityIndicatorView>(k_BagCapacityIndicatorResourcePath);
+            if (prefab == null)
+            {
+                Debug.LogError($"[InGameHUDView] Bag HUD prefab not found at Resources/{k_BagCapacityIndicatorResourcePath}.");
+                return;
+            }
+
+            m_bagCapacityIndicator = Instantiate(prefab, indicatorParent, false);
+            m_bagCapacityIndicator.name = prefab.name;
         }
 
         /// <summary>

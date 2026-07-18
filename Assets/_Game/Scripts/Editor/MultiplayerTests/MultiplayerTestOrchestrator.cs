@@ -51,11 +51,12 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             StopOwnedProcesses();
             Directory.CreateDirectory(m_buildRoot);
 
-            string buildPath = Path.Combine(m_buildRoot, $"{PlayerSettings.productName}-MultiplayerTest.app");
+            BuildTarget buildTarget = GetCurrentEditorBuildTarget();
+            string buildPath = GetBuildPath(buildTarget);
             BuildReport report = BuildPipeline.BuildPlayer(
                 GetEnabledScenePaths(),
                 buildPath,
-                BuildTarget.StandaloneOSX,
+                buildTarget,
                 BuildOptions.Development);
 
             if (report.summary.result != BuildResult.Succeeded)
@@ -78,8 +79,9 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         [MenuItem("GW_Devpirot/Tests/Multiplayer/Run Existing 2-Player Smoke")]
         public static void RunExistingTwoPlayerSmoke()
         {
-            string buildPath = Path.Combine(m_buildRoot, $"{PlayerSettings.productName}-MultiplayerTest.app");
-            if (!Directory.Exists(buildPath))
+            BuildTarget buildTarget = GetCurrentEditorBuildTarget();
+            string buildPath = GetBuildPath(buildTarget);
+            if (!File.Exists(buildPath) && !Directory.Exists(buildPath))
             {
                 Debug.LogError("[MultiplayerTestOrchestrator] 기존 테스트 빌드가 없습니다. Build And Run을 먼저 실행하십시오.");
                 return;
@@ -273,6 +275,38 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             return paths;
         }
 
+        private static BuildTarget GetCurrentEditorBuildTarget()
+        {
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WindowsEditor:
+                    return BuildTarget.StandaloneWindows64;
+                case RuntimePlatform.OSXEditor:
+                    return BuildTarget.StandaloneOSX;
+                case RuntimePlatform.LinuxEditor:
+                    return BuildTarget.StandaloneLinux64;
+                default:
+                    throw new PlatformNotSupportedException(
+                        $"Multiplayer external test builds are not supported from {Application.platform}.");
+            }
+        }
+
+        private static string GetBuildPath(BuildTarget buildTarget)
+        {
+            string productName = $"{PlayerSettings.productName}-MultiplayerTest";
+            switch (buildTarget)
+            {
+                case BuildTarget.StandaloneWindows64:
+                    return Path.Combine(m_buildRoot, productName + ".exe");
+                case BuildTarget.StandaloneOSX:
+                    return Path.Combine(m_buildRoot, productName + ".app");
+                case BuildTarget.StandaloneLinux64:
+                    return Path.Combine(m_buildRoot, productName);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(buildTarget), buildTarget, null);
+            }
+        }
+
         /// <summary>
         /// [기능]: 생성된 macOS 앱 번들에서 실제 플레이어 실행 파일 경로를 확인합니다.
         /// [작성자]: 윤승종
@@ -282,7 +316,21 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         /// </summary>
         private static string ResolveExecutablePath(string buildPath)
         {
-            string executablePath = Path.Combine(buildPath, "Contents", "MacOS", PlayerSettings.productName);
+            string executablePath;
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WindowsEditor:
+                case RuntimePlatform.LinuxEditor:
+                    executablePath = buildPath;
+                    break;
+                case RuntimePlatform.OSXEditor:
+                    executablePath = Path.Combine(buildPath, "Contents", "MacOS", PlayerSettings.productName);
+                    break;
+                default:
+                    throw new PlatformNotSupportedException(
+                        $"Multiplayer external test execution is not supported from {Application.platform}.");
+            }
+
             if (!File.Exists(executablePath))
             {
                 throw new FileNotFoundException("테스트 플레이어 실행 파일을 찾지 못했습니다.", executablePath);

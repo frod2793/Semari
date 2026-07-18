@@ -12,7 +12,8 @@ namespace GW_Devpirot.Items
     /// IInteractable 인터페이스를 구현하여 전략 패턴의 구체적인 전략 역할을 수행합니다.
     /// [작성자]: 윤승종
     /// </summary>
-    public class ItemPickup : NetworkBehaviour, IInteractable
+    [RequireComponent(typeof(Rigidbody))]
+    public class ItemPickup : NetworkBehaviour, IInteractable, IPickable
     {
         #region 에디터 설정
         [Header("아이템 정보 (Item Info)")]
@@ -33,12 +34,23 @@ namespace GW_Devpirot.Items
         public NetworkManager NetworkManagerInjected { get; set; }
 
         private bool m_isSpawned = false;
+        private Rigidbody m_rigidbody;
+        private Collider[] m_colliders;
         #endregion
 
         #region 유니티 생명주기
         public override void Spawned()
         {
             m_isSpawned = true;
+            m_rigidbody = GetComponentInParent<Rigidbody>();
+            m_colliders = GetComponentsInChildren<Collider>(true);
+
+            if (HasStateAuthority)
+            {
+                IsPicked = false;
+            }
+
+            UpdateColliderState(IsPicked);
             
             // 대기 중인 ID가 있다면 적용
             if (m_pendingItemID != 0)
@@ -64,6 +76,9 @@ namespace GW_Devpirot.Items
         /// [설명]: 네트워크를 통해 동기화되는 현재 아이템의 회수 횟수입니다.
         /// </summary>
         [Networked] public int RecoveryCount { get; set; }
+
+        [Networked, OnChangedRender(nameof(OnIsPickedChanged))]
+        public bool IsPicked { get; set; }
         #endregion
 
         #region 프로퍼티
@@ -100,6 +115,72 @@ namespace GW_Devpirot.Items
         public int Amount => m_amount;
         #endregion
 
+        #region IPickable 구현
+        public bool CanPick => Object != null && Object.IsValid && !IsPicked;
+
+        public void OnPickedUp(Transform parent)
+        {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            IsPicked = true;
+            if (m_rigidbody != null)
+            {
+                if (!m_rigidbody.isKinematic)
+                {
+                    m_rigidbody.linearVelocity = Vector3.zero;
+                    m_rigidbody.angularVelocity = Vector3.zero;
+                }
+
+                m_rigidbody.isKinematic = true;
+                m_rigidbody.useGravity = false;
+            }
+
+            UpdateColliderState(true);
+        }
+
+        public void OnDropped(Vector3 force)
+        {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            IsPicked = false;
+            if (m_rigidbody != null)
+            {
+                m_rigidbody.isKinematic = false;
+                m_rigidbody.useGravity = true;
+                m_rigidbody.AddForce(force, ForceMode.Impulse);
+            }
+
+            UpdateColliderState(false);
+        }
+
+        private void OnIsPickedChanged()
+        {
+            UpdateColliderState(IsPicked);
+        }
+
+        private void UpdateColliderState(bool isPicked)
+        {
+            if (m_colliders == null)
+            {
+                m_colliders = GetComponentsInChildren<Collider>(true);
+            }
+
+            for (int index = 0; index < m_colliders.Length; index++)
+            {
+                if (m_colliders[index] != null)
+                {
+                    m_colliders[index].enabled = !isPicked;
+                }
+            }
+        }
+        #endregion
+
         #region IInteractable 구현
         /// <summary>
         /// [설명]: 인터페이스 규격에 따른 상호작용 실행 메서드입니다.
@@ -123,7 +204,7 @@ namespace GW_Devpirot.Items
         public string GetInteractText()
         {
             string itemName = (ItemData != null) ? ItemData.ItemName : "알 수 없는 아이템";
-            return $"[E] {itemName} 손에 들기  [B] 가방에 넣기";
+            return $"[E] {itemName} 손에 들기";
         }
 
         /// <summary>
@@ -136,7 +217,7 @@ namespace GW_Devpirot.Items
             {
                 Debug.LogWarning($"[ItemPickup] {gameObject.name} 상호작용 불가: NetworkObject 유효하지 않음 (Object={Object}, IsValid={(Object != null ? Object.IsValid : "N/A")})");
             }
-            return isValid;
+            return isValid && !IsPicked;
         }
         #endregion
 
@@ -233,33 +314,6 @@ namespace GW_Devpirot.Items
             }
         }
 
-        /// <summary>
-        /// [기능]: 아이템을 손 슬롯 대신 플레이어 가방에 보관합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 가방 전용 서버 권위 수집 경로를 추가했습니다.
-        /// </summary>
-        public void RPC_StoreInBag(PlayerRef sourcePlayer)
-        {
-            if (!HasStateAuthority)
-            {
-                return;
-            }
-            NetworkObject playerObject = Runner.GetPlayerObject(sourcePlayer);
-            if (playerObject == null)
-            {
-                return;
-            }
-
-            GW_Devpirot.Player.PlayerInventory inventory = playerObject.GetComponentInChildren<GW_Devpirot.Player.PlayerInventory>();
-            ItemData targetData = ItemData;
-            int finalID = targetData != null ? targetData.ID : ItemID;
-            if (inventory != null && inventory.Internal_StoreInBag(finalID, m_amount) && Object != null && Object.IsValid)
-            {
-                Runner.Despawn(Object);
-            }
-        }
         #endregion
     }
 }
