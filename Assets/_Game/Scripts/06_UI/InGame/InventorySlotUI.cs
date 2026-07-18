@@ -155,11 +155,6 @@ namespace GW_Devpirot.UI
                     m_Selectable.sprite = targetSprite;
                 }
 
-                if (targetSprite != null)
-                {
-                    m_Selectable.SetNativeSize();
-                }
-
                 if (m_Selectable.color != Color.white)
                 {
                     m_Selectable.color = Color.white;

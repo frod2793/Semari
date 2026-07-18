@@ -44,8 +44,6 @@ namespace GW_Devpirot.UI
 
 #if UNITY_EDITOR
         private const string k_EditorPreviewSuffix = " (Preview)";
-        private const double k_EditorPreviewCheckInterval = 1d;
-        private static double s_nextEditorPreviewCheckTime;
         private bool m_editorPreviewRefreshScheduled;
         [NonSerialized] private Transform m_editorPreviewParent;
 #endif
@@ -54,33 +52,27 @@ namespace GW_Devpirot.UI
 #if UNITY_EDITOR
         static InventoryUI()
         {
-            UnityEditor.EditorApplication.playModeStateChanged -= OnEditorPlayModeStateChanged;
-            UnityEditor.EditorApplication.playModeStateChanged += OnEditorPlayModeStateChanged;
-            UnityEditor.EditorApplication.update -= EnsureAllEditorPreviews;
-            UnityEditor.EditorApplication.update += EnsureAllEditorPreviews;
-            UnityEditor.EditorApplication.delayCall += RefreshAllEditorPreviews;
+            RegisterEditorCallbacks();
+            ScheduleAllEditorPreviewRefresh();
         }
 
-        private static void EnsureAllEditorPreviews()
+        private static void RegisterEditorCallbacks()
         {
-            if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode
-                || UnityEditor.EditorApplication.timeSinceStartup < s_nextEditorPreviewCheckTime)
-            {
-                return;
-            }
+            UnityEditor.EditorApplication.playModeStateChanged -= OnEditorPlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += OnEditorPlayModeStateChanged;
+            UnityEditor.EditorApplication.hierarchyChanged -= OnEditorHierarchyChanged;
+            UnityEditor.EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;
+        }
 
-            s_nextEditorPreviewCheckTime = UnityEditor.EditorApplication.timeSinceStartup + k_EditorPreviewCheckInterval;
-            InventoryUI[] inventoryUIs = Resources.FindObjectsOfTypeAll<InventoryUI>();
-            foreach (InventoryUI inventoryUI in inventoryUIs)
-            {
-                if (inventoryUI != null
-                    && inventoryUI.gameObject.scene.IsValid()
-                    && inventoryUI.isActiveAndEnabled
-                    && !inventoryUI.HasCompleteEditorPreview())
-                {
-                    inventoryUI.RefreshEditorPreview();
-                }
-            }
+        private static void OnEditorHierarchyChanged()
+        {
+            ScheduleAllEditorPreviewRefresh();
+        }
+
+        private static void ScheduleAllEditorPreviewRefresh()
+        {
+            UnityEditor.EditorApplication.delayCall -= RefreshAllEditorPreviews;
+            UnityEditor.EditorApplication.delayCall += RefreshAllEditorPreviews;
         }
 
         private static void OnEditorPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
@@ -110,7 +102,7 @@ namespace GW_Devpirot.UI
         [UnityEditor.Callbacks.DidReloadScripts]
         private static void ScheduleAllEditorPreviewsAfterScriptReload()
         {
-            RefreshAllEditorPreviews();
+            ScheduleAllEditorPreviewRefresh();
         }
 
         private static void RefreshAllEditorPreviews()
@@ -262,33 +254,6 @@ namespace GW_Devpirot.UI
 
                 child.gameObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
                 ConfigureEditorPreviewSlot(slot, previewIndex);
-                previewIndex++;
-            }
-
-            return previewIndex == k_MaxHudSlots;
-        }
-
-        private bool HasCompleteEditorPreview()
-        {
-            if (m_slotPrefab == null || m_slotParent == null)
-            {
-                return true;
-            }
-
-            int previewIndex = 0;
-            for (int i = 0; i < m_slotParent.childCount; i++)
-            {
-                Transform child = m_slotParent.GetChild(i);
-                if (!IsOwnedEditorPreview(child))
-                {
-                    continue;
-                }
-
-                if (previewIndex >= k_MaxHudSlots || child.name != $"Hotbar Slot {previewIndex + 1}{k_EditorPreviewSuffix}")
-                {
-                    return false;
-                }
-
                 previewIndex++;
             }
 

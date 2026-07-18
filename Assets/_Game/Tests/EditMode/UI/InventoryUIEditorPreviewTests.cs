@@ -1,9 +1,11 @@
+using System.IO;
 using System.Reflection;
 using GW_Devpirot.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace GW_Devpirot.Tests
 {
@@ -27,6 +29,46 @@ namespace GW_Devpirot.Tests
             Object.DestroyImmediate(m_selectedSprite);
             Object.DestroyImmediate(m_defaultTexture);
             Object.DestroyImmediate(m_selectedTexture);
+        }
+
+        [Test]
+        public void InventoryUI_HasNoPeriodicGlobalPreviewPolling()
+        {
+            Assert.That(typeof(InventoryUI).GetMethod("EnsureAllEditorPreviews", BindingFlags.Static | BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(InventoryUI).GetField("s_nextEditorPreviewCheckTime", BindingFlags.Static | BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(InventoryUI).GetField("k_EditorPreviewCheckInterval", BindingFlags.Static | BindingFlags.NonPublic), Is.Null);
+
+            m_inventoryObject = new GameObject("Inventory UI");
+            InventoryUI inventoryUI = m_inventoryObject.AddComponent<InventoryUI>();
+            string source = ReadSource(inventoryUI);
+            Assert.That(source, Does.Not.Contain("EditorApplication.update"));
+        }
+
+        [Test]
+        public void RegisterEditorCallbacks_RegistersSingleHierarchyChangedHandler()
+        {
+            MethodInfo register = typeof(InventoryUI).GetMethod("RegisterEditorCallbacks", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(register, Is.Not.Null, "Editor callback registration must be explicit and defensively repeatable.");
+
+            register.Invoke(null, null);
+            register.Invoke(null, null);
+
+            MethodInfo hierarchyHandler = typeof(InventoryUI).GetMethod("OnEditorHierarchyChanged", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(hierarchyHandler, Is.Not.Null);
+
+            m_inventoryObject = new GameObject("Inventory UI");
+            InventoryUI inventoryUI = m_inventoryObject.AddComponent<InventoryUI>();
+            string source = ReadSource(inventoryUI);
+            Assert.That(CountOccurrences(source, "EditorApplication.hierarchyChanged -= OnEditorHierarchyChanged;"), Is.EqualTo(1));
+            Assert.That(CountOccurrences(source, "EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;"), Is.EqualTo(1));
+            Assert.That(source, Does.Contain("private static void OnEditorHierarchyChanged()"));
+            Assert.That(source, Does.Contain("ScheduleAllEditorPreviewRefresh();"));
+
+            Assert.That(typeof(InventoryUI).GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic), Is.Not.Null);
+            Assert.That(typeof(InventoryUI).GetMethod("OnValidate", BindingFlags.Instance | BindingFlags.NonPublic), Is.Not.Null);
+            MethodInfo scriptReload = typeof(InventoryUI).GetMethod("ScheduleAllEditorPreviewsAfterScriptReload", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(scriptReload, Is.Not.Null);
+            Assert.That(scriptReload.GetCustomAttributes(typeof(UnityEditor.Callbacks.DidReloadScripts), false), Has.Length.EqualTo(1));
         }
 
         [Test]
@@ -64,7 +106,7 @@ namespace GW_Devpirot.Tests
                 Image background = child.GetComponent<Image>();
                 Assert.That(background.preserveAspect, Is.True);
                 Assert.That(background.sprite.name, Is.EqualTo(i == 0 ? "Selected" : "Default"));
-                Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(2f, 2f)));
+                Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(96f, 96f)));
             }
 
             InvokePlayModeStateChange(inventoryUI, PlayModeStateChange.ExitingEditMode);
@@ -84,6 +126,7 @@ namespace GW_Devpirot.Tests
             GameObject prefab = new GameObject("Slot Prefab", typeof(RectTransform), typeof(Image));
             InventorySlotUI slot = prefab.AddComponent<InventorySlotUI>();
             Image background = prefab.GetComponent<Image>();
+            background.rectTransform.sizeDelta = new Vector2(96f, 96f);
 
             SetField(slot, "m_Selectable", background);
             m_defaultSprite = CreateSprite(Color.blue, "Default", out m_defaultTexture);
@@ -108,6 +151,17 @@ namespace GW_Devpirot.Tests
             FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, $"{fieldName} 필드가 필요합니다.");
             field.SetValue(target, value);
+        }
+
+        private static string ReadSource(InventoryUI inventoryUI)
+        {
+            string scriptPath = AssetDatabase.GetAssetPath(MonoScript.FromMonoBehaviour(inventoryUI));
+            return File.ReadAllText(scriptPath);
+        }
+
+        private static int CountOccurrences(string source, string value)
+        {
+            return (source.Length - source.Replace(value, string.Empty).Length) / value.Length;
         }
 
         private static void InvokeRefreshEditorPreview(InventoryUI inventoryUI)
