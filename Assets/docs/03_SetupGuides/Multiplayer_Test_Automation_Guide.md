@@ -92,7 +92,7 @@ flowchart TD
 4. Host 프로세스를 먼저 시작합니다.
 5. Host의 방 생성 시간을 확보하기 위해 2초 후 Client 프로세스를 시작합니다.
 6. `EditorApplication.update`에서 `host.json`과 `client.json` 생성을 감시합니다.
-7. 두 JSON의 `isSuccess`가 모두 `true`일 때만 전체 성공으로 판정합니다.
+7. 두 JSON을 현재 프로토콜 DTO로 읽고 `ProtocolVersion == 1`, `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`일 때만 전체 성공으로 판정합니다.
 8. 70초 이내에 양쪽 결과를 받지 못하면 오케스트레이터 타임아웃으로 실패 처리하고 소유 프로세스를 종료합니다.
 
 ### 4.2. 프로세스 내부 시나리오
@@ -218,7 +218,7 @@ Console 로그만 보지 말고 해당 결과 폴더의 `host.json`과 `client.j
 
 ### 6.2. 인자 검증 실패
 
-`-multiplayerTest`가 없는 실행은 일반 게임 실행으로 간주하여 아무 작업도 하지 않습니다. 플래그는 있지만 역할이나 세션이 잘못된 경우에는 `isSuccess: false`, `lastStep: "명령행 인자 검증"`인 결과를 기록하고 실패 코드로 종료합니다.
+`-multiplayerTest`가 없는 실행은 일반 게임 실행으로 간주하여 아무 작업도 하지 않습니다. 플래그는 있지만 역할이나 세션이 잘못된 경우에는 `IsSuccess: false`, `LastStep: "명령행 인자 검증"`인 결과를 기록하고 실패 코드로 종료합니다.
 
 > 현재 에디터 메뉴 오케스트레이터는 인원수를 2명으로 고정하고 Host 1개와 Client 1개만 실행합니다. `-expectedPlayers`를 3 이상 지정하려면 그 수만큼 Client를 실행하는 별도 오케스트레이션 확장이 먼저 필요합니다.
 
@@ -235,26 +235,44 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 ├── host.log
 ├── client.log
 ├── host.ready
-└── client.ready
+├── client.ready
+├── interaction-00-command.json ... interaction-09-command.json
+├── interaction-00-host-observation.json ... interaction-09-host-observation.json
+├── interaction-00-client-observation.json ... interaction-09-client-observation.json
+└── interaction-00-verdict.json ... interaction-09-verdict.json
 ```
 
 - `host.json`, `client.json`: 자동 판정 및 회귀 기록용 구조화 결과
 - `host.log`, `client.log`: 실패 원인과 Unity/Fusion 로그 확인용
 - `host.ready`, `client.ready`: 양쪽 프로세스의 검증 완료 장벽
+- `interaction-XX-command.json`: Host가 게시하는 단계별 명령/기대 관측값
+- `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`: 각 프로세스의 단계별 실제 관측값
+- `interaction-XX-verdict.json`: Host가 게시하는 단계별 최종 판정
+
+모든 JSON 아티팩트에는 `ProtocolVersion = 1`이 반드시 있어야 합니다. 읽는 쪽은 버전 필드가 없거나 값이 `1`이 아니면 파일을 거부하며, 이전 필드 이름이나 버전을 위한 폴백은 제공하지 않습니다.
+
+JSON은 같은 폴더의 `<최종 파일명>.tmp-<고유 ID>`에 UTF-8(BOM 없음)로 먼저 기록한 뒤 원자적으로 게시됩니다. 새 파일은 이동으로 게시하고 기존 완료 파일은 `File.Replace`로 교체합니다. 교체가 실패하거나 플랫폼에서 지원되지 않으면 기존 완료 파일을 그대로 보존하고 예외를 전달하며, 임시 파일은 정리합니다. 삭제 후 이동이나 백업 파일 폴백은 사용하지 않습니다.
 
 ### 7.2. JSON 예시
 
 ```json
 {
-  "isSuccess": true,
-  "role": "Host",
-  "sessionName": "GW_AUTO_20260715_010037_816",
-  "lastStep": "완료",
-  "error": "",
-  "playerCount": 2,
-  "spawnedPlayerCount": 2,
-  "sceneIndex": 1,
-  "elapsedSeconds": 5.158
+  "ProtocolVersion": 1,
+  "IsSuccess": true,
+  "Role": "Host",
+  "SessionName": "GW_AUTO_20260715_010037_816",
+  "LastStep": "완료",
+  "Error": "",
+  "PlayerCount": 2,
+  "SpawnedPlayerCount": 2,
+  "SceneIndex": 1,
+  "InteractionChecksPassed": 10,
+  "InteractionChecksTotal": 10,
+  "InteractionFailureStep": "",
+  "InteractionFailureObject": "",
+  "PositionError": 0.0,
+  "RotationError": 0.0,
+  "ElapsedSeconds": 5.158
 }
 ```
 
@@ -262,31 +280,40 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 | 필드 | 의미 |
 |---|---|
-| `isSuccess` | 해당 프로세스가 모든 상태 장벽을 통과했는지 여부 |
-| `role` | `Host`, `Client` 또는 인자 실패 시 `Unknown` |
-| `sessionName` | 실행에 사용된 Fusion 세션 이름 |
-| `lastStep` | 완료 또는 실패 직전까지 수행한 단계 |
-| `error` | 실패 예외 메시지. 성공 시 빈 문자열 |
-| `playerCount` | 세션 종료 전에 관측한 `NetworkPlayerInfo` 수 |
-| `spawnedPlayerCount` | 세션 종료 전에 관측한 플레이어 캐릭터 수 |
-| `sceneIndex` | 실제 로드가 확인된 GameScene 빌드 인덱스 |
-| `elapsedSeconds` | 해당 프로세스의 시나리오 수행 시간 |
+| `ProtocolVersion` | 필수 자동화 JSON 프로토콜 버전. 현재 지원 값은 `1`뿐입니다. |
+| `IsSuccess` | 해당 프로세스가 모든 상태 장벽을 통과했는지 여부 |
+| `Role` | `Host`, `Client` 또는 인자 실패 시 `Unknown` |
+| `SessionName` | 실행에 사용된 Fusion 세션 이름 |
+| `LastStep` | 완료 또는 실패 직전까지 수행한 단계 |
+| `Error` | 실패 예외 메시지. 성공 시 빈 문자열 |
+| `PlayerCount` | 세션 종료 전에 관측한 `NetworkPlayerInfo` 수 |
+| `SpawnedPlayerCount` | 세션 종료 전에 관측한 플레이어 캐릭터 수 |
+| `SceneIndex` | 실제 로드가 확인된 GameScene 빌드 인덱스 |
+| `InteractionChecksPassed` | 통과한 인게임 상호작용 판정 수 |
+| `InteractionChecksTotal` | 실행한 인게임 상호작용 판정 수 |
+| `InteractionFailureStep` | 실패한 상호작용 단계 이름 |
+| `InteractionFailureObject` | 실패 오브젝트 종류와 Fusion Network ID |
+| `PositionError` | 마지막 실패의 위치 오차(m) |
+| `RotationError` | 마지막 실패의 회전 오차(도) |
+| `ElapsedSeconds` | 해당 프로세스의 시나리오 수행 시간 |
 
 ### 7.4. 최종 합격 기준
 
 다음 조건을 모두 만족해야 통과입니다.
 
-1. `host.json`이 존재하고 `isSuccess`가 `true`여야 합니다.
-2. `client.json`이 존재하고 `isSuccess`가 `true`여야 합니다.
-3. 두 프로세스가 오케스트레이터 제한 시간 70초 안에 결과를 생성해야 합니다.
+1. `host.json`이 존재하고 현재 DTO로 읽혔으며 `ProtocolVersion == 1`, `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`이어야 합니다.
+2. `client.json`도 같은 네 가지 조건을 모두 만족해야 합니다.
+3. `interaction-00`부터 `interaction-09`까지 모든 command, Host/Client observation, verdict JSON이 현재 DTO로 읽혀야 합니다.
+4. 실행 폴더에 `.tmp-*` 파일이 남아 있지 않아야 합니다.
+5. 두 프로세스가 오케스트레이터 제한 시간 70초 안에 결과를 생성해야 합니다.
 
 운영 검수 시에는 추가로 양쪽 결과의 다음 값을 확인하는 것을 권장합니다.
 
-- `playerCount == 2`
-- `spawnedPlayerCount == 2`
-- `sceneIndex == NetworkManager.GameSceneIndex`
-- `lastStep == "완료"`
-- `error`가 빈 문자열
+- `PlayerCount == 2`
+- `SpawnedPlayerCount == 2`
+- `SceneIndex == NetworkManager.GameSceneIndex`
+- `LastStep == "완료"`
+- `Error`가 빈 문자열
 
 ---
 
@@ -296,7 +323,7 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 1. Unity Console에서 오케스트레이터의 최종 로그를 확인합니다.
 2. 가장 최근 `Temp/MultiplayerTests/Runs/<실행 ID>/`를 엽니다.
-3. `host.json`과 `client.json`의 `lastStep`, `error`를 비교합니다.
+3. `host.json`과 `client.json`의 `LastStep`, `Error`를 비교합니다.
 4. 실패한 역할의 `.log`에서 `[MultiplayerTestAgent]`, Fusion 오류, 예외를 검색합니다.
 5. 결과 JSON 자체가 없다면 프로세스 시작, 크래시, 빌드 또는 오케스트레이터 타임아웃을 우선 조사합니다.
 
@@ -405,34 +432,41 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 최초 구현 검증에서 실제 Host/Client 두 프로세스가 동일 Fusion 세션에 접속하고, 양쪽 모두 다음 결과를 기록하는 것을 확인했습니다.
 
-- `isSuccess: true`
-- `playerCount: 2`
-- `spawnedPlayerCount: 2`
-- `sceneIndex: 1`
-- `lastStep: "완료"`
+- `ProtocolVersion: 1`
+- `IsSuccess: true`
+- `PlayerCount: 2`
+- `SpawnedPlayerCount: 2`
+- `SceneIndex: 1`
+- `LastStep: "완료"`
+- `InteractionChecksPassed: 10`
+- `InteractionChecksTotal: 10`
 
 이 기준선보다 참가자 수, 스폰 수 또는 씬 인덱스가 낮아진 경우 멀티플레이 핵심 진입 경로의 회귀로 판단해야 합니다. 단, Build Settings의 GameScene 인덱스를 의도적으로 변경했다면 문서와 기대값을 함께 갱신해야 합니다.
 
 ## 13. 인게임 상호작용 동기화 검증
 
-외부 Host/Client 테스트는 GameScene 진입 후 다음 8개 단계를 추가로 검증합니다.
+외부 Host/Client 테스트는 GameScene 진입 후 다음 10개 타입 지정 단계를 아래 이름과 순서 그대로 검증합니다.
 
-1. Host 물건 잡기 및 드롭 위치·회전·상태
-2. Client 역할 물건 잡기 및 드롭 위치·회전·상태
-3. Host 대상 아이템 수집, 월드 제거 및 인벤토리 반영
-4. Client 대상 아이템 수집, 월드 제거 및 인벤토리 반영
-5. Host 소유 이모지 부착 위치·회전·상태
-6. Client 소유 이모지 부착 위치·회전·상태
+1. `bag-host-unheld-store-rejected`
+2. `bag-host-picked-with-e`
+3. `bag-host-stored-with-b`
+4. `bag-client-warning-hud-and-speed`
+5. `bag-client-picked-with-e`
+6. `bag-client-over-capacity-held`
+7. `emoji-host-attached`
+8. `emoji-client-attached`
+9. `stage-end-host-bag-cleared-wallet-preserved`
+10. `stage-end-client-bag-cleared-wallet-preserved`
 
-물건 잡기/드롭은 각각 별도 단계이므로 총 판정 수는 8개입니다. 위치 오차는 `0.10m` 이하, 회전 오차는 `2도` 이하, 각 상태 전파는 `2초` 이내여야 합니다.
+단계의 actor와 action은 `MultiplayerInteractionScenario.Phases`의 타입 지정 설명자를 따릅니다. 순서, 이름, 수량이 달라지면 실행을 거부합니다. 위치 오차는 `0.10m` 이하, 회전 오차는 `2도` 이하, 각 상태 전파는 `2초` 이내여야 합니다.
 
 최종 결과 JSON에는 다음 진단 필드가 포함됩니다.
 
-- `interactionChecksPassed`: 통과한 상호작용 판정 수
-- `interactionChecksTotal`: 실행한 상호작용 판정 수
-- `interactionFailureStep`: 실패 단계 이름
-- `interactionFailureObject`: 실패 오브젝트 종류와 Fusion Network ID
-- `positionError`: 마지막 실패의 위치 오차(m)
-- `rotationError`: 마지막 실패의 회전 오차(도)
+- `InteractionChecksPassed`: 통과한 상호작용 판정 수
+- `InteractionChecksTotal`: 실행한 상호작용 판정 수
+- `InteractionFailureStep`: 실패 단계 이름
+- `InteractionFailureObject`: 실패 오브젝트 종류와 Fusion Network ID
+- `PositionError`: 마지막 실패의 위치 오차(m)
+- `RotationError`: 마지막 실패의 회전 오차(도)
 
-정상 완료 기준은 Host와 Client 모두 `interactionChecksPassed == 8`, `interactionChecksTotal == 8`이며 실패 단계와 오차 값이 비어 있거나 0이어야 합니다. 실행 폴더의 `interaction-XX-command.json`, `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`, `interaction-XX-verdict.json`은 단계별 원인 분석 증거로 사용합니다.
+정상 완료 기준은 Host와 Client 모두 현재 프로토콜로 파싱되고 `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`이며 실패 단계와 오차 값이 비어 있거나 0이어야 합니다. 원시 문자열 포함 여부로 성공을 판정하지 않습니다. 실행 폴더의 `interaction-XX-command.json`, `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`, `interaction-XX-verdict.json`은 단계별 원인 분석 증거로 사용합니다.
