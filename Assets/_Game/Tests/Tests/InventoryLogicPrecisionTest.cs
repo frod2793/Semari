@@ -28,6 +28,7 @@ namespace GW_Devpirot.Tests
     public class InventoryLogicPrecisionTest
     {
         private const float k_NetworkConditionTimeoutSeconds = 10.0f;
+        private const float k_PhysicsConditionTimeoutSeconds = 2.0f;
 
         private NetworkRunner m_runner;
         private PlayerInventory m_inventory;
@@ -601,7 +602,7 @@ namespace GW_Devpirot.Tests
             }
 
             InvokeInteractionHandler(interaction, "HandleThrow", default);
-            await UniTask.DelayFrame(1);
+            await WaitForThrownPhysicsAsync(pickupBody);
 
             Assert.IsFalse(((IPickable)pickup).IsPicked);
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
@@ -1533,6 +1534,27 @@ namespace GW_Devpirot.Tests
                 + $"ActualCapacity={(inventory != null ? inventory.UsedBagCapacity : -1)}, "
                 + $"Wallet={(inventory != null ? inventory.Wallet : -1)}, "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        private static async UniTask WaitForThrownPhysicsAsync(Rigidbody body)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_PhysicsConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (body != null && body.linearVelocity.sqrMagnitude > 0.0f)
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                $"Thrown ItemPickup did not receive velocity after a bounded physics wait. "
+                + $"BodyPresent={body != null}, IsKinematic={(body != null && body.isKinematic)}, "
+                + $"UseGravity={(body != null && body.useGravity)}, "
+                + $"VelocitySquared={(body != null ? body.linearVelocity.sqrMagnitude : -1.0f)}, "
+                + $"TimeoutSeconds={k_PhysicsConditionTimeoutSeconds:0.0}.");
         }
     }
 }
