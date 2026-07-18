@@ -25,9 +25,9 @@ namespace GW_Devpirot.Automation.Multiplayer
         public float RotationError;
         public float ElapsedSeconds;
 
-        public bool IsSuccessful =>
+        public bool IsSuccessfulInteractionRun =>
             IsSuccess
-            && InteractionChecksTotal > 0
+            && InteractionChecksTotal == MultiplayerInteractionScenario.Phases.Count
             && InteractionChecksPassed == InteractionChecksTotal;
 
         public void Write(string path)

@@ -376,7 +376,33 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void Result_IsSuccessful_RequiresSuccessAndCompletePositiveInteractionChecks()
+        public void Result_IsSuccessfulInteractionRun_RejectsLegacyEightOfEightRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 8,
+                InteractionChecksTotal = 8
+            };
+
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_RejectsIncompleteNineOfTenRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 9,
+                InteractionChecksTotal = 10
+            };
+
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_AcceptsCurrentTenOfTenRun()
         {
             var result = new MultiplayerTestResultDTO
             {
@@ -385,18 +411,20 @@ namespace GW_Devpirot.Tests
                 InteractionChecksTotal = 10
             };
 
-            Assert.IsTrue(result.IsSuccessful);
+            Assert.IsTrue(result.IsSuccessfulInteractionRun);
+        }
 
-            result.IsSuccess = false;
-            Assert.IsFalse(result.IsSuccessful);
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_RejectsFailedTenOfTenRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = false,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10
+            };
 
-            result.IsSuccess = true;
-            result.InteractionChecksPassed = 9;
-            Assert.IsFalse(result.IsSuccessful);
-
-            result.InteractionChecksPassed = 0;
-            result.InteractionChecksTotal = 0;
-            Assert.IsFalse(result.IsSuccessful);
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
         }
 
         #endregion

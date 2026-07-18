@@ -4,7 +4,7 @@
 
 본 문서는 GW_Devpirot 프로젝트에 구축된 **2인 멀티프로세스 멀티플레이 스모크 테스트 자동화**의 구성, 실행 절차, 내부 동작, 성공 판정, 결과 분석 및 확장 방법을 기록합니다.
 
-이 자동화의 목적은 단일 Unity 프로세스나 Mock 환경이 아니라, 실제 macOS Development Build 두 개를 Host와 Client로 실행하여 다음 핵심 연결 경로를 반복 검증하는 것입니다.
+이 자동화의 목적은 단일 Unity 프로세스나 Mock 환경이 아니라, 현재 Unity Editor 운영체제에 맞는 Windows, macOS 또는 Linux Standalone Development Build 두 개를 Host와 Client로 실행하여 다음 핵심 연결 경로를 반복 검증하는 것입니다.
 
 1. Host 세션 생성
 2. Client 세션 참가
@@ -58,7 +58,7 @@ builder.RegisterEntryPoint<Automation.Multiplayer.MultiplayerTestAgent>();
 ```mermaid
 flowchart TD
     Editor["Unity Editor 메뉴"] --> Orchestrator["MultiplayerTestOrchestrator"]
-    Orchestrator --> Build["macOS Development Build"]
+    Orchestrator --> Build["현재 Editor 플랫폼의 Standalone Development Build"]
     Orchestrator --> Host["Host 프로세스"]
     Orchestrator -->|2초 후 실행| Client["Client 프로세스"]
     Host --> Session["고유 Fusion 세션"]
@@ -87,7 +87,7 @@ flowchart TD
 ### 4.1. 오케스트레이터 흐름
 
 1. 실행 중인 오케스트레이터 소유 프로세스를 정리합니다.
-2. Build And Run 선택 시 `EditorBuildSettings`에서 활성화된 씬으로 macOS Development Build를 생성합니다.
+2. Build And Run 선택 시 `EditorBuildSettings`에서 활성화된 씬으로 현재 Editor 플랫폼에 대응하는 Windows, macOS 또는 Linux Standalone Development Build를 생성합니다.
 3. 실행 ID, Fusion 세션 이름, 결과 폴더를 생성합니다.
 4. Host 프로세스를 먼저 시작합니다.
 5. Host의 방 생성 시간을 확보하기 위해 2초 후 Client 프로세스를 시작합니다.
@@ -147,7 +147,7 @@ return scene.IsValid() && scene.isLoaded;
 
 실행 전에 다음 항목을 확인합니다.
 
-1. Unity Editor가 macOS Standalone 빌드를 생성할 수 있어야 합니다.
+1. Unity Editor에 현재 운영체제용 Standalone 빌드 지원 모듈이 설치되어 있어야 합니다. Windows Editor는 `StandaloneWindows64`, macOS Editor는 `StandaloneOSX`, Linux Editor는 `StandaloneLinux64`를 사용합니다.
 2. `EditorBuildSettings`에 Title/Lobby 씬과 GameScene이 올바른 순서로 등록되고 활성화되어 있어야 합니다.
 3. `RootLifetimeScope`의 `NetworkManager` 참조가 정상이어야 합니다.
 4. Photon Fusion 접속에 필요한 네트워크 환경과 프로젝트 설정이 유효해야 합니다.
@@ -384,15 +384,17 @@ JSON은 같은 폴더의 `<최종 파일명>.tmp-<고유 ID>`에 UTF-8(BOM 없�
 4. 모든 결과 파일을 순회하여 최종 성공을 집계합니다.
 5. 프로세스 수에 맞춰 오케스트레이터 제한 시간을 재조정합니다.
 
-### 10.3. 플랫폼 확장
+### 10.3. 플랫폼 지원
 
-현재 빌드 및 실행 경로는 `BuildTarget.StandaloneOSX`와 `.app/Contents/MacOS/` 구조를 전제로 합니다. Windows 또는 Linux CI로 이전할 경우 다음 항목을 추상화해야 합니다.
+`MultiplayerTestOrchestrator`는 Unity Editor가 실행 중인 운영체제에서 빌드 대상과 실행 파일 경로를 자동 선택합니다.
 
-- BuildTarget
-- 실행 파일 경로 계산
-- 프로세스 종료 방식
-- 그래픽/헤드리스 실행 옵션
-- 결과 아티팩트 수집 경로
+| Editor 플랫폼 | BuildTarget | 빌드 경로 | 실제 실행 경로 |
+|---|---|---|---|
+| Windows | `BuildTarget.StandaloneWindows64` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest.exe` | 빌드 경로와 동일 |
+| macOS | `BuildTarget.StandaloneOSX` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest.app` | `<앱 경로>/Contents/MacOS/<ProductName>` |
+| Linux | `BuildTarget.StandaloneLinux64` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest` | 빌드 경로와 동일 |
+
+지원되지 않는 Editor 플랫폼에서는 빌드 또는 실행 전에 `PlatformNotSupportedException`이 발생합니다. CI에서는 해당 운영체제의 Unity Standalone 빌드 지원 모듈, 실행 권한, `-batchmode -nographics` 실행 환경, 그리고 `Temp/MultiplayerTests/Runs/` 결과 수집을 준비해야 합니다.
 
 ### 10.4. 권장 후속 시나리오
 

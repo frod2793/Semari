@@ -231,8 +231,8 @@ namespace GW_Devpirot.Editor.MultiplayerTests
                 clientResultPath,
                 out MultiplayerTestResultDTO clientResult,
                 out string clientError);
-            bool isHostSuccess = hostWasRead && hostResult.IsSuccessful;
-            bool isClientSuccess = clientWasRead && clientResult.IsSuccessful;
+            bool isHostSuccess = hostWasRead && hostResult.IsSuccessfulInteractionRun;
+            bool isClientSuccess = clientWasRead && clientResult.IsSuccessfulInteractionRun;
 
             StopMonitoring();
             if (isHostSuccess && isClientSuccess)
