@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using GW_Devpirot.Automation.Multiplayer;
 using NUnit.Framework;
 using UnityEngine;
@@ -159,7 +161,6 @@ namespace GW_Devpirot.Tests
                 "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
             string source = File.ReadAllText(sourcePath);
 
-            StringAssert.Contains("private const int k_ExpectedChecks = 10;", source);
             StringAssert.Contains("GetHoldPoint(", source);
             StringAssert.Contains("CheckActorHoldPoint", source);
             StringAssert.Contains("CreateEmojiCollisionTarget(", source);
@@ -167,8 +168,94 @@ namespace GW_Devpirot.Tests
             StringAssert.DoesNotContain("ApplyAttachedEmojiPose", source);
             StringAssert.DoesNotContain("s_isEmojiStuckProperty", source);
             StringAssert.DoesNotContain("s_setEmojiStuckStateMethod", source);
-            StringAssert.DoesNotContain("prop-host-held", source);
-            StringAssert.DoesNotContain("bag-host-duplicate-b-rejected", source);
+        }
+
+        [Test]
+        public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            Assert.AreEqual(10, phases.Count);
+            Assert.AreEqual(10, phases.Select(phase => phase.Step).Distinct().Count());
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "bag-host-unheld-store-rejected",
+                    "bag-host-picked-with-e",
+                    "bag-host-stored-with-b",
+                    "bag-client-warning-hud-and-speed",
+                    "bag-client-picked-with-e",
+                    "bag-client-over-capacity-held",
+                    "emoji-host-attached",
+                    "emoji-client-attached",
+                    "stage-end-host-bag-cleared-wallet-preserved",
+                    "stage-end-client-bag-cleared-wallet-preserved"
+                },
+                phases.Select(phase => phase.Step).ToArray());
+        }
+
+        [Test]
+        public void InteractionScenario_DefinesExactActorAndActionSequences()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client
+                },
+                phases.Select(phase => phase.Actor).ToArray());
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.EndStage,
+                    MultiplayerInteractionAction.Observe
+                },
+                phases.Select(phase => phase.Action).ToArray());
+        }
+
+        [Test]
+        public void InteractionScenario_ExposesImmutableReadOnlyPhases()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Step)).CanWrite);
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Actor)).CanWrite);
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Action)).CanWrite);
+            Assert.IsFalse(phases is MultiplayerInteractionPhase[]);
+
+            var list = phases as IList<MultiplayerInteractionPhase>;
+            Assert.IsNotNull(list);
+            Assert.IsTrue(list.IsReadOnly);
+            Assert.Throws<NotSupportedException>(() => list[0] = default);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void InteractionPhase_RejectsBlankStep(string step)
+        {
+            Assert.Throws<ArgumentException>(() => new MultiplayerInteractionPhase(
+                step,
+                MultiplayerInteractionActor.Host,
+                MultiplayerInteractionAction.Observe));
         }
 
         [Test]

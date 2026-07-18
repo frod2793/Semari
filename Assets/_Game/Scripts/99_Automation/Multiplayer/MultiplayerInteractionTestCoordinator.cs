@@ -83,6 +83,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         {
             try
             {
+                if (MultiplayerInteractionScenario.Phases.Count != k_ExpectedChecks)
+                {
+                    throw new InvalidOperationException(
+                        $"Interaction scenario defines {MultiplayerInteractionScenario.Phases.Count} phases, expected {k_ExpectedChecks}.");
+                }
+
                 CollectPlayers();
                 if (m_scenario.Role == MultiplayerTestRole.Host)
                 {
@@ -122,12 +128,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             await ExecuteHostPhaseAsync(
                 phase++,
                 CreateBagItemExpectation(
-                    "bag-host-unheld-store-rejected",
-                    "Host",
+                    hostInventory,
                     hostPickupId,
                     bagItemData.ID,
                     "Unheld",
-                    "StoreInBag",
                     hostInputYaw,
                     hostInitialCapacity,
                     hostInitialWallet,
@@ -135,12 +139,10 @@ namespace GW_Devpirot.Automation.Multiplayer
                 cancellationToken);
 
             MultiplayerInteractionObservationDTO hostPickupExpectation = CreateBagItemExpectation(
-                    "bag-host-picked-with-e",
-                    "Host",
+                    hostInventory,
                     hostPickupId,
                     bagItemData.ID,
                     "Held",
-                    "Interact",
                     hostInputYaw,
                     hostInitialCapacity,
                     hostInitialWallet,
@@ -157,12 +159,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             await ExecuteHostPhaseAsync(
                 phase++,
                 CreateBagItemExpectation(
-                    "bag-host-stored-with-b",
-                    "Host",
+                    hostInventory,
                     hostPickupId,
                     bagItemData.ID,
                     "Stored",
-                    "StoreInBag",
                     hostInputYaw,
                     hostStoredCapacity,
                     hostStoredWallet,
@@ -189,8 +189,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             await ExecuteHostPhaseAsync(
                 phase++,
                 CreateBagStateExpectation(
-                    "bag-client-warning-hud-and-speed",
-                    "Client",
+                    clientInventory,
                     clientFilledCapacity,
                     clientFilledWallet,
                     true,
@@ -200,12 +199,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             NetworkObject clientPickup = SpawnPickupForActor(bagItemData, 1, out float clientInputYaw);
             int clientPickupId = unchecked((int)clientPickup.Id.Raw);
             MultiplayerInteractionObservationDTO clientPickupExpectation = CreateBagItemExpectation(
-                    "bag-client-picked-with-e",
-                    "Client",
+                    clientInventory,
                     clientPickupId,
                     bagItemData.ID,
                     "Held",
-                    "Interact",
                     clientInputYaw,
                     clientFilledCapacity,
                     clientFilledWallet,
@@ -218,12 +215,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             await ExecuteHostPhaseAsync(
                 phase++,
                 CreateBagItemExpectation(
-                    "bag-client-over-capacity-held",
-                    "Client",
+                    clientInventory,
                     clientPickupId,
                     bagItemData.ID,
                     "OverCapacityHeld",
-                    "StoreInBag",
                     clientInputYaw,
                     clientFilledCapacity,
                     clientFilledWallet,
@@ -231,9 +226,10 @@ namespace GW_Devpirot.Automation.Multiplayer
                 cancellationToken);
 
             EmojiCardData emojiData = FindEmojiData();
-            for (int actorIndex = 0; actorIndex < 2; actorIndex++)
+            for (int emojiIndex = 0; emojiIndex < 2; emojiIndex++)
             {
-                string actorRole = actorIndex == 0 ? "Host" : "Client";
+                MultiplayerInteractionPhase emojiPhase = MultiplayerInteractionScenario.Phases[phase];
+                int actorIndex = GetActorIndex(emojiPhase.Actor);
                 Vector3 collisionTargetPosition = new Vector3(60.0f + actorIndex * 8.0f, 12.0f, 60.0f);
                 GameObject collisionTarget = CreateEmojiCollisionTarget(collisionTargetPosition);
                 try
@@ -262,7 +258,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     Quaternion attachedRotation = projectile.transform.rotation;
                     await ExecuteHostPhaseAsync(
                         phase++,
-                        CreatePoseExpectation($"emoji-{actorRole.ToLowerInvariant()}-attached", actorRole, projectileObject, "EmojiProjectile", attachedPosition, attachedRotation, "Attached"),
+                        CreatePoseExpectation(projectileObject, "EmojiProjectile", attachedPosition, attachedRotation, "Attached"),
                         cancellationToken);
                 }
                 finally
@@ -274,19 +270,16 @@ namespace GW_Devpirot.Automation.Multiplayer
             int preservedHostWallet = hostInventory.Wallet;
             int preservedClientWallet = clientInventory.Wallet;
             MultiplayerInteractionObservationDTO hostStageEnd = CreateBagStateExpectation(
-                "stage-end-host-bag-cleared-wallet-preserved",
-                "Host",
+                hostInventory,
                 0,
                 preservedHostWallet,
                 false,
                 k_HudNormalColor);
-            hostStageEnd.InputAction = "EndStage";
             hostStageEnd.CheckHeldObject = false;
             await ExecuteHostPhaseAsync(phase++, hostStageEnd, cancellationToken);
 
             MultiplayerInteractionObservationDTO clientStageEnd = CreateBagStateExpectation(
-                "stage-end-client-bag-cleared-wallet-preserved",
-                "Client",
+                clientInventory,
                 0,
                 preservedClientWallet,
                 false,
@@ -304,10 +297,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         {
             for (int phase = 0; phase < k_ExpectedChecks; phase++)
             {
+                MultiplayerInteractionPhase phaseDescriptor = MultiplayerInteractionScenario.Phases[phase];
                 MultiplayerInteractionObservationDTO expected = await WaitForObservationFileAsync(
                     GetPath("command", phase),
                     cancellationToken);
-                await TriggerLocalActionAsync(expected, cancellationToken);
+                ApplyPhaseContract(expected, phaseDescriptor);
+                await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
                 MultiplayerInteractionObservationDTO observed = await ObserveExpectedAsync(expected, cancellationToken);
                 observed.Write(GetPath("client-observation", phase));
                 MultiplayerInteractionObservationDTO verdict = await WaitForObservationFileAsync(
@@ -329,8 +324,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             MultiplayerInteractionObservationDTO expected,
             CancellationToken cancellationToken)
         {
+            MultiplayerInteractionPhase phaseDescriptor = MultiplayerInteractionScenario.Phases[phase];
+            ApplyPhaseContract(expected, phaseDescriptor);
             expected.Write(GetPath("command", phase));
-            await TriggerLocalActionAsync(expected, cancellationToken);
+            await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
             MultiplayerInteractionObservationDTO hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
             hostObservation.Write(GetPath("host-observation", phase));
             MultiplayerInteractionObservationDTO clientObservation = await WaitForObservationFileAsync(
@@ -436,7 +433,7 @@ namespace GW_Devpirot.Automation.Multiplayer
 
             NetworkObject networkObject = FindNetworkObject(expected.NetworkObjectId);
             observed.IsPresent = networkObject != null;
-            PlayerRef targetPlayer = expected.ActorRole == "Host" ? m_players[0] : m_players[1];
+            PlayerRef targetPlayer = m_players[GetActorIndex(ParseActor(expected.ActorRole))];
             PlayerInventory inventory = GetInventory(targetPlayer);
             PlayerInteractionController interaction = GetInteractionController(targetPlayer);
 
@@ -538,14 +535,15 @@ namespace GW_Devpirot.Automation.Multiplayer
 
         private async UniTask TriggerLocalActionAsync(
             MultiplayerInteractionObservationDTO expected,
+            MultiplayerInteractionPhase phase,
             CancellationToken cancellationToken)
         {
-            if (string.IsNullOrEmpty(expected.InputAction) || !IsLocalActor(expected.ActorRole))
+            if (phase.Action == MultiplayerInteractionAction.Observe || !IsLocalActor(phase.Actor))
             {
                 return;
             }
 
-            if (expected.InputAction == "EndStage")
+            if (phase.Action == MultiplayerInteractionAction.EndStage)
             {
                 GameManager gameManager = FindRunnerObject<GameManager>();
                 if (gameManager == null || !gameManager.HasStateAuthority)
@@ -561,17 +559,17 @@ namespace GW_Devpirot.Automation.Multiplayer
                 PlayerInputHandler inputHandler = networkManager != null ? networkManager.LocalInput : null;
                 if (inputHandler == null)
                 {
-                    throw new InvalidOperationException($"Local PlayerInputHandler is unavailable for {expected.ActorRole} {expected.InputAction} input.");
+                    throw new InvalidOperationException($"Local PlayerInputHandler is unavailable for {phase.Actor} {phase.Action} input.");
                 }
 
-                PropertyInfo inputProperty = expected.InputAction == "Interact"
+                PropertyInfo inputProperty = phase.Action == MultiplayerInteractionAction.Interact
                     ? s_interactInputProperty
-                    : expected.InputAction == "StoreInBag"
+                    : phase.Action == MultiplayerInteractionAction.StoreInBag
                         ? s_storeInBagInputProperty
                         : null;
                 if (inputProperty == null)
                 {
-                    throw new InvalidOperationException($"Unsupported multiplayer automation input action '{expected.InputAction}'.");
+                    throw new InvalidOperationException($"Unsupported multiplayer automation input action '{phase.Action}'.");
                 }
 
                 inputHandler.SetInitialRotation(expected.InputPitch, expected.InputYaw);
@@ -697,7 +695,39 @@ namespace GW_Devpirot.Automation.Multiplayer
 
         private bool IsLocalActor(string actorRole)
         {
-            return string.Equals(actorRole, m_scenario.Role.ToString(), StringComparison.OrdinalIgnoreCase);
+            return Enum.TryParse(actorRole, true, out MultiplayerInteractionActor actor)
+                && IsLocalActor(actor);
+        }
+
+        private bool IsLocalActor(MultiplayerInteractionActor actor)
+        {
+            return string.Equals(actor.ToString(), m_scenario.Role.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int GetActorIndex(MultiplayerInteractionActor actor)
+        {
+            return actor == MultiplayerInteractionActor.Host ? 0 : 1;
+        }
+
+        private static MultiplayerInteractionActor ParseActor(string actorRole)
+        {
+            if (!Enum.TryParse(actorRole, true, out MultiplayerInteractionActor actor))
+            {
+                throw new InvalidOperationException($"Unsupported multiplayer interaction actor '{actorRole}'.");
+            }
+
+            return actor;
+        }
+
+        private static void ApplyPhaseContract(
+            MultiplayerInteractionObservationDTO expected,
+            MultiplayerInteractionPhase phase)
+        {
+            expected.Step = phase.Step;
+            expected.ActorRole = phase.Actor.ToString();
+            expected.InputAction = phase.Action == MultiplayerInteractionAction.Observe
+                ? string.Empty
+                : phase.Action.ToString();
         }
 
         private NetworkManager FindNetworkManager()
@@ -939,31 +969,25 @@ namespace GW_Devpirot.Automation.Multiplayer
         }
 
         private MultiplayerInteractionObservationDTO CreateBagItemExpectation(
-            string step,
-            string actorRole,
+            PlayerInventory inventory,
             int pickupObjectId,
             int itemId,
             string state,
-            string inputAction,
             float inputYaw,
             int usedBagCapacity,
             int wallet,
             int heldObjectId)
         {
-            PlayerInventory inventory = GetInventory(actorRole == "Host" ? m_players[0] : m_players[1]);
             float speedMultiplier = inventory.BagCapacityPolicy != null
                 ? inventory.BagCapacityPolicy.CalculateSpeedMultiplier(usedBagCapacity, inventory.MaxBagCapacity)
                 : Mathf.Lerp(1.0f, 0.6f, Mathf.Clamp01((float)usedBagCapacity / inventory.MaxBagCapacity));
             return new MultiplayerInteractionObservationDTO
             {
-                Step = step,
-                ActorRole = actorRole,
                 NetworkObjectId = pickupObjectId,
                 ObjectKind = "BagItemPickup",
                 IsPresent = state != "Stored",
                 State = state,
                 ItemId = itemId,
-                InputAction = inputAction,
                 InputYaw = inputYaw,
                 InputPitch = 0.0f,
                 CheckInventory = true,
@@ -977,14 +1001,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         }
 
         private MultiplayerInteractionObservationDTO CreateBagStateExpectation(
-            string step,
-            string actorRole,
+            PlayerInventory inventory,
             int usedBagCapacity,
             int wallet,
             bool isWarning,
             Color hudColor)
         {
-            PlayerInventory inventory = GetInventory(actorRole == "Host" ? m_players[0] : m_players[1]);
             float fillAmount = inventory.BagCapacityPolicy != null
                 ? inventory.BagCapacityPolicy.CalculateUsageRatio(usedBagCapacity, inventory.MaxBagCapacity)
                 : Mathf.Clamp01((float)usedBagCapacity / inventory.MaxBagCapacity);
@@ -993,8 +1015,6 @@ namespace GW_Devpirot.Automation.Multiplayer
                 : Mathf.Lerp(1.0f, 0.6f, fillAmount);
             return new MultiplayerInteractionObservationDTO
             {
-                Step = step,
-                ActorRole = actorRole,
                 ObjectKind = "BagState",
                 State = isWarning ? "Warning" : "Normal",
                 CheckInventory = true,
@@ -1117,8 +1137,6 @@ namespace GW_Devpirot.Automation.Multiplayer
         }
 
         private static MultiplayerInteractionObservationDTO CreatePoseExpectation(
-            string step,
-            string actorRole,
             NetworkObject networkObject,
             string objectKind,
             Vector3 position,
@@ -1127,8 +1145,6 @@ namespace GW_Devpirot.Automation.Multiplayer
         {
             return new MultiplayerInteractionObservationDTO
             {
-                Step = step,
-                ActorRole = actorRole,
                 NetworkObjectId = unchecked((int)networkObject.Id.Raw),
                 ObjectKind = objectKind,
                 IsPresent = true,
