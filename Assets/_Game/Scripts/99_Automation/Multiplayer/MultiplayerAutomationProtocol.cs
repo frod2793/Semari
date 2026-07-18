@@ -40,6 +40,12 @@ namespace GW_Devpirot.Automation.Multiplayer
     {
         private static readonly Encoding Utf8WithoutBom = new UTF8Encoding(false);
 
+        [Serializable]
+        private sealed class ProtocolVersionEnvelope
+        {
+            public int ProtocolVersion;
+        }
+
         public static void Write<T>(string path, T value, IAtomicFileSystem fileSystem = null)
             where T : class
         {
@@ -100,7 +106,21 @@ namespace GW_Devpirot.Automation.Multiplayer
 
             try
             {
-                T parsed = JsonUtility.FromJson<T>(File.ReadAllText(path, Utf8WithoutBom));
+                string json = File.ReadAllText(path, Utf8WithoutBom);
+                ProtocolVersionEnvelope envelope = JsonUtility.FromJson<ProtocolVersionEnvelope>(json);
+                if (envelope == null || envelope.ProtocolVersion == 0)
+                {
+                    error = "JSON file ProtocolVersion is missing.";
+                    return false;
+                }
+
+                if (envelope.ProtocolVersion != MultiplayerAutomationProtocol.CurrentVersion)
+                {
+                    error = $"JSON file ProtocolVersion {envelope.ProtocolVersion} is unsupported.";
+                    return false;
+                }
+
+                T parsed = JsonUtility.FromJson<T>(json);
                 string validationError = validate(parsed);
                 if (!string.IsNullOrEmpty(validationError))
                 {
