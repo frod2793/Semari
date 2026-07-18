@@ -27,6 +27,8 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InventoryLogicPrecisionTest
     {
+        private const float k_NetworkConditionTimeoutSeconds = 10.0f;
+
         private NetworkRunner m_runner;
         private PlayerInventory m_inventory;
         private NetworkManager m_networkManager;
@@ -231,14 +233,10 @@ namespace GW_Devpirot.Tests
                 NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
                 NetworkObject authorityObject = authorityRunner.Spawn(playerPrefab);
                 authorityRunner.SetPlayerObject(authorityObject.StateAuthority, authorityObject);
-                NetworkObject proxyObject = null;
-                for (int frame = 0; frame < 180 && proxyObject == null; frame++)
-                {
-                    proxyRunner.TryFindObject(authorityObject.Id, out proxyObject);
-                    await UniTask.DelayFrame(1);
-                }
-
-                Assert.IsNotNull(proxyObject, "Remote runner did not receive the spawned inventory proxy.");
+                NetworkObject proxyObject = await WaitForNetworkObjectAsync(
+                    proxyRunner,
+                    authorityObject.Id,
+                    "Remote runner did not receive the spawned inventory proxy.");
                 PlayerInventory proxyInventory = proxyObject.GetComponentInChildren<PlayerInventory>();
                 proxyInventory.NetworkManagerInjected = m_networkManager;
                 proxyInventory.BagCapacityPolicy = new LinearBagCapacityPolicy();
@@ -255,10 +253,10 @@ namespace GW_Devpirot.Tests
                 authorityInventory.BagItems.Set(0, new InventoryItem { ItemID = item.ID, Amount = 1 });
                 authorityInventory.UsedBagCapacity = 1;
                 authorityInventory.Wallet = 77;
-                for (int frame = 0; frame < 180 && proxyInventory.UsedBagCapacity != 1; frame++)
-                {
-                    await UniTask.DelayFrame(1);
-                }
+                await WaitForReplicatedBagCapacityAsync(
+                    proxyInventory,
+                    1,
+                    "Remote inventory did not receive authoritative bag state.");
 
                 Assert.AreEqual(1, proxyInventory.UsedBagCapacity, "Remote inventory did not receive authoritative bag state.");
                 proxyInventory.ClearBagForStageEnd();
@@ -279,10 +277,10 @@ namespace GW_Devpirot.Tests
 
                 Assert.GreaterOrEqual(authorityActivePlayerCount, 1, "Authority runner must expose its local player through ActivePlayers.");
                 StageEndBagClearer.ClearAll(authorityRunner);
-                for (int frame = 0; frame < 180 && proxyInventory.UsedBagCapacity != 0; frame++)
-                {
-                    await UniTask.DelayFrame(1);
-                }
+                await WaitForReplicatedBagCapacityAsync(
+                    proxyInventory,
+                    0,
+                    "Proxy did not receive the authoritative stage-end capacity reset.");
 
                 Assert.AreEqual(0, authorityInventory.UsedBagCapacity, "Authoritative stage-end clear did not reset the owned inventory.");
                 Assert.AreEqual(77, authorityInventory.Wallet);
@@ -1487,6 +1485,54 @@ namespace GW_Devpirot.Tests
             pickup.SetItemID(emojiCard.ID);
             pickup.RecoveryCount = recoveryCount;
             return pickupObject;
+        }
+
+        private static async UniTask<NetworkObject> WaitForNetworkObjectAsync(
+            NetworkRunner runner,
+            NetworkId objectId,
+            string timeoutMessage)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (runner != null
+                    && runner.IsRunning
+                    && runner.TryFindObject(objectId, out NetworkObject networkObject)
+                    && networkObject != null)
+                {
+                    return networkObject;
+                }
+
+                await UniTask.Yield();
+            }
+
+            Assert.Fail(
+                $"{timeoutMessage} ObjectId={objectId}, RunnerRunning={runner != null && runner.IsRunning}, "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+            return null;
+        }
+
+        private static async UniTask WaitForReplicatedBagCapacityAsync(
+            PlayerInventory inventory,
+            int expectedCapacity,
+            string timeoutMessage)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (inventory != null && inventory.UsedBagCapacity == expectedCapacity)
+                {
+                    return;
+                }
+
+                await UniTask.Yield();
+            }
+
+            Assert.Fail(
+                $"{timeoutMessage} ExpectedCapacity={expectedCapacity}, "
+                + $"ActualCapacity={(inventory != null ? inventory.UsedBagCapacity : -1)}, "
+                + $"Wallet={(inventory != null ? inventory.Wallet : -1)}, "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
     }
 }

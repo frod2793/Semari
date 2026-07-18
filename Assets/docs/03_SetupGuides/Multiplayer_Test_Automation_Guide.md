@@ -15,7 +15,7 @@
 7. 구조화된 JSON 결과 기록
 8. Fusion 세션 정리 및 프로세스 종료
 
-> 현재 자동화 범위는 **2인 접속부터 인게임 플레이어 스폰까지의 스모크 테스트**입니다. 이동, 점프, 상호작용, 네트워크 물리, 강제 이탈 및 재접속은 아직 포함하지 않습니다.
+> 현재 자동화 범위는 **2인 접속과 인게임 플레이어 스폰부터 아래의 정확한 10개 상호작용 phase까지**입니다. 가방 아이템의 줍기·보관·용량 초과 거부와 held 상태, 경고 HUD·이동 속도, 이모지 부착, 스테이지 종료 시 가방 초기화·지갑 보존을 검증합니다. 플레이어 이동, 점프, 강제 이탈 및 재접속은 아직 포함하지 않습니다.
 
 ---
 
@@ -109,8 +109,18 @@ Host와 Client의 `MultiplayerTestAgent`는 같은 전체 제한 시간을 공�
 | 6 | 게임 씬 전환 | Host만 `LoadGameScene()` 호출 | 씬 전환 요청 실패 또는 지연 |
 | 7 | 씬 동기화 | 양쪽 프로세스에서 GameScene이 실제 로드되었는지 확인 | GameScene 로드 타임아웃 |
 | 8 | 캐릭터 스폰 | 현재 Runner의 플레이어 오브젝트가 정확히 2개인지 확인 | 플레이어 스폰 타임아웃 |
-| 9 | 완료 장벽 | 양쪽이 `*.ready` 파일을 만든 뒤 상대 완료를 확인 | 상대 프로세스 조기 종료 또는 지연 |
-| 10 | 결과 및 종료 | 관측값을 JSON으로 저장하고 세션 정리 후 종료 | 결과 파일 기록 또는 세션 정리 문제 |
+| 9 | phase 00 `bag-host-unheld-store-rejected` | Host가 들지 않은 아이템을 가방에 보관할 수 없는지 확인 | 미보유 아이템 보관 허용 또는 인벤토리 변경 |
+| 10 | phase 01 `bag-host-picked-with-e` | Host의 아이템 줍기, held 상태·오브젝트 ID·hold point pose 확인 | 줍기 실패, held ID 또는 pose 불일치 |
+| 11 | phase 02 `bag-host-stored-with-b` | Host가 든 아이템을 가방에 보관하고 용량·지갑이 반영되는지 확인 | 월드 아이템 잔존 또는 가방 상태 불일치 |
+| 12 | phase 03 `bag-client-warning-hud-and-speed` | Client의 높은 가방 사용량에서 경고 HUD와 이동 속도 배율 확인 | HUD 색상·fill 또는 속도 배율 불일치 |
+| 13 | phase 04 `bag-client-picked-with-e` | Client의 아이템 줍기, held 상태·오브젝트 ID·hold point pose 확인 | 줍기 실패, held ID 또는 pose 불일치 |
+| 14 | phase 05 `bag-client-over-capacity-held` | 용량 초과 보관을 거부하고 Client가 아이템을 계속 들고 있는지 확인 | 초과 보관 허용 또는 held 상태 소실 |
+| 15 | phase 06 `emoji-host-attached` | Host 관측에서 이모지 투사체의 부착 상태와 pose 확인 | 부착 상태 또는 pose 동기화 불일치 |
+| 16 | phase 07 `emoji-client-attached` | Client 관측에서 이모지 투사체의 부착 상태와 pose 확인 | 부착 상태 또는 pose 동기화 불일치 |
+| 17 | phase 08 `stage-end-host-bag-cleared-wallet-preserved` | 스테이지 종료 후 Host 가방은 비워지고 지갑은 보존되는지 확인 | 가방 잔존 또는 지갑 변경 |
+| 18 | phase 09 `stage-end-client-bag-cleared-wallet-preserved` | 스테이지 종료 후 Client 가방은 비워지고 지갑은 보존되는지 확인 | 가방 잔존 또는 지갑 변경 |
+| 19 | 완료 장벽 | 양쪽이 `*.ready` 파일을 만든 뒤 상대 완료를 확인 | 상대 프로세스 조기 종료 또는 지연 |
+| 20 | 결과 및 종료 | 관측값을 JSON으로 저장하고 세션 정리 후 종료 | 결과 파일 기록 또는 세션 정리 문제 |
 
 ### 4.3. Client 접속 재시도
 

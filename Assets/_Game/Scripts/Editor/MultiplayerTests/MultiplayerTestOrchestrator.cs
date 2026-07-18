@@ -10,7 +10,7 @@ using Debug = UnityEngine.Debug;
 namespace GW_Devpirot.Editor.MultiplayerTests
 {
     /// <summary>
-    /// [기능]: macOS Development Build를 생성하고 Host 및 Client 프로세스를 자동 실행하여 결과를 취합합니다.
+    /// [기능]: 현재 Editor 플랫폼의 Standalone Development Build를 생성하고 Host 및 Client 프로세스를 자동 실행하여 결과를 취합합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public static class MultiplayerTestOrchestrator
@@ -40,7 +40,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         #region 에디터 메뉴 (Editor Menu)
 
         /// <summary>
-        /// [기능]: 현재 활성 빌드 씬으로 macOS 테스트 빌드를 생성한 뒤 2인 스모크 테스트를 실행합니다.
+        /// [기능]: 현재 활성 빌드 씬으로 Editor 플랫폼 대응 테스트 빌드를 생성한 뒤 2인 스모크 테스트를 실행합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
@@ -71,7 +71,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         }
 
         /// <summary>
-        /// [기능]: 이미 생성된 macOS Development Build를 사용하여 2인 스모크 테스트만 다시 실행합니다.
+        /// [기능]: 이미 생성된 현재 Editor 플랫폼의 Development Build를 사용하여 2인 스모크 테스트만 다시 실행합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
@@ -324,7 +324,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         }
 
         /// <summary>
-        /// [기능]: 생성된 macOS 앱 번들에서 실제 플레이어 실행 파일 경로를 확인합니다.
+        /// [기능]: Windows, macOS 또는 Linux 빌드에서 실제 플레이어 실행 파일 경로를 확인합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
