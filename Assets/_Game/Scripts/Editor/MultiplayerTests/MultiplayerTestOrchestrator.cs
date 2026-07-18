@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using GW_Devpirot.Automation.Multiplayer;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -222,10 +223,16 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         /// </summary>
         private static void CompleteMonitoring(string hostResultPath, string clientResultPath)
         {
-            string hostResult = File.ReadAllText(hostResultPath);
-            string clientResult = File.ReadAllText(clientResultPath);
-            bool isHostSuccess = hostResult.Contains("\"isSuccess\": true");
-            bool isClientSuccess = clientResult.Contains("\"isSuccess\": true");
+            bool hostWasRead = MultiplayerTestResultDTO.TryRead(
+                hostResultPath,
+                out MultiplayerTestResultDTO hostResult,
+                out string hostError);
+            bool clientWasRead = MultiplayerTestResultDTO.TryRead(
+                clientResultPath,
+                out MultiplayerTestResultDTO clientResult,
+                out string clientError);
+            bool isHostSuccess = hostWasRead && hostResult.IsSuccessful;
+            bool isClientSuccess = clientWasRead && clientResult.IsSuccessful;
 
             StopMonitoring();
             if (isHostSuccess && isClientSuccess)
@@ -234,7 +241,16 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             }
             else
             {
-                Debug.LogError($"[MultiplayerTestOrchestrator] 2인 멀티플레이 스모크 테스트가 실패했습니다. Host={isHostSuccess}, Client={isClientSuccess}, 결과: {m_runDirectory}");
+                string hostDiagnostic = hostWasRead
+                    ? $"IsSuccess={hostResult.IsSuccess}, Checks={hostResult.InteractionChecksPassed}/{hostResult.InteractionChecksTotal}"
+                    : hostError;
+                string clientDiagnostic = clientWasRead
+                    ? $"IsSuccess={clientResult.IsSuccess}, Checks={clientResult.InteractionChecksPassed}/{clientResult.InteractionChecksTotal}"
+                    : clientError;
+                Debug.LogError(
+                    $"[MultiplayerTestOrchestrator] 2인 멀티플레이 스모크 테스트가 실패했습니다. "
+                    + $"Host={isHostSuccess} ({hostDiagnostic}), Client={isClientSuccess} ({clientDiagnostic}), "
+                    + $"결과: {m_runDirectory}");
             }
         }
 

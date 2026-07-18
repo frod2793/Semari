@@ -461,7 +461,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 ElapsedSeconds = Time.realtimeSinceStartup - m_startedAt
             };
 
-            result.WriteJson(m_scenario.ResultPath);
+            result.Write(m_scenario.ResultPath);
         }
 
         /// <summary>
@@ -486,7 +486,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 ElapsedSeconds = 0.0f
             };
 
-            result.WriteJson(resultPath);
+            result.Write(resultPath);
             Debug.LogError($"[MultiplayerTestAgent] 테스트 인자가 올바르지 않습니다: {error}");
         }
 

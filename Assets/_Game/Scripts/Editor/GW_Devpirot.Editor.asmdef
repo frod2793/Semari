@@ -2,6 +2,7 @@
     "name": "GW_Devpirot.Editor",
     "rootNamespace": "GW_Devpirot",
     "references": [
+        "GUID:51d538cb01a4cab4eaedc5644f2b0d31",
         "GUID:701b91e5634bb5f4d97bf67ed5aa970e"
     ],
     "includePlatforms": [

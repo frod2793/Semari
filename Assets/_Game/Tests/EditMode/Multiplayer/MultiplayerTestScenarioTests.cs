@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using GW_Devpirot.Automation.Multiplayer;
 using NUnit.Framework;
@@ -11,6 +12,26 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class MultiplayerTestScenarioTests
     {
+        private string m_tempDirectory;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_tempDirectory = Path.Combine(
+                Path.GetTempPath(),
+                $"GW_Devpirot-MultiplayerResult-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(m_tempDirectory);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(m_tempDirectory))
+            {
+                Directory.Delete(m_tempDirectory, true);
+            }
+        }
+
         #region 명령행 인자 검증 (Command Line Validation)
 
         /// <summary>
@@ -178,58 +199,117 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void ToJson_WithSuccessResult_ContainsStableFields()
+        public void Result_WriteThenRead_RoundTripsCurrentProtocol()
         {
-            var result = new MultiplayerTestResultDTO
+            string path = Path.Combine(m_tempDirectory, "result.json");
+            var expected = new MultiplayerTestResultDTO
             {
                 IsSuccess = true,
                 Role = "Host",
                 SessionName = "GW_AUTO_TEST",
-                LastStep = "완료",
-                Error = "줄1\n\"줄2\"",
                 PlayerCount = 2,
                 SpawnedPlayerCount = 2,
                 SceneIndex = 1,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10,
                 ElapsedSeconds = 3.25f
             };
 
-            string json = result.ToJson();
+            expected.Write(path);
+            bool wasRead = MultiplayerTestResultDTO.TryRead(
+                path,
+                out MultiplayerTestResultDTO actual,
+                out string error);
 
-            StringAssert.Contains("\"isSuccess\": true", json);
-            StringAssert.Contains("\"spawnedPlayerCount\": 2", json);
-            StringAssert.Contains("줄1\\n\\\"줄2\\\"", json);
+            Assert.IsTrue(wasRead, error);
+            Assert.AreEqual(MultiplayerAutomationProtocol.CurrentVersion, actual.ProtocolVersion);
+            Assert.AreEqual(expected.IsSuccess, actual.IsSuccess);
+            Assert.AreEqual(expected.Role, actual.Role);
+            Assert.AreEqual(expected.SessionName, actual.SessionName);
+            Assert.AreEqual(expected.PlayerCount, actual.PlayerCount);
+            Assert.AreEqual(expected.SpawnedPlayerCount, actual.SpawnedPlayerCount);
+            Assert.AreEqual(expected.SceneIndex, actual.SceneIndex);
+            Assert.AreEqual(expected.InteractionChecksPassed, actual.InteractionChecksPassed);
+            Assert.AreEqual(expected.InteractionChecksTotal, actual.InteractionChecksTotal);
+            Assert.AreEqual(expected.ElapsedSeconds, actual.ElapsedSeconds);
         }
 
         [Test]
-        public void ToJson_WithInteractionEvidence_ContainsSynchronizationFields()
+        public void Result_WriteThenRead_RoundTripsEscapedStringsThroughJsonUtility()
         {
-            var result = new MultiplayerTestResultDTO
+            string path = Path.Combine(m_tempDirectory, "escaped-result.json");
+            const string escapedText = "line one\n\"quoted\"\\path\tend";
+            var expected = new MultiplayerTestResultDTO
             {
                 IsSuccess = false,
                 Role = "Client",
                 SessionName = "GW_AUTO_INTERACTION",
-                LastStep = "emoji-client-attached",
-                Error = "pose mismatch",
-                PlayerCount = 2,
-                SpawnedPlayerCount = 2,
-                SceneIndex = 1,
-                InteractionChecksPassed = 11,
-                InteractionChecksTotal = 12,
-                InteractionFailureStep = "emoji-client-attached",
-                InteractionFailureObject = "EmojiProjectile:27",
-                PositionError = 0.125f,
-                RotationError = 2.5f,
-                ElapsedSeconds = 7.5f
+                LastStep = escapedText,
+                Error = escapedText,
+                InteractionFailureStep = escapedText,
+                InteractionFailureObject = escapedText
             };
 
-            string json = result.ToJson();
+            expected.Write(path);
+            bool wasRead = MultiplayerTestResultDTO.TryRead(
+                path,
+                out MultiplayerTestResultDTO actual,
+                out string error);
 
-            StringAssert.Contains("\"interactionChecksPassed\": 11", json);
-            StringAssert.Contains("\"interactionChecksTotal\": 12", json);
-            StringAssert.Contains("\"interactionFailureStep\": \"emoji-client-attached\"", json);
-            StringAssert.Contains("\"interactionFailureObject\": \"EmojiProjectile:27\"", json);
-            StringAssert.Contains("\"positionError\": 0.125", json);
-            StringAssert.Contains("\"rotationError\": 2.500", json);
+            Assert.IsTrue(wasRead, error);
+            Assert.AreEqual(escapedText, actual.LastStep);
+            Assert.AreEqual(escapedText, actual.Error);
+            Assert.AreEqual(escapedText, actual.InteractionFailureStep);
+            Assert.AreEqual(escapedText, actual.InteractionFailureObject);
+        }
+
+        [Test]
+        public void Result_TryRead_RejectsMissingProtocolVersion()
+        {
+            string path = Path.Combine(m_tempDirectory, "missing-version.json");
+            File.WriteAllText(path, "{\"IsSuccess\":true,\"Role\":\"Host\"}");
+
+            bool wasRead = MultiplayerTestResultDTO.TryRead(path, out _, out string error);
+
+            Assert.IsFalse(wasRead);
+            StringAssert.Contains("ProtocolVersion", error);
+        }
+
+        [Test]
+        public void Result_TryRead_RejectsUnsupportedProtocolVersion()
+        {
+            string path = Path.Combine(m_tempDirectory, "unsupported-version.json");
+            File.WriteAllText(path, "{\"ProtocolVersion\":2,\"IsSuccess\":true,\"Role\":\"Host\"}");
+
+            bool wasRead = MultiplayerTestResultDTO.TryRead(path, out _, out string error);
+
+            Assert.IsFalse(wasRead);
+            StringAssert.Contains("ProtocolVersion 2", error);
+            StringAssert.Contains("unsupported", error);
+        }
+
+        [Test]
+        public void Result_IsSuccessful_RequiresSuccessAndCompletePositiveInteractionChecks()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10
+            };
+
+            Assert.IsTrue(result.IsSuccessful);
+
+            result.IsSuccess = false;
+            Assert.IsFalse(result.IsSuccessful);
+
+            result.IsSuccess = true;
+            result.InteractionChecksPassed = 9;
+            Assert.IsFalse(result.IsSuccessful);
+
+            result.InteractionChecksPassed = 0;
+            result.InteractionChecksTotal = 0;
+            Assert.IsFalse(result.IsSuccessful);
         }
 
         #endregion
