@@ -29,9 +29,9 @@
 
 - 대상 파일이 없으면 `File.Move(tempPath, destinationPath)`를 사용한다.
 - 대상 파일이 있으면 `File.Replace(tempPath, destinationPath, null)`을 우선 사용한다.
-- 플랫폼에서 `File.Replace`를 지원하지 않는 경우에만 동일 디렉터리 backup 기반 대체 경로를 사용한다. 대체 경로도 기존 완성본을 복구할 수 있어야 한다.
+- 플랫폼에서 `File.Replace`를 지원하지 않고 대상 파일이 이미 존재하면 기존 완성본을 변경하지 않은 채 `PlatformNotSupportedException`으로 실패한다. 복구 불가능한 delete/move 또는 backup 전환 경로는 사용하지 않는다.
 - 직렬화, 쓰기, 교체 중 실패하면 기존 대상 파일을 보존하고 임시 파일을 정리한 뒤 원래 예외를 전달한다.
-- 성공 후 임시 파일과 backup 파일이 남지 않아야 한다.
+- 성공 또는 실패 후 임시 파일이 남지 않아야 한다.
 
 파일 게시 코드는 DTO에서 분리된 내부 helper가 담당한다. DTO는 직렬화할 값과 목적 경로만 전달한다.
 
@@ -90,7 +90,7 @@ phase는 실행 로직이나 Unity 객체 참조를 소유하지 않는다. 이�
 ### EditMode
 
 - 대상 파일이 없을 때 완전한 JSON이 생성된다.
-- 대상 파일이 있을 때 새 JSON으로 교체되고 임시/backup 파일이 남지 않는다.
+- 대상 파일이 있을 때 새 JSON으로 교체되고 임시 파일이 남지 않는다.
 - 게시 실패를 주입했을 때 기존 파일이 보존된다.
 - 모든 phase의 수, 이름 유일성, 순서, actor, input action을 검증한다.
 - 현재 `ProtocolVersion`의 명령·관찰·결과 JSON round-trip을 검증한다.

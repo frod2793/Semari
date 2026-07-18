@@ -60,8 +60,6 @@ namespace GW_Devpirot.Automation.Multiplayer
 
             string fileName = Path.GetFileName(destinationPath);
             string temporaryPath = Path.Combine(directoryPath, $"{fileName}.tmp-{Guid.NewGuid():N}");
-            string backupPath = Path.Combine(directoryPath, $"{fileName}.bak-{Guid.NewGuid():N}");
-            bool preserveBackup = false;
 
             try
             {
@@ -72,27 +70,11 @@ namespace GW_Devpirot.Automation.Multiplayer
                     return;
                 }
 
-                try
-                {
-                    fileSystem.ReplaceFile(temporaryPath, destinationPath);
-                }
-                catch (PlatformNotSupportedException)
-                {
-                    ReplaceWithFallback(
-                        fileSystem,
-                        temporaryPath,
-                        destinationPath,
-                        backupPath,
-                        out preserveBackup);
-                }
+                fileSystem.ReplaceFile(temporaryPath, destinationPath);
             }
             finally
             {
                 TryDelete(fileSystem, temporaryPath);
-                if (!preserveBackup)
-                {
-                    TryDelete(fileSystem, backupPath);
-                }
             }
         }
 
@@ -133,47 +115,6 @@ namespace GW_Devpirot.Automation.Multiplayer
             {
                 error = $"JSON file could not be read: {exception.Message}";
                 return false;
-            }
-        }
-
-        private static void ReplaceWithFallback(
-            IAtomicFileSystem fileSystem,
-            string temporaryPath,
-            string destinationPath,
-            string backupPath,
-            out bool preserveBackup)
-        {
-            preserveBackup = false;
-            bool destinationMovedToBackup = false;
-            try
-            {
-                fileSystem.MoveFile(destinationPath, backupPath);
-                destinationMovedToBackup = true;
-                fileSystem.MoveFile(temporaryPath, destinationPath);
-                fileSystem.DeleteFile(backupPath);
-            }
-            catch
-            {
-                if (!destinationMovedToBackup)
-                {
-                    throw;
-                }
-
-                try
-                {
-                    if (fileSystem.FileExists(destinationPath))
-                    {
-                        fileSystem.DeleteFile(destinationPath);
-                    }
-
-                    fileSystem.MoveFile(backupPath, destinationPath);
-                }
-                catch
-                {
-                    preserveBackup = true;
-                }
-
-                throw;
             }
         }
 

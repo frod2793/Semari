@@ -119,7 +119,7 @@ public static void Write<T>(string path, T value, IAtomicFileSystem fileSystem =
 }
 ```
 
-Use UTF-8 without BOM. `PhysicalAtomicFileSystem.Replace` must call `File.Replace`. If and only if the platform throws `PlatformNotSupportedException`, use a uniquely named same-directory backup, move the destination to backup, move the completed temporary file to destination, restore backup on failure, and delete backup after success. Never use an unrecoverable delete-then-move path. Add tests for fallback success and fallback restoration. Add `ProtocolVersion = CurrentVersion` and validate version before `Step` in `TryRead`.
+Use UTF-8 without BOM. `PhysicalAtomicFileSystem.Replace` must call `File.Replace`. If the platform throws `PlatformNotSupportedException` for an existing destination, preserve that destination unchanged and propagate the exception. Never use a backup, delete-then-move, or other recoverability-dependent fallback. Add a test proving the existing file remains unchanged and no temporary artifact remains. Add `ProtocolVersion = CurrentVersion` and validate version before `Step` in `TryRead`.
 
 - [ ] **Step 4: Replace every `.WriteAtomic(...)` call with `.Write(...)` and prove the old API is absent**
 
@@ -381,7 +381,7 @@ Expected: build has 0 errors and fixture passes.
 
 - [ ] **Step 5: Build and run the existing two-process smoke test**
 
-Expected: Host and Client result files parse as protocol 1, both report `10/10`, every phase artifact parses, and no `.tmp-*`/`.bak-*` remains.
+Expected: Host and Client result files parse as protocol 1, both report `10/10`, every phase artifact parses, and no `.tmp-*` remains.
 
 - [ ] **Step 6: Verify legacy removal and excluded assets**
 

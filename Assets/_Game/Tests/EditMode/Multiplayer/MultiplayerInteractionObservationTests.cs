@@ -156,7 +156,7 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void Write_ReplacingExistingObservation_LeavesNoTemporaryOrBackupArtifacts()
+        public void Write_ReplacingExistingObservation_LeavesNoTemporaryArtifacts()
         {
             string path = Path.Combine(m_testDirectory, "host-prop-held.json");
             new MultiplayerInteractionObservationDTO { Step = "first" }.Write(path);
@@ -216,44 +216,23 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void Write_WhenReplaceIsUnsupported_UsesFallbackAndPublishesNewContents()
-        {
-            string path = Path.Combine(m_testDirectory, "host-prop-held.json");
-            new MultiplayerInteractionObservationDTO { Step = "old" }.Write(path);
-            var fileSystem = new TestAtomicFileSystem
-            {
-                ThrowPlatformNotSupportedOnReplace = true
-            };
-
-            MultiplayerAutomationJsonFile.Write(
-                path,
-                new MultiplayerInteractionObservationDTO { Step = "new" },
-                fileSystem);
-
-            Assert.IsTrue(MultiplayerInteractionObservationDTO.TryRead(path, out var observed, out var error), error);
-            Assert.AreEqual("new", observed.Step);
-            AssertNoPublicationArtifacts();
-        }
-
-        [Test]
-        public void Write_WhenFallbackMoveFails_RestoresOldDestination()
+        public void Write_WhenReplaceIsUnsupported_PreservesOldDestinationAndCleansTemporaryFile()
         {
             string path = Path.Combine(m_testDirectory, "host-prop-held.json");
             new MultiplayerInteractionObservationDTO { Step = "old" }.Write(path);
             string oldContents = File.ReadAllText(path);
             var fileSystem = new TestAtomicFileSystem
             {
-                ThrowPlatformNotSupportedOnReplace = true,
-                ThrowOnTemporaryMove = true
+                ThrowPlatformNotSupportedOnReplace = true
             };
 
-            IOException exception = Assert.Throws<IOException>(() =>
+            PlatformNotSupportedException exception = Assert.Throws<PlatformNotSupportedException>(() =>
                 MultiplayerAutomationJsonFile.Write(
                     path,
                     new MultiplayerInteractionObservationDTO { Step = "new" },
                     fileSystem));
 
-            Assert.AreEqual("Injected fallback move failure", exception.Message);
+            Assert.AreEqual("Injected unsupported replace", exception.Message);
             Assert.AreEqual(oldContents, File.ReadAllText(path));
             AssertNoPublicationArtifacts();
         }
@@ -409,14 +388,12 @@ namespace GW_Devpirot.Tests
         private void AssertNoPublicationArtifacts()
         {
             Assert.IsEmpty(Directory.GetFiles(m_testDirectory, "*.tmp-*"));
-            Assert.IsEmpty(Directory.GetFiles(m_testDirectory, "*.bak-*"));
         }
 
         private sealed class TestAtomicFileSystem : IAtomicFileSystem
         {
             public Exception ReplaceException { get; set; }
             public bool ThrowPlatformNotSupportedOnReplace { get; set; }
-            public bool ThrowOnTemporaryMove { get; set; }
 
             public void CreateDirectory(string path) => Directory.CreateDirectory(path);
 
@@ -424,15 +401,8 @@ namespace GW_Devpirot.Tests
 
             public bool FileExists(string path) => File.Exists(path);
 
-            public void MoveFile(string sourcePath, string destinationPath)
-            {
-                if (ThrowOnTemporaryMove && sourcePath.Contains(".tmp-"))
-                {
-                    throw new IOException("Injected fallback move failure");
-                }
-
+            public void MoveFile(string sourcePath, string destinationPath) =>
                 File.Move(sourcePath, destinationPath);
-            }
 
             public void ReplaceFile(string sourcePath, string destinationPath)
             {
