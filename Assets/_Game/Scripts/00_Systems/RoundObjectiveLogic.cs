@@ -1,8 +1,121 @@
 using System;
 using System.Collections.Generic;
+using GW_Devpirot.Data;
 
 namespace GW_Devpirot.Systems
 {
+    public readonly struct RoundObjectiveState : IEquatable<RoundObjectiveState>
+    {
+        public RoundObjectiveState(RoundObjectivePhase phase, int elapsed, int deadline)
+        {
+            Phase = phase;
+            ElapsedMinutes = elapsed;
+            ArrestDeadlineMinutes = deadline;
+        }
+
+        public RoundObjectivePhase Phase { get; }
+        public int ElapsedMinutes { get; }
+        public int ArrestDeadlineMinutes { get; }
+
+        public bool Equals(RoundObjectiveState other)
+        {
+            return Phase == other.Phase
+                && ElapsedMinutes == other.ElapsedMinutes
+                && ArrestDeadlineMinutes == other.ArrestDeadlineMinutes;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is RoundObjectiveState other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine((int)Phase, ElapsedMinutes, ArrestDeadlineMinutes);
+        }
+    }
+
+    public static class RoundKeyRules
+    {
+        private const int k_ColorCount = 5;
+
+        public static (VaultKeyColor Correct, VaultKeyColor Trap) DrawDistinct(Func<int, int, int> range)
+        {
+            if (range == null)
+            {
+                throw new ArgumentNullException(nameof(range));
+            }
+
+            int correctIndex = range(0, k_ColorCount);
+            int trapOffset = range(0, k_ColorCount - 1);
+            int trapIndex = trapOffset >= correctIndex ? trapOffset + 1 : trapOffset;
+            return ((VaultKeyColor)(correctIndex + 1), (VaultKeyColor)(trapIndex + 1));
+        }
+    }
+
+    public static class RoundObjectiveTransition
+    {
+        public static bool TryOpenVault(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            VaultKeyColor usedColor,
+            VaultKeyColor correctColor)
+        {
+            if (!hasAuthority || state.Phase != RoundObjectivePhase.Locked || usedColor != correctColor)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                RoundObjectivePhase.VaultOpened,
+                state.ElapsedMinutes,
+                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
+        public static bool TryApplyTrapPenalty(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            VaultKeyColor usedColor,
+            VaultKeyColor trapColor)
+        {
+            if (!hasAuthority || IsTerminal(state.Phase) || usedColor != trapColor)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                state.Phase,
+                state.ElapsedMinutes,
+                RoundClockRules.ApplyTrapPenalty(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
+        public static void ResolveTick(ref RoundObjectiveState state, bool allActiveInside)
+        {
+            if (IsTerminal(state.Phase))
+            {
+                return;
+            }
+
+            if (RoundClockRules.HasArrestDeadlinePassed(state.ElapsedMinutes, state.ArrestDeadlineMinutes))
+            {
+                state = new RoundObjectiveState(RoundObjectivePhase.Arrested, state.ElapsedMinutes, state.ArrestDeadlineMinutes);
+                return;
+            }
+
+            if (state.Phase == RoundObjectivePhase.VaultOpened && allActiveInside)
+            {
+                state = new RoundObjectiveState(RoundObjectivePhase.Cleared, state.ElapsedMinutes, state.ArrestDeadlineMinutes);
+            }
+        }
+
+        public static bool IsTerminal(RoundObjectivePhase phase)
+        {
+            return phase == RoundObjectivePhase.Cleared || phase == RoundObjectivePhase.Arrested;
+        }
+    }
+
     /// <summary>
     /// [기능]: 라운드 체포 제한과 게임 시각을 계산합니다.
     /// [작성자]: 윤승종

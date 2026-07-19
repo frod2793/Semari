@@ -1,4 +1,5 @@
 using System;
+using GW_Devpirot.Data;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
 
@@ -74,6 +75,81 @@ namespace GW_Devpirot.Tests
             Assert.That(
                 EscapeCompletionPolicy.AreAllActivePlayersInside(new[] { 1, 1 }, new[] { 1 }),
                 Is.True);
+        }
+
+        [Test]
+        public void DrawDistinct_ReturnsDifferentValidColors()
+        {
+            int callCount = 0;
+
+            (VaultKeyColor correct, VaultKeyColor trap) = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
+
+            Assert.That(correct, Is.EqualTo(VaultKeyColor.Red));
+            Assert.That(trap, Is.EqualTo(VaultKeyColor.Blue));
+        }
+
+        [Test]
+        public void TryOpenVault_RejectsNoAuthorityWrongColorDuplicateAndTerminalWithoutMutation()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 10, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, false, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Blue, VaultKeyColor.Red), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.True);
+            RoundObjectiveState opened = state;
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
+            Assert.That(state, Is.EqualTo(opened));
+
+            state = new RoundObjectiveState(RoundObjectivePhase.Cleared, 10, 100);
+            RoundObjectiveState terminal = state;
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
+            Assert.That(state, Is.EqualTo(terminal));
+        }
+
+        [Test]
+        public void TryApplyTrapPenalty_RejectsInvalidRequestsWithoutMutation()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 45, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, false, VaultKeyColor.Blue, VaultKeyColor.Blue), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, VaultKeyColor.Red, VaultKeyColor.Blue), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            state = new RoundObjectiveState(RoundObjectivePhase.Arrested, 45, 100);
+            RoundObjectiveState terminal = state;
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, VaultKeyColor.Blue, VaultKeyColor.Blue), Is.False);
+            Assert.That(state, Is.EqualTo(terminal));
+        }
+
+        [Test]
+        public void TryComplete_WhenDeadlineAlsoPassed_ArrestWins()
+        {
+            var state = new RoundObjectiveState(RoundObjectivePhase.VaultOpened, 30, 30);
+
+            RoundObjectiveTransition.ResolveTick(ref state, true);
+
+            Assert.That(state.Phase, Is.EqualTo(RoundObjectivePhase.Arrested));
+        }
+
+        [Test]
+        public void ResolveTick_RequiresOpenedVaultAndAllActivePlayers()
+        {
+            var locked = new RoundObjectiveState(RoundObjectivePhase.Locked, 10, 100);
+            RoundObjectiveTransition.ResolveTick(ref locked, true);
+            Assert.That(locked.Phase, Is.EqualTo(RoundObjectivePhase.Locked));
+
+            var opened = new RoundObjectiveState(RoundObjectivePhase.VaultOpened, 10, 100);
+            RoundObjectiveTransition.ResolveTick(ref opened, false);
+            Assert.That(opened.Phase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+
+            RoundObjectiveTransition.ResolveTick(ref opened, true);
+            Assert.That(opened.Phase, Is.EqualTo(RoundObjectivePhase.Cleared));
         }
 
         /// <summary>

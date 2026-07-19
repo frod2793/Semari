@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
+using GW_Devpirot.Data;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
@@ -414,6 +415,10 @@ namespace GW_Devpirot.Tests
         {
             GameState state = GameState.Playing;
             int clearCount = 0;
+            var objective = new RoundObjectiveState(RoundObjectivePhase.VaultOpened, 30, 30);
+
+            RoundObjectiveTransition.ResolveTick(ref objective, true);
+            Assert.AreEqual(RoundObjectivePhase.Arrested, objective.Phase, "The arrest deadline must win over escape completion in the same tick.");
 
             Assert.IsTrue(StageEndTransition.TryEnd(true, ref state, () => clearCount++));
             Assert.AreEqual(GameState.Ending, state);

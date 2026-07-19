@@ -1,6 +1,9 @@
 using Fusion;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
+using GW_Devpirot.Data;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
@@ -66,14 +69,19 @@ namespace GW_Devpirot.Managers
         #region 에디터 설정
         [Header("게임 설정")]
         [Tooltip("[설명]: 한 라운드의 지속 시간(초)입니다.")]
-        [SerializeField] private float m_roundTime = 180f;
+        [SerializeField, Min(0.1f)] private float m_roundTime = 180f;
 
         [Tooltip("활성화 시 서버 시작 즉시 게임을 시작하고, 플레이어에게 초기 아이템을 지급합니다.")]
         [SerializeField] private bool m_isTestMode = false;
 
         [Header("인게임 시계 설정")]
-        [SerializeField, Range(0, 23)] private int m_startHour = 16;
-        [SerializeField, Range(0, 59)] private int m_startMinute = 30;
+        [FormerlySerializedAs("m_startHour")]
+        [SerializeField, Range(0, 23)] private int m_testStartHour = 16;
+        [FormerlySerializedAs("m_startMinute")]
+        [SerializeField, Range(0, 59)] private int m_testStartMinute = 30;
+        [SerializeField, Min(0)] private int m_testArrestDeadlineElapsedMinutes = 180;
+        [SerializeField] private VaultKeyColor m_testCorrectKeyColor = VaultKeyColor.Red;
+        [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
@@ -104,6 +112,21 @@ namespace GW_Devpirot.Managers
         [Networked, OnChangedRender(nameof(OnClockChanged))]
         public int ElapsedGameMinutes { get; set; }
 
+        [Networked, OnChangedRender(nameof(OnClockChanged))]
+        public int StartMinuteOfDay { get; set; }
+
+        [Networked, OnChangedRender(nameof(OnArrestDeadlineNetworkChanged))]
+        public int ArrestDeadlineElapsedMinutes { get; set; }
+
+        [Networked]
+        public VaultKeyColor CorrectKeyColor { get; set; }
+
+        [Networked]
+        public VaultKeyColor TrapKeyColor { get; set; }
+
+        [Networked, OnChangedRender(nameof(OnObjectivePhaseNetworkChanged))]
+        public RoundObjectivePhase ObjectivePhase { get; set; }
+
         /// <summary>
         /// [설명]: 다음 게임 내 1분 갱신 시점을 나타냅니다.
         /// </summary>
@@ -114,9 +137,7 @@ namespace GW_Devpirot.Managers
         {
             get
             {
-                int totalMinutes = ClockLogic != null
-                    ? ClockLogic.CalculateTotalMinutes(m_startHour, m_startMinute, ElapsedGameMinutes)
-                    : ((m_startHour * 60) + m_startMinute + ElapsedGameMinutes) % (24 * 60);
+                int totalMinutes = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ElapsedGameMinutes);
                 return ClockLogic != null ? ClockLogic.CalculateHour(totalMinutes) : totalMinutes / 60;
             }
         }
@@ -125,9 +146,7 @@ namespace GW_Devpirot.Managers
         {
             get
             {
-                int totalMinutes = ClockLogic != null
-                    ? ClockLogic.CalculateTotalMinutes(m_startHour, m_startMinute, ElapsedGameMinutes)
-                    : ((m_startHour * 60) + m_startMinute + ElapsedGameMinutes) % (24 * 60);
+                int totalMinutes = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ElapsedGameMinutes);
                 return ClockLogic != null ? ClockLogic.CalculateMinute(totalMinutes) : totalMinutes % 60;
             }
         }
@@ -144,6 +163,8 @@ namespace GW_Devpirot.Managers
 
         #region 내부 필드
         private bool m_hasRequestedLobbyReturn;
+        private bool m_hasDistributedRoundClues;
+        private static readonly int[] s_deadlineCandidates = { 120, 150, 180 };
         #endregion
 
         #region 이벤트
@@ -152,6 +173,8 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public event Action<GW_Devpirot.Managers.GameState> OnGameStateChanged;
         public event Action<int, int> OnGameClockChanged;
+        public event Action<RoundObjectivePhase> OnObjectivePhaseChanged;
+        public event Action<int> OnArrestDeadlineChanged;
         #endregion
 
         #region 유니티 생명주기
@@ -190,6 +213,7 @@ namespace GW_Devpirot.Managers
             if (Runner.IsServer)
             {
                 SynchronizePlayerSpawnerState();
+                TryDistributeRoundClues();
                 UpdateGameState();
                 UpdateGameClock();
             }
@@ -212,10 +236,11 @@ namespace GW_Devpirot.Managers
             }
 
             CurrentState = GameState.Playing;
-            StateTimer = TickTimer.CreateFromSeconds(Runner, m_roundTime);
-            ElapsedGameMinutes = 0;
+            StateTimer = m_isTestMode ? TickTimer.CreateFromSeconds(Runner, m_roundTime) : TickTimer.None;
+            InitializeRoundObjective();
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
             m_hasRequestedLobbyReturn = false;
+            m_hasDistributedRoundClues = false;
             Debug.Log("[GameManager] 게임 시작!");
         }
 
@@ -228,6 +253,60 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void EndGame()
         {
+            EndGame(RoundObjectivePhase.Arrested);
+        }
+
+        public bool TryOpenVault(VaultKeyColor usedColor)
+        {
+            RoundObjectiveState state = CreateObjectiveState();
+            if (!RoundObjectiveTransition.TryOpenVault(ref state, Runner.IsServer && CurrentState == GameState.Playing, usedColor, CorrectKeyColor))
+            {
+                return false;
+            }
+
+            ApplyObjectiveState(state);
+            return true;
+        }
+
+        public bool TryApplyTrapPenalty(VaultKeyColor usedColor)
+        {
+            RoundObjectiveState state = CreateObjectiveState();
+            if (!RoundObjectiveTransition.TryApplyTrapPenalty(ref state, Runner.IsServer && CurrentState == GameState.Playing, usedColor, TrapKeyColor))
+            {
+                return false;
+            }
+
+            ApplyObjectiveState(state);
+            ResolveObjectiveTick(false);
+            return true;
+        }
+
+        public bool TryCompleteEscape(IReadOnlyCollection<int> insidePlayerIds)
+        {
+            if (!Runner.IsServer || CurrentState != GameState.Playing || RoundObjectiveTransition.IsTerminal(ObjectivePhase))
+            {
+                return false;
+            }
+
+            var activePlayerIds = new List<int>();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                activePlayerIds.Add(player.RawEncoded);
+            }
+
+            bool allActiveInside = EscapeCompletionPolicy.AreAllActivePlayersInside(activePlayerIds, insidePlayerIds);
+            RoundObjectivePhase before = ObjectivePhase;
+            ResolveObjectiveTick(allActiveInside);
+            return before != ObjectivePhase && ObjectivePhase == RoundObjectivePhase.Cleared;
+        }
+
+        private void EndGame(RoundObjectivePhase outcome)
+        {
+            if (!RoundObjectiveTransition.IsTerminal(outcome))
+            {
+                return;
+            }
+
             GameState nextState = CurrentState;
             if (!StageEndTransition.TryEnd(Runner.IsServer, ref nextState, ClearPlayerBagsForStageEnd))
             {
@@ -235,6 +314,7 @@ namespace GW_Devpirot.Managers
             }
 
             CurrentState = nextState;
+            ObjectivePhase = outcome;
             StateTimer = TickTimer.CreateFromSeconds(Runner, m_endingDuration);
             GameMinuteTimer = TickTimer.None;
             Debug.Log("[GameManager] 게임 종료!");
@@ -264,6 +344,16 @@ namespace GW_Devpirot.Managers
         {
             OnGameClockChanged?.Invoke(CurrentGameHour, CurrentGameMinute);
         }
+
+        public void OnObjectivePhaseNetworkChanged()
+        {
+            OnObjectivePhaseChanged?.Invoke(ObjectivePhase);
+        }
+
+        public void OnArrestDeadlineNetworkChanged()
+        {
+            OnArrestDeadlineChanged?.Invoke(ArrestDeadlineElapsedMinutes);
+        }
         #endregion
 
         #region 내부 로직
@@ -282,9 +372,10 @@ namespace GW_Devpirot.Managers
                     // [참고]: 플레이어 준비 완료 체크 등 추가 가능
                     break;
                 case GameState.Playing:
-                    if (StateTimer.Expired(Runner))
+                    ResolveObjectiveTick(false);
+                    if (m_isTestMode && StateTimer.Expired(Runner))
                     {
-                        EndGame();
+                        EndGame(RoundObjectivePhase.Arrested);
                     }
                     break;
                 case GameState.Ending:
@@ -312,6 +403,123 @@ namespace GW_Devpirot.Managers
 
             ElapsedGameMinutes++;
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
+            ResolveObjectiveTick(false);
+        }
+
+        private void InitializeRoundObjective()
+        {
+            if (m_isTestMode)
+            {
+                StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
+                ElapsedGameMinutes = 0;
+                ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
+                CorrectKeyColor = m_testCorrectKeyColor;
+                TrapKeyColor = m_testTrapKeyColor == m_testCorrectKeyColor
+                    ? (VaultKeyColor)(((int)m_testCorrectKeyColor % 5) + 1)
+                    : m_testTrapKeyColor;
+            }
+            else
+            {
+                StartMinuteOfDay = UnityEngine.Random.Range(0, 24) * 60;
+                ElapsedGameMinutes = 0;
+                ArrestDeadlineElapsedMinutes = s_deadlineCandidates[UnityEngine.Random.Range(0, s_deadlineCandidates.Length)];
+                (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
+            }
+
+            ObjectivePhase = RoundObjectivePhase.Locked;
+        }
+
+        private RoundObjectiveState CreateObjectiveState()
+        {
+            return new RoundObjectiveState(ObjectivePhase, ElapsedGameMinutes, ArrestDeadlineElapsedMinutes);
+        }
+
+        private void ApplyObjectiveState(RoundObjectiveState state)
+        {
+            ObjectivePhase = state.Phase;
+            ArrestDeadlineElapsedMinutes = state.ArrestDeadlineMinutes;
+        }
+
+        private void ResolveObjectiveTick(bool allActiveInside)
+        {
+            if (CurrentState != GameState.Playing || RoundObjectiveTransition.IsTerminal(ObjectivePhase))
+            {
+                return;
+            }
+
+            RoundObjectiveState state = CreateObjectiveState();
+            RoundObjectiveTransition.ResolveTick(ref state, allActiveInside);
+            if (state.Phase == ObjectivePhase)
+            {
+                return;
+            }
+
+            ApplyObjectiveState(state);
+            if (RoundObjectiveTransition.IsTerminal(state.Phase))
+            {
+                EndGame(state.Phase);
+            }
+        }
+
+        private void TryDistributeRoundClues()
+        {
+            if (m_hasDistributedRoundClues || CurrentState != GameState.Playing)
+            {
+                return;
+            }
+
+            var players = new List<PlayerRef>();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                if (Runner.GetPlayerObject(player) == null)
+                {
+                    return;
+                }
+
+                players.Add(player);
+            }
+
+            if (players.Count == 0)
+            {
+                return;
+            }
+
+            players.Sort((left, right) => left.RawEncoded.CompareTo(right.RawEncoded));
+            var playerIds = new List<int>(players.Count);
+            var handlers = new List<PlayerRoundClueHandler>(players.Count);
+            for (int index = 0; index < players.Count; index++)
+            {
+                playerIds.Add(players[index].RawEncoded);
+                NetworkObject playerObject = Runner.GetPlayerObject(players[index]);
+                PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
+                if (handler == null)
+                {
+                    return;
+                }
+
+                handlers.Add(handler);
+            }
+
+            var clues = new[]
+            {
+                new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes) },
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)CorrectKeyColor },
+                new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)TrapKeyColor }
+            };
+            IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(playerIds, clues);
+            for (int index = 0; index < players.Count; index++)
+            {
+                var assignedClues = assignments[players[index].RawEncoded];
+                var payload = new RoundClueDTO[assignedClues.Count];
+                for (int clueIndex = 0; clueIndex < assignedClues.Count; clueIndex++)
+                {
+                    payload[clueIndex] = assignedClues[clueIndex];
+                }
+
+                handlers[index].RPC_ReceiveRoundClues(payload);
+            }
+
+            m_hasDistributedRoundClues = true;
         }
 
         private void ClearPlayerBagsForStageEnd()
