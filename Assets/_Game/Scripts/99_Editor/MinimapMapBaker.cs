@@ -167,7 +167,7 @@ namespace GW_Devpirot.Editor
         private static void BakeScene(Scene gameScene)
         {
             GameObject mapRoot = FindMapRoot(gameScene);
-            Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
+            Renderer[] renderers = CollectIncludedRenderers(mapRoot);
             Bounds bounds = CalculateBounds(renderers);
             float squareExtent = Mathf.Max(bounds.size.x + k_BoundsPadding * 2.0f,
                 bounds.size.z + k_BoundsPadding * 2.0f);
@@ -389,13 +389,19 @@ namespace GW_Devpirot.Editor
                 mapClone.transform.localScale = mapRoot.transform.lossyScale;
                 SceneManager.MoveGameObjectToScene(mapClone, temporaryScene);
 
+                MinimapBakeExclude[] exclusionMarkers = mapClone.GetComponentsInChildren<MinimapBakeExclude>(true);
+                for (int index = 0; index < exclusionMarkers.Length; index++)
+                {
+                    exclusionMarkers[index].gameObject.SetActive(false);
+                }
+
                 Transform[] cloneTransforms = mapClone.GetComponentsInChildren<Transform>(true);
                 for (int index = 0; index < cloneTransforms.Length; index++)
                 {
                     cloneTransforms[index].gameObject.layer = bakeLayer;
                 }
 
-                Bounds cloneBounds = CalculateBounds(mapClone.GetComponentsInChildren<Renderer>(false));
+                Bounds cloneBounds = CalculateBounds(CollectIncludedRenderers(mapClone));
                 if (!Approximately(bounds.center, cloneBounds.center, 0.01f)
                     || !Approximately(bounds.size, cloneBounds.size, 0.01f))
                 {
@@ -485,6 +491,31 @@ namespace GW_Devpirot.Editor
             return Mathf.Abs(left.x - right.x) <= tolerance
                 && Mathf.Abs(left.y - right.y) <= tolerance
                 && Mathf.Abs(left.z - right.z) <= tolerance;
+        }
+
+        /// <summary>
+        /// [기능]: 활성 Renderer 중 자기 자신 또는 ancestor에 제외 marker가 없는 항목만 수집합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 명시적 MinimapBakeExclude 계층 계약을 베이크 입력에 적용합니다.
+        /// </summary>
+        private static Renderer[] CollectIncludedRenderers(GameObject mapRoot)
+        {
+            Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
+            List<Renderer> includedRenderers = new List<Renderer>();
+            for (int index = 0; index < renderers.Length; index++)
+            {
+                Renderer renderer = renderers[index];
+                if (renderer.enabled
+                    && renderer.gameObject.activeInHierarchy
+                    && renderer.GetComponentInParent<MinimapBakeExclude>(true) == null)
+                {
+                    includedRenderers.Add(renderer);
+                }
+            }
+
+            return includedRenderers.ToArray();
         }
 
         /// <summary>
