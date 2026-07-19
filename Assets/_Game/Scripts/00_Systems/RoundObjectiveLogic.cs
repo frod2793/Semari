@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+
+namespace GW_Devpirot.Systems
+{
+    /// <summary>
+    /// [기능]: 라운드 체포 제한과 게임 시각을 계산합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public static class RoundClockRules
+    {
+        public const int VaultArrestDelayMinutes = 30;
+        public const int TrapPenaltyMinutes = 30;
+
+        /// <summary>
+        /// [기능]: 기존 제한과 금고 개방 이후 제한 중 이른 시각을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 금고 개방 체포 제한 계산을 추가했습니다.
+        /// </summary>
+        public static int ResolveVaultDeadline(int currentDeadline, int openedAtElapsedMinutes)
+        {
+            return Math.Min(currentDeadline, checked(openedAtElapsedMinutes + VaultArrestDelayMinutes));
+        }
+
+        /// <summary>
+        /// [기능]: 체포 제한을 함정 페널티만큼 앞당기되 현재 시각보다 이르게 만들지 않습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 함정 페널티 적용 규칙을 추가했습니다.
+        /// </summary>
+        public static int ApplyTrapPenalty(int currentDeadline, int elapsedMinutes)
+        {
+            return Math.Max(elapsedMinutes, currentDeadline - TrapPenaltyMinutes);
+        }
+
+        /// <summary>
+        /// [기능]: 현재 경과 분이 체포 제한에 도달했는지 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 체포 제한 경계 판정을 추가했습니다.
+        /// </summary>
+        public static bool HasArrestDeadlinePassed(int elapsedMinutes, int deadline)
+        {
+            return elapsedMinutes >= deadline;
+        }
+
+        /// <summary>
+        /// [기능]: 시작 시각과 경과 분을 24시간 범위의 분으로 정규화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 하루 시각 정규화 계산을 추가했습니다.
+        /// </summary>
+        public static int ToMinuteOfDay(int startMinuteOfDay, int elapsedMinutes)
+        {
+            int value = (startMinuteOfDay + elapsedMinutes) % 1440;
+            return value < 0 ? value + 1440 : value;
+        }
+    }
+
+    /// <summary>
+    /// [기능]: 활성 플레이어 전원이 탈출 구역 안에 있는지 판정합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public static class EscapeCompletionPolicy
+    {
+        /// <summary>
+        /// [기능]: 중복을 제거한 활성 ID가 한 개 이상이고 모두 내부 ID에 포함되는지 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 전원 탈출 완료 정책을 추가했습니다.
+        /// </summary>
+        public static bool AreAllActivePlayersInside(
+            IEnumerable<int> activePlayerIds,
+            IEnumerable<int> insidePlayerIds)
+        {
+            if (activePlayerIds == null || insidePlayerIds == null)
+            {
+                return false;
+            }
+
+            var activePlayers = new HashSet<int>(activePlayerIds);
+            if (activePlayers.Count == 0)
+            {
+                return false;
+            }
+
+            var insidePlayers = new HashSet<int>(insidePlayerIds);
+            return activePlayers.IsSubsetOf(insidePlayers);
+        }
+    }
+}
