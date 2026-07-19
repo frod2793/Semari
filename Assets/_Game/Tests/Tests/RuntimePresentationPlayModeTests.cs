@@ -4,6 +4,7 @@ using Fusion;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
+using GW_Devpirot.Data;
 using NUnit.Framework;
 using UnityEngine;
 using Assert = NUnit.Framework.Assert;
@@ -253,6 +254,21 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(1, pickupEvents);
             Assert.AreEqual(1, kickEvents);
             Assert.AreEqual(1, strongKickEvents);
+        }
+
+        /// <summary>
+        /// [기능]: 탈출 마커가 잠금 단계에서는 숨고 금고 개방 단계에서만 표시되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 런타임 HUD 목표 단계 표현 회귀를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void RoundHud_ExitMarkerIsPrivateUntilVaultOpens()
+        {
+            Assert.IsFalse(RoundClueFormatter.ShouldShowExitMarker(RoundObjectivePhase.Locked));
+            Assert.IsTrue(RoundClueFormatter.ShouldShowExitMarker(RoundObjectivePhase.VaultOpened));
+            Assert.IsFalse(RoundClueFormatter.ShouldShowExitMarker(RoundObjectivePhase.Cleared));
         }
         #endregion
 

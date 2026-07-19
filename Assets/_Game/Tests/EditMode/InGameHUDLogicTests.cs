@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
+using GW_Devpirot.Props;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -15,6 +17,150 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        [TestCase(17 * 60 + 30, "경찰은 17:30에 도착함")]
+        public void FormatArrestTime_Uses24HourClock(int minuteOfDay, string expected)
+        {
+            Assert.That(RoundClueFormatter.Format(new RoundClueDTO
+            {
+                Kind = RoundClueKind.ArrestTime,
+                IntegerValue = minuteOfDay
+            }), Is.EqualTo(expected));
+        }
+
+        [TestCase(VaultKeyColor.Purple, false, "보라색 열쇠를 가져다 대면 금고가 열림")]
+        [TestCase(VaultKeyColor.Red, true, "빨간색 열쇠를 가져다 대면 함정이 작동함")]
+        public void FormatKeyClue_UsesCorrectMeaning(VaultKeyColor color, bool trap, string expected)
+        {
+            Assert.That(RoundClueFormatter.Format(new RoundClueDTO
+            {
+                Kind = trap ? RoundClueKind.TrapKey : RoundClueKind.CorrectKey,
+                IntegerValue = (int)color
+            }), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ResolveClueText_RoundCluesTakePriorityWithoutRemovingMissionClue()
+        {
+            var clues = new List<RoundClueDTO>
+            {
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)VaultKeyColor.Blue }
+            };
+
+            string text = RoundClueFormatter.ResolvePriorityText(clues, "행동 미션: 카드를 수집하세요");
+
+            Assert.That(text, Does.StartWith("파란색 열쇠를 가져다 대면 금고가 열림"));
+            Assert.That(text, Does.Contain("행동 미션: 카드를 수집하세요"));
+        }
+
+        [Test]
+        public void ResolveClueText_WithoutLocalArrestClue_DoesNotRevealDeadline()
+        {
+            var clues = new List<RoundClueDTO>
+            {
+                new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)VaultKeyColor.Yellow }
+            };
+
+            string text = RoundClueFormatter.ResolvePriorityText(clues, "단서를 수집하세요");
+
+            Assert.That(text, Does.Not.Contain("경찰은"));
+            Assert.That(text, Does.Not.Match(@"\d{2}:\d{2}"));
+        }
+
+        [TestCase(RoundObjectivePhase.Locked, false, false)]
+        [TestCase(RoundObjectivePhase.Locked, true, true)]
+        [TestCase(RoundObjectivePhase.VaultOpened, false, true)]
+        public void ClockRisk_RequiresVaultOpenOrObservedTrapPenalty(
+            RoundObjectivePhase phase,
+            bool trapPenaltyObserved,
+            bool expected)
+        {
+            Assert.That(RoundClueFormatter.IsClockRiskActive(phase, trapPenaltyObserved), Is.EqualTo(expected));
+        }
+
+        [TestCase(RoundObjectivePhase.Locked, false)]
+        [TestCase(RoundObjectivePhase.VaultOpened, true)]
+        [TestCase(RoundObjectivePhase.Cleared, false)]
+        [TestCase(RoundObjectivePhase.Arrested, false)]
+        public void ExitMarker_VisibleOnlyDuringEscapePhase(RoundObjectivePhase phase, bool expected)
+        {
+            Assert.That(RoundClueFormatter.ShouldShowExitMarker(phase), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void VaultKeys_RegistryContainsFiveUniqueConfiguredColors()
+        {
+            ItemDatabase database = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemDatabase>(
+                "Assets/_Game/Data/Items/ItemDatabase.asset");
+            Assert.That(database, Is.Not.Null);
+
+            var serializedDatabase = new UnityEditor.SerializedObject(database);
+            UnityEditor.SerializedProperty items = serializedDatabase.FindProperty("m_allItemData");
+            var keys = new List<VaultKeyData>();
+            for (int index = 0; index < items.arraySize; index++)
+            {
+                if (items.GetArrayElementAtIndex(index).objectReferenceValue is VaultKeyData key)
+                {
+                    keys.Add(key);
+                }
+            }
+
+            Assert.That(keys, Has.Count.EqualTo(5));
+            Assert.That(keys.Select(key => key.ID), Is.Unique);
+            Assert.That(keys.Select(key => key.Color), Is.Unique);
+            Assert.That(keys.All(key => !key.CanStoreInBag), Is.True);
+            CollectionAssert.AreEquivalent(
+                new[] { VaultKeyColor.Red, VaultKeyColor.Blue, VaultKeyColor.Green, VaultKeyColor.Purple, VaultKeyColor.Yellow },
+                keys.Select(key => key.Color));
+        }
+
+        [Test]
+        public void GameScene_RoundObjectivesAndHudReferencesMeetContract()
+        {
+            UnityEngine.SceneManagement.Scene scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                "Assets/_Game/Scenes/GameScene.unity",
+                UnityEditor.SceneManagement.OpenSceneMode.Single);
+            GameObject[] all = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .Select(transform => transform.gameObject)
+                .ToArray();
+
+            VaultController[] vaults = all.SelectMany(gameObject => gameObject.GetComponents<VaultController>()).ToArray();
+            EscapeZone[] exits = all.SelectMany(gameObject => gameObject.GetComponents<EscapeZone>()).ToArray();
+            Assert.That(vaults, Has.Length.EqualTo(1));
+            Assert.That(exits, Has.Length.EqualTo(1));
+            Assert.That(vaults[0].GetComponent<Fusion.NetworkObject>(), Is.Not.Null);
+            Assert.That(exits[0].GetComponent<Fusion.NetworkObject>(), Is.Not.Null);
+
+            Transform lootRoot = vaults[0].transform.Find("HighValueLoot");
+            Assert.That(lootRoot, Is.Not.Null);
+            ItemPickup[] highValueLoot = lootRoot.GetComponentsInChildren<ItemPickup>(true);
+            Assert.That(highValueLoot.Length, Is.GreaterThanOrEqualTo(3));
+            int normalFieldMaximum = all.SelectMany(gameObject => gameObject.GetComponents<ItemPickup>())
+                .Where(pickup => !pickup.transform.IsChildOf(lootRoot))
+                .Select(pickup => new UnityEditor.SerializedObject(pickup)
+                    .FindProperty("m_itemData").objectReferenceValue as ItemData)
+                .Select(item => item != null ? item.SellPrice : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+            Assert.That(highValueLoot.All(pickup =>
+            {
+                ItemData item = new UnityEditor.SerializedObject(pickup)
+                    .FindProperty("m_itemData").objectReferenceValue as ItemData;
+                return item != null && item.CanStoreInBag && item.SellPrice > normalFieldMaximum;
+            }), Is.True);
+
+            InGameHUDView hud = all.SelectMany(gameObject => gameObject.GetComponents<InGameHUDView>()).Single();
+            UnityEditor.SerializedProperty exitMarker = new UnityEditor.SerializedObject(hud).FindProperty("m_exitMarker");
+            Assert.That(exitMarker.objectReferenceValue, Is.Not.Null);
+            Assert.That(((GameObject)exitMarker.objectReferenceValue).activeSelf, Is.False);
+
+            InventoryUI inventory = all.SelectMany(gameObject => gameObject.GetComponents<InventoryUI>()).First();
+            Transform slotParent = new UnityEditor.SerializedObject(inventory)
+                .FindProperty("m_slotParent").objectReferenceValue as Transform;
+            Assert.That(slotParent, Is.Not.Null);
+            Assert.That(((RectTransform)slotParent).anchoredPosition, Is.EqualTo(Vector2.zero));
+        }
+
         /// <summary>
         /// [기능]: 16시 30분에서 게임 90분 경과 시 18시가 되는지 검증합니다.
         /// [작성자]: 윤승종
