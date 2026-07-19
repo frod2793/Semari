@@ -18,6 +18,7 @@ namespace GW_Devpirot.Data
     /// </summary>
     public struct MinimapFrameDTO
     {
+        public bool HasLocalPlayer;
         public float LocalWorldX;
         public float LocalWorldZ;
         public float LocalHeadingDegrees;

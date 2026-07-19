@@ -362,6 +362,20 @@ namespace GW_Devpirot.UI
             int markerCount,
             MinimapFrameDTO frame)
         {
+            if (!frame.HasLocalPlayer)
+            {
+                if (!m_hasMinimapFrame)
+                {
+                    HideMinimapMarkers();
+                    if (m_localPlayerMarker != null)
+                    {
+                        m_localPlayerMarker.gameObject.SetActive(false);
+                    }
+                }
+
+                return;
+            }
+
             m_lastMinimapFrame = frame;
             m_hasMinimapFrame = true;
             if (!TryApplyMinimapMap(frame) || m_playerMarkers == null)
@@ -500,8 +514,7 @@ namespace GW_Devpirot.UI
 
             if (!m_hasMinimapFrame)
             {
-                m_emojiMapMarker.anchoredPosition = Vector2.zero;
-                m_emojiMapMarker.gameObject.SetActive(true);
+                m_emojiMapMarker.gameObject.SetActive(false);
                 return;
             }
 

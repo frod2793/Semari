@@ -29,6 +29,7 @@ namespace GW_Devpirot.Tests
             };
             MinimapFrameDTO frame = new MinimapFrameDTO
             {
+                HasLocalPlayer = true,
                 LocalWorldX = marker.WorldX,
                 LocalWorldZ = marker.WorldZ,
                 LocalHeadingDegrees = 271.75f
@@ -41,6 +42,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(marker.WorldX, frame.LocalWorldX);
             Assert.AreEqual(marker.WorldZ, frame.LocalWorldZ);
             Assert.AreEqual(271.75f, frame.LocalHeadingDegrees, 0.01f);
+            Assert.IsTrue(frame.HasLocalPlayer);
             Assert.AreEqual(
                 typeof(System.Action<MinimapMarkerDTO[], int, MinimapFrameDTO>),
                 typeof(InGameHUDViewModel).GetEvent(nameof(InGameHUDViewModel.OnMinimapFrameChanged)).EventHandlerType);
@@ -95,6 +97,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(81.0f, frame.LocalWorldX);
             Assert.AreEqual(-63.0f, frame.LocalWorldZ);
             Assert.AreEqual(147.5f, frame.LocalHeadingDegrees, 0.01f);
+            Assert.IsTrue(frame.HasLocalPlayer);
         }
 
         /// <summary>

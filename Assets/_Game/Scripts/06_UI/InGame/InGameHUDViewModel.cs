@@ -304,6 +304,7 @@ namespace GW_Devpirot.UI
             frame.LocalWorldX = position.x;
             frame.LocalWorldZ = position.z;
             frame.LocalHeadingDegrees = headingDegrees;
+            frame.HasLocalPlayer = true;
         }
 
         /// <summary>

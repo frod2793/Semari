@@ -65,7 +65,7 @@ namespace GW_Devpirot.Tests
         public void MinimapFrame_LocalYaw90_KeepsLocalCenteredAndProjectsRemoteOnce()
         {
             var markers = new[] { new MinimapMarkerDTO { WorldX = 25.0f, IsActive = true } };
-            var frame = new MinimapFrameDTO { LocalHeadingDegrees = 90.0f };
+            var frame = new MinimapFrameDTO { HasLocalPlayer = true, LocalHeadingDegrees = 90.0f };
 
             Invoke("HandleMinimapFrameChanged", markers, 1, frame);
 
@@ -81,6 +81,7 @@ namespace GW_Devpirot.Tests
         {
             var frame = new MinimapFrameDTO
             {
+                HasLocalPlayer = true,
                 LocalWorldX = 10.0f,
                 LocalHeadingDegrees = 90.0f
             };
@@ -95,8 +96,61 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void MinimapFrame_WithoutLocalPlayerBeforeFirstValidFrame_HidesAllMarkers()
+        {
+            m_localMarker.gameObject.SetActive(true);
+            m_remoteMarker.gameObject.SetActive(true);
+            m_emojiMarker.gameObject.SetActive(true);
+
+            Invoke("HandleMinimapFrameChanged",
+                new[] { new MinimapMarkerDTO { WorldX = 25.0f, IsActive = true } },
+                1,
+                default(MinimapFrameDTO));
+
+            Assert.IsFalse(m_localMarker.gameObject.activeSelf);
+            Assert.IsFalse(m_remoteMarker.gameObject.activeSelf);
+            Assert.IsFalse(m_emojiMarker.gameObject.activeSelf);
+        }
+
+        [Test]
+        public void EmojiMarker_BeforeFirstValidFrame_StaysHiddenThenProjectsOnValidFrame()
+        {
+            Invoke("HandleEmojiMapWorldChanged", 3, 25.0f, 0.0f);
+            Assert.IsFalse(m_emojiMarker.gameObject.activeSelf);
+
+            Invoke("HandleMinimapFrameChanged", new MinimapMarkerDTO[0], 0,
+                new MinimapFrameDTO { HasLocalPlayer = true });
+
+            Assert.IsTrue(m_emojiMarker.gameObject.activeSelf);
+            Assert.That(m_emojiMarker.anchoredPosition.x, Is.EqualTo(50.0f).Within(0.01f));
+            Assert.That(m_emojiMarker.anchoredPosition.y, Is.EqualTo(0.0f).Within(0.01f));
+        }
+
+        [Test]
+        public void MinimapFrame_MissingLocalAfterValidFrame_PreservesLastRenderedState()
+        {
+            Invoke("HandleMinimapFrameChanged",
+                new[] { new MinimapMarkerDTO { WorldX = 25.0f, IsActive = true } },
+                1,
+                new MinimapFrameDTO { HasLocalPlayer = true, LocalWorldX = 10.0f, LocalHeadingDegrees = 90.0f });
+            Vector2 contentPosition = m_content.anchoredPosition;
+            Quaternion contentRotation = m_content.localRotation;
+            Vector2 remotePosition = m_remoteMarker.anchoredPosition;
+
+            Invoke("HandleMinimapFrameChanged", new MinimapMarkerDTO[0], 0, default(MinimapFrameDTO));
+
+            Assert.IsTrue(m_localMarker.gameObject.activeSelf);
+            Assert.IsTrue(m_remoteMarker.gameObject.activeSelf);
+            Assert.AreEqual(contentPosition, m_content.anchoredPosition);
+            Assert.AreEqual(contentRotation, m_content.localRotation);
+            Assert.AreEqual(remotePosition, m_remoteMarker.anchoredPosition);
+        }
+
+        [Test]
         public void EmojiMarker_AfterFiveUnscaledSeconds_IsHidden()
         {
+            Invoke("HandleMinimapFrameChanged", new MinimapMarkerDTO[0], 0,
+                new MinimapFrameDTO { HasLocalPlayer = true });
             Invoke("HandleEmojiMapWorldChanged", 3, 10.0f, 0.0f);
             Assert.IsTrue(m_emojiMarker.gameObject.activeSelf);
 
@@ -113,7 +167,8 @@ namespace GW_Devpirot.Tests
             LogAssert.Expect(LogType.Warning, "[InGameHUDView] 미니맵 정의, Sprite, 크기 또는 UI 참조가 유효하지 않아 단색 배경을 사용합니다.");
 
             Assert.DoesNotThrow(() => Invoke("HandleMinimapFrameChanged",
-                new[] { new MinimapMarkerDTO { IsActive = true } }, 1, default(MinimapFrameDTO)));
+                new[] { new MinimapMarkerDTO { IsActive = true } }, 1,
+                new MinimapFrameDTO { HasLocalPlayer = true }));
             Assert.IsNull(m_mapImage.sprite);
             Assert.AreEqual(Color.white, m_mapImage.color);
             Assert.IsFalse(m_remoteMarker.gameObject.activeSelf);
