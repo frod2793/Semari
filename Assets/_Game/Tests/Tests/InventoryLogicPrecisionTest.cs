@@ -428,6 +428,11 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(1, state.AttemptCount);
             Assert.IsTrue(state.CanAttempt);
             Assert.IsFalse(state.HasAcceptedRequest);
+
+            Assert.IsTrue(state.RecordResult(NetworkOperationResult.Success("로비 복귀 시작")));
+            Assert.AreEqual(2, state.AttemptCount);
+            Assert.IsTrue(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
         }
 
         /// <summary>
