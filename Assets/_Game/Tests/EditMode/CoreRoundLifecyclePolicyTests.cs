@@ -211,8 +211,8 @@ namespace GW_Devpirot.Tests
             HashSet<int> readyBuffer = new HashSet<int> { 98 };
 
             bool result = MissionDistributionReadiness.AreAllPlayersReady(
-                new[] { 1, 2, 3 },
-                new[] { 3, 1, 2 },
+                new List<int> { 1, 2, 3 },
+                new List<int> { 3, 1, 2 },
                 activeBuffer,
                 readyBuffer);
 
@@ -232,8 +232,8 @@ namespace GW_Devpirot.Tests
         public void AreAllPlayersReady_ReusableBuffersWithPartialHandlers_ReturnsFalse()
         {
             bool result = MissionDistributionReadiness.AreAllPlayersReady(
-                new[] { 1, 2 },
-                new[] { 1 },
+                new List<int> { 1, 2 },
+                new List<int> { 1 },
                 new HashSet<int>(),
                 new HashSet<int>());
 
@@ -251,13 +251,13 @@ namespace GW_Devpirot.Tests
         public void AreAllPlayersReady_NullReusableBuffer_ReturnsFalse()
         {
             bool nullActiveResult = MissionDistributionReadiness.AreAllPlayersReady(
-                new[] { 1 },
-                new[] { 1 },
+                new List<int> { 1 },
+                new List<int> { 1 },
                 null,
                 new HashSet<int>());
             bool nullReadyResult = MissionDistributionReadiness.AreAllPlayersReady(
-                new[] { 1 },
-                new[] { 1 },
+                new List<int> { 1 },
+                new List<int> { 1 },
                 new HashSet<int>(),
                 null);
 

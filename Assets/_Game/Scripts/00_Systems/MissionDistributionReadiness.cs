@@ -27,11 +27,10 @@ namespace GW_Devpirot.Systems
                 return false;
             }
 
-            return AreAllPlayersReady(
-                activePlayerIds,
-                readyHandlerIds,
-                new HashSet<int>(),
-                new HashSet<int>());
+            HashSet<int> activePlayers = new HashSet<int>(activePlayerIds);
+            HashSet<int> readyHandlers = new HashSet<int>(readyHandlerIds);
+
+            return activePlayers.Count > 0 && activePlayers.SetEquals(readyHandlers);
         }
 
         /// <summary>
@@ -47,8 +46,8 @@ namespace GW_Devpirot.Systems
         /// <param name="readyBuffer">준비 처리자 집합을 수집할 재사용 버퍼입니다.</param>
         /// <returns>입력과 버퍼가 유효하고 활성 플레이어가 한 명 이상이며 두 식별자 집합이 정확히 같으면 true입니다.</returns>
         public static bool AreAllPlayersReady(
-            IReadOnlyCollection<int> activePlayerIds,
-            IReadOnlyCollection<int> readyHandlerIds,
+            List<int> activePlayerIds,
+            List<int> readyHandlerIds,
             HashSet<int> activeBuffer,
             HashSet<int> readyBuffer)
         {
@@ -60,14 +59,14 @@ namespace GW_Devpirot.Systems
             activeBuffer.Clear();
             readyBuffer.Clear();
 
-            foreach (int activePlayerId in activePlayerIds)
+            for (int index = 0; index < activePlayerIds.Count; index++)
             {
-                activeBuffer.Add(activePlayerId);
+                activeBuffer.Add(activePlayerIds[index]);
             }
 
-            foreach (int readyHandlerId in readyHandlerIds)
+            for (int index = 0; index < readyHandlerIds.Count; index++)
             {
-                readyBuffer.Add(readyHandlerId);
+                readyBuffer.Add(readyHandlerIds[index]);
             }
 
             return activeBuffer.Count > 0 && activeBuffer.SetEquals(readyBuffer);
