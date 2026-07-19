@@ -1,8 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GW_Devpirot.Data;
+using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
+using Fusion;
 using NUnit.Framework;
+using UnityEngine;
+using Assert = NUnit.Framework.Assert;
 
 namespace GW_Devpirot.Tests
 {
@@ -70,6 +75,78 @@ namespace GW_Devpirot.Tests
                 new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = 2 },
                 new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = 4 }
             };
+        }
+    }
+
+    public sealed class PlayerRoundClueHandlerTests
+    {
+        [Test]
+        public void ApplyClues_DuplicateKind_LeavesExistingStateUnchanged()
+        {
+            GameObject gameObject = new GameObject(nameof(PlayerRoundClueHandlerTests));
+            try
+            {
+                PlayerRoundClueHandler handler = gameObject.AddComponent<PlayerRoundClueHandler>();
+                handler.ApplyClues(new[] { CreateClue(RoundClueKind.ArrestTime, 30) });
+
+                Assert.Throws<ArgumentException>(() => handler.ApplyClues(new[]
+                {
+                    CreateClue(RoundClueKind.TrapKey, 1),
+                    CreateClue(RoundClueKind.TrapKey, 2)
+                }));
+                Assert.That(handler.Clues.Count, Is.EqualTo(1));
+                Assert.That(handler.Clues[0].Kind, Is.EqualTo(RoundClueKind.ArrestTime));
+                Assert.That(handler.Clues[0].IntegerValue, Is.EqualTo(30));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void ClearClues_RemovesCluesAndRaisesChangedEvent()
+        {
+            GameObject gameObject = new GameObject(nameof(PlayerRoundClueHandlerTests));
+            try
+            {
+                PlayerRoundClueHandler handler = gameObject.AddComponent<PlayerRoundClueHandler>();
+                handler.ApplyClues(new[] { CreateClue(RoundClueKind.CorrectKey, 2) });
+                int eventCount = 0;
+                IReadOnlyList<RoundClueDTO> eventClues = null;
+                handler.CluesChanged += clues =>
+                {
+                    eventCount++;
+                    eventClues = clues;
+                };
+
+                handler.ClearClues();
+
+                Assert.That(handler.Clues, Is.Empty);
+                Assert.That(eventCount, Is.EqualTo(1));
+                Assert.That(eventClues, Is.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void ReceiveRoundClues_HasStateToInputAuthorityRpcContract()
+        {
+            RpcAttribute attribute = (RpcAttribute)Attribute.GetCustomAttribute(
+                typeof(PlayerRoundClueHandler).GetMethod(nameof(PlayerRoundClueHandler.RPC_ReceiveRoundClues)),
+                typeof(RpcAttribute));
+
+            Assert.That(attribute, Is.Not.Null);
+            Assert.That(attribute.Sources, Is.EqualTo((int)RpcSources.StateAuthority));
+            Assert.That(attribute.Targets, Is.EqualTo((int)RpcTargets.InputAuthority));
+        }
+
+        private static RoundClueDTO CreateClue(RoundClueKind kind, int value)
+        {
+            return new RoundClueDTO { Kind = kind, IntegerValue = value };
         }
     }
 

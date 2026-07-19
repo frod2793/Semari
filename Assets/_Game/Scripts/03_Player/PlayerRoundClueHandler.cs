@@ -26,6 +26,18 @@ namespace GW_Devpirot.Player
         [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
         public void RPC_ReceiveRoundClues(RoundClueDTO[] clues)
         {
+            ApplyClues(clues);
+        }
+
+        /// <summary>
+        /// [기능]: 검증된 개인 단서로 현재 목록을 원자적으로 교체합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: RPC와 상태 변경 경계를 분리했습니다.
+        /// </summary>
+        internal void ApplyClues(RoundClueDTO[] clues)
+        {
             ValidateUniqueKinds(clues);
             m_clues.Clear();
             if (clues != null)
