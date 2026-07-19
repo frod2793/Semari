@@ -112,18 +112,23 @@ namespace GW_Devpirot.Managers
         [Networked, OnChangedRender(nameof(OnClockChanged))]
         public int ElapsedGameMinutes { get; set; }
 
+        /// <summary>라운드가 시작된 하루 중 분을 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnClockChanged))]
         public int StartMinuteOfDay { get; set; }
 
+        /// <summary>게임 시작 이후 체포가 확정되는 경과 분을 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnArrestDeadlineNetworkChanged))]
         public int ArrestDeadlineElapsedMinutes { get; set; }
 
+        /// <summary>금고를 여는 올바른 열쇠 색상을 반환합니다.</summary>
         [Networked]
         public VaultKeyColor CorrectKeyColor { get; set; }
 
+        /// <summary>체포 마감을 앞당기는 함정 열쇠 색상을 반환합니다.</summary>
         [Networked]
         public VaultKeyColor TrapKeyColor { get; set; }
 
+        /// <summary>현재 라운드 목표 단계를 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnObjectivePhaseNetworkChanged))]
         public RoundObjectivePhase ObjectivePhase { get; set; }
 
@@ -164,7 +169,8 @@ namespace GW_Devpirot.Managers
         #region 내부 필드
         private bool m_hasRequestedLobbyReturn;
         private bool m_hasDistributedRoundClues;
-        private static readonly int[] s_deadlineCandidates = { 120, 150, 180 };
+        private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
+        private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
         #endregion
 
         #region 이벤트
@@ -172,8 +178,11 @@ namespace GW_Devpirot.Managers
         /// [설명]: 게임 상태가 변경되었을 때 발생하며, 새로운 상태를 인자로 전달합니다.
         /// </summary>
         public event Action<GW_Devpirot.Managers.GameState> OnGameStateChanged;
+        /// <summary>표시용 게임 시각이 실제로 다른 분으로 변경될 때 발생합니다.</summary>
         public event Action<int, int> OnGameClockChanged;
+        /// <summary>라운드 목표 단계가 변경될 때 발생합니다.</summary>
         public event Action<RoundObjectivePhase> OnObjectivePhaseChanged;
+        /// <summary>체포 마감 경과 분이 변경될 때 발생합니다.</summary>
         public event Action<int> OnArrestDeadlineChanged;
         #endregion
 
@@ -199,6 +208,11 @@ namespace GW_Devpirot.Managers
                 Debug.Log($"[GameManager] 인게임 씬 진입 완료. 게임을 시작합니다. 테스트 모드={m_isTestMode}");
                 StartGame();
             }
+
+            OnStateChanged();
+            OnClockChanged();
+            OnObjectivePhaseNetworkChanged();
+            OnArrestDeadlineNetworkChanged();
         }
 
         /// <summary>
@@ -236,30 +250,44 @@ namespace GW_Devpirot.Managers
             }
 
             CurrentState = GameState.Playing;
-            StateTimer = m_isTestMode ? TickTimer.CreateFromSeconds(Runner, m_roundTime) : TickTimer.None;
+            StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
+                ? TickTimer.CreateFromSeconds(Runner, m_roundTime)
+                : TickTimer.None;
             InitializeRoundObjective();
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
             m_hasRequestedLobbyReturn = false;
             m_hasDistributedRoundClues = false;
+            m_clockEventGate = new RoundClockEventGate();
+            CaptureInitialRoundPlayers();
             Debug.Log("[GameManager] 게임 시작!");
         }
 
         /// <summary>
-        /// [설명]: 서버에서 게임 종료를 트리거합니다. 상태를 Ending으로 변경합니다.
+        /// [설명]: 레거시 무인자 종료 진입점입니다. 서버의 기존 호출을 체포(Arrested) 결과로 종료합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-03-10
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 파일 헤더 규칙 적용 및 메서드 주석 보강
+        /// [수정 내용]: 기존 무인자 호출의 결과를 체포 종료로 명시했습니다.
         /// </summary>
         public void EndGame()
         {
             EndGame(RoundObjectivePhase.Arrested);
         }
 
+        /// <summary>
+        /// 서버가 올바른 색상의 열쇠로 잠긴 금고를 한 번 개방합니다.
+        /// </summary>
+        /// <param name="usedColor">사용한 금고 열쇠 색상입니다.</param>
+        /// <returns>금고 상태가 변경됐으면 true입니다.</returns>
         public bool TryOpenVault(VaultKeyColor usedColor)
         {
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
+            {
+                return false;
+            }
+
             RoundObjectiveState state = CreateObjectiveState();
-            if (!RoundObjectiveTransition.TryOpenVault(ref state, Runner.IsServer && CurrentState == GameState.Playing, usedColor, CorrectKeyColor))
+            if (!RoundObjectiveTransition.TryOpenVault(ref state, true, usedColor, CorrectKeyColor))
             {
                 return false;
             }
@@ -268,10 +296,20 @@ namespace GW_Devpirot.Managers
             return true;
         }
 
+        /// <summary>
+        /// 서버가 함정 색상의 열쇠 페널티를 현재 체포 마감에 적용합니다.
+        /// </summary>
+        /// <param name="usedColor">사용한 금고 열쇠 색상입니다.</param>
+        /// <returns>체포 마감이 갱신됐으면 true입니다.</returns>
         public bool TryApplyTrapPenalty(VaultKeyColor usedColor)
         {
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
+            {
+                return false;
+            }
+
             RoundObjectiveState state = CreateObjectiveState();
-            if (!RoundObjectiveTransition.TryApplyTrapPenalty(ref state, Runner.IsServer && CurrentState == GameState.Playing, usedColor, TrapKeyColor))
+            if (!RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, usedColor, TrapKeyColor))
             {
                 return false;
             }
@@ -281,9 +319,14 @@ namespace GW_Devpirot.Managers
             return true;
         }
 
+        /// <summary>
+        /// 서버가 현재 활성 참가자 전원의 탈출 완료를 시도하며 같은 틱의 체포를 우선합니다.
+        /// </summary>
+        /// <param name="insidePlayerIds">탈출 구역 안에 있는 플레이어 ID입니다.</param>
+        /// <returns>라운드가 탈출 성공으로 끝났으면 true입니다.</returns>
         public bool TryCompleteEscape(IReadOnlyCollection<int> insidePlayerIds)
         {
-            if (!Runner.IsServer || CurrentState != GameState.Playing || RoundObjectiveTransition.IsTerminal(ObjectivePhase))
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
             {
                 return false;
             }
@@ -342,14 +385,23 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void OnClockChanged()
         {
-            OnGameClockChanged?.Invoke(CurrentGameHour, CurrentGameMinute);
+            if (!m_clockEventGate.TryObserve(StartMinuteOfDay, ElapsedGameMinutes, out int minuteOfDay))
+            {
+                return;
+            }
+
+            int hour = ClockLogic != null ? ClockLogic.CalculateHour(minuteOfDay) : minuteOfDay / 60;
+            int minute = ClockLogic != null ? ClockLogic.CalculateMinute(minuteOfDay) : minuteOfDay % 60;
+            OnGameClockChanged?.Invoke(hour, minute);
         }
 
+        /// <summary>복제된 목표 단계 변경을 구독자에게 전달합니다.</summary>
         public void OnObjectivePhaseNetworkChanged()
         {
             OnObjectivePhaseChanged?.Invoke(ObjectivePhase);
         }
 
+        /// <summary>복제된 체포 마감 변경을 구독자에게 전달합니다.</summary>
         public void OnArrestDeadlineNetworkChanged()
         {
             OnArrestDeadlineChanged?.Invoke(ArrestDeadlineElapsedMinutes);
@@ -422,7 +474,8 @@ namespace GW_Devpirot.Managers
             {
                 StartMinuteOfDay = UnityEngine.Random.Range(0, 24) * 60;
                 ElapsedGameMinutes = 0;
-                ArrestDeadlineElapsedMinutes = s_deadlineCandidates[UnityEngine.Random.Range(0, s_deadlineCandidates.Length)];
+                IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
+                ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
                 (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
             }
 
@@ -468,36 +521,36 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
-            var players = new List<PlayerRef>();
-            foreach (PlayerRef player in Runner.ActivePlayers)
+            var readyPlayerIds = new List<int>(m_initialRoundPlayers.Count);
+            var handlers = new List<PlayerRoundClueHandler>(m_initialRoundPlayers.Count);
+            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
             {
+                PlayerRef player = m_initialRoundPlayers[index];
                 if (Runner.GetPlayerObject(player) == null)
                 {
                     return;
                 }
 
-                players.Add(player);
-            }
-
-            if (players.Count == 0)
-            {
-                return;
-            }
-
-            players.Sort((left, right) => left.RawEncoded.CompareTo(right.RawEncoded));
-            var playerIds = new List<int>(players.Count);
-            var handlers = new List<PlayerRoundClueHandler>(players.Count);
-            for (int index = 0; index < players.Count; index++)
-            {
-                playerIds.Add(players[index].RawEncoded);
-                NetworkObject playerObject = Runner.GetPlayerObject(players[index]);
+                NetworkObject playerObject = Runner.GetPlayerObject(player);
                 PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
                 if (handler == null)
                 {
                     return;
                 }
 
+                readyPlayerIds.Add(player.RawEncoded);
                 handlers.Add(handler);
+            }
+
+            var playerIds = new List<int>(m_initialRoundPlayers.Count);
+            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
+            {
+                playerIds.Add(m_initialRoundPlayers[index].RawEncoded);
+            }
+
+            if (!InitialRoundParticipants.AreAllReady(playerIds, readyPlayerIds))
+            {
+                return;
             }
 
             var clues = new[]
@@ -507,9 +560,9 @@ namespace GW_Devpirot.Managers
                 new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)TrapKeyColor }
             };
             IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(playerIds, clues);
-            for (int index = 0; index < players.Count; index++)
+            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
             {
-                var assignedClues = assignments[players[index].RawEncoded];
+                var assignedClues = assignments[m_initialRoundPlayers[index].RawEncoded];
                 var payload = new RoundClueDTO[assignedClues.Count];
                 for (int clueIndex = 0; clueIndex < assignedClues.Count; clueIndex++)
                 {
@@ -520,6 +573,17 @@ namespace GW_Devpirot.Managers
             }
 
             m_hasDistributedRoundClues = true;
+        }
+
+        private void CaptureInitialRoundPlayers()
+        {
+            m_initialRoundPlayers.Clear();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                m_initialRoundPlayers.Add(player);
+            }
+
+            m_initialRoundPlayers.Sort((left, right) => left.RawEncoded.CompareTo(right.RawEncoded));
         }
 
         private void ClearPlayerBagsForStageEnd()

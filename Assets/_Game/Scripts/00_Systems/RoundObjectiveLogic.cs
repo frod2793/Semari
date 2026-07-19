@@ -53,6 +53,70 @@ namespace GW_Devpirot.Systems
         }
     }
 
+    public static class InitialRoundParticipants
+    {
+        public static IReadOnlyList<int> Capture(IEnumerable<int> playerIds)
+        {
+            var snapshot = new List<int>(playerIds ?? Array.Empty<int>());
+            snapshot.Sort();
+            return snapshot.AsReadOnly();
+        }
+
+        public static bool AreAllReady(IReadOnlyList<int> snapshot, IEnumerable<int> readyPlayerIds)
+        {
+            if (snapshot == null || snapshot.Count == 0 || readyPlayerIds == null)
+            {
+                return false;
+            }
+
+            var ready = new HashSet<int>(readyPlayerIds);
+            for (int index = 0; index < snapshot.Count; index++)
+            {
+                if (!ready.Contains(snapshot[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    public sealed class RoundClockEventGate
+    {
+        private bool m_hasValue;
+        private int m_lastMinuteOfDay;
+
+        public bool TryObserve(int startMinuteOfDay, int elapsedMinutes, out int minuteOfDay)
+        {
+            minuteOfDay = RoundClockRules.ToMinuteOfDay(startMinuteOfDay, elapsedMinutes);
+            if (m_hasValue && minuteOfDay == m_lastMinuteOfDay)
+            {
+                return false;
+            }
+
+            m_hasValue = true;
+            m_lastMinuteOfDay = minuteOfDay;
+            return true;
+        }
+    }
+
+    public static class RoundRequestPolicy
+    {
+        public static bool CanMutate(bool hasServerAuthority, bool isPlaying, RoundObjectivePhase phase)
+        {
+            return hasServerAuthority && isPlaying && !RoundObjectiveTransition.IsTerminal(phase);
+        }
+    }
+
+    public static class RoundTimeoutPolicy
+    {
+        public static bool ShouldCreateLegacyTimer(bool isTestMode)
+        {
+            return isTestMode;
+        }
+    }
+
     public static class RoundObjectiveTransition
     {
         public static bool TryOpenVault(
@@ -122,8 +186,12 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public static class RoundClockRules
     {
+        private static readonly IReadOnlyList<int> s_arrestDeadlineCandidates =
+            Array.AsReadOnly(new[] { 60, 90, 120, 150, 180 });
+
         public const int VaultArrestDelayMinutes = 30;
         public const int TrapPenaltyMinutes = 30;
+        public static IReadOnlyList<int> ArrestDeadlineCandidates => s_arrestDeadlineCandidates;
 
         /// <summary>
         /// [기능]: 기존 제한과 금고 개방 이후 제한 중 이른 시각을 반환합니다.

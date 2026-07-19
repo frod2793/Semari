@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GW_Devpirot.Data;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
@@ -86,6 +87,52 @@ namespace GW_Devpirot.Tests
 
             Assert.That(correct, Is.EqualTo(VaultKeyColor.Red));
             Assert.That(trap, Is.EqualTo(VaultKeyColor.Blue));
+        }
+
+        [Test]
+        public void DeadlineCandidates_ContainEveryThirtyMinuteCandidateFromSixtyToOneEighty()
+        {
+            Assert.That(RoundClockRules.ArrestDeadlineCandidates, Is.EqualTo(new[] { 60, 90, 120, 150, 180 }));
+        }
+
+        [Test]
+        public void InitialParticipantBarrier_WaitsForSnapshotAndIgnoresLateJoiners()
+        {
+            IReadOnlyList<int> snapshot = InitialRoundParticipants.Capture(new[] { 9, 2 });
+
+            Assert.That(InitialRoundParticipants.AreAllReady(snapshot, new[] { 2, 7 }), Is.False);
+            Assert.That(InitialRoundParticipants.AreAllReady(snapshot, new[] { 9, 2, 7 }), Is.True);
+            Assert.That(snapshot, Is.EqualTo(new[] { 2, 9 }));
+        }
+
+        [Test]
+        public void RoundClockEventGate_EmitsInitialAndChangedMinuteOnlyOnce()
+        {
+            var gate = new RoundClockEventGate();
+
+            Assert.That(gate.TryObserve(960, 0, out int initialMinute), Is.True);
+            Assert.That(initialMinute, Is.EqualTo(960));
+            Assert.That(gate.TryObserve(960, 0, out _), Is.False);
+            Assert.That(gate.TryObserve(959, 1, out _), Is.False);
+            Assert.That(gate.TryObserve(960, 1, out int nextMinute), Is.True);
+            Assert.That(nextMinute, Is.EqualTo(961));
+        }
+
+        [Test]
+        public void RoundRequestPolicy_RejectsNonServerNonPlayingAndTerminalRequests()
+        {
+            Assert.That(RoundRequestPolicy.CanMutate(false, true, RoundObjectivePhase.Locked), Is.False);
+            Assert.That(RoundRequestPolicy.CanMutate(true, false, RoundObjectivePhase.Locked), Is.False);
+            Assert.That(RoundRequestPolicy.CanMutate(true, true, RoundObjectivePhase.Cleared), Is.False);
+            Assert.That(RoundRequestPolicy.CanMutate(true, true, RoundObjectivePhase.Arrested), Is.False);
+            Assert.That(RoundRequestPolicy.CanMutate(true, true, RoundObjectivePhase.Locked), Is.True);
+        }
+
+        [Test]
+        public void RoundTimeoutPolicy_EnablesLegacyTimerOnlyInTestMode()
+        {
+            Assert.That(RoundTimeoutPolicy.ShouldCreateLegacyTimer(false), Is.False);
+            Assert.That(RoundTimeoutPolicy.ShouldCreateLegacyTimer(true), Is.True);
         }
 
         [Test]
