@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Threading;
 using Fusion;
 using Fusion.Sockets;
@@ -276,26 +274,48 @@ namespace GW_Devpirot.Tests
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 게임 및 로비 완료 정책 소비 계약을 추가했습니다.
         /// </summary>
-        [TestCase(1, NetworkConnectionState.InGame)]
-        [TestCase(0, NetworkConnectionState.RoomWaiting)]
+        [TestCase(1, RoomPhase.InGame, PlayerRoomState.SceneLoaded, NetworkConnectionState.InGame)]
+        [TestCase(0, RoomPhase.Waiting, PlayerRoomState.ProfileReady, NetworkConnectionState.RoomWaiting)]
         public void CompleteSceneTransition_KnownDestination_AppliesConnectionState(
             int sceneIndex,
+            RoomPhase expectedRoomPhase,
+            PlayerRoomState expectedPlayerState,
             NetworkConnectionState expectedState)
         {
             m_networkManager.ConnectionState = new NetworkConnectionStateModel();
 
             MethodInfo applyMethod = typeof(NetworkManager).GetMethod(
                 "ApplySceneCompletionState",
-                BindingFlags.Instance | BindingFlags.NonPublic);
+                BindingFlags.Static | BindingFlags.NonPublic,
+                null,
+                new[]
+                {
+                    typeof(NetworkSceneCompletionState),
+                    typeof(System.Action<RoomPhase>),
+                    typeof(System.Action<PlayerRoomState>),
+                    typeof(System.Action<NetworkConnectionState>)
+                },
+                null);
             Assert.IsNotNull(applyMethod);
-            ParameterInfo[] parameters = applyMethod.GetParameters();
-            Assert.AreEqual(1, parameters.Length);
-            Assert.AreEqual(typeof(NetworkSceneCompletionState), parameters[0].ParameterType);
 
-            HashSet<int> calledMethodTokens = GetCalledMethodTokens(applyMethod);
-            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("UpdateRoomPhase").MetadataToken));
-            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("ChangePlayerRoomStates").MetadataToken));
-            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("ChangeConnectionState").MetadataToken));
+            RoomPhase capturedRoomPhase = default;
+            PlayerRoomState capturedPlayerState = default;
+            NetworkConnectionState capturedConnectionState = default;
+            NetworkSceneCompletionState state = new NetworkSceneCompletionState(
+                expectedRoomPhase,
+                expectedPlayerState,
+                expectedState);
+            applyMethod.Invoke(null, new object[]
+            {
+                state,
+                new System.Action<RoomPhase>(value => capturedRoomPhase = value),
+                new System.Action<PlayerRoomState>(value => capturedPlayerState = value),
+                new System.Action<NetworkConnectionState>(value => capturedConnectionState = value)
+            });
+
+            Assert.AreEqual(expectedRoomPhase, capturedRoomPhase);
+            Assert.AreEqual(expectedPlayerState, capturedPlayerState);
+            Assert.AreEqual(expectedState, capturedConnectionState);
 
             bool completed = InvokeCompleteSceneTransition(sceneIndex);
 
@@ -331,11 +351,42 @@ namespace GW_Devpirot.Tests
         [Test]
         public void OnSceneLoadDone_WhenCompletionEventThrows_ReleasesGate()
         {
+            GameObject runnerObject = new GameObject("CurrentSceneLoadRunner");
+            NetworkRunner runner = runnerObject.AddComponent<NetworkRunner>();
+            SetPrivateField("m_runner", runner);
             SetPrivateField("m_gameStartOperationState", 1);
             m_networkManager.OnSceneLoadDoneEvent += _ => throw new System.InvalidOperationException("test");
 
-            Assert.Throws<System.InvalidOperationException>(() => m_networkManager.OnSceneLoadDone(null));
+            Assert.Throws<System.InvalidOperationException>(() => m_networkManager.OnSceneLoadDone(runner));
             Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: 이전 Runner의 씬 로드 완료 콜백이 현재 상태, 이벤트 및 게이트를 변경하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 지연된 씬 콜백이 현재 전환을 완료 처리하는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void OnSceneLoadDone_FromStaleRunner_DoesNotChangeCurrentTransition()
+        {
+            GameObject currentRunnerObject = new GameObject("CurrentSceneRunner");
+            NetworkRunner currentRunner = currentRunnerObject.AddComponent<NetworkRunner>();
+            GameObject staleRunnerObject = new GameObject("StaleSceneRunner");
+            NetworkRunner staleRunner = staleRunnerObject.AddComponent<NetworkRunner>();
+            SetPrivateField("m_runner", currentRunner);
+            SetPrivateField("m_gameStartOperationState", 1);
+            m_networkManager.ConnectionState = new NetworkConnectionStateModel();
+            bool wasEventRaised = false;
+            m_networkManager.OnSceneLoadDoneEvent += _ => wasEventRaised = true;
+            LogAssert.Expect(LogType.Log, "[NetworkManager] 이전 Runner의 씬 로드 완료 콜백을 무시합니다.");
+
+            m_networkManager.OnSceneLoadDone(staleRunner);
+
+            Assert.IsFalse(wasEventRaised);
+            Assert.AreEqual(NetworkConnectionState.Idle, m_networkManager.ConnectionState.CurrentState);
+            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
         }
 
         /// <summary>
@@ -415,87 +466,6 @@ namespace GW_Devpirot.Tests
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(method);
             return method;
-        }
-
-        /// <summary>
-        /// [기능]: 메서드 IL의 call 및 callvirt 명령이 참조하는 메서드 토큰을 반환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 완료 상태 적용의 세 private 호출 삭제를 감지하는 구조 검증을 추가했습니다.
-        /// </summary>
-        private static HashSet<int> GetCalledMethodTokens(MethodInfo method)
-        {
-            byte[] il = method.GetMethodBody().GetILAsByteArray();
-            Dictionary<short, OpCode> opCodes = GetOpCodes();
-            HashSet<int> calledMethodTokens = new HashSet<int>();
-            int offset = 0;
-
-            while (offset < il.Length)
-            {
-                short value = il[offset++] == 0xFE
-                    ? (short)(0xFE00 | il[offset++])
-                    : (short)il[offset - 1];
-                OpCode opCode = opCodes[value];
-
-                if (opCode == OpCodes.Call || opCode == OpCodes.Callvirt)
-                {
-                    calledMethodTokens.Add(System.BitConverter.ToInt32(il, offset));
-                }
-
-                offset += GetOperandSize(opCode.OperandType, il, offset);
-            }
-
-            return calledMethodTokens;
-        }
-
-        /// <summary>
-        /// [기능]: IL opcode 값을 opcode 정의로 변환하는 사전을 생성합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: call 토큰 파싱에 필요한 opcode 메타데이터를 구성했습니다.
-        /// </summary>
-        private static Dictionary<short, OpCode> GetOpCodes()
-        {
-            Dictionary<short, OpCode> opCodes = new Dictionary<short, OpCode>();
-            FieldInfo[] fields = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static);
-            for (int index = 0; index < fields.Length; index++)
-            {
-                OpCode opCode = (OpCode)fields[index].GetValue(null);
-                opCodes[opCode.Value] = opCode;
-            }
-
-            return opCodes;
-        }
-
-        /// <summary>
-        /// [기능]: IL 명령의 피연산자 크기를 반환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 가변 switch를 포함한 IL 순회를 안전하게 지원합니다.
-        /// </summary>
-        private static int GetOperandSize(OperandType operandType, byte[] il, int offset)
-        {
-            switch (operandType)
-            {
-                case OperandType.InlineNone:
-                    return 0;
-                case OperandType.ShortInlineBrTarget:
-                case OperandType.ShortInlineI:
-                case OperandType.ShortInlineVar:
-                    return 1;
-                case OperandType.InlineVar:
-                    return 2;
-                case OperandType.InlineI8:
-                case OperandType.InlineR:
-                    return 8;
-                case OperandType.InlineSwitch:
-                    return 4 + (System.BitConverter.ToInt32(il, offset) * 4);
-                default:
-                    return 4;
-            }
         }
 
         /// <summary>

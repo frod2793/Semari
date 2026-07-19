@@ -706,9 +706,29 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void ApplySceneCompletionState(NetworkSceneCompletionState state)
         {
-            UpdateRoomPhase(state.RoomPhase);
-            ChangePlayerRoomStates(state.PlayerRoomState);
-            ChangeConnectionState(state.ConnectionState);
+            ApplySceneCompletionState(
+                state,
+                UpdateRoomPhase,
+                ChangePlayerRoomStates,
+                ChangeConnectionState);
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 완료 상태의 각 값을 대응하는 적용 경로에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 방, 플레이어 및 연결 상태 전달을 직접 관찰 가능한 private core로 분리했습니다.
+        /// </summary>
+        private static void ApplySceneCompletionState(
+            NetworkSceneCompletionState state,
+            Action<RoomPhase> applyRoomPhase,
+            Action<PlayerRoomState> applyPlayerState,
+            Action<NetworkConnectionState> applyConnectionState)
+        {
+            applyRoomPhase(state.RoomPhase);
+            applyPlayerState(state.PlayerRoomState);
+            applyConnectionState(state.ConnectionState);
         }
 
         /// <summary>
@@ -1006,6 +1026,12 @@ namespace GW_Devpirot.Network
         /// </summary>
         public void OnSceneLoadDone(NetworkRunner runner)
         {
+            if (runner != m_runner)
+            {
+                Debug.Log("[NetworkManager] 이전 Runner의 씬 로드 완료 콜백을 무시합니다.");
+                return;
+            }
+
             Scene activeScene = SceneManager.GetActiveScene();
             string sceneName = string.IsNullOrEmpty(activeScene.name) ? "Unknown" : activeScene.name;
 
