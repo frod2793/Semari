@@ -4,7 +4,7 @@
 
 본 문서는 GW_Devpirot 프로젝트에 구축된 **2인 멀티프로세스 멀티플레이 스모크 테스트 자동화**의 구성, 실행 절차, 내부 동작, 성공 판정, 결과 분석 및 확장 방법을 기록합니다.
 
-이 자동화의 목적은 단일 Unity 프로세스나 Mock 환경이 아니라, 실제 macOS Development Build 두 개를 Host와 Client로 실행하여 다음 핵심 연결 경로를 반복 검증하는 것입니다.
+이 자동화의 목적은 단일 Unity 프로세스나 Mock 환경이 아니라, 현재 Unity Editor 운영체제에 맞는 Windows, macOS 또는 Linux Standalone Development Build 두 개를 Host와 Client로 실행하여 다음 핵심 연결 경로를 반복 검증하는 것입니다.
 
 1. Host 세션 생성
 2. Client 세션 참가
@@ -15,7 +15,7 @@
 7. 구조화된 JSON 결과 기록
 8. Fusion 세션 정리 및 프로세스 종료
 
-> 현재 자동화 범위는 **2인 접속부터 인게임 플레이어 스폰까지의 스모크 테스트**입니다. 이동, 점프, 상호작용, 네트워크 물리, 강제 이탈 및 재접속은 아직 포함하지 않습니다.
+> 현재 자동화 범위는 **2인 접속과 인게임 플레이어 스폰부터 아래의 정확한 10개 상호작용 phase까지**입니다. 가방 아이템의 줍기·보관·용량 초과 거부와 held 상태, 경고 HUD·이동 속도, 이모지 부착, 스테이지 종료 시 가방 초기화·지갑 보존을 검증합니다. 플레이어 이동, 점프, 강제 이탈 및 재접속은 아직 포함하지 않습니다.
 
 ---
 
@@ -58,7 +58,7 @@ builder.RegisterEntryPoint<Automation.Multiplayer.MultiplayerTestAgent>();
 ```mermaid
 flowchart TD
     Editor["Unity Editor 메뉴"] --> Orchestrator["MultiplayerTestOrchestrator"]
-    Orchestrator --> Build["macOS Development Build"]
+    Orchestrator --> Build["현재 Editor 플랫폼의 Standalone Development Build"]
     Orchestrator --> Host["Host 프로세스"]
     Orchestrator -->|2초 후 실행| Client["Client 프로세스"]
     Host --> Session["고유 Fusion 세션"]
@@ -87,12 +87,12 @@ flowchart TD
 ### 4.1. 오케스트레이터 흐름
 
 1. 실행 중인 오케스트레이터 소유 프로세스를 정리합니다.
-2. Build And Run 선택 시 `EditorBuildSettings`에서 활성화된 씬으로 macOS Development Build를 생성합니다.
+2. Build And Run 선택 시 `EditorBuildSettings`에서 활성화된 씬으로 현재 Editor 플랫폼에 대응하는 Windows, macOS 또는 Linux Standalone Development Build를 생성합니다.
 3. 실행 ID, Fusion 세션 이름, 결과 폴더를 생성합니다.
 4. Host 프로세스를 먼저 시작합니다.
 5. Host의 방 생성 시간을 확보하기 위해 2초 후 Client 프로세스를 시작합니다.
 6. `EditorApplication.update`에서 `host.json`과 `client.json` 생성을 감시합니다.
-7. 두 JSON의 `isSuccess`가 모두 `true`일 때만 전체 성공으로 판정합니다.
+7. 두 JSON을 현재 프로토콜 DTO로 읽고 `ProtocolVersion == 1`, `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`일 때만 전체 성공으로 판정합니다.
 8. 70초 이내에 양쪽 결과를 받지 못하면 오케스트레이터 타임아웃으로 실패 처리하고 소유 프로세스를 종료합니다.
 
 ### 4.2. 프로세스 내부 시나리오
@@ -109,8 +109,18 @@ Host와 Client의 `MultiplayerTestAgent`는 같은 전체 제한 시간을 공�
 | 6 | 게임 씬 전환 | Host만 `LoadGameScene()` 호출 | 씬 전환 요청 실패 또는 지연 |
 | 7 | 씬 동기화 | 양쪽 프로세스에서 GameScene이 실제 로드되었는지 확인 | GameScene 로드 타임아웃 |
 | 8 | 캐릭터 스폰 | 현재 Runner의 플레이어 오브젝트가 정확히 2개인지 확인 | 플레이어 스폰 타임아웃 |
-| 9 | 완료 장벽 | 양쪽이 `*.ready` 파일을 만든 뒤 상대 완료를 확인 | 상대 프로세스 조기 종료 또는 지연 |
-| 10 | 결과 및 종료 | 관측값을 JSON으로 저장하고 세션 정리 후 종료 | 결과 파일 기록 또는 세션 정리 문제 |
+| 9 | phase 00 `bag-host-unheld-store-rejected` | Host가 들지 않은 아이템을 가방에 보관할 수 없는지 확인 | 미보유 아이템 보관 허용 또는 인벤토리 변경 |
+| 10 | phase 01 `bag-host-picked-with-e` | Host의 아이템 줍기, held 상태·오브젝트 ID·hold point pose 확인 | 줍기 실패, held ID 또는 pose 불일치 |
+| 11 | phase 02 `bag-host-stored-with-b` | Host가 든 아이템을 가방에 보관하고 용량·지갑이 반영되는지 확인 | 월드 아이템 잔존 또는 가방 상태 불일치 |
+| 12 | phase 03 `bag-client-warning-hud-and-speed` | Client의 높은 가방 사용량에서 경고 HUD와 이동 속도 배율 확인 | HUD 색상·fill 또는 속도 배율 불일치 |
+| 13 | phase 04 `bag-client-picked-with-e` | Client의 아이템 줍기, held 상태·오브젝트 ID·hold point pose 확인 | 줍기 실패, held ID 또는 pose 불일치 |
+| 14 | phase 05 `bag-client-over-capacity-held` | 용량 초과 보관을 거부하고 Client가 아이템을 계속 들고 있는지 확인 | 초과 보관 허용 또는 held 상태 소실 |
+| 15 | phase 06 `emoji-host-attached` | Host 관측에서 이모지 투사체의 부착 상태와 pose 확인 | 부착 상태 또는 pose 동기화 불일치 |
+| 16 | phase 07 `emoji-client-attached` | Client 관측에서 이모지 투사체의 부착 상태와 pose 확인 | 부착 상태 또는 pose 동기화 불일치 |
+| 17 | phase 08 `stage-end-host-bag-cleared-wallet-preserved` | 스테이지 종료 후 Host 가방은 비워지고 지갑은 보존되는지 확인 | 가방 잔존 또는 지갑 변경 |
+| 18 | phase 09 `stage-end-client-bag-cleared-wallet-preserved` | 스테이지 종료 후 Client 가방은 비워지고 지갑은 보존되는지 확인 | 가방 잔존 또는 지갑 변경 |
+| 19 | 완료 장벽 | 양쪽이 `*.ready` 파일을 만든 뒤 상대 완료를 확인 | 상대 프로세스 조기 종료 또는 지연 |
+| 20 | 결과 및 종료 | 관측값을 JSON으로 저장하고 세션 정리 후 종료 | 결과 파일 기록 또는 세션 정리 문제 |
 
 ### 4.3. Client 접속 재시도
 
@@ -147,7 +157,7 @@ return scene.IsValid() && scene.isLoaded;
 
 실행 전에 다음 항목을 확인합니다.
 
-1. Unity Editor가 macOS Standalone 빌드를 생성할 수 있어야 합니다.
+1. Unity Editor에 현재 운영체제용 Standalone 빌드 지원 모듈이 설치되어 있어야 합니다. Windows Editor는 `StandaloneWindows64`, macOS Editor는 `StandaloneOSX`, Linux Editor는 `StandaloneLinux64`를 사용합니다.
 2. `EditorBuildSettings`에 Title/Lobby 씬과 GameScene이 올바른 순서로 등록되고 활성화되어 있어야 합니다.
 3. `RootLifetimeScope`의 `NetworkManager` 참조가 정상이어야 합니다.
 4. Photon Fusion 접속에 필요한 네트워크 환경과 프로젝트 설정이 유효해야 합니다.
@@ -218,7 +228,7 @@ Console 로그만 보지 말고 해당 결과 폴더의 `host.json`과 `client.j
 
 ### 6.2. 인자 검증 실패
 
-`-multiplayerTest`가 없는 실행은 일반 게임 실행으로 간주하여 아무 작업도 하지 않습니다. 플래그는 있지만 역할이나 세션이 잘못된 경우에는 `isSuccess: false`, `lastStep: "명령행 인자 검증"`인 결과를 기록하고 실패 코드로 종료합니다.
+`-multiplayerTest`가 없는 실행은 일반 게임 실행으로 간주하여 아무 작업도 하지 않습니다. 플래그는 있지만 역할이나 세션이 잘못된 경우에는 `IsSuccess: false`, `LastStep: "명령행 인자 검증"`인 결과를 기록하고 실패 코드로 종료합니다.
 
 > 현재 에디터 메뉴 오케스트레이터는 인원수를 2명으로 고정하고 Host 1개와 Client 1개만 실행합니다. `-expectedPlayers`를 3 이상 지정하려면 그 수만큼 Client를 실행하는 별도 오케스트레이션 확장이 먼저 필요합니다.
 
@@ -235,26 +245,44 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 ├── host.log
 ├── client.log
 ├── host.ready
-└── client.ready
+├── client.ready
+├── interaction-00-command.json ... interaction-09-command.json
+├── interaction-00-host-observation.json ... interaction-09-host-observation.json
+├── interaction-00-client-observation.json ... interaction-09-client-observation.json
+└── interaction-00-verdict.json ... interaction-09-verdict.json
 ```
 
 - `host.json`, `client.json`: 자동 판정 및 회귀 기록용 구조화 결과
 - `host.log`, `client.log`: 실패 원인과 Unity/Fusion 로그 확인용
 - `host.ready`, `client.ready`: 양쪽 프로세스의 검증 완료 장벽
+- `interaction-XX-command.json`: Host가 게시하는 단계별 명령/기대 관측값
+- `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`: 각 프로세스의 단계별 실제 관측값
+- `interaction-XX-verdict.json`: Host가 게시하는 단계별 최종 판정
+
+모든 JSON 아티팩트에는 `ProtocolVersion = 1`이 반드시 있어야 합니다. 읽는 쪽은 버전 필드가 없거나 값이 `1`이 아니면 파일을 거부하며, 이전 필드 이름이나 버전을 위한 폴백은 제공하지 않습니다.
+
+JSON은 같은 폴더의 `<최종 파일명>.tmp-<고유 ID>`에 UTF-8(BOM 없음)로 먼저 기록한 뒤 원자적으로 게시됩니다. 새 파일은 이동으로 게시하고 기존 완료 파일은 `File.Replace`로 교체합니다. 교체가 실패하거나 플랫폼에서 지원되지 않으면 기존 완료 파일을 그대로 보존하고 예외를 전달하며, 임시 파일은 정리합니다. 삭제 후 이동이나 백업 파일 폴백은 사용하지 않습니다.
 
 ### 7.2. JSON 예시
 
 ```json
 {
-  "isSuccess": true,
-  "role": "Host",
-  "sessionName": "GW_AUTO_20260715_010037_816",
-  "lastStep": "완료",
-  "error": "",
-  "playerCount": 2,
-  "spawnedPlayerCount": 2,
-  "sceneIndex": 1,
-  "elapsedSeconds": 5.158
+  "ProtocolVersion": 1,
+  "IsSuccess": true,
+  "Role": "Host",
+  "SessionName": "GW_AUTO_20260715_010037_816",
+  "LastStep": "완료",
+  "Error": "",
+  "PlayerCount": 2,
+  "SpawnedPlayerCount": 2,
+  "SceneIndex": 1,
+  "InteractionChecksPassed": 10,
+  "InteractionChecksTotal": 10,
+  "InteractionFailureStep": "",
+  "InteractionFailureObject": "",
+  "PositionError": 0.0,
+  "RotationError": 0.0,
+  "ElapsedSeconds": 5.158
 }
 ```
 
@@ -262,31 +290,40 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 | 필드 | 의미 |
 |---|---|
-| `isSuccess` | 해당 프로세스가 모든 상태 장벽을 통과했는지 여부 |
-| `role` | `Host`, `Client` 또는 인자 실패 시 `Unknown` |
-| `sessionName` | 실행에 사용된 Fusion 세션 이름 |
-| `lastStep` | 완료 또는 실패 직전까지 수행한 단계 |
-| `error` | 실패 예외 메시지. 성공 시 빈 문자열 |
-| `playerCount` | 세션 종료 전에 관측한 `NetworkPlayerInfo` 수 |
-| `spawnedPlayerCount` | 세션 종료 전에 관측한 플레이어 캐릭터 수 |
-| `sceneIndex` | 실제 로드가 확인된 GameScene 빌드 인덱스 |
-| `elapsedSeconds` | 해당 프로세스의 시나리오 수행 시간 |
+| `ProtocolVersion` | 필수 자동화 JSON 프로토콜 버전. 현재 지원 값은 `1`뿐입니다. |
+| `IsSuccess` | 해당 프로세스가 모든 상태 장벽을 통과했는지 여부 |
+| `Role` | `Host`, `Client` 또는 인자 실패 시 `Unknown` |
+| `SessionName` | 실행에 사용된 Fusion 세션 이름 |
+| `LastStep` | 완료 또는 실패 직전까지 수행한 단계 |
+| `Error` | 실패 예외 메시지. 성공 시 빈 문자열 |
+| `PlayerCount` | 세션 종료 전에 관측한 `NetworkPlayerInfo` 수 |
+| `SpawnedPlayerCount` | 세션 종료 전에 관측한 플레이어 캐릭터 수 |
+| `SceneIndex` | 실제 로드가 확인된 GameScene 빌드 인덱스 |
+| `InteractionChecksPassed` | 통과한 인게임 상호작용 판정 수 |
+| `InteractionChecksTotal` | 실행한 인게임 상호작용 판정 수 |
+| `InteractionFailureStep` | 실패한 상호작용 단계 이름 |
+| `InteractionFailureObject` | 실패 오브젝트 종류와 Fusion Network ID |
+| `PositionError` | 마지막 실패의 위치 오차(m) |
+| `RotationError` | 마지막 실패의 회전 오차(도) |
+| `ElapsedSeconds` | 해당 프로세스의 시나리오 수행 시간 |
 
 ### 7.4. 최종 합격 기준
 
 다음 조건을 모두 만족해야 통과입니다.
 
-1. `host.json`이 존재하고 `isSuccess`가 `true`여야 합니다.
-2. `client.json`이 존재하고 `isSuccess`가 `true`여야 합니다.
-3. 두 프로세스가 오케스트레이터 제한 시간 70초 안에 결과를 생성해야 합니다.
+1. `host.json`이 존재하고 현재 DTO로 읽혔으며 `ProtocolVersion == 1`, `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`이어야 합니다.
+2. `client.json`도 같은 네 가지 조건을 모두 만족해야 합니다.
+3. `interaction-00`부터 `interaction-09`까지 모든 command, Host/Client observation, verdict JSON이 현재 DTO로 읽혀야 합니다.
+4. 실행 폴더에 `.tmp-*` 파일이 남아 있지 않아야 합니다.
+5. 두 프로세스가 오케스트레이터 제한 시간 70초 안에 결과를 생성해야 합니다.
 
 운영 검수 시에는 추가로 양쪽 결과의 다음 값을 확인하는 것을 권장합니다.
 
-- `playerCount == 2`
-- `spawnedPlayerCount == 2`
-- `sceneIndex == NetworkManager.GameSceneIndex`
-- `lastStep == "완료"`
-- `error`가 빈 문자열
+- `PlayerCount == 2`
+- `SpawnedPlayerCount == 2`
+- `SceneIndex == NetworkManager.GameSceneIndex`
+- `LastStep == "완료"`
+- `Error`가 빈 문자열
 
 ---
 
@@ -296,7 +333,7 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 1. Unity Console에서 오케스트레이터의 최종 로그를 확인합니다.
 2. 가장 최근 `Temp/MultiplayerTests/Runs/<실행 ID>/`를 엽니다.
-3. `host.json`과 `client.json`의 `lastStep`, `error`를 비교합니다.
+3. `host.json`과 `client.json`의 `LastStep`, `Error`를 비교합니다.
 4. 실패한 역할의 `.log`에서 `[MultiplayerTestAgent]`, Fusion 오류, 예외를 검색합니다.
 5. 결과 JSON 자체가 없다면 프로세스 시작, 크래시, 빌드 또는 오케스트레이터 타임아웃을 우선 조사합니다.
 
@@ -357,15 +394,17 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 4. 모든 결과 파일을 순회하여 최종 성공을 집계합니다.
 5. 프로세스 수에 맞춰 오케스트레이터 제한 시간을 재조정합니다.
 
-### 10.3. 플랫폼 확장
+### 10.3. 플랫폼 지원
 
-현재 빌드 및 실행 경로는 `BuildTarget.StandaloneOSX`와 `.app/Contents/MacOS/` 구조를 전제로 합니다. Windows 또는 Linux CI로 이전할 경우 다음 항목을 추상화해야 합니다.
+`MultiplayerTestOrchestrator`는 Unity Editor가 실행 중인 운영체제에서 빌드 대상과 실행 파일 경로를 자동 선택합니다.
 
-- BuildTarget
-- 실행 파일 경로 계산
-- 프로세스 종료 방식
-- 그래픽/헤드리스 실행 옵션
-- 결과 아티팩트 수집 경로
+| Editor 플랫폼 | BuildTarget | 빌드 경로 | 실제 실행 경로 |
+|---|---|---|---|
+| Windows | `BuildTarget.StandaloneWindows64` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest.exe` | 빌드 경로와 동일 |
+| macOS | `BuildTarget.StandaloneOSX` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest.app` | `<앱 경로>/Contents/MacOS/<ProductName>` |
+| Linux | `BuildTarget.StandaloneLinux64` | `Temp/MultiplayerTests/Build/<ProductName>-MultiplayerTest` | 빌드 경로와 동일 |
+
+지원되지 않는 Editor 플랫폼에서는 빌드 또는 실행 전에 `PlatformNotSupportedException`이 발생합니다. CI에서는 해당 운영체제의 Unity Standalone 빌드 지원 모듈, 실행 권한, `-batchmode -nographics` 실행 환경, 그리고 `Temp/MultiplayerTests/Runs/` 결과 수집을 준비해야 합니다.
 
 ### 10.4. 권장 후속 시나리오
 
@@ -405,10 +444,41 @@ Temp/MultiplayerTests/Runs/<실행 ID>/
 
 최초 구현 검증에서 실제 Host/Client 두 프로세스가 동일 Fusion 세션에 접속하고, 양쪽 모두 다음 결과를 기록하는 것을 확인했습니다.
 
-- `isSuccess: true`
-- `playerCount: 2`
-- `spawnedPlayerCount: 2`
-- `sceneIndex: 1`
-- `lastStep: "완료"`
+- `ProtocolVersion: 1`
+- `IsSuccess: true`
+- `PlayerCount: 2`
+- `SpawnedPlayerCount: 2`
+- `SceneIndex: 1`
+- `LastStep: "완료"`
+- `InteractionChecksPassed: 10`
+- `InteractionChecksTotal: 10`
 
 이 기준선보다 참가자 수, 스폰 수 또는 씬 인덱스가 낮아진 경우 멀티플레이 핵심 진입 경로의 회귀로 판단해야 합니다. 단, Build Settings의 GameScene 인덱스를 의도적으로 변경했다면 문서와 기대값을 함께 갱신해야 합니다.
+
+## 13. 인게임 상호작용 동기화 검증
+
+외부 Host/Client 테스트는 GameScene 진입 후 다음 10개 타입 지정 단계를 아래 이름과 순서 그대로 검증합니다.
+
+1. `bag-host-unheld-store-rejected`
+2. `bag-host-picked-with-e`
+3. `bag-host-stored-with-b`
+4. `bag-client-warning-hud-and-speed`
+5. `bag-client-picked-with-e`
+6. `bag-client-over-capacity-held`
+7. `emoji-host-attached`
+8. `emoji-client-attached`
+9. `stage-end-host-bag-cleared-wallet-preserved`
+10. `stage-end-client-bag-cleared-wallet-preserved`
+
+단계의 actor와 action은 `MultiplayerInteractionScenario.Phases`의 타입 지정 설명자를 따릅니다. 순서, 이름, 수량이 달라지면 실행을 거부합니다. 위치 오차는 `0.10m` 이하, 회전 오차는 `2도` 이하, 각 상태 전파는 `2초` 이내여야 합니다.
+
+최종 결과 JSON에는 다음 진단 필드가 포함됩니다.
+
+- `InteractionChecksPassed`: 통과한 상호작용 판정 수
+- `InteractionChecksTotal`: 실행한 상호작용 판정 수
+- `InteractionFailureStep`: 실패 단계 이름
+- `InteractionFailureObject`: 실패 오브젝트 종류와 Fusion Network ID
+- `PositionError`: 마지막 실패의 위치 오차(m)
+- `RotationError`: 마지막 실패의 회전 오차(도)
+
+정상 완료 기준은 Host와 Client 모두 현재 프로토콜로 파싱되고 `IsSuccess == true`, `InteractionChecksPassed == 10`, `InteractionChecksTotal == 10`이며 실패 단계와 오차 값이 비어 있거나 0이어야 합니다. 원시 문자열 포함 여부로 성공을 판정하지 않습니다. 실행 폴더의 `interaction-XX-command.json`, `interaction-XX-host-observation.json`, `interaction-XX-client-observation.json`, `interaction-XX-verdict.json`은 단계별 원인 분석 증거로 사용합니다.

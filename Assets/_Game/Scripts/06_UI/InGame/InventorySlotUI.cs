@@ -23,6 +23,12 @@ namespace GW_Devpirot.UI
 
         [SerializeField, Tooltip("[설명]: 현재 슬롯이 선택되었을 때 강조 표시를 할 배경 Image 컴포넌트입니다.")]
         private Image m_Selectable;
+
+        [SerializeField, Tooltip("[설명]: 선택되지 않은 슬롯에 표시할 기본 배경 Sprite입니다.")]
+        private Sprite m_defaultSlotSprite;
+
+        [SerializeField, Tooltip("[설명]: 현재 선택된 슬롯에 표시할 강조 배경 Sprite입니다.")]
+        private Sprite m_selectedSlotSprite;
         #endregion
 
         #region 내부 필드
@@ -138,13 +144,20 @@ namespace GW_Devpirot.UI
         {
             if (m_Selectable != null)
             {
-                Color targetColor = isSelected
-                    ? new Color(1.0f, 0.82f, 0.12f, 0.9f)
-                    : new Color(0.08f, 0.1f, 0.14f, 0.72f);
-                // [Optimization]: 색상이 이미 같으면 갱신하지 않음
-                if (m_Selectable.color != targetColor)
+                if (!m_Selectable.preserveAspect)
                 {
-                    m_Selectable.color = targetColor;
+                    m_Selectable.preserveAspect = true;
+                }
+
+                Sprite targetSprite = isSelected ? m_selectedSlotSprite : m_defaultSlotSprite;
+                if (targetSprite != null && m_Selectable.sprite != targetSprite)
+                {
+                    m_Selectable.sprite = targetSprite;
+                }
+
+                if (m_Selectable.color != Color.white)
+                {
+                    m_Selectable.color = Color.white;
                 }
             }
         }

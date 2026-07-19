@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using GW_Devpirot.Automation.Multiplayer;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests
 {
@@ -9,6 +14,26 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class MultiplayerTestScenarioTests
     {
+        private string m_tempDirectory;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_tempDirectory = Path.Combine(
+                Path.GetTempPath(),
+                $"GW_Devpirot-MultiplayerResult-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(m_tempDirectory);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(m_tempDirectory))
+            {
+                Directory.Delete(m_tempDirectory, true);
+            }
+        }
+
         #region 명령행 인자 검증 (Command Line Validation)
 
         /// <summary>
@@ -102,26 +127,304 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 오케스트레이터가 사용하는 성공 플래그와 문자열 이스케이프를 확인합니다.
         /// </summary>
         [Test]
-        public void ToJson_WithSuccessResult_ContainsStableFields()
+        public void MultiplayerTestOrchestrator_CurrentEditorBuildSupportsWindowsExecutable()
         {
-            var result = new MultiplayerTestResultDTO
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/Editor/MultiplayerTests/MultiplayerTestOrchestrator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("BuildTarget.StandaloneWindows64", source);
+            StringAssert.Contains("RuntimePlatform.WindowsEditor", source);
+            StringAssert.Contains(".exe", source);
+        }
+
+        [Test]
+        public void InteractionCoordinator_DuplicateStoreUsesCapturedIdentityAfterDespawn()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("int pickupObjectId,", source);
+            StringAssert.Contains("int itemId,", source);
+            StringAssert.DoesNotContain("NetworkObject pickupObject,\r\n            string state", source);
+            StringAssert.DoesNotContain("NetworkObject pickupObject,\n            string state", source);
+        }
+
+        [Test]
+        public void InteractionCoordinator_UsesLeanProductionPathScenario()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("GetHoldPoint(", source);
+            StringAssert.Contains("CheckActorHoldPoint", source);
+            StringAssert.Contains("CreateEmojiCollisionTarget(", source);
+            StringAssert.Contains("IsTargetLocalSnapped", source);
+            StringAssert.DoesNotContain("ApplyAttachedEmojiPose", source);
+            StringAssert.DoesNotContain("s_isEmojiStuckProperty", source);
+            StringAssert.DoesNotContain("s_setEmojiStuckStateMethod", source);
+        }
+
+        [Test]
+        public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            Assert.AreEqual(10, phases.Count);
+            Assert.AreEqual(10, phases.Select(phase => phase.Step).Distinct().Count());
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "bag-host-unheld-store-rejected",
+                    "bag-host-picked-with-e",
+                    "bag-host-stored-with-b",
+                    "bag-client-warning-hud-and-speed",
+                    "bag-client-picked-with-e",
+                    "bag-client-over-capacity-held",
+                    "emoji-host-attached",
+                    "emoji-client-attached",
+                    "stage-end-host-bag-cleared-wallet-preserved",
+                    "stage-end-client-bag-cleared-wallet-preserved"
+                },
+                phases.Select(phase => phase.Step).ToArray());
+        }
+
+        [Test]
+        public void InteractionScenario_DefinesExactActorAndActionSequences()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client
+                },
+                phases.Select(phase => phase.Actor).ToArray());
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.StoreInBag,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.EndStage,
+                    MultiplayerInteractionAction.Observe
+                },
+                phases.Select(phase => phase.Action).ToArray());
+        }
+
+        [Test]
+        public void InteractionScenario_ExposesImmutableReadOnlyPhases()
+        {
+            IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
+
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Step)).CanWrite);
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Actor)).CanWrite);
+            Assert.IsFalse(typeof(MultiplayerInteractionPhase).GetProperty(nameof(MultiplayerInteractionPhase.Action)).CanWrite);
+            Assert.IsFalse(phases is MultiplayerInteractionPhase[]);
+
+            var list = phases as IList<MultiplayerInteractionPhase>;
+            Assert.IsNotNull(list);
+            Assert.IsTrue(list.IsReadOnly);
+            Assert.Throws<NotSupportedException>(() => list[0] = default);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void InteractionPhase_RejectsBlankStep(string step)
+        {
+            Assert.Throws<ArgumentException>(() => new MultiplayerInteractionPhase(
+                step,
+                MultiplayerInteractionActor.Host,
+                MultiplayerInteractionAction.Observe));
+        }
+
+        [Test]
+        public void InteractionCoordinator_WaitsForProductionCooldownBeforeHeldBagStore()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_InteractionCooldownSettleMilliseconds = 600;", source);
+            Assert.AreEqual(
+                2,
+                source.Split(new[] { "UniTask.Delay(k_InteractionCooldownSettleMilliseconds" },
+                    System.StringSplitOptions.None).Length - 1);
+        }
+
+        [Test]
+        public void InteractionCoordinator_ClearRaySetupIgnoresOverlappingPlayers()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("IsPlayerCollider(", source);
+            StringAssert.Contains("GetComponentInParent<NetworkCharacterBridge>()", source);
+        }
+
+        [Test]
+        public void Result_WriteThenRead_RoundTripsCurrentProtocol()
+        {
+            string path = Path.Combine(m_tempDirectory, "result.json");
+            var expected = new MultiplayerTestResultDTO
             {
                 IsSuccess = true,
                 Role = "Host",
                 SessionName = "GW_AUTO_TEST",
-                LastStep = "완료",
-                Error = "줄1\n\"줄2\"",
                 PlayerCount = 2,
                 SpawnedPlayerCount = 2,
                 SceneIndex = 1,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10,
                 ElapsedSeconds = 3.25f
             };
 
-            string json = result.ToJson();
+            expected.Write(path);
+            bool wasRead = MultiplayerTestResultDTO.TryRead(
+                path,
+                out MultiplayerTestResultDTO actual,
+                out string error);
 
-            StringAssert.Contains("\"isSuccess\": true", json);
-            StringAssert.Contains("\"spawnedPlayerCount\": 2", json);
-            StringAssert.Contains("줄1\\n\\\"줄2\\\"", json);
+            Assert.IsTrue(wasRead, error);
+            Assert.AreEqual(MultiplayerAutomationProtocol.CurrentVersion, actual.ProtocolVersion);
+            Assert.AreEqual(expected.IsSuccess, actual.IsSuccess);
+            Assert.AreEqual(expected.Role, actual.Role);
+            Assert.AreEqual(expected.SessionName, actual.SessionName);
+            Assert.AreEqual(expected.PlayerCount, actual.PlayerCount);
+            Assert.AreEqual(expected.SpawnedPlayerCount, actual.SpawnedPlayerCount);
+            Assert.AreEqual(expected.SceneIndex, actual.SceneIndex);
+            Assert.AreEqual(expected.InteractionChecksPassed, actual.InteractionChecksPassed);
+            Assert.AreEqual(expected.InteractionChecksTotal, actual.InteractionChecksTotal);
+            Assert.AreEqual(expected.ElapsedSeconds, actual.ElapsedSeconds);
+        }
+
+        [Test]
+        public void Result_WriteThenRead_RoundTripsEscapedStringsThroughJsonUtility()
+        {
+            string path = Path.Combine(m_tempDirectory, "escaped-result.json");
+            const string escapedText = "line one\n\"quoted\"\\path\tend";
+            var expected = new MultiplayerTestResultDTO
+            {
+                IsSuccess = false,
+                Role = "Client",
+                SessionName = "GW_AUTO_INTERACTION",
+                LastStep = escapedText,
+                Error = escapedText,
+                InteractionFailureStep = escapedText,
+                InteractionFailureObject = escapedText
+            };
+
+            expected.Write(path);
+            bool wasRead = MultiplayerTestResultDTO.TryRead(
+                path,
+                out MultiplayerTestResultDTO actual,
+                out string error);
+
+            Assert.IsTrue(wasRead, error);
+            Assert.AreEqual(escapedText, actual.LastStep);
+            Assert.AreEqual(escapedText, actual.Error);
+            Assert.AreEqual(escapedText, actual.InteractionFailureStep);
+            Assert.AreEqual(escapedText, actual.InteractionFailureObject);
+        }
+
+        [Test]
+        public void Result_TryRead_RejectsMissingProtocolVersion()
+        {
+            string path = Path.Combine(m_tempDirectory, "missing-version.json");
+            File.WriteAllText(path, "{\"IsSuccess\":true,\"Role\":\"Host\"}");
+
+            bool wasRead = MultiplayerTestResultDTO.TryRead(path, out _, out string error);
+
+            Assert.IsFalse(wasRead);
+            StringAssert.Contains("ProtocolVersion", error);
+        }
+
+        [Test]
+        public void Result_TryRead_RejectsUnsupportedProtocolVersion()
+        {
+            string path = Path.Combine(m_tempDirectory, "unsupported-version.json");
+            File.WriteAllText(path, "{\"ProtocolVersion\":2,\"IsSuccess\":true,\"Role\":\"Host\"}");
+
+            bool wasRead = MultiplayerTestResultDTO.TryRead(path, out _, out string error);
+
+            Assert.IsFalse(wasRead);
+            StringAssert.Contains("ProtocolVersion 2", error);
+            StringAssert.Contains("unsupported", error);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_RejectsLegacyEightOfEightRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 8,
+                InteractionChecksTotal = 8
+            };
+
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_RejectsIncompleteNineOfTenRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 9,
+                InteractionChecksTotal = 10
+            };
+
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_AcceptsCurrentTenOfTenRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = true,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10
+            };
+
+            Assert.IsTrue(result.IsSuccessfulInteractionRun);
+        }
+
+        [Test]
+        public void Result_IsSuccessfulInteractionRun_RejectsFailedTenOfTenRun()
+        {
+            var result = new MultiplayerTestResultDTO
+            {
+                IsSuccess = false,
+                InteractionChecksPassed = 10,
+                InteractionChecksTotal = 10
+            };
+
+            Assert.IsFalse(result.IsSuccessfulInteractionRun);
         }
 
         #endregion

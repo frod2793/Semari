@@ -100,7 +100,7 @@ namespace GW_Devpirot.Player
                 m_inventory = GetComponentInChildren<PlayerInventory>();
             }
             
-            m_playerController = GetComponent<SimpleNetworkPlayerController>();
+            m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
             
             // 초기 카메라 참조 구성
             RefreshCameraReference();
@@ -122,7 +122,7 @@ namespace GW_Devpirot.Player
             {
                 if (Runner.TryFindObject(m_heldObjectId, out var no))
                 {
-                    m_heldObject = no.GetComponent<IPickable>();
+                    m_heldObject = no.GetComponentInChildren<IPickable>(true);
                 }
             }
         }
@@ -179,7 +179,7 @@ namespace GW_Devpirot.Player
             // 2. 서버 판정, 프록시, 또는 에디터 모드인 경우 캐릭터 상태 기반 계산
             if (m_playerController == null)
             {
-                m_playerController = GetComponent<SimpleNetworkPlayerController>();
+                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
             }
 
             float eyeHeight = k_EyeHeightStanding;
@@ -193,7 +193,19 @@ namespace GW_Devpirot.Player
                 }
             }
 
-            return transform.position + Vector3.up * eyeHeight;
+            Transform playerTransform = m_playerController != null
+                ? m_playerController.transform
+                : transform.root;
+            return ResolveFallbackInteractionOrigin(transform, playerTransform, eyeHeight);
+        }
+
+        private static Vector3 ResolveFallbackInteractionOrigin(
+            Transform interactionTransform,
+            Transform playerTransform,
+            float eyeHeight)
+        {
+            Transform originTransform = playerTransform != null ? playerTransform : interactionTransform;
+            return originTransform.position + Vector3.up * eyeHeight;
         }
         #endregion
 
@@ -237,7 +249,7 @@ namespace GW_Devpirot.Player
             {
                 if (Runner.TryFindObject(m_heldObjectId, out var no))
                 {
-                    m_heldObject = no.GetComponent<IPickable>();
+                    m_heldObject = no.GetComponentInChildren<IPickable>(true);
                 }
             }
 
@@ -438,7 +450,7 @@ namespace GW_Devpirot.Player
                         var pickableMono = pickable as MonoBehaviour;
                         if (pickableMono != null)
                         {
-                            var no = pickableMono.GetComponent<NetworkObject>();
+                            var no = pickableMono.GetComponentInParent<NetworkObject>();
                             if (no != null)
                             {
                                 m_heldObjectId = no.Id;
@@ -476,26 +488,66 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner) || m_heldObjectId.IsValid)
+            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner) || !m_heldObjectId.IsValid)
             {
                 return;
             }
 
-            Vector3 rayOrigin = GetInteractionOrigin();
-            Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0.0f);
-            Vector3 rayDirection = lookRotation * Vector3.forward;
-            if (!TryGetInteractionTarget(rayOrigin, rayDirection, out _, out IInteractable interactable, out _))
+            if (TryStoreHeldItemInBag())
             {
-                return;
-            }
-
-            ItemPickup itemPickup = interactable as ItemPickup;
-            if (itemPickup != null && itemPickup.CanInteract() && Runner.IsServer)
-            {
-                itemPickup.RPC_StoreInBag(Object.InputAuthority);
                 RPC_PlayInteractAnimation();
                 m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
             }
+        }
+
+        private bool TryStoreHeldItemInBag()
+        {
+            if (!HasStateAuthority || !Runner.IsServer || !m_heldObjectId.IsValid || m_inventory == null)
+            {
+                return false;
+            }
+
+            NetworkId heldObjectId = m_heldObjectId;
+            if (!Runner.TryFindObject(heldObjectId, out NetworkObject heldNetworkObject)
+                || heldNetworkObject == null
+                || !heldNetworkObject.IsValid)
+            {
+                return false;
+            }
+
+            if (m_heldObject != null)
+            {
+                MonoBehaviour heldBehaviour = m_heldObject as MonoBehaviour;
+                NetworkObject cachedHeldNetworkObject = heldBehaviour != null
+                    ? heldBehaviour.GetComponentInParent<NetworkObject>()
+                    : null;
+                if (cachedHeldNetworkObject == null || cachedHeldNetworkObject.Id != heldObjectId)
+                {
+                    return false;
+                }
+            }
+
+            ItemPickup itemPickup = heldNetworkObject.GetComponentInChildren<ItemPickup>(true);
+            if (itemPickup == null)
+            {
+                return false;
+            }
+
+            ItemData itemData = itemPickup.ItemData;
+            int itemId = itemData != null ? itemData.ID : itemPickup.ItemID;
+            if (!m_inventory.Internal_TryStoreInBag(itemId, itemPickup.Amount))
+            {
+                return false;
+            }
+
+            m_heldObjectId = default;
+            m_heldObject = null;
+            if (heldNetworkObject.IsValid)
+            {
+                Runner.Despawn(heldNetworkObject);
+            }
+
+            return true;
         }
 
         private void HandleThrow(NetworkInputData data)
@@ -515,7 +567,7 @@ namespace GW_Devpirot.Player
             {
                 if (Runner.TryFindObject(m_heldObjectId, out var no))
                 {
-                    var pickable = no.GetComponent<IPickable>();
+                    var pickable = no.GetComponentInChildren<IPickable>(true);
                     if (pickable != null)
                     {
                         Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);

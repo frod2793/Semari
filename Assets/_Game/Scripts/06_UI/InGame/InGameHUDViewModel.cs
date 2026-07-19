@@ -43,7 +43,7 @@ namespace GW_Devpirot.UI
         #region 이벤트
         public event Action<string> OnClueChanged;
         public event Action<string> OnWalletChanged;
-        public event Action<string> OnBagChanged;
+        public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapChanged;
@@ -55,13 +55,15 @@ namespace GW_Devpirot.UI
         private readonly GameManager m_gameManager;
         private readonly MissionViewModel m_missionViewModel;
         private readonly InGameClockLogic m_clockLogic;
+        private readonly IBagCapacityPolicy m_bagCapacityPolicy;
         private readonly MinimapMarkerDTO[] m_markerBuffer = new MinimapMarkerDTO[k_MaxMinimapMarkers];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
         private PlayerInventory m_inventory;
         private float m_nextUpdateTime;
         private int m_lastWallet = int.MinValue;
-        private float m_lastBagWeight = -1.0f;
+        private int m_lastUsedBagCapacity = -1;
+        private int m_lastMaxBagCapacity = -1;
         private int m_lastClockMinutes = -1;
         private string m_lastClue = string.Empty;
         private float m_nextEmojiAggregationTime;
@@ -76,12 +78,18 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: PDF HUD 통합 상태 가공기를 생성했습니다.
         /// </summary>
-        public InGameHUDViewModel(NetworkManager networkManager, GameManager gameManager, MissionViewModel missionViewModel, InGameClockLogic clockLogic)
+        public InGameHUDViewModel(
+            NetworkManager networkManager,
+            GameManager gameManager,
+            MissionViewModel missionViewModel,
+            InGameClockLogic clockLogic,
+            IBagCapacityPolicy bagCapacityPolicy)
         {
             m_networkManager = networkManager;
             m_gameManager = gameManager;
             m_missionViewModel = missionViewModel;
             m_clockLogic = clockLogic;
+            m_bagCapacityPolicy = bagCapacityPolicy;
             EmojiProjectile.OnEmojiUsed += HandleEmojiUsed;
         }
 
@@ -226,10 +234,15 @@ namespace GW_Devpirot.UI
                 OnWalletChanged?.Invoke($"${m_lastWallet}");
             }
 
-            if (!Mathf.Approximately(m_inventory.BagWeight, m_lastBagWeight))
+            if (m_inventory.UsedBagCapacity != m_lastUsedBagCapacity ||
+                m_inventory.MaxBagCapacity != m_lastMaxBagCapacity)
             {
-                m_lastBagWeight = m_inventory.BagWeight;
-                OnBagChanged?.Invoke($"{m_lastBagWeight:0.0} kg");
+                m_lastUsedBagCapacity = m_inventory.UsedBagCapacity;
+                m_lastMaxBagCapacity = m_inventory.MaxBagCapacity;
+                OnBagChanged?.Invoke(BagCapacityHudState.Create(
+                    m_bagCapacityPolicy,
+                    m_lastUsedBagCapacity,
+                    m_lastMaxBagCapacity));
             }
         }
 

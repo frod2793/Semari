@@ -84,7 +84,7 @@ namespace GW_Devpirot.Systems
             builder.Register<PauseMenuViewModel>(Lifetime.Scoped);
             builder.Register<MissionViewModel>(Lifetime.Scoped);
             builder.Register<InGameClockLogic>(Lifetime.Scoped);
-            builder.Register<LinearCarryWeightPolicy>(Lifetime.Scoped).As<ICarryWeightPolicy>();
+            builder.Register<LinearBagCapacityPolicy>(Lifetime.Scoped).As<IBagCapacityPolicy>();
             builder.RegisterEntryPoint<InGameHUDViewModel>().AsSelf();
 
             // [Common UI]: 설정 매니저

@@ -18,6 +18,8 @@ MonoBehaviour:
   m_maxStack: 99
   m_worldItemPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
   m_equipPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+  m_bagCapacityCost: 45
+  m_sellPrice: 225
   m_projectilePrefab: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
   m_cardMeshMaterial: {fileID: 2100000, guid: cf8c1646c22f2de4db08c787d8488a9e, type: 2}
   m_decalSprite: {fileID: -1425680094, guid: 6cbeeed5498a74f69828c8a6bcbe568a, type: 3}

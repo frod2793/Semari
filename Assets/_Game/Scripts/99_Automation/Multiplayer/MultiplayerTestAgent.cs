@@ -33,6 +33,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         private float m_startedAt;
         private int m_observedPlayerCount;
         private int m_observedSpawnedPlayerCount;
+        private int m_interactionChecksPassed;
+        private int m_interactionChecksTotal;
+        private string m_interactionFailureStep = string.Empty;
+        private string m_interactionFailureObject = string.Empty;
+        private float m_interactionPositionError;
+        private float m_interactionRotationError;
 
         #endregion
 
@@ -166,6 +172,24 @@ namespace GW_Devpirot.Automation.Multiplayer
                     timeoutAt,
                     cancellationToken);
                 m_observedSpawnedPlayerCount = CountSpawnedPlayerObjects(NetworkManager.Runner);
+
+                m_lastStep = "인게임 상호작용 동기화";
+                var interactionCoordinator = new MultiplayerInteractionTestCoordinator(
+                    NetworkManager.Runner,
+                    m_scenario);
+                MultiplayerInteractionTestSummary interactionSummary =
+                    await interactionCoordinator.RunAsync(cancellationToken);
+                m_interactionChecksPassed = interactionSummary.ChecksPassed;
+                m_interactionChecksTotal = interactionSummary.ChecksTotal;
+                m_interactionFailureStep = interactionSummary.FailureStep;
+                m_interactionFailureObject = interactionSummary.FailureObject;
+                m_interactionPositionError = interactionSummary.PositionError;
+                m_interactionRotationError = interactionSummary.RotationError;
+                if (!interactionSummary.IsSuccess)
+                {
+                    throw new InvalidOperationException(
+                        $"상호작용 동기화 실패 ({interactionSummary.FailureStep}): {interactionSummary.Error}");
+                }
 
                 m_lastStep = "프로세스 완료 장벽";
                 WriteReadyMarker();
@@ -427,11 +451,17 @@ namespace GW_Devpirot.Automation.Multiplayer
                 Error = error,
                 PlayerCount = m_observedPlayerCount,
                 SpawnedPlayerCount = m_observedSpawnedPlayerCount,
+                InteractionChecksPassed = m_interactionChecksPassed,
+                InteractionChecksTotal = m_interactionChecksTotal,
+                InteractionFailureStep = m_interactionFailureStep,
+                InteractionFailureObject = m_interactionFailureObject,
+                PositionError = m_interactionPositionError,
+                RotationError = m_interactionRotationError,
                 SceneIndex = ResolveObservedSceneIndex(),
                 ElapsedSeconds = Time.realtimeSinceStartup - m_startedAt
             };
 
-            result.WriteJson(m_scenario.ResultPath);
+            result.Write(m_scenario.ResultPath);
         }
 
         /// <summary>
@@ -456,7 +486,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 ElapsedSeconds = 0.0f
             };
 
-            result.WriteJson(resultPath);
+            result.Write(resultPath);
             Debug.LogError($"[MultiplayerTestAgent] 테스트 인자가 올바르지 않습니다: {error}");
         }
 

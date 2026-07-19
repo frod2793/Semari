@@ -9,6 +9,54 @@ using VContainer;
 namespace GW_Devpirot.Managers
 {
     /// <summary>
+    /// Clears replicated bag state for every active player on the authoritative runner.
+    /// Wallet cash is intentionally preserved because bag storage credits it immediately.
+    /// </summary>
+    public static class StageEndBagClearer
+    {
+        public static void ClearAll(NetworkRunner runner)
+        {
+            if (runner == null)
+            {
+                return;
+            }
+
+            foreach (PlayerRef player in runner.ActivePlayers)
+            {
+                NetworkObject playerObject = runner.GetPlayerObject(player);
+                if (playerObject == null)
+                {
+                    continue;
+                }
+
+                PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                if (inventory != null)
+                {
+                    inventory.ClearBagForStageEnd();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies the authoritative Playing-to-Ending transition and runs stage-end cleanup once.
+    /// </summary>
+    public static class StageEndTransition
+    {
+        public static bool TryEnd(bool hasServerAuthority, ref GameState state, Action clearBags)
+        {
+            if (!hasServerAuthority || state != GameState.Playing)
+            {
+                return false;
+            }
+
+            state = GameState.Ending;
+            clearBags?.Invoke();
+            return true;
+        }
+    }
+
+    /// <summary>
     /// [기능]: 게임의 전반적인 상태(대기, 진행, 종료)와 타이머, 점수 등을 관리하는 핵심 매니저 클래스입니다.
     /// [설명]: 이 클래스는 네트워크 상태를 관리하고 게임 흐름을 제어합니다.
     /// [작성자]: 윤승종
@@ -180,15 +228,15 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void EndGame()
         {
-            if (!Runner.IsServer)
+            GameState nextState = CurrentState;
+            if (!StageEndTransition.TryEnd(Runner.IsServer, ref nextState, ClearPlayerBagsForStageEnd))
             {
                 return;
             }
 
-            CurrentState = GameState.Ending;
+            CurrentState = nextState;
             StateTimer = TickTimer.CreateFromSeconds(Runner, m_endingDuration);
             GameMinuteTimer = TickTimer.None;
-            SettlePlayerBags();
             Debug.Log("[GameManager] 게임 종료!");
         }
 
@@ -266,29 +314,9 @@ namespace GW_Devpirot.Managers
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
         }
 
-        /// <summary>
-        /// [기능]: 스테이지 종료 시 접속한 모든 플레이어의 가방을 정산합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 서버 권위 자동 판매 흐름을 추가했습니다.
-        /// </summary>
-        private void SettlePlayerBags()
+        private void ClearPlayerBagsForStageEnd()
         {
-            foreach (PlayerRef player in Runner.ActivePlayers)
-            {
-                NetworkObject playerObject = Runner.GetPlayerObject(player);
-                if (playerObject == null)
-                {
-                    continue;
-                }
-
-                PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
-                if (inventory != null)
-                {
-                    inventory.SettleBag();
-                }
-            }
+            StageEndBagClearer.ClearAll(Runner);
         }
 
         /// <summary>

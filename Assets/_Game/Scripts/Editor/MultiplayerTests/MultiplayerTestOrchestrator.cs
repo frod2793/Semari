@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using GW_Devpirot.Automation.Multiplayer;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -9,7 +10,7 @@ using Debug = UnityEngine.Debug;
 namespace GW_Devpirot.Editor.MultiplayerTests
 {
     /// <summary>
-    /// [기능]: macOS Development Build를 생성하고 Host 및 Client 프로세스를 자동 실행하여 결과를 취합합니다.
+    /// [기능]: 현재 Editor 플랫폼의 Standalone Development Build를 생성하고 Host 및 Client 프로세스를 자동 실행하여 결과를 취합합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public static class MultiplayerTestOrchestrator
@@ -39,7 +40,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         #region 에디터 메뉴 (Editor Menu)
 
         /// <summary>
-        /// [기능]: 현재 활성 빌드 씬으로 macOS 테스트 빌드를 생성한 뒤 2인 스모크 테스트를 실행합니다.
+        /// [기능]: 현재 활성 빌드 씬으로 Editor 플랫폼 대응 테스트 빌드를 생성한 뒤 2인 스모크 테스트를 실행합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
@@ -51,11 +52,12 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             StopOwnedProcesses();
             Directory.CreateDirectory(m_buildRoot);
 
-            string buildPath = Path.Combine(m_buildRoot, $"{PlayerSettings.productName}-MultiplayerTest.app");
+            BuildTarget buildTarget = GetCurrentEditorBuildTarget();
+            string buildPath = GetBuildPath(buildTarget);
             BuildReport report = BuildPipeline.BuildPlayer(
                 GetEnabledScenePaths(),
                 buildPath,
-                BuildTarget.StandaloneOSX,
+                buildTarget,
                 BuildOptions.Development);
 
             if (report.summary.result != BuildResult.Succeeded)
@@ -69,7 +71,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         }
 
         /// <summary>
-        /// [기능]: 이미 생성된 macOS Development Build를 사용하여 2인 스모크 테스트만 다시 실행합니다.
+        /// [기능]: 이미 생성된 현재 Editor 플랫폼의 Development Build를 사용하여 2인 스모크 테스트만 다시 실행합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
@@ -78,8 +80,9 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         [MenuItem("GW_Devpirot/Tests/Multiplayer/Run Existing 2-Player Smoke")]
         public static void RunExistingTwoPlayerSmoke()
         {
-            string buildPath = Path.Combine(m_buildRoot, $"{PlayerSettings.productName}-MultiplayerTest.app");
-            if (!Directory.Exists(buildPath))
+            BuildTarget buildTarget = GetCurrentEditorBuildTarget();
+            string buildPath = GetBuildPath(buildTarget);
+            if (!File.Exists(buildPath) && !Directory.Exists(buildPath))
             {
                 Debug.LogError("[MultiplayerTestOrchestrator] 기존 테스트 빌드가 없습니다. Build And Run을 먼저 실행하십시오.");
                 return;
@@ -220,10 +223,16 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         /// </summary>
         private static void CompleteMonitoring(string hostResultPath, string clientResultPath)
         {
-            string hostResult = File.ReadAllText(hostResultPath);
-            string clientResult = File.ReadAllText(clientResultPath);
-            bool isHostSuccess = hostResult.Contains("\"isSuccess\": true");
-            bool isClientSuccess = clientResult.Contains("\"isSuccess\": true");
+            bool hostWasRead = MultiplayerTestResultDTO.TryRead(
+                hostResultPath,
+                out MultiplayerTestResultDTO hostResult,
+                out string hostError);
+            bool clientWasRead = MultiplayerTestResultDTO.TryRead(
+                clientResultPath,
+                out MultiplayerTestResultDTO clientResult,
+                out string clientError);
+            bool isHostSuccess = hostWasRead && hostResult.IsSuccessfulInteractionRun;
+            bool isClientSuccess = clientWasRead && clientResult.IsSuccessfulInteractionRun;
 
             StopMonitoring();
             if (isHostSuccess && isClientSuccess)
@@ -232,7 +241,16 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             }
             else
             {
-                Debug.LogError($"[MultiplayerTestOrchestrator] 2인 멀티플레이 스모크 테스트가 실패했습니다. Host={isHostSuccess}, Client={isClientSuccess}, 결과: {m_runDirectory}");
+                string hostDiagnostic = hostWasRead
+                    ? $"IsSuccess={hostResult.IsSuccess}, Checks={hostResult.InteractionChecksPassed}/{hostResult.InteractionChecksTotal}"
+                    : hostError;
+                string clientDiagnostic = clientWasRead
+                    ? $"IsSuccess={clientResult.IsSuccess}, Checks={clientResult.InteractionChecksPassed}/{clientResult.InteractionChecksTotal}"
+                    : clientError;
+                Debug.LogError(
+                    $"[MultiplayerTestOrchestrator] 2인 멀티플레이 스모크 테스트가 실패했습니다. "
+                    + $"Host={isHostSuccess} ({hostDiagnostic}), Client={isClientSuccess} ({clientDiagnostic}), "
+                    + $"결과: {m_runDirectory}");
             }
         }
 
@@ -273,8 +291,40 @@ namespace GW_Devpirot.Editor.MultiplayerTests
             return paths;
         }
 
+        private static BuildTarget GetCurrentEditorBuildTarget()
+        {
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WindowsEditor:
+                    return BuildTarget.StandaloneWindows64;
+                case RuntimePlatform.OSXEditor:
+                    return BuildTarget.StandaloneOSX;
+                case RuntimePlatform.LinuxEditor:
+                    return BuildTarget.StandaloneLinux64;
+                default:
+                    throw new PlatformNotSupportedException(
+                        $"Multiplayer external test builds are not supported from {Application.platform}.");
+            }
+        }
+
+        private static string GetBuildPath(BuildTarget buildTarget)
+        {
+            string productName = $"{PlayerSettings.productName}-MultiplayerTest";
+            switch (buildTarget)
+            {
+                case BuildTarget.StandaloneWindows64:
+                    return Path.Combine(m_buildRoot, productName + ".exe");
+                case BuildTarget.StandaloneOSX:
+                    return Path.Combine(m_buildRoot, productName + ".app");
+                case BuildTarget.StandaloneLinux64:
+                    return Path.Combine(m_buildRoot, productName);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(buildTarget), buildTarget, null);
+            }
+        }
+
         /// <summary>
-        /// [기능]: 생성된 macOS 앱 번들에서 실제 플레이어 실행 파일 경로를 확인합니다.
+        /// [기능]: Windows, macOS 또는 Linux 빌드에서 실제 플레이어 실행 파일 경로를 확인합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
@@ -282,7 +332,21 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         /// </summary>
         private static string ResolveExecutablePath(string buildPath)
         {
-            string executablePath = Path.Combine(buildPath, "Contents", "MacOS", PlayerSettings.productName);
+            string executablePath;
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WindowsEditor:
+                case RuntimePlatform.LinuxEditor:
+                    executablePath = buildPath;
+                    break;
+                case RuntimePlatform.OSXEditor:
+                    executablePath = Path.Combine(buildPath, "Contents", "MacOS", PlayerSettings.productName);
+                    break;
+                default:
+                    throw new PlatformNotSupportedException(
+                        $"Multiplayer external test execution is not supported from {Application.platform}.");
+            }
+
             if (!File.Exists(executablePath))
             {
                 throw new FileNotFoundException("테스트 플레이어 실행 파일을 찾지 못했습니다.", executablePath);

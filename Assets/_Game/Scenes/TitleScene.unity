@@ -408,6 +408,7 @@ GameObject:
   - component: {fileID: 69418829}
   - component: {fileID: 69418828}
   - component: {fileID: 69418827}
+  - component: {fileID: 69418830}
   m_Layer: 0
   m_Name: Cancel_Button
   m_TagString: Untagged
@@ -517,6 +518,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 69418825}
   m_CullTransparentMesh: 1
+--- !u!114 &69418830
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 69418825}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &100386510
 GameObject:
   m_ObjectHideFlags: 0
@@ -1370,6 +1391,7 @@ GameObject:
   - component: {fileID: 171992500}
   - component: {fileID: 171992499}
   - component: {fileID: 171992501}
+  - component: {fileID: 171992502}
   m_Layer: 0
   m_Name: Create_Button
   m_TagString: Untagged
@@ -1479,6 +1501,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &171992502
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 171992497}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &175763135
 GameObject:
   m_ObjectHideFlags: 0
@@ -1491,6 +1533,7 @@ GameObject:
   - component: {fileID: 175763139}
   - component: {fileID: 175763138}
   - component: {fileID: 175763137}
+  - component: {fileID: 175763140}
   m_Layer: 0
   m_Name: Ready_Button
   m_TagString: Untagged
@@ -1600,6 +1643,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 175763135}
   m_CullTransparentMesh: 1
+--- !u!114 &175763140
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 175763135}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &188960800
 GameObject:
   m_ObjectHideFlags: 0
@@ -1612,6 +1675,7 @@ GameObject:
   - component: {fileID: 188960803}
   - component: {fileID: 188960802}
   - component: {fileID: 188960804}
+  - component: {fileID: 188960805}
   m_Layer: 0
   m_Name: Host_Button
   m_TagString: Untagged
@@ -1721,6 +1785,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &188960805
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 188960800}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &193390933
 GameObject:
   m_ObjectHideFlags: 0
@@ -2030,6 +2114,7 @@ GameObject:
   - component: {fileID: 239662029}
   - component: {fileID: 239662028}
   - component: {fileID: 239662030}
+  - component: {fileID: 239662031}
   m_Layer: 0
   m_Name: MAKE_ROOM
   m_TagString: Untagged
@@ -2139,6 +2224,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &239662031
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 239662026}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &248936877
 GameObject:
   m_ObjectHideFlags: 0
@@ -2392,6 +2497,7 @@ GameObject:
   - component: {fileID: 393646970}
   - component: {fileID: 393646969}
   - component: {fileID: 393646968}
+  - component: {fileID: 393646971}
   m_Layer: 0
   m_Name: Start_Button
   m_TagString: Untagged
@@ -2501,6 +2607,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 393646966}
   m_CullTransparentMesh: 1
+--- !u!114 &393646971
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 393646966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &396989824
 GameObject:
   m_ObjectHideFlags: 0
@@ -2829,6 +2955,7 @@ GameObject:
   - component: {fileID: 472828239}
   - component: {fileID: 472828238}
   - component: {fileID: 472828240}
+  - component: {fileID: 472828241}
   m_Layer: 0
   m_Name: Machging_Button
   m_TagString: Untagged
@@ -2938,6 +3065,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &472828241
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 472828236}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &476580798
 GameObject:
   m_ObjectHideFlags: 0
@@ -2950,7 +3097,6 @@ GameObject:
   - component: {fileID: 476580801}
   - component: {fileID: 476580800}
   - component: {fileID: 476580799}
-  - component: {fileID: 476580803}
   m_Layer: 0
   m_Name: Exit_Btn
   m_TagString: Untagged
@@ -3060,26 +3206,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 716.727, y: 134.386}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &476580803
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 476580798}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
-  m_scaleTarget: {fileID: 476580802}
-  m_background: {fileID: 476580800}
-  m_label: {fileID: 655697613}
-  m_hoverScale: 1.06
-  m_duration: 0.12
-  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
-  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
-  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &515847641
 GameObject:
   m_ObjectHideFlags: 0
@@ -4204,7 +4330,6 @@ GameObject:
   - component: {fileID: 667477183}
   - component: {fileID: 667477182}
   - component: {fileID: 667477184}
-  - component: {fileID: 667477185}
   m_Layer: 0
   m_Name: Setting_Btn
   m_TagString: Untagged
@@ -4314,26 +4439,6 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &667477185
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 667477180}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
-  m_scaleTarget: {fileID: 667477181}
-  m_background: {fileID: 667477182}
-  m_label: {fileID: 1258574480}
-  m_hoverScale: 1.06
-  m_duration: 0.12
-  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
-  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
-  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &684235347
 GameObject:
   m_ObjectHideFlags: 0
@@ -4346,6 +4451,7 @@ GameObject:
   - component: {fileID: 684235351}
   - component: {fileID: 684235350}
   - component: {fileID: 684235349}
+  - component: {fileID: 684235352}
   m_Layer: 0
   m_Name: Submit_Button
   m_TagString: Untagged
@@ -4455,6 +4561,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 684235347}
   m_CullTransparentMesh: 1
+--- !u!114 &684235352
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 684235347}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &701838894
 GameObject:
   m_ObjectHideFlags: 0
@@ -4604,7 +4730,6 @@ GameObject:
   - component: {fileID: 786526435}
   - component: {fileID: 786526434}
   - component: {fileID: 786526436}
-  - component: {fileID: 786526437}
   m_Layer: 0
   m_Name: Play_Btn
   m_TagString: Untagged
@@ -4714,26 +4839,6 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &786526437
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 786526432}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
-  m_scaleTarget: {fileID: 786526433}
-  m_background: {fileID: 786526434}
-  m_label: {fileID: 1921556726}
-  m_hoverScale: 1.06
-  m_duration: 0.12
-  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
-  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
-  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &825346360
 GameObject:
   m_ObjectHideFlags: 0
@@ -5001,6 +5106,7 @@ GameObject:
   - component: {fileID: 893842900}
   - component: {fileID: 893842899}
   - component: {fileID: 893842898}
+  - component: {fileID: 893842902}
   m_Layer: 0
   m_Name: Cancel_Button
   m_TagString: Untagged
@@ -5110,6 +5216,26 @@ RectTransform:
   m_AnchoredPosition: {x: 388, y: -387}
   m_SizeDelta: {x: 160, y: 30}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &893842902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 893842897}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &957623277
 GameObject:
   m_ObjectHideFlags: 0
@@ -7826,6 +7952,7 @@ GameObject:
   - component: {fileID: 1542308991}
   - component: {fileID: 1542308990}
   - component: {fileID: 1542308992}
+  - component: {fileID: 1542308993}
   m_Layer: 0
   m_Name: RoomList_Button
   m_TagString: Untagged
@@ -7935,6 +8062,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1542308993
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1542308988}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &1573377871
 GameObject:
   m_ObjectHideFlags: 0
@@ -8309,6 +8456,7 @@ GameObject:
   - component: {fileID: 1665695741}
   - component: {fileID: 1665695740}
   - component: {fileID: 1665695739}
+  - component: {fileID: 1665695742}
   m_Layer: 0
   m_Name: Leave_Button
   m_TagString: Untagged
@@ -8418,6 +8566,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1665695737}
   m_CullTransparentMesh: 1
+--- !u!114 &1665695742
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1665695737}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &1699585988
 GameObject:
   m_ObjectHideFlags: 0
@@ -8784,6 +8952,7 @@ GameObject:
   - component: {fileID: 1802873221}
   - component: {fileID: 1802873220}
   - component: {fileID: 1802873222}
+  - component: {fileID: 1802873223}
   m_Layer: 0
   m_Name: CloseButton
   m_TagString: Untagged
@@ -8893,6 +9062,26 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1802873223
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1802873218}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &1852559234
 GameObject:
   m_ObjectHideFlags: 0
@@ -10428,7 +10617,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2404047828033520051, guid: bc539125e9ee247aaba2a95749b3323c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2107399651}
   m_SourcePrefab: {fileID: 100100000, guid: bc539125e9ee247aaba2a95749b3323c, type: 3}
 --- !u!224 &2107399648 stripped
 RectTransform:
@@ -10446,6 +10638,31 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5f5d3f9f20a224d6b9e41565742ccc6f, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.UI.SettingsView
+--- !u!1 &2107399650 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2404047828033520051, guid: bc539125e9ee247aaba2a95749b3323c, type: 3}
+  m_PrefabInstance: {fileID: 2107399647}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2107399651
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107399650}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1 &2142128186
 GameObject:
   m_ObjectHideFlags: 0
@@ -10723,8 +10940,36 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4637038160727801245, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8043690981267581768}
   m_SourcePrefab: {fileID: 100100000, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
+--- !u!1 &8043690981267581767 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4637038160727801245, guid: 135612a4f5cfec248977af99c4d0f695, type: 3}
+  m_PrefabInstance: {fileID: 8043690981267581766}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8043690981267581768
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8043690981267581767}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a4e13ddf134f6ba35703fcbd860d63, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.UI.ButtonHoverEffect
+  m_scaleTarget: {fileID: 0}
+  m_background: {fileID: 0}
+  m_label: {fileID: 0}
+  m_hoverScale: 1.06
+  m_duration: 0.12
+  m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
+  m_hoverTextColor: {r: 1, g: 0.8509804, b: 0.33333334, a: 1}
+  m_hoverBackgroundColor: {r: 0.93333334, g: 0.28235295, b: 0.41568628, a: 1}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -88,5 +88,7 @@ crashlytics-build.properties
 
 # Agent related files
 .agents/
+.worktrees/
+.superpowers/sdd/
 .continue/
 AGENTS.md

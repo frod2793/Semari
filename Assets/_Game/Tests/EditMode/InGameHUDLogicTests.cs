@@ -1,10 +1,16 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GW_Devpirot.Items;
 using GW_Devpirot.Systems;
+using GW_Devpirot.UI;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests
 {
     /// <summary>
-    /// [기능]: 인게임 HUD의 시간 환산과 가방 무게 감속 규칙을 검증합니다.
+    /// [기능]: 인게임 HUD의 시간 환산과 가방 수용량 감속 규칙을 검증합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class InGameHUDLogicTests
@@ -115,21 +121,160 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(expected, result);
         }
 
-        /// <summary>
-        /// [기능]: 가방 무게 감속이 40% 아래로 내려가지 않는지 검증합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 이동속도 최저 배율 테스트를 추가했습니다.
-        /// </summary>
-        [Test]
-        public void CarryWeight_HeavyBag_ClampsToMinimumSpeed()
+        [TestCase(0, 1000, 1.0f)]
+        [TestCase(250, 1000, 0.9f)]
+        [TestCase(500, 1000, 0.8f)]
+        [TestCase(800, 1000, 0.68f)]
+        [TestCase(1000, 1000, 0.6f)]
+        public void BagCapacity_UsageRatio_MapsLinearlyToSpeed(int usedCapacity, int maxCapacity, float expected)
         {
-            LinearCarryWeightPolicy policy = new LinearCarryWeightPolicy();
+            IBagCapacityPolicy policy = new LinearBagCapacityPolicy();
 
-            Assert.AreEqual(0.8f, policy.CalculateSpeedMultiplier(10.0f), 0.0001f);
-            Assert.AreEqual(0.4f, policy.CalculateSpeedMultiplier(100.0f), 0.0001f);
-            Assert.AreEqual(1.0f, policy.CalculateSpeedMultiplier(-5.0f), 0.0001f);
+            Assert.AreEqual(expected, policy.CalculateSpeedMultiplier(usedCapacity, maxCapacity), 0.0001f);
+        }
+
+        [Test]
+        public void BagCapacity_ItemDataPreservesLegacyFieldAndSafeMinimum()
+        {
+            System.Reflection.FieldInfo field = typeof(ItemData).GetField(
+                "m_bagCapacityCost",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+
+            var formerName = (UnityEngine.Serialization.FormerlySerializedAsAttribute)System.Attribute.GetCustomAttribute(
+                field,
+                typeof(UnityEngine.Serialization.FormerlySerializedAsAttribute));
+            var minimum = (MinAttribute)System.Attribute.GetCustomAttribute(field, typeof(MinAttribute));
+            Assert.AreEqual("m_carryWeight", formerName.oldName);
+            Assert.AreEqual(1.0f, minimum.min);
+
+            ItemData item = ScriptableObject.CreateInstance<ItemData>();
+            try
+            {
+                field.SetValue(item, 0);
+                Assert.AreEqual(1, item.BagCapacityCost);
+            }
+            finally
+            {
+                Object.DestroyImmediate(item);
+            }
+        }
+
+        [Test]
+        public void BagCapacity_ItemDatabaseDefinesValidPerItemCapacityAndPricePairs()
+        {
+            const string databasePath = "Assets/_Game/Data/Items/ItemDatabase.asset";
+            ItemDatabase database = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemDatabase>(databasePath);
+            Assert.IsNotNull(database, $"Missing item database: {databasePath}");
+
+            System.Reflection.FieldInfo itemsField = typeof(ItemDatabase).GetField(
+                "m_allItemData",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(itemsField);
+
+            var items = itemsField.GetValue(database) as List<ItemData>;
+            Assert.IsNotNull(items);
+            Assert.IsNotEmpty(items);
+
+            var configuredPairs = new HashSet<(int Capacity, int Price)>();
+            foreach (ItemData item in items)
+            {
+                Assert.IsNotNull(item);
+                Assert.GreaterOrEqual(item.BagCapacityCost, 1, $"{item.name} capacity must be positive.");
+                Assert.GreaterOrEqual(item.SellPrice, 0, $"{item.name} price must be non-negative.");
+                Assert.IsTrue(
+                    configuredPairs.Add((item.BagCapacityCost, item.SellPrice)),
+                    $"{item.name} must have its own configured capacity/price pair.");
+            }
+        }
+
+        [Test]
+        public void BagCapacity_PlayerPrefabDoesNotKeepLegacyBagWeightBackingField()
+        {
+            const string prefabPath = "Assets/_Game/Prefabs/Player.prefab";
+            string prefabYaml = File.ReadAllText(prefabPath);
+
+            StringAssert.DoesNotContain("_BagWeight:", prefabYaml);
+        }
+
+        [TestCase(799, 1000, false)]
+        [TestCase(800, 1000, true)]
+        [TestCase(1000, 1000, true)]
+        public void BagCapacity_WarningThreshold_ReturnsExpectedState(int usedCapacity, int maxCapacity, bool expected)
+        {
+            IBagCapacityPolicy policy = new LinearBagCapacityPolicy();
+
+            Assert.AreEqual(expected, policy.IsWarning(usedCapacity, maxCapacity));
+        }
+
+        [TestCase(-1, 1000, 0.0f)]
+        [TestCase(1200, 1000, 1.0f)]
+        [TestCase(10, 0, 1.0f)]
+        public void BagCapacity_UsageRatio_ClampsToSupportedRange(int usedCapacity, int maxCapacity, float expected)
+        {
+            IBagCapacityPolicy policy = new LinearBagCapacityPolicy();
+
+            Assert.AreEqual(expected, policy.CalculateUsageRatio(usedCapacity, maxCapacity), 0.0001f);
+        }
+
+        [TestCase(0, 1000, 0.0f, false)]
+        [TestCase(500, 1000, 0.5f, false)]
+        [TestCase(799, 1000, 0.799f, false)]
+        [TestCase(800, 1000, 0.8f, true)]
+        [TestCase(1000, 1000, 1.0f, true)]
+        [TestCase(1200, 1000, 1.0f, true)]
+        public void BagHud_StateTracksClampedCapacityWithoutNumericText(
+            int usedCapacity,
+            int maxCapacity,
+            float expectedFill,
+            bool expectedWarning)
+        {
+            BagCapacityHudState state = BagCapacityHudState.Create(
+                new LinearBagCapacityPolicy(),
+                usedCapacity,
+                maxCapacity);
+
+            Assert.AreEqual(expectedFill, state.FillAmount, 0.0001f);
+            Assert.AreEqual(expectedWarning, state.IsWarning);
+            Assert.IsFalse(state.GetType().GetFields().Any(field => field.FieldType == typeof(string)));
+            Assert.IsFalse(state.GetType().GetProperties().Any(property => property.PropertyType == typeof(string)));
+        }
+
+        [Test]
+        public void BagHud_ViewModelEventCarriesVisualStateInsteadOfNumericString()
+        {
+            System.Reflection.EventInfo bagChangedEvent = typeof(InGameHUDViewModel).GetEvent("OnBagChanged");
+
+            Assert.IsNotNull(bagChangedEvent);
+            Assert.AreEqual(typeof(System.Action<BagCapacityHudState>), bagChangedEvent.EventHandlerType);
+        }
+
+        [Test]
+        public void BagHud_EditorPrefabContainsNoTextComponentAndUsesConfiguredIndicator()
+        {
+            const string prefabPath = "Assets/_Game/Resources/UI/BagCapacityIndicator.prefab";
+            GameObject prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            Assert.IsNotNull(prefab, $"Missing editor-visible bag HUD prefab: {prefabPath}");
+            BagCapacityIndicatorView prefabView = prefab.GetComponent<BagCapacityIndicatorView>();
+            Assert.IsNotNull(prefabView);
+            Assert.IsFalse(prefab.GetComponentsInChildren<Component>(true).Any(
+                component => component != null && component.GetType().Namespace == "TMPro"));
+
+            GameObject instance = Object.Instantiate(prefab);
+            try
+            {
+                BagCapacityIndicatorView instanceView = instance.GetComponent<BagCapacityIndicatorView>();
+                instanceView.Apply(BagCapacityHudState.Create(new LinearBagCapacityPolicy(), 800, 1000));
+
+                Assert.IsTrue(instance.activeSelf);
+                Assert.AreEqual(0.8f, instanceView.CurrentFillAmount, 0.0001f);
+                Assert.IsTrue(instanceView.IsWarning);
+            }
+            finally
+            {
+                Object.DestroyImmediate(instance);
+            }
         }
 
         /// <summary>
