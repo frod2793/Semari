@@ -22,6 +22,7 @@ namespace GW_Devpirot.Props
         private readonly HashSet<int> m_activePlayerIds = new HashSet<int>();
         private readonly Dictionary<int, HashSet<int>> m_playerColliderIds = new Dictionary<int, HashSet<int>>();
         private readonly List<int> m_disconnectedPlayerIds = new List<int>();
+        private bool m_hasAttemptedGameManagerResolution;
 
         /// <summary>현재 탈출 구역이 금고 개방 단계에 활성화됐는지 반환합니다.</summary>
         public bool IsActive { get; private set; }
@@ -199,6 +200,12 @@ namespace GW_Devpirot.Props
         /// <summary>직렬화되지 않은 런타임 생성 경로에서 GameManager를 찾습니다.</summary>
         private void ResolveGameManager()
         {
+            if (m_gameManager != null || m_hasAttemptedGameManagerResolution)
+            {
+                return;
+            }
+
+            m_hasAttemptedGameManagerResolution = true;
             if (m_gameManager == null)
             {
                 m_gameManager = GetComponentInParent<GameManager>();
@@ -207,6 +214,11 @@ namespace GW_Devpirot.Props
             if (m_gameManager == null)
             {
                 m_gameManager = FindFirstObjectByType<GameManager>();
+            }
+
+            if (m_gameManager == null)
+            {
+                Debug.LogError("[EscapeZone] GameManager를 찾을 수 없어 탈출 판정을 비활성화합니다.", this);
             }
         }
     }

@@ -7,6 +7,7 @@ using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Managers;
+using GW_Devpirot.Player;
 using GW_Devpirot.Props;
 using NUnit.Framework;
 using UnityEditor;
@@ -14,6 +15,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
+using LogType = UnityEngine.LogType;
 
 namespace GW_Devpirot.Tests
 {
@@ -198,23 +200,18 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void EscapeZone_ReconcileActivePlayers_RemovesDisconnectedAndRejectsZeroActivePlayers()
+        public void EscapeZone_MissingGameManager_ReportsOnceWithoutRepeatedSearch()
         {
-            GameObject zoneObject = new GameObject("EscapeZoneReconciliation", typeof(BoxCollider));
+            GameObject zoneObject = new GameObject("EscapeZoneMissingManager", typeof(BoxCollider));
             try
             {
                 EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
-                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
-                inside.Add(1);
-                inside.Add(2);
+                LogAssert.Expect(LogType.Error, "[EscapeZone] GameManager를 찾을 수 없어 탈출 판정을 비활성화합니다.");
 
-                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int> { 2 });
-                CollectionAssert.AreEquivalent(new[] { 2 }, zone.PlayersInside);
-                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.True);
+                zone.Spawned();
+                zone.Spawned();
 
-                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int>());
-                Assert.That(zone.PlayersInside, Is.Empty);
-                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False);
+                Assert.That(zone.IsActive, Is.False);
             }
             finally
             {
@@ -222,30 +219,66 @@ namespace GW_Devpirot.Tests
             }
         }
 
-        [Test]
-        public void EscapeZone_TwoActivePlayers_RequiresAllAndCancelsAfterExit()
+        [UnityTest]
+        public IEnumerator EscapeZone_ActualPlayerBridge_DuplicateCollidersExitAndFixedTickComplete() => UniTask.ToCoroutine(async () =>
         {
-            GameObject zoneObject = new GameObject("EscapeZoneAllPlayers", typeof(BoxCollider));
-            try
-            {
-                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
-                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
-                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int> { 1, 2 });
+            GameManager gameManager = await StartGameSceneAsync();
+            NetworkObject playerObject = await WaitForPlayerObjectAsync(m_runner.LocalPlayer);
+            NetworkCharacterBridge bridge = playerObject.GetComponentInChildren<NetworkCharacterBridge>();
+            Assert.That(bridge, Is.Not.Null);
+            Assert.That(bridge.Object.InputAuthority, Is.EqualTo(m_runner.LocalPlayer));
 
-                inside.Add(1);
-                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False, "한 명만 진입하면 완료되면 안 됩니다.");
+            BoxCollider zoneCollider = gameManager.gameObject.AddComponent<BoxCollider>();
+            zoneCollider.isTrigger = true;
+            EscapeZone zone = gameManager.gameObject.AddComponent<EscapeZone>();
+            SetPrivateField(zone, "m_triggerCollider", zoneCollider);
+            OwnSimulationBehaviourForTest(zone, m_runner, gameManager.Object);
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            zone.Spawned();
+            Assert.That(zone.Object, Is.SameAs(gameManager.Object), "EscapeZone은 GameManager의 실제 NetworkObject/Runner 경계를 공유해야 합니다.");
 
-                inside.Add(2);
-                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.True, "활성 플레이어 전원이 진입해야 합니다.");
+            GameObject firstContact = new GameObject("FirstPlayerContact", typeof(BoxCollider));
+            GameObject secondContact = new GameObject("SecondPlayerContact", typeof(BoxCollider));
+            firstContact.transform.SetParent(bridge.transform, false);
+            secondContact.transform.SetParent(bridge.transform, false);
+            Collider firstCollider = firstContact.GetComponent<Collider>();
+            Collider secondCollider = secondContact.GetComponent<Collider>();
 
-                inside.Remove(1);
-                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False, "한 명이 이탈하면 완료 조건이 해제돼야 합니다.");
-            }
-            finally
-            {
-                Object.DestroyImmediate(zoneObject);
-            }
-        }
+            InvokeEscapeTrigger(zone, "OnTriggerEnter", firstCollider);
+            InvokeEscapeTrigger(zone, "OnTriggerEnter", secondCollider);
+            CollectionAssert.AreEquivalent(new[] { m_runner.LocalPlayer.RawEncoded }, zone.PlayersInside);
+
+            InvokeEscapeTrigger(zone, "OnTriggerExit", firstCollider);
+            CollectionAssert.AreEquivalent(new[] { m_runner.LocalPlayer.RawEncoded }, zone.PlayersInside,
+                "같은 플레이어의 collider 하나만 이탈하면 내부 상태를 유지해야 합니다.");
+
+            InvokeEscapeTrigger(zone, "OnTriggerExit", secondCollider);
+            Assert.That(zone.PlayersInside, Is.Empty);
+            zone.FixedUpdateNetwork();
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened), "이탈 후에는 완료되지 않아야 합니다.");
+
+            InvokeEscapeTrigger(zone, "OnTriggerEnter", firstCollider);
+            zone.FixedUpdateNetwork();
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared));
+        });
+
+        [UnityTest]
+        public IEnumerator EscapeZone_DedicatedServerWithZeroActivePlayers_DoesNotComplete() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync(GameMode.Server);
+            Assert.That(m_runner.ActivePlayers.Count(), Is.Zero);
+            BoxCollider zoneCollider = gameManager.gameObject.AddComponent<BoxCollider>();
+            EscapeZone zone = gameManager.gameObject.AddComponent<EscapeZone>();
+            SetPrivateField(zone, "m_triggerCollider", zoneCollider);
+            OwnSimulationBehaviourForTest(zone, m_runner, gameManager.Object);
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            zone.Spawned();
+
+            zone.FixedUpdateNetwork();
+
+            Assert.That(zone.PlayersInside, Is.Empty);
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+        });
 
         [UnityTest]
         public IEnumerator EscapeZone_VaultOpenedLateState_ActivatesColliderAndMarker() => UniTask.ToCoroutine(async () =>
@@ -281,30 +314,7 @@ namespace GW_Devpirot.Tests
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Arrested));
         });
 
-        [Test]
-        public void EscapeZone_DuplicateEnterAndExit_PreservesSetConsistency()
-        {
-            GameObject zoneObject = new GameObject("EscapeZoneDuplicates", typeof(BoxCollider));
-            try
-            {
-                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
-                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
-
-                inside.Add(7);
-                inside.Add(7);
-                Assert.That(zone.PlayersInside.Count, Is.EqualTo(1));
-
-                inside.Remove(7);
-                inside.Remove(7);
-                Assert.That(zone.PlayersInside, Is.Empty);
-            }
-            finally
-            {
-                Object.DestroyImmediate(zoneObject);
-            }
-        }
-
-        private async UniTask<GameManager> StartGameSceneAsync()
+        private async UniTask<GameManager> StartGameSceneAsync(GameMode gameMode = GameMode.Single)
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
             {
@@ -315,7 +325,7 @@ namespace GW_Devpirot.Tests
             m_runner = runnerObject.AddComponent<NetworkRunner>();
             StartGameResult result = await m_runner.StartGame(new StartGameArgs
             {
-                GameMode = GameMode.Single,
+                GameMode = gameMode,
                 Scene = SceneRef.FromIndex(1),
                 SceneManager = runnerObject.AddComponent<NetworkSceneManagerDefault>(),
                 SessionProperties = new Dictionary<string, SessionProperty> { { "TestMode", (SessionProperty)0 } }
@@ -358,6 +368,33 @@ namespace GW_Devpirot.Tests
             }
 
             return keyObject;
+        }
+
+        private async UniTask<NetworkObject> WaitForPlayerObjectAsync(PlayerRef player)
+        {
+            NetworkObject playerObject = null;
+            await UniTask.WaitUntil(() => (playerObject = m_runner.GetPlayerObject(player)) != null)
+                .Timeout(System.TimeSpan.FromSeconds(10));
+            return playerObject;
+        }
+
+        private static void InvokeEscapeTrigger(EscapeZone zone, string methodName, Collider other)
+        {
+            MethodInfo trigger = typeof(EscapeZone).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(trigger, Is.Not.Null);
+            trigger.Invoke(zone, new object[] { other });
+        }
+
+        private static void OwnSimulationBehaviourForTest(
+            SimulationBehaviour behaviour,
+            NetworkRunner runner,
+            NetworkObject networkObject)
+        {
+            MethodInfo makeOwned = typeof(SimulationBehaviour).GetMethod(
+                "MakeOwned",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(makeOwned, Is.Not.Null);
+            makeOwned.Invoke(behaviour, new object[] { runner, networkObject });
         }
 
         private static void InvokeTrigger(VaultController vault, Collider other)
