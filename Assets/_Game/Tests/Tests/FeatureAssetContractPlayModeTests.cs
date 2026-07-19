@@ -126,6 +126,7 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(prefab.GetComponentInChildren<PlayerInventory>(true), "인벤토리 컴포넌트가 필요합니다.");
             Assert.IsNotNull(prefab.GetComponentInChildren<PlayerEquipment>(true), "장착 시각화 컴포넌트가 필요합니다.");
             Assert.IsNotNull(prefab.GetComponentInChildren<PlayerMissionHandler>(true), "개인 미션 수신 컴포넌트가 필요합니다.");
+            Assert.That(prefab.GetComponentsInChildren<PlayerRoundClueHandler>(true), Has.Length.EqualTo(1), "개인 라운드 단서 수신 컴포넌트가 정확히 하나 필요합니다.");
             Assert.IsNotNull(prefab.GetComponentInChildren<NetworkCharacterBridge>(true), "네트워크 캐릭터 브리지가 필요합니다.");
         }
 

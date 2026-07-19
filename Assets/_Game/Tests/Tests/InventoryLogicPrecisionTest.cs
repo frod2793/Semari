@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
+using GW_Devpirot.Data;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
@@ -125,6 +126,23 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(600, m_inventory.Wallet);
             Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID);
             Assert.AreEqual(2, m_inventory.BagItems[0].Amount);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_08_01A_StoreInBag_RejectsNonStorableItemWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8111, 25, 40);
+            JsonUtility.FromJsonOverwrite("{\"m_canStoreInBag\":false}", item);
+            InstallItemDatabase(item);
+            m_inventory.UsedBagCapacity = 10;
+            m_inventory.Wallet = 20;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 10, 20);
         });
 
         [UnityTest]
@@ -397,6 +415,10 @@ namespace GW_Devpirot.Tests
         {
             GameState state = GameState.Playing;
             int clearCount = 0;
+            var objective = new RoundObjectiveState(RoundObjectivePhase.VaultOpened, 30, 30);
+
+            RoundObjectiveTransition.ResolveTick(ref objective, true);
+            Assert.AreEqual(RoundObjectivePhase.Arrested, objective.Phase, "The arrest deadline must win over escape completion in the same tick.");
 
             Assert.IsTrue(StageEndTransition.TryEnd(true, ref state, () => clearCount++));
             Assert.AreEqual(GameState.Ending, state);
@@ -514,6 +536,26 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(70, m_inventory.Wallet);
             Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_03A_StoreInBag_NonStorableItemKeepsHeldItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8213, 11, 50);
+            JsonUtility.FromJsonOverwrite("{\"m_canStoreInBag\":false}", item);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
+            SetHeldObjectId(interaction, pickupObject.Id);
+
+            bool stored = InvokeTryStoreHeldItemInBag(interaction);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(0, m_inventory.Wallet);
         });
 
         [UnityTest]

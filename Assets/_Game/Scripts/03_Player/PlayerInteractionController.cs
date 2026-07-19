@@ -500,6 +500,13 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 들고 있는 월드 아이템의 가방 저장이 성공한 경우에만 held 상태를 해제하고 오브젝트를 제거합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 저장 실패 시 held ID와 월드 오브젝트를 보존하는 원자성 계약을 명시했습니다.
+        /// </summary>
         private bool TryStoreHeldItemInBag()
         {
             if (!HasStateAuthority || !Runner.IsServer || !m_heldObjectId.IsValid || m_inventory == null)

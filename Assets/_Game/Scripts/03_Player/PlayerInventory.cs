@@ -431,6 +431,11 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
+            if (!itemData.CanStoreInBag)
+            {
+                return false;
+            }
+
             int capacityCost = itemData.BagCapacityCost;
             int sellPrice = itemData.SellPrice;
             if (capacityCost < 1 || sellPrice < 0)
