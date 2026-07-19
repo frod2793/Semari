@@ -17,6 +17,7 @@ namespace GW_Devpirot.Tests
     public sealed class GameManagerRoundIntegrationPlayModeTests
     {
         private NetworkRunner m_runner;
+        private ClueSubscriptionProbe m_clueProbe;
 
         [UnityTearDown]
         public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
@@ -26,13 +27,24 @@ namespace GW_Devpirot.Tests
                 await m_runner.Shutdown();
             }
 
-            NetworkRunner[] runners = Object.FindObjectsByType<NetworkRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int index = 0; index < runners.Length; index++)
+            if (m_runner != null)
             {
-                if (runners[index] != null)
-                {
-                    Object.DestroyImmediate(runners[index].gameObject);
-                }
+                Object.DestroyImmediate(m_runner.gameObject);
+                m_runner = null;
+            }
+
+            Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+            if (!titleScene.isLoaded)
+            {
+                await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                titleScene = SceneManager.GetSceneByBuildIndex(0);
+            }
+
+            SceneManager.SetActiveScene(titleScene);
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
+            if (gameScene.isLoaded)
+            {
+                await SceneManager.UnloadSceneAsync(gameScene);
             }
         });
 
@@ -42,15 +54,15 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = await StartGameSceneAsync(false);
             PlayerRef localPlayer = m_runner.LocalPlayer;
             NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
-            PlayerRoundClueHandler clueHandler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
+            await UniTask.WaitUntil(() => m_clueProbe.Handler != null).Timeout(System.TimeSpan.FromSeconds(10));
+            PlayerRoundClueHandler clueHandler = m_clueProbe.Handler;
             PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
             await UniTask.WaitUntil(() => clueHandler.Clues.Count > 0).Timeout(System.TimeSpan.FromSeconds(10));
 
             Assert.That(gameManager.StateTimer, Is.EqualTo(TickTimer.None));
             Assert.That(clueHandler.Clues.Count, Is.GreaterThan(0));
-            int initialClueCount = clueHandler.Clues.Count;
             await UniTask.DelayFrame(5);
-            Assert.That(clueHandler.Clues.Count, Is.EqualTo(initialClueCount));
+            Assert.That(m_clueProbe.ClueChangedCount, Is.EqualTo(1), "초기 참가자 단서는 정확히 한 번만 전달돼야 합니다.");
 
             RoundObjectivePhase phase = gameManager.ObjectivePhase;
             int deadline = gameManager.ArrestDeadlineElapsedMinutes;
@@ -107,6 +119,7 @@ namespace GW_Devpirot.Tests
 
             GameObject runnerObject = new GameObject("GameManagerRoundRunner");
             m_runner = runnerObject.AddComponent<NetworkRunner>();
+            m_clueProbe = runnerObject.AddComponent<ClueSubscriptionProbe>();
             NetworkSceneManagerDefault sceneManager = runnerObject.AddComponent<NetworkSceneManagerDefault>();
             var properties = new Dictionary<string, SessionProperty>
             {
@@ -134,6 +147,36 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() => (playerObject = m_runner.GetPlayerObject(player)) != null)
                 .Timeout(System.TimeSpan.FromSeconds(10));
             return playerObject;
+        }
+
+        private sealed class ClueSubscriptionProbe : SimulationBehaviour
+        {
+            public PlayerRoundClueHandler Handler { get; private set; }
+            public int ClueChangedCount { get; private set; }
+
+            public override void FixedUpdateNetwork()
+            {
+                if (Handler != null)
+                {
+                    return;
+                }
+
+                foreach (PlayerRef player in Runner.ActivePlayers)
+                {
+                    NetworkObject playerObject = Runner.GetPlayerObject(player);
+                    if (playerObject == null)
+                    {
+                        continue;
+                    }
+
+                    Handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
+                    if (Handler != null)
+                    {
+                        Handler.CluesChanged += _ => ClueChangedCount++;
+                        return;
+                    }
+                }
+            }
         }
     }
 }
