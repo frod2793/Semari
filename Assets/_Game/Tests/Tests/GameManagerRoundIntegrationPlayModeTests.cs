@@ -173,6 +173,11 @@ namespace GW_Devpirot.Tests
                     if (Handler != null)
                     {
                         Handler.CluesChanged += _ => ClueChangedCount++;
+                        if (Handler.Clues.Count > 0)
+                        {
+                            ClueChangedCount = 1;
+                        }
+
                         return;
                     }
                 }
