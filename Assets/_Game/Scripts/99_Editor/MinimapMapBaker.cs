@@ -41,7 +41,6 @@ namespace GW_Devpirot.Editor
         public static void BakeGameScene()
         {
             Scene previousActiveScene = SceneManager.GetActiveScene();
-            bool previousActiveSceneWasDirty = previousActiveScene.IsValid() && previousActiveScene.isDirty;
             Object[] previousSelection = Selection.objects;
             Scene gameScene = FindLoadedScene(k_GameScenePath);
             bool openedScene = !gameScene.IsValid();
@@ -73,10 +72,6 @@ namespace GW_Devpirot.Editor
                 if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
                 {
                     SceneManager.SetActiveScene(previousActiveScene);
-                    if (!previousActiveSceneWasDirty && previousActiveScene.isDirty)
-                    {
-                        EditorSceneManager.MarkSceneClean(previousActiveScene);
-                    }
                 }
             }
         }
@@ -90,55 +85,44 @@ namespace GW_Devpirot.Editor
         /// </summary>
         private static void BakeScene(Scene gameScene)
         {
-            bool sceneWasDirty = gameScene.isDirty;
             GameObject mapRoot = FindMapRoot(gameScene);
+            Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
+            Bounds bounds = CalculateBounds(renderers);
+            float squareExtent = Mathf.Max(bounds.size.x + k_BoundsPadding * 2.0f,
+                bounds.size.z + k_BoundsPadding * 2.0f);
+
+            if (!IsPositiveFinite(squareExtent))
+            {
+                throw new InvalidOperationException("Map_OBJ의 X/Z 캡처 범위가 올바른 양의 유한값이 아닙니다.");
+            }
+
+            Vector2 worldCenter = new Vector2(bounds.center.x, bounds.center.z);
+            Vector2 worldSize = new Vector2(squareExtent, squareExtent);
+            int bakeLayer = FindUnusedRendererLayer();
+            byte[] pngBytes = CapturePng(mapRoot, bounds, squareExtent, bakeLayer);
+            OutputTransaction outputTransaction = new OutputTransaction(k_ImagePath, k_DefinitionPath);
+            OutputTransaction.Snapshot outputSnapshot = outputTransaction.Capture();
             try
             {
-                Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
-                Bounds bounds = CalculateBounds(renderers);
-                float squareExtent = Mathf.Max(bounds.size.x + k_BoundsPadding * 2.0f,
-                    bounds.size.z + k_BoundsPadding * 2.0f);
-
-                if (!IsPositiveFinite(squareExtent))
-                {
-                    throw new InvalidOperationException("Map_OBJ의 X/Z 캡처 범위가 올바른 양의 유한값이 아닙니다.");
-                }
-
-                Vector2 worldCenter = new Vector2(bounds.center.x, bounds.center.z);
-                Vector2 worldSize = new Vector2(squareExtent, squareExtent);
-                int bakeLayer = FindUnusedRendererLayer();
-                byte[] pngBytes = CapturePng(gameScene, renderers, bounds, squareExtent, bakeLayer);
-                OutputTransaction outputTransaction = new OutputTransaction(k_ImagePath, k_DefinitionPath);
-                OutputTransaction.Snapshot outputSnapshot = outputTransaction.Capture();
+                WriteImage(pngBytes);
+                Sprite sprite = ImportSprite();
+                WriteDefinition(sprite, worldCenter, worldSize);
+            }
+            catch (Exception)
+            {
                 try
                 {
-                    WriteImage(pngBytes);
-                    Sprite sprite = ImportSprite();
-                    WriteDefinition(sprite, worldCenter, worldSize);
+                    outputTransaction.Restore(outputSnapshot);
                 }
-                catch (Exception)
+                catch (Exception rollbackException)
                 {
-                    try
-                    {
-                        outputTransaction.Restore(outputSnapshot);
-                    }
-                    catch (Exception rollbackException)
-                    {
-                        Debug.LogError($"[MinimapMapBaker] 출력 롤백에도 실패했습니다: {rollbackException}");
-                    }
-
-                    throw;
+                    Debug.LogError($"[MinimapMapBaker] 출력 롤백에도 실패했습니다: {rollbackException}");
                 }
 
-                Debug.Log($"[MinimapMapBaker] 캡처 범위 중심 {worldCenter}, 크기 {worldSize}");
+                throw;
             }
-            finally
-            {
-                if (!sceneWasDirty && gameScene.isDirty)
-                {
-                    EditorSceneManager.MarkSceneClean(gameScene);
-                }
-            }
+
+            Debug.Log($"[MinimapMapBaker] 캡처 범위 중심 {worldCenter}, 크기 {worldSize}");
         }
 
         /// <summary>
@@ -292,38 +276,49 @@ namespace GW_Devpirot.Editor
         /// [수정 내용]: 정사각 정사영 캡처와 모든 임시 상태 복원을 추가했습니다.
         /// </summary>
         private static byte[] CapturePng(
-            Scene gameScene,
-            Renderer[] renderers,
+            GameObject mapRoot,
             Bounds bounds,
             float squareExtent,
             int bakeLayer)
         {
-            Dictionary<GameObject, int> originalLayers = new Dictionary<GameObject, int>();
             RenderTexture previousActive = RenderTexture.active;
+            Scene previousActiveScene = SceneManager.GetActiveScene();
+            Scene previewScene = default;
             RenderTexture renderTexture = null;
             Texture2D texture = null;
             GameObject cameraObject = null;
+            GameObject mapClone = null;
 
             try
             {
-                for (int index = 0; index < renderers.Length; index++)
+                previewScene = EditorSceneManager.NewPreviewScene();
+                if (!SceneManager.SetActiveScene(previewScene))
                 {
-                    Renderer renderer = renderers[index];
-                    if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
-                    {
-                        continue;
-                    }
+                    throw new InvalidOperationException("미니맵 PreviewScene을 active scene으로 설정할 수 없습니다.");
+                }
+                mapClone = Object.Instantiate(mapRoot);
+                mapClone.name = $"{mapRoot.name} (Minimap Bake Clone)";
+                mapClone.hideFlags = HideFlags.DontSave;
+                mapClone.transform.SetPositionAndRotation(mapRoot.transform.position, mapRoot.transform.rotation);
+                mapClone.transform.localScale = mapRoot.transform.lossyScale;
+                SceneManager.MoveGameObjectToScene(mapClone, previewScene);
 
-                    GameObject rendererObject = renderer.gameObject;
-                    if (!originalLayers.ContainsKey(rendererObject))
-                    {
-                        originalLayers.Add(rendererObject, rendererObject.layer);
-                        rendererObject.layer = bakeLayer;
-                    }
+                Transform[] cloneTransforms = mapClone.GetComponentsInChildren<Transform>(true);
+                for (int index = 0; index < cloneTransforms.Length; index++)
+                {
+                    cloneTransforms[index].gameObject.layer = bakeLayer;
+                }
+
+                Bounds cloneBounds = CalculateBounds(mapClone.GetComponentsInChildren<Renderer>(false));
+                if (!Approximately(bounds.center, cloneBounds.center, 0.01f)
+                    || !Approximately(bounds.size, cloneBounds.size, 0.01f))
+                {
+                    throw new InvalidOperationException(
+                        $"Map_OBJ clone 경계가 원본과 일치하지 않습니다. 원본 {bounds}, clone {cloneBounds}");
                 }
 
                 cameraObject = new GameObject("Minimap Bake Camera") { hideFlags = HideFlags.HideAndDontSave };
-                SceneManager.MoveGameObjectToScene(cameraObject, gameScene);
+                SceneManager.MoveGameObjectToScene(cameraObject, previewScene);
                 Camera bakeCamera = cameraObject.AddComponent<Camera>();
                 float cameraHeight = bounds.max.y + k_CameraSafetyMargin;
                 bakeCamera.transform.SetPositionAndRotation(
@@ -358,15 +353,12 @@ namespace GW_Devpirot.Editor
             }
             finally
             {
-                foreach (KeyValuePair<GameObject, int> originalLayer in originalLayers)
+                RenderTexture.active = previousActive;
+                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
                 {
-                    if (originalLayer.Key != null)
-                    {
-                        originalLayer.Key.layer = originalLayer.Value;
-                    }
+                    SceneManager.SetActiveScene(previousActiveScene);
                 }
 
-                RenderTexture.active = previousActive;
                 if (renderTexture != null)
                 {
                     renderTexture.Release();
@@ -382,7 +374,31 @@ namespace GW_Devpirot.Editor
                 {
                     Object.DestroyImmediate(cameraObject);
                 }
+
+                if (mapClone != null)
+                {
+                    Object.DestroyImmediate(mapClone);
+                }
+
+                if (previewScene.IsValid() && previewScene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(previewScene);
+                }
             }
+        }
+
+        /// <summary>
+        /// [기능]: 두 월드 벡터가 지정 허용 오차 안에서 일치하는지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: PreviewScene clone과 원본 Renderer 경계 일치 검증을 추가했습니다.
+        /// </summary>
+        private static bool Approximately(Vector3 left, Vector3 right, float tolerance)
+        {
+            return Mathf.Abs(left.x - right.x) <= tolerance
+                && Mathf.Abs(left.y - right.y) <= tolerance
+                && Mathf.Abs(left.z - right.z) <= tolerance;
         }
 
         /// <summary>
