@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using Fusion;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
@@ -238,6 +240,33 @@ namespace GW_Devpirot.Tests
             Assert.Greater(emojiCount, 0, "ItemDatabase에 이모지 카드가 하나 이상 필요합니다.");
 #endif
         }
+
+        /// <summary>
+        /// [기능]: GameScene 미니맵 이미지와 정의 에셋이 같은 좌표 투영 계약을 만족하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 베이크된 미니맵 출력 에셋 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void GameSceneMinimapBake_HasValidImageAndDefinitionAssets()
+        {
+#if UNITY_EDITOR
+            const string imagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
+            const string definitionPath = "Assets/_Game/Data/Minimap/GameSceneMinimapDefinition.asset";
+
+            Assert.IsTrue(File.Exists(imagePath), $"미니맵 이미지가 필요합니다: {imagePath}");
+            Assert.IsTrue(File.Exists(definitionPath), $"미니맵 정의 에셋이 필요합니다: {definitionPath}");
+
+            MinimapMapDefinition definition = AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(definitionPath);
+            Assert.IsNotNull(definition, "GameScene 미니맵 정의를 로드할 수 있어야 합니다.");
+            Assert.IsNotNull(definition.MapSprite, "미니맵 정의에 베이크된 스프라이트가 필요합니다.");
+            Assert.IsTrue(IsPositiveFinite(definition.WorldSize.x), "미니맵 월드 X 크기는 양의 유한값이어야 합니다.");
+            Assert.IsTrue(IsPositiveFinite(definition.WorldSize.y), "미니맵 월드 Z 크기는 양의 유한값이어야 합니다.");
+            Assert.AreEqual(imagePath, AssetDatabase.GetAssetPath(definition.MapSprite),
+                "미니맵 정의의 스프라이트가 베이크된 PNG를 참조해야 합니다.");
+#endif
+        }
         #endregion
 
         #region 내부 메서드 (Private Methods)
@@ -314,6 +343,18 @@ namespace GW_Devpirot.Tests
                     $"{scenePath}에 필수 스크립트 참조가 없습니다: {requiredScriptPaths[index]}");
             }
 #endif
+        }
+
+        /// <summary>
+        /// [기능]: 값이 0보다 크고 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 월드 크기 계약 검사를 추가했습니다.
+        /// </summary>
+        private static bool IsPositiveFinite(float value)
+        {
+            return value > 0.0f && !float.IsNaN(value) && !float.IsInfinity(value);
         }
         #endregion
     }
