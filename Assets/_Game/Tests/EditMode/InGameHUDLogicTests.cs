@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
@@ -15,6 +17,68 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        [Test]
+        public void MinimapFrame_WorldStateContract_PreservesMarkerAndLocalPlayerPose()
+        {
+            MinimapMarkerDTO marker = new MinimapMarkerDTO
+            {
+                WorldX = 73.25f,
+                WorldZ = -41.5f,
+                IsLocalPlayer = true,
+                IsActive = true
+            };
+            MinimapFrameDTO frame = new MinimapFrameDTO
+            {
+                LocalWorldX = marker.WorldX,
+                LocalWorldZ = marker.WorldZ,
+                LocalHeadingDegrees = 271.75f
+            };
+
+            Assert.AreEqual(73.25f, marker.WorldX);
+            Assert.AreEqual(-41.5f, marker.WorldZ);
+            Assert.IsTrue(marker.IsLocalPlayer);
+            Assert.IsTrue(marker.IsActive);
+            Assert.AreEqual(marker.WorldX, frame.LocalWorldX);
+            Assert.AreEqual(marker.WorldZ, frame.LocalWorldZ);
+            Assert.AreEqual(271.75f, frame.LocalHeadingDegrees, 0.01f);
+            Assert.AreEqual(
+                typeof(System.Action<MinimapMarkerDTO[], int, MinimapFrameDTO>),
+                typeof(InGameHUDViewModel).GetEvent(nameof(InGameHUDViewModel.OnMinimapFrameChanged)).EventHandlerType);
+        }
+
+        [Test]
+        public void EmojiMap_UsedAtWorldPosition_EmitsUnclampedWorldCoordinates()
+        {
+            var viewModel = new InGameHUDViewModel(null, null, null, new InGameClockLogic(), null);
+            int emittedItemId = 0;
+            float emittedWorldX = 0.0f;
+            float emittedWorldZ = 0.0f;
+            viewModel.OnEmojiMapWorldChanged += (itemId, worldX, worldZ) =>
+            {
+                emittedItemId = itemId;
+                emittedWorldX = worldX;
+                emittedWorldZ = worldZ;
+            };
+
+            try
+            {
+                MethodInfo handler = typeof(InGameHUDViewModel).GetMethod(
+                    "HandleEmojiUsed",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(handler);
+
+                handler.Invoke(viewModel, new object[] { 3, 912, 73.25f, -41.5f });
+
+                Assert.AreEqual(912, emittedItemId);
+                Assert.AreEqual(73.25f, emittedWorldX);
+                Assert.AreEqual(-41.5f, emittedWorldZ);
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
+        }
+
         /// <summary>
         /// [기능]: 16시 30분에서 게임 90분 경과 시 18시가 되는지 검증합니다.
         /// [작성자]: 윤승종

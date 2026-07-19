@@ -333,7 +333,6 @@ namespace GW_Devpirot.UI
                 return;
             }
 
-            Vector2 halfSize = m_minimapContent.rect.size * 0.5f;
             for (int i = 0; i < m_playerMarkers.Length; i++)
             {
                 RectTransform marker = m_playerMarkers[i];
@@ -342,19 +341,7 @@ namespace GW_Devpirot.UI
                     continue;
                 }
 
-                bool isActive = i < markerCount && markers[i].IsActive;
-                marker.gameObject.SetActive(isActive);
-                if (!isActive)
-                {
-                    continue;
-                }
-
-                marker.anchoredPosition = new Vector2(markers[i].NormalizedX * halfSize.x, markers[i].NormalizedY * halfSize.y);
-                Image markerImage = marker.GetComponent<Image>();
-                if (markerImage != null)
-                {
-                    markerImage.color = markers[i].IsLocalPlayer ? Color.yellow : Color.white;
-                }
+                marker.gameObject.SetActive(false);
             }
         }
         #endregion

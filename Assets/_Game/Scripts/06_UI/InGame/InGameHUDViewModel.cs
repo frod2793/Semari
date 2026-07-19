@@ -35,7 +35,6 @@ namespace GW_Devpirot.UI
         private const int k_MaxMinimapMarkers = 8;
         private const int k_MaxEmojiFeedEntries = 3;
         private const int k_MaxEmojiIconsPerPlayer = 3;
-        private const float k_MinimapHalfExtent = 25.0f;
         private const float k_UpdateInterval = 0.1f;
         private const float k_EmojiAggregationInterval = 1.0f;
         #endregion
@@ -47,6 +46,8 @@ namespace GW_Devpirot.UI
         public event Action<string, bool> OnClockChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapChanged;
+        public event Action<int, float, float> OnEmojiMapWorldChanged;
+        public event Action<MinimapMarkerDTO[], int, MinimapFrameDTO> OnMinimapFrameChanged;
         public event Action<MinimapMarkerDTO[], int> OnMinimapChanged;
         #endregion
 
@@ -256,6 +257,7 @@ namespace GW_Devpirot.UI
         private void UpdateMinimap()
         {
             int markerCount = 0;
+            MinimapFrameDTO frame = default;
             for (int i = 0; i < NetworkPlayerInfo.SpawnedInstances.Count; i++)
             {
                 NetworkPlayerInfo playerInfo = NetworkPlayerInfo.SpawnedInstances[i];
@@ -265,16 +267,26 @@ namespace GW_Devpirot.UI
                 }
 
                 Vector3 position = playerInfo.transform.position;
+                bool isLocalPlayer = playerInfo.Object != null && playerInfo.Object.HasInputAuthority;
                 m_markerBuffer[markerCount] = new MinimapMarkerDTO
                 {
-                    NormalizedX = Mathf.Clamp(position.x / k_MinimapHalfExtent, -1.0f, 1.0f),
-                    NormalizedY = Mathf.Clamp(position.z / k_MinimapHalfExtent, -1.0f, 1.0f),
-                    IsLocalPlayer = playerInfo.Object != null && playerInfo.Object.HasInputAuthority,
+                    WorldX = position.x,
+                    WorldZ = position.z,
+                    IsLocalPlayer = isLocalPlayer,
                     IsActive = true
                 };
+
+                if (isLocalPlayer)
+                {
+                    frame.LocalWorldX = position.x;
+                    frame.LocalWorldZ = position.z;
+                    frame.LocalHeadingDegrees = playerInfo.transform.eulerAngles.y;
+                }
+
                 markerCount++;
             }
 
+            OnMinimapFrameChanged?.Invoke(m_markerBuffer, markerCount, frame);
             OnMinimapChanged?.Invoke(m_markerBuffer, markerCount);
         }
 
@@ -290,10 +302,7 @@ namespace GW_Devpirot.UI
             m_emojiFeedHistory.Add(playerRawId, itemId);
 
             m_isEmojiFeedDirty = true;
-            OnEmojiMapChanged?.Invoke(
-                itemId,
-                Mathf.Clamp(worldX / k_MinimapHalfExtent, -1.0f, 1.0f),
-                Mathf.Clamp(worldZ / k_MinimapHalfExtent, -1.0f, 1.0f));
+            OnEmojiMapWorldChanged?.Invoke(itemId, worldX, worldZ);
         }
 
         /// <summary>
