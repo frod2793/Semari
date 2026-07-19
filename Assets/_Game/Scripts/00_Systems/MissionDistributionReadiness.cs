@@ -3,11 +3,49 @@ using System.Collections.Generic;
 namespace GW_Devpirot.Systems
 {
     /// <summary>
+    /// [기능]: 미션 분배 준비가 완료되지 않은 구체적인 원인을 표현합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public enum MissionDistributionReadinessFailure
+    {
+        None,
+        NoStateAuthority,
+        NoActivePlayers,
+        PlayerObjectNotReady,
+        MissionHandlerMissing,
+        MissionHandlerInvalid,
+        DuplicateHandler,
+        DuplicateAuthority,
+        AuthorityMismatch,
+        DistributionGenerationFailed
+    }
+
+    /// <summary>
     /// [기능]: 미션 분배 전에 활성 플레이어의 준비 완료 여부를 판정합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public static class MissionDistributionReadiness
     {
+        /// <summary>
+        /// [기능]: 준비 실패를 이번 호출에서 경고해야 하는지 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 자동 틱 로그 중복은 막고 명시적 호출 실패는 항상 진단하도록 정책을 추가했습니다.
+        /// </summary>
+        /// <param name="previousFailure">직전에 관찰한 준비 실패 원인입니다.</param>
+        /// <param name="currentFailure">현재 관찰한 준비 실패 원인입니다.</param>
+        /// <param name="isExplicitRequest">공개 콜백을 통한 명시적 요청인지 여부입니다.</param>
+        /// <returns>현재 실패가 있고 명시적 요청이거나 실패 원인이 바뀌었으면 true입니다.</returns>
+        public static bool ShouldReportFailure(
+            MissionDistributionReadinessFailure previousFailure,
+            MissionDistributionReadinessFailure currentFailure,
+            bool isExplicitRequest)
+        {
+            return currentFailure != MissionDistributionReadinessFailure.None
+                && (isExplicitRequest || previousFailure != currentFailure);
+        }
+
         /// <summary>
         /// [기능]: 모든 활성 플레이어만 준비 처리를 완료했는지 판정합니다.
         /// [작성자]: 윤승종

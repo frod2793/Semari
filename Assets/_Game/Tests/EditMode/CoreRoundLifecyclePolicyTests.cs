@@ -264,5 +264,59 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(nullActiveResult);
             Assert.IsFalse(nullReadyResult);
         }
+
+        /// <summary>
+        /// [기능]: 자동 틱 진단이 같은 준비 실패를 반복 보고하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 동일 실패 원인 로그 중복 방지 정책 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void ShouldReportFailure_SameAutomaticFailure_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.ShouldReportFailure(
+                MissionDistributionReadinessFailure.PlayerObjectNotReady,
+                MissionDistributionReadinessFailure.PlayerObjectNotReady,
+                false);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 자동 틱 진단이 준비 실패 원인의 상태 전환을 보고하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실패 원인 변경 시 1회 보고 정책 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void ShouldReportFailure_ChangedAutomaticFailure_ReturnsTrue()
+        {
+            bool result = MissionDistributionReadiness.ShouldReportFailure(
+                MissionDistributionReadinessFailure.PlayerObjectNotReady,
+                MissionDistributionReadinessFailure.MissionHandlerMissing,
+                false);
+
+            Assert.IsTrue(result);
+        }
+
+        /// <summary>
+        /// [기능]: 공개 디버그 콜백의 명시적 요청은 동일 실패도 진단하도록 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 명시적 호출 실패의 반복 진단 정책 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void ShouldReportFailure_ExplicitRequestWithSameFailure_ReturnsTrue()
+        {
+            bool result = MissionDistributionReadiness.ShouldReportFailure(
+                MissionDistributionReadinessFailure.DuplicateHandler,
+                MissionDistributionReadinessFailure.DuplicateHandler,
+                true);
+
+            Assert.IsTrue(result);
+        }
     }
 }
