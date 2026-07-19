@@ -15,7 +15,12 @@ namespace GW_Devpirot.Minimap
         public Vector2 Size { get; }
 
         /// <summary>두 월드 축의 크기가 투영에 사용 가능한지 여부를 가져옵니다.</summary>
-        public bool IsValid => Size.x > 0.0f && Size.y > 0.0f;
+        public bool IsValid => IsFinite(Center.x)
+            && IsFinite(Center.y)
+            && IsFinite(Size.x)
+            && IsFinite(Size.y)
+            && Size.x > 0.0f
+            && Size.y > 0.0f;
 
         /// <summary>
         /// [기능]: 미니맵 월드 범위를 생성합니다.
@@ -28,6 +33,18 @@ namespace GW_Devpirot.Minimap
         {
             Center = center;
             Size = size;
+        }
+
+        /// <summary>
+        /// [기능]: 단일 실수 값이 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 범위 유효성 검사를 위한 유한값 판정을 추가했습니다.
+        /// </summary>
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
     }
 
@@ -79,8 +96,14 @@ namespace GW_Devpirot.Minimap
             float zoom,
             Vector2 viewportSize)
         {
-            if (!worldBounds.IsValid
+            if (!IsFinite(worldPosition)
+                || !IsFinite(localPlayerWorldPosition)
+                || !IsFinite(localHeadingDegrees)
+                || !IsFinite(northRotationDegrees)
+                || !worldBounds.IsValid
+                || !IsFinite(zoom)
                 || zoom <= 0.0f
+                || !IsFinite(viewportSize)
                 || viewportSize.x <= 0.0f
                 || viewportSize.y <= 0.0f)
             {
@@ -98,11 +121,40 @@ namespace GW_Devpirot.Minimap
             var anchoredPosition = new Vector2(
                 rotatedPosition.x / worldBounds.Size.x * viewportSize.x * zoom,
                 rotatedPosition.y / worldBounds.Size.y * viewportSize.y * zoom);
+            if (!IsFinite(anchoredPosition))
+            {
+                return new MinimapProjectionResult(Vector2.zero, false);
+            }
+
             Vector2 viewportHalfSize = viewportSize * 0.5f;
             bool isVisible = Mathf.Abs(anchoredPosition.x) <= viewportHalfSize.x
                 && Mathf.Abs(anchoredPosition.y) <= viewportHalfSize.y;
 
             return new MinimapProjectionResult(anchoredPosition, isVisible);
+        }
+
+        /// <summary>
+        /// [기능]: 단일 실수 값이 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 투영 입력의 유한값 판정을 추가했습니다.
+        /// </summary>
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        /// <summary>
+        /// [기능]: 벡터의 모든 성분이 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 벡터 투영 입력의 유한값 판정을 추가했습니다.
+        /// </summary>
+        private static bool IsFinite(Vector2 value)
+        {
+            return IsFinite(value.x) && IsFinite(value.y);
         }
     }
 }

@@ -214,6 +214,104 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 월드 위치와 로컬 플레이어 위치의 비유한 성분을 안전하게 거부하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 위치 입력의 NaN과 무한대 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Project_NonFinitePositionComponent_ReturnsFiniteHiddenResult(float invalidValue)
+        {
+            var bounds = new MinimapWorldBounds(Vector2.zero, new Vector2(100.0f, 100.0f));
+
+            AssertHiddenFinite(MinimapProjection.Project(
+                new Vector2(invalidValue, 10.0f), Vector2.zero, 0.0f, 0.0f, bounds, 1.0f, Vector2.one));
+            AssertHiddenFinite(MinimapProjection.Project(
+                new Vector2(10.0f, invalidValue), Vector2.zero, 0.0f, 0.0f, bounds, 1.0f, Vector2.one));
+            AssertHiddenFinite(MinimapProjection.Project(
+                Vector2.zero, new Vector2(invalidValue, 10.0f), 0.0f, 0.0f, bounds, 1.0f, Vector2.one));
+            AssertHiddenFinite(MinimapProjection.Project(
+                Vector2.zero, new Vector2(10.0f, invalidValue), 0.0f, 0.0f, bounds, 1.0f, Vector2.one));
+        }
+
+        /// <summary>
+        /// [기능]: 진행 방향과 북쪽 회전의 비유한 값을 안전하게 거부하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 각도 입력의 NaN과 무한대 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Project_NonFiniteAngle_ReturnsFiniteHiddenResult(float invalidValue)
+        {
+            var bounds = new MinimapWorldBounds(Vector2.zero, new Vector2(100.0f, 100.0f));
+
+            AssertHiddenFinite(MinimapProjection.Project(
+                Vector2.one, Vector2.zero, invalidValue, 0.0f, bounds, 1.0f, Vector2.one));
+            AssertHiddenFinite(MinimapProjection.Project(
+                Vector2.one, Vector2.zero, 0.0f, invalidValue, bounds, 1.0f, Vector2.one));
+        }
+
+        /// <summary>
+        /// [기능]: 범위, 줌과 뷰포트의 비유한 값을 안전하게 거부하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 투영 설정 입력의 NaN과 무한대 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Project_NonFiniteBoundsZoomOrViewport_ReturnsFiniteHiddenResult(float invalidValue)
+        {
+            var validSize = new Vector2(100.0f, 100.0f);
+
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(new Vector2(invalidValue, 0.0f), validSize), 1.0f, Vector2.one));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(new Vector2(0.0f, invalidValue), validSize), 1.0f, Vector2.one));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(Vector2.zero, new Vector2(invalidValue, 100.0f)), 1.0f, Vector2.one));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(Vector2.zero, new Vector2(100.0f, invalidValue)), 1.0f, Vector2.one));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(Vector2.zero, validSize), invalidValue, Vector2.one));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(Vector2.zero, validSize), 1.0f, new Vector2(invalidValue, 1.0f)));
+            AssertHiddenFinite(ProjectWithBounds(
+                new MinimapWorldBounds(Vector2.zero, validSize), 1.0f, new Vector2(1.0f, invalidValue)));
+        }
+
+        /// <summary>
+        /// [기능]: 유한한 입력의 중간 계산이 오버플로되어도 유한한 숨김 결과를 반환하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 상대 위치 산술 오버플로 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void Project_FiniteInputsOverflowingArithmetic_ReturnsFiniteHiddenResult()
+        {
+            var bounds = new MinimapWorldBounds(Vector2.zero, Vector2.one);
+
+            MinimapProjectionResult result = MinimapProjection.Project(
+                new Vector2(float.MaxValue, 0.0f),
+                new Vector2(-float.MaxValue, 0.0f),
+                0.0f,
+                0.0f,
+                bounds,
+                float.MaxValue,
+                Vector2.one);
+
+            AssertHiddenFinite(result);
+        }
+
+        /// <summary>
         /// [기능]: 반복 투영 호출이 현재 스레드의 관리 힙을 할당하지 않는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
@@ -248,6 +346,39 @@ namespace GW_Devpirot.Tests
         {
             Assert.AreEqual(expected.x, result.AnchoredPosition.x, Tolerance);
             Assert.AreEqual(expected.y, result.AnchoredPosition.y, Tolerance);
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 범위, 줌과 뷰포트로 대표 위치를 투영합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비유한 설정 테스트의 중복 호출을 통합했습니다.
+        /// </summary>
+        private static MinimapProjectionResult ProjectWithBounds(
+            MinimapWorldBounds bounds,
+            float zoom,
+            Vector2 viewportSize)
+        {
+            return MinimapProjection.Project(
+                Vector2.one, Vector2.zero, 0.0f, 0.0f, bounds, zoom, viewportSize);
+        }
+
+        /// <summary>
+        /// [기능]: 투영 결과가 유한한 원점 숨김 결과인지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비유한 입력 안전 실패 검증을 통합했습니다.
+        /// </summary>
+        private static void AssertHiddenFinite(MinimapProjectionResult result)
+        {
+            AssertPosition(result, Vector2.zero);
+            Assert.IsFalse(result.IsVisible);
+            Assert.IsFalse(float.IsNaN(result.AnchoredPosition.x));
+            Assert.IsFalse(float.IsNaN(result.AnchoredPosition.y));
+            Assert.IsFalse(float.IsInfinity(result.AnchoredPosition.x));
+            Assert.IsFalse(float.IsInfinity(result.AnchoredPosition.y));
         }
     }
 }
