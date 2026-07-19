@@ -234,6 +234,45 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 지원하지 않는 씬 인덱스가 게이트 획득 전에 거절되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 잘못된 목적지가 씬 전환 게이트를 점유하는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void LoadGameScene_WithUnsupportedSceneIndex_ReturnsRejectedWithoutAcquiringGate()
+        {
+            LogAssert.Expect(LogType.Error, "[NetworkManager] 지원하지 않는 네트워크 씬 인덱스입니다: 999");
+
+            NetworkOperationResult result = m_networkManager.LoadGameScene(999);
+
+            Assert.AreEqual(NetworkOperationStatus.Rejected, result.Status);
+            Assert.AreEqual("지원하지 않는 네트워크 씬입니다.", result.Message);
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: 이미 획득된 씬 전환 게이트가 중복 요청을 거절하고 유지되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중복 요청이 기존 전환의 게이트를 해제하는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void LoadGameScene_WhenTransitionGateIsAcquired_ReturnsRejectedAndKeepsGate()
+        {
+            SetPrivateField("m_gameStartOperationState", 1);
+            LogAssert.Expect(LogType.Warning, "[NetworkManager] 이미 네트워크 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
+
+            NetworkOperationResult result = m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
+
+            Assert.AreEqual(NetworkOperationStatus.Rejected, result.Status);
+            Assert.AreEqual("네트워크 씬 전환이 이미 진행 중입니다.", result.Message);
+            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
         /// [기능]: 알려진 씬 전환 완료 상태가 연결 상태 모델에 적용되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
@@ -247,6 +286,14 @@ namespace GW_Devpirot.Tests
             NetworkConnectionState expectedState)
         {
             m_networkManager.ConnectionState = new NetworkConnectionStateModel();
+
+            MethodInfo applyMethod = typeof(NetworkManager).GetMethod(
+                "ApplySceneCompletionState",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(applyMethod);
+            ParameterInfo[] parameters = applyMethod.GetParameters();
+            Assert.AreEqual(1, parameters.Length);
+            Assert.AreEqual(typeof(NetworkSceneCompletionState), parameters[0].ParameterType);
 
             bool completed = InvokeCompleteSceneTransition(sceneIndex);
 

@@ -467,18 +467,12 @@ namespace GW_Devpirot.Network
         /// <summary>
         /// [기능]: 서버 권한에서 방을 잠그고 모든 플레이어 상태를 씬 로딩으로 전환한 뒤 네트워크 씬을 로드합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-15
+        /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 목적지 검증, 명시적 요청 결과 및 씬 전환 게이트 실패 해제를 추가했습니다.
         /// </summary>
         public NetworkOperationResult LoadGameScene(int sceneIndex)
         {
-            if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer)
-            {
-                Debug.LogError("[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
-                return NetworkOperationResult.Rejected("서버 권한의 실행 중인 Runner가 필요합니다.");
-            }
-
             if (sceneIndex != m_gameSceneIndex && sceneIndex != m_lobbySceneIndex)
             {
                 Debug.LogError($"[NetworkManager] 지원하지 않는 네트워크 씬 인덱스입니다: {sceneIndex}");
@@ -489,6 +483,13 @@ namespace GW_Devpirot.Network
             {
                 Debug.LogWarning("[NetworkManager] 이미 네트워크 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
                 return NetworkOperationResult.Rejected("네트워크 씬 전환이 이미 진행 중입니다.");
+            }
+
+            if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer)
+            {
+                ReleaseSceneTransitionGate();
+                Debug.LogError("[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
+                return NetworkOperationResult.Rejected("서버 권한의 실행 중인 Runner가 필요합니다.");
             }
 
             try
@@ -669,10 +670,22 @@ namespace GW_Devpirot.Network
                 return false;
             }
 
+            ApplySceneCompletionState(state);
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 완료 상태의 방, 플레이어 및 연결 상태를 모두 적용합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 세 완료 상태의 적용 책임을 단일 private 경계로 통합했습니다.
+        /// </summary>
+        private void ApplySceneCompletionState(NetworkSceneCompletionState state)
+        {
             UpdateRoomPhase(state.RoomPhase);
             ChangePlayerRoomStates(state.PlayerRoomState);
             ChangeConnectionState(state.ConnectionState);
-            return true;
         }
 
         /// <summary>
