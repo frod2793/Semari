@@ -27,6 +27,30 @@ namespace GW_Devpirot.Systems
         /// </summary>
         private List<MissionComponentDTO> m_activeMissionPieces = new List<MissionComponentDTO>();
         private readonly MissionProgressLogic m_progressLogic = new MissionProgressLogic();
+        /// <summary>
+        /// [설명]: 현재 틱에 미션을 받을 준비가 완료된 플레이어 핸들러 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<PlayerMissionHandler> m_readyPlayerHandlers = new List<PlayerMissionHandler>();
+        /// <summary>
+        /// [설명]: 현재 활성 플레이어 식별자 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<int> m_activePlayerIds = new List<int>();
+        /// <summary>
+        /// [설명]: 유효한 미션 핸들러를 가진 플레이어 식별자 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<int> m_readyPlayerIds = new List<int>();
+        /// <summary>
+        /// [설명]: 준비 판정 시 활성 플레이어 식별자를 중복 없이 비교하는 재사용 집합입니다.
+        /// </summary>
+        private readonly HashSet<int> m_activePlayerIdSet = new HashSet<int>();
+        /// <summary>
+        /// [설명]: 준비 판정 시 유효한 핸들러 식별자를 중복 없이 비교하는 재사용 집합입니다.
+        /// </summary>
+        private readonly HashSet<int> m_readyPlayerIdSet = new HashSet<int>();
+        /// <summary>
+        /// [설명]: 자동 틱에서 같은 준비 실패를 반복 경고하지 않기 위한 마지막 진단 상태입니다.
+        /// </summary>
+        private MissionDistributionReadinessFailure m_lastReadinessFailure;
         private bool m_hasGeneratedCurrentMission;
         private bool m_isMissionCompleted;
         private float m_missionStartSimulationTime;
@@ -58,11 +82,7 @@ namespace GW_Devpirot.Systems
                 return;
             }
 
-            var playerEnumerator = Runner.ActivePlayers.GetEnumerator();
-            if (playerEnumerator.MoveNext())
-            {
-                func_GenerateAndDistributeMissions();
-            }
+            TryGenerateAndDistributeMissions(false);
         }
         #endregion
 
@@ -72,29 +92,38 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void func_GenerateAndDistributeMissions()
         {
+            TryGenerateAndDistributeMissions(true);
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권위와 전원 준비 상태를 재검증한 뒤 새로운 미션을 생성하고 분배합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 활성 플레이어 전원의 유효한 미션 핸들러가 준비된 경우에만 분배하도록 장벽을 추가했습니다.
+        /// </summary>
+        /// <returns>모든 플레이어에게 미션 분배를 완료했으면 true입니다.</returns>
+        /// <param name="isExplicitRequest">공개 디버그 콜백을 통한 명시적 요청인지 여부입니다.</param>
+        private bool TryGenerateAndDistributeMissions(bool isExplicitRequest)
+        {
             if (!Object.HasStateAuthority)
             {
-                return;
+                return ReportReadinessFailure(MissionDistributionReadinessFailure.NoStateAuthority, isExplicitRequest);
+            }
+
+            if (!TryGetReadyPlayerHandlers(m_readyPlayerHandlers, out MissionDistributionReadinessFailure failure))
+            {
+                return ReportReadinessFailure(failure, isExplicitRequest);
             }
 
             m_activeMissionPieces.Clear();
             m_isMissionCompleted = false;
 
-            var activeHandlers = GetActivePlayerHandlers();
-            if (activeHandlers.Count == 0)
-            {
-                Debug.LogWarning("[미션] 정보를 분배할 플레이어가 없습니다.");
-                return;
-            }
-
-            // 1. 플레이어 ID 리스트 추출 (PlayerRef를 int로 변환하여 전달)
-            List<int> playerIds = activeHandlers.ConvertAll(h => h.Object.InputAuthority.RawEncoded);
-
             // 2. MissionGenerator를 통한 생성 및 분배 계산
-            var distribution = MissionGenerator.GenerateAndDistribute(activeHandlers.Count, playerIds);
+            var distribution = MissionGenerator.GenerateAndDistribute(m_readyPlayerHandlers.Count, m_readyPlayerIds);
             if (distribution == null)
             {
-                return;
+                return ReportReadinessFailure(MissionDistributionReadinessFailure.DistributionGenerationFailed, isExplicitRequest);
             }
 
             // 3. 전체 활성 미션 조각 수집 (나중에 전체 공개용)
@@ -113,7 +142,7 @@ namespace GW_Devpirot.Systems
             m_progressLogic.Configure(m_activeMissionPieces);
 
             // 4. 각 플레이어에게 정보 전송
-            foreach (var handler in activeHandlers)
+            foreach (var handler in m_readyPlayerHandlers)
             {
                 handler.ClearConditions();
                 handler.RPC_ClearConditions();
@@ -131,6 +160,8 @@ namespace GW_Devpirot.Systems
             Debug.Log($"[미션] 새로운 구역 미션 생성 및 분배 완료. (총 {m_activeMissionPieces.Count}개 조각)");
             m_missionStartSimulationTime = Runner.SimulationTime;
             m_hasGeneratedCurrentMission = true;
+            m_lastReadinessFailure = MissionDistributionReadinessFailure.None;
+            return true;
         }
 
         /// <summary>
@@ -227,6 +258,145 @@ namespace GW_Devpirot.Systems
         #endregion
 
         #region 헬퍼 메서드
+        /// <summary>
+        /// [기능]: 활성 플레이어와 유효한 미션 핸들러를 재사용 버퍼에 수집하고 전원 준비 여부를 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 스폰 중간 상태와 중복 핸들러를 미션 분배 준비 완료로 오인하지 않도록 검증합니다.
+        /// </summary>
+        /// <param name="handlers">준비 완료된 플레이어 핸들러를 받을 재사용 목록입니다.</param>
+        /// <param name="failure">준비되지 않은 경우의 구체적인 실패 원인입니다.</param>
+        /// <returns>활성 플레이어 전원이 서로 다른 유효한 핸들러를 가지면 true입니다.</returns>
+        private bool TryGetReadyPlayerHandlers(
+            List<PlayerMissionHandler> handlers,
+            out MissionDistributionReadinessFailure failure)
+        {
+            handlers.Clear();
+            m_activePlayerIds.Clear();
+            m_readyPlayerIds.Clear();
+            failure = MissionDistributionReadinessFailure.None;
+
+            foreach (var playerRef in Runner.ActivePlayers)
+            {
+                int activePlayerId = playerRef.RawEncoded;
+                m_activePlayerIds.Add(activePlayerId);
+
+                var playerObject = Runner.GetPlayerObject(playerRef);
+                if (playerObject == null || !playerObject.IsValid)
+                {
+                    failure = MissionDistributionReadinessFailure.PlayerObjectNotReady;
+                    return false;
+                }
+
+                var handler = playerObject.GetComponentInChildren<PlayerMissionHandler>();
+                if (handler == null)
+                {
+                    failure = MissionDistributionReadinessFailure.MissionHandlerMissing;
+                    return false;
+                }
+
+                if (handler.Object == null || !handler.Object.IsValid)
+                {
+                    failure = MissionDistributionReadinessFailure.MissionHandlerInvalid;
+                    return false;
+                }
+
+                int readyPlayerId = handler.Object.InputAuthority.RawEncoded;
+                if (handlers.Contains(handler))
+                {
+                    failure = MissionDistributionReadinessFailure.DuplicateHandler;
+                    return false;
+                }
+
+                if (m_readyPlayerIds.Contains(readyPlayerId))
+                {
+                    failure = MissionDistributionReadinessFailure.DuplicateAuthority;
+                    return false;
+                }
+
+                handlers.Add(handler);
+                m_readyPlayerIds.Add(readyPlayerId);
+            }
+
+            if (m_activePlayerIds.Count == 0)
+            {
+                failure = MissionDistributionReadinessFailure.NoActivePlayers;
+                return false;
+            }
+
+            bool areAllPlayersReady = MissionDistributionReadiness.AreAllPlayersReady(
+                m_activePlayerIds,
+                m_readyPlayerIds,
+                m_activePlayerIdSet,
+                m_readyPlayerIdSet);
+            if (!areAllPlayersReady)
+            {
+                failure = MissionDistributionReadinessFailure.AuthorityMismatch;
+            }
+
+            return areAllPlayersReady;
+        }
+
+        /// <summary>
+        /// [기능]: 준비 실패 상태를 저장하고 중복 방지 정책에 따라 진단 경고를 남깁니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 자동 틱 로그 스팸 없이 영구 배선 오류와 명시적 호출 실패를 진단합니다.
+        /// </summary>
+        /// <param name="failure">현재 미션 분배 준비 실패 원인입니다.</param>
+        /// <param name="isExplicitRequest">공개 디버그 콜백을 통한 명시적 요청인지 여부입니다.</param>
+        /// <returns>분배 실패를 나타내기 위해 항상 false를 반환합니다.</returns>
+        private bool ReportReadinessFailure(
+            MissionDistributionReadinessFailure failure,
+            bool isExplicitRequest)
+        {
+            if (MissionDistributionReadiness.ShouldReportFailure(m_lastReadinessFailure, failure, isExplicitRequest))
+            {
+                Debug.LogWarning($"[MissionManager] 미션 분배 준비 실패: {failure} - {GetReadinessFailureMessage(failure)}");
+            }
+
+            m_lastReadinessFailure = failure;
+            return false;
+        }
+
+        /// <summary>
+        /// [기능]: 미션 분배 준비 실패 원인을 운영자가 이해할 수 있는 진단 메시지로 변환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 스폰 대기와 영구 배선 오류를 로그에서 구분할 수 있도록 메시지를 추가했습니다.
+        /// </summary>
+        /// <param name="failure">메시지로 변환할 준비 실패 원인입니다.</param>
+        /// <returns>실패 원인을 설명하는 한국어 진단 메시지입니다.</returns>
+        private static string GetReadinessFailureMessage(MissionDistributionReadinessFailure failure)
+        {
+            switch (failure)
+            {
+                case MissionDistributionReadinessFailure.NoStateAuthority:
+                    return "StateAuthority가 없는 인스턴스에서 분배를 요청했습니다.";
+                case MissionDistributionReadinessFailure.NoActivePlayers:
+                    return "활성 플레이어가 없습니다.";
+                case MissionDistributionReadinessFailure.PlayerObjectNotReady:
+                    return "활성 플레이어의 PlayerObject가 아직 준비되지 않았습니다.";
+                case MissionDistributionReadinessFailure.MissionHandlerMissing:
+                    return "PlayerObject 자식에서 PlayerMissionHandler를 찾지 못했습니다.";
+                case MissionDistributionReadinessFailure.MissionHandlerInvalid:
+                    return "PlayerMissionHandler의 NetworkObject가 없거나 유효하지 않습니다.";
+                case MissionDistributionReadinessFailure.DuplicateHandler:
+                    return "둘 이상의 활성 플레이어가 같은 PlayerMissionHandler를 참조합니다.";
+                case MissionDistributionReadinessFailure.DuplicateAuthority:
+                    return "둘 이상의 PlayerMissionHandler가 같은 InputAuthority를 사용합니다.";
+                case MissionDistributionReadinessFailure.AuthorityMismatch:
+                    return "활성 플레이어와 준비된 핸들러의 InputAuthority 집합이 일치하지 않습니다.";
+                case MissionDistributionReadinessFailure.DistributionGenerationFailed:
+                    return "MissionGenerator가 분배 결과를 생성하지 못했습니다.";
+                default:
+                    return "알 수 없는 준비 실패입니다.";
+            }
+        }
+
         /// <summary>
         /// [기능]: 현재 활동 중인 플레이어들의 미션 핸들러 목록을 수집합니다.
         /// [작성자]: 윤승종

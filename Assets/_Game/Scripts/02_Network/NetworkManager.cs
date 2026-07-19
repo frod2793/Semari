@@ -467,29 +467,45 @@ namespace GW_Devpirot.Network
         /// <summary>
         /// [기능]: 서버 권한에서 방을 잠그고 모든 플레이어 상태를 씬 로딩으로 전환한 뒤 네트워크 씬을 로드합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-15
+        /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 중복 시작 차단, RoomPhase 갱신 및 참가자 상태 장벽을 추가했습니다.
+        /// [수정 내용]: 목적지 검증, 명시적 요청 결과 및 씬 전환 게이트 실패 해제를 추가했습니다.
         /// </summary>
-        public void LoadGameScene(int sceneIndex)
+        public NetworkOperationResult LoadGameScene(int sceneIndex)
         {
             if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer)
             {
                 Debug.LogError("[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
-                return;
+                return NetworkOperationResult.Rejected("서버 권한의 실행 중인 Runner가 필요합니다.");
             }
 
-            if (Interlocked.CompareExchange(ref m_gameStartOperationState, 1, 0) != 0)
+            if (!IsSupportedNetworkScene(sceneIndex))
             {
-                Debug.LogWarning("[NetworkManager] 이미 게임 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
-                return;
+                Debug.LogError($"[NetworkManager] 지원하지 않는 네트워크 씬 인덱스입니다: {sceneIndex}");
+                return NetworkOperationResult.Rejected("지원하지 않는 네트워크 씬입니다.");
             }
 
-            UpdateRoomPhase(RoomPhase.LoadingGame);
-            ChangePlayerRoomStates(PlayerRoomState.SceneLoading);
-            ChangeConnectionState(NetworkConnectionState.LoadingGame);
-            Debug.Log($"[NetworkManager] 방을 잠그고 씬 로드를 시작합니다. 인덱스: {sceneIndex}");
-            m_runner.LoadScene(SceneRef.FromIndex(sceneIndex));
+            if (!TryAcquireSceneTransitionGate())
+            {
+                Debug.LogWarning("[NetworkManager] 이미 네트워크 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
+                return NetworkOperationResult.Rejected("네트워크 씬 전환이 이미 진행 중입니다.");
+            }
+
+            try
+            {
+                UpdateRoomPhase(RoomPhase.LoadingGame);
+                ChangePlayerRoomStates(PlayerRoomState.SceneLoading);
+                ChangeConnectionState(NetworkConnectionState.LoadingGame);
+                Debug.Log($"[NetworkManager] 방을 잠그고 씬 로드를 시작합니다. 인덱스: {sceneIndex}");
+                m_runner.LoadScene(SceneRef.FromIndex(sceneIndex));
+                return NetworkOperationResult.Success("네트워크 씬 전환을 시작했습니다.");
+            }
+            catch (Exception exception)
+            {
+                ReleaseSceneTransitionGate();
+                Debug.LogError($"[NetworkManager] 씬 로드 요청 중 예외가 발생했습니다: {exception.Message}");
+                return NetworkOperationResult.Failed(exception.Message);
+            }
         }
         #endregion
 
@@ -624,6 +640,98 @@ namespace GW_Devpirot.Network
         }
 
         /// <summary>
+        /// [기능]: 지정한 씬 인덱스가 네트워크 전환 대상으로 구성됐는지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 대상 검증을 게이트 획득과 분리해 순서 계약을 명확히 했습니다.
+        /// </summary>
+        private bool IsSupportedNetworkScene(int sceneIndex)
+        {
+            return sceneIndex == m_gameSceneIndex || sceneIndex == m_lobbySceneIndex;
+        }
+
+        /// <summary>
+        /// [기능]: 진행 중인 전환이 없을 때 네트워크 씬 전환 게이트를 원자적으로 획득합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중복 요청 판정을 독립된 private 게이트 경계로 분리했습니다.
+        /// </summary>
+        private bool TryAcquireSceneTransitionGate()
+        {
+            return Interlocked.CompareExchange(ref m_gameStartOperationState, 1, 0) == 0;
+        }
+
+        /// <summary>
+        /// [기능]: 진행 중인 네트워크 씬 전환 게이트를 해제합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 정상 완료, 요청 실패 및 세션 종료가 공유하는 게이트 해제 경로를 추가했습니다.
+        /// </summary>
+        private void ReleaseSceneTransitionGate()
+        {
+            Interlocked.Exchange(ref m_gameStartOperationState, 0);
+        }
+
+        /// <summary>
+        /// [기능]: 활성 씬에 대응하는 방, 플레이어 및 연결 완료 상태를 적용합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 순수 씬 전환 정책의 완료 상태를 NetworkManager 수명주기에 연결했습니다.
+        /// </summary>
+        private bool CompleteSceneTransition(int activeSceneIndex)
+        {
+            if (!NetworkSceneTransitionPolicy.TryResolveCompletion(
+                    activeSceneIndex,
+                    m_lobbySceneIndex,
+                    m_gameSceneIndex,
+                    out NetworkSceneCompletionState state))
+            {
+                return false;
+            }
+
+            ApplySceneCompletionState(state);
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 완료 상태의 방, 플레이어 및 연결 상태를 모두 적용합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 세 완료 상태의 적용 책임을 단일 private 경계로 통합했습니다.
+        /// </summary>
+        private void ApplySceneCompletionState(NetworkSceneCompletionState state)
+        {
+            ApplySceneCompletionState(
+                state,
+                UpdateRoomPhase,
+                ChangePlayerRoomStates,
+                ChangeConnectionState);
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 완료 상태의 각 값을 대응하는 적용 경로에 전달합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 방, 플레이어 및 연결 상태 전달을 직접 관찰 가능한 private core로 분리했습니다.
+        /// </summary>
+        private static void ApplySceneCompletionState(
+            NetworkSceneCompletionState state,
+            Action<RoomPhase> applyRoomPhase,
+            Action<PlayerRoomState> applyPlayerState,
+            Action<NetworkConnectionState> applyConnectionState)
+        {
+            applyRoomPhase(state.RoomPhase);
+            applyPlayerState(state.PlayerRoomState);
+            applyConnectionState(state.ConnectionState);
+        }
+
+        /// <summary>
         /// [기능]: 종료된 세션의 로컬 입력, 플레이어 정보, 방 인증 및 세션 목록 캐시를 정리합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
@@ -632,6 +740,8 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void ClearSessionState()
         {
+            ReleaseSceneTransitionGate();
+
             if (m_sessionContext != null)
             {
                 m_sessionContext.ClearRemoteSessions();
@@ -639,7 +749,6 @@ namespace GW_Devpirot.Network
 
             LocalInput = null;
             m_roomPasswordHash = string.Empty;
-            Interlocked.Exchange(ref m_gameStartOperationState, 0);
             m_spawnedPlayerInfos.Clear();
             m_sessions.Clear();
             OnSessionListUpdatedEvent?.Invoke(new List<SessionInfo>());
@@ -860,6 +969,8 @@ namespace GW_Devpirot.Network
                 return;
             }
 
+            ReleaseSceneTransitionGate();
+
             Debug.Log($"[NetworkManager] 네트워크 종료: {shutdownReason}");
 
             if (m_isReplacingRunner)
@@ -915,18 +1026,29 @@ namespace GW_Devpirot.Network
         /// </summary>
         public void OnSceneLoadDone(NetworkRunner runner)
         {
+            if (runner != m_runner)
+            {
+                Debug.Log("[NetworkManager] 이전 Runner의 씬 로드 완료 콜백을 무시합니다.");
+                return;
+            }
+
             Scene activeScene = SceneManager.GetActiveScene();
             string sceneName = string.IsNullOrEmpty(activeScene.name) ? "Unknown" : activeScene.name;
 
-            if (activeScene.buildIndex == m_gameSceneIndex)
+            try
             {
-                UpdateRoomPhase(RoomPhase.InGame);
-                ChangePlayerRoomStates(PlayerRoomState.SceneLoaded);
-                ChangeConnectionState(NetworkConnectionState.InGame);
-            }
+                if (!CompleteSceneTransition(activeScene.buildIndex))
+                {
+                    Debug.LogWarning($"[NetworkManager] 관리 대상이 아닌 씬 로드 완료를 상태 전이에서 제외합니다: {activeScene.buildIndex}");
+                }
 
-            Debug.Log($"[NetworkManager] 씬 로드 완료: {sceneName}");
-            OnSceneLoadDoneEvent?.Invoke(runner);
+                Debug.Log($"[NetworkManager] 씬 로드 완료: {sceneName}");
+                OnSceneLoadDoneEvent?.Invoke(runner);
+            }
+            finally
+            {
+                ReleaseSceneTransitionGate();
+            }
         }
 
         public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason)

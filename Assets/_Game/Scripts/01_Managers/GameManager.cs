@@ -60,6 +60,75 @@ namespace GW_Devpirot.Managers
     }
 
     /// <summary>
+    /// [기능]: 로비 복귀 씬 전환 요청의 수락 여부와 제한된 재시도 횟수를 기록합니다.
+    /// [설명]: 구조화된 영구 오류 구분이 없으므로 실패와 거절 모두 같은 재시도 제한을 적용합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public struct LobbyReturnRequestState
+    {
+        /// <summary>
+        /// [기능]: 로비 복귀 씬 전환의 최대 시도 횟수입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public const int MaxAttempts = 5;
+
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 성공 결과로 수락되었는지 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool HasAcceptedRequest { get; private set; }
+
+        /// <summary>
+        /// [기능]: 현재 라운드에서 수행한 로비 복귀 씬 전환 시도 횟수를 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public int AttemptCount { get; private set; }
+
+        /// <summary>
+        /// [기능]: 성공 요청이 없고 최대 시도 횟수에 도달하지 않아 다시 시도할 수 있는지 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool CanAttempt => !HasAcceptedRequest && AttemptCount < MaxAttempts;
+
+        /// <summary>
+        /// [기능]: 허용된 네트워크 작업 결과를 기록하고 성공 결과를 최초 한 번만 수락합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실패와 거절 모두 시도 횟수에 포함하며 최대 다섯 번까지만 재시도하도록 제한합니다.
+        /// </summary>
+        public bool RecordResult(NetworkOperationResult result)
+        {
+            if (!CanAttempt)
+            {
+                return false;
+            }
+
+            AttemptCount++;
+            if (!result.IsSuccess)
+            {
+                return false;
+            }
+
+            HasAcceptedRequest = true;
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 새 라운드를 시작할 때 로비 복귀 요청 상태를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이전 라운드의 수락 상태를 제거합니다.
+        /// </summary>
+        public void Reset()
+        {
+            HasAcceptedRequest = false;
+            AttemptCount = 0;
+        }
+    }
+
+    /// <summary>
     /// [기능]: 게임의 전반적인 상태(대기, 진행, 종료)와 타이머, 점수 등을 관리하는 핵심 매니저 클래스입니다.
     /// [설명]: 이 클래스는 네트워크 상태를 관리하고 게임 흐름을 제어합니다.
     /// [작성자]: 윤승종
@@ -86,6 +155,9 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
         [SerializeField, Min(0.1f)] private float m_endingDuration = 5.0f;
+
+        [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
+        [SerializeField, Min(0.1f)] private float m_lobbyReturnRetryDelaySeconds = 1.0f;
         #endregion
 
         #region 프로퍼티
@@ -167,7 +239,8 @@ namespace GW_Devpirot.Managers
         #endregion
 
         #region 내부 필드
-        private bool m_hasRequestedLobbyReturn;
+        private LobbyReturnRequestState m_lobbyReturnRequestState;
+        private TickTimer m_lobbyReturnRetryTimer;
         private bool m_hasDistributedRoundClues;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
@@ -199,7 +272,9 @@ namespace GW_Devpirot.Managers
             if (Runner.IsServer)
             {
                 // [설명]: 세션 속성에서 테스트 모드 설정을 가져와 동기화합니다.
-                if (Runner.SessionInfo.Properties.TryGetValue("TestMode", out var testModeProp))
+                if (Runner.SessionInfo != null
+                    && Runner.SessionInfo.Properties != null
+                    && Runner.SessionInfo.Properties.TryGetValue("TestMode", out var testModeProp))
                 {
                     m_isTestMode = (int)testModeProp == 1;
                     Debug.Log($"[GameManager] 세션 속성으로부터 테스트 모드 설정 로드: {m_isTestMode}");
@@ -255,7 +330,8 @@ namespace GW_Devpirot.Managers
                 : TickTimer.None;
             InitializeRoundObjective();
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
-            m_hasRequestedLobbyReturn = false;
+            m_lobbyReturnRequestState.Reset();
+            m_lobbyReturnRetryTimer = TickTimer.None;
             m_hasDistributedRoundClues = false;
             m_clockEventGate = new RoundClockEventGate();
             CaptureInitialRoundPlayers();
@@ -431,7 +507,10 @@ namespace GW_Devpirot.Managers
                     }
                     break;
                 case GameState.Ending:
-                    if (!m_hasRequestedLobbyReturn && StateTimer.Expired(Runner))
+                    if (!m_lobbyReturnRequestState.HasAcceptedRequest
+                        && m_lobbyReturnRequestState.CanAttempt
+                        && StateTimer.Expired(Runner)
+                        && m_lobbyReturnRetryTimer.ExpiredOrNotRunning(Runner))
                     {
                         ReturnToLobby();
                     }
@@ -600,14 +679,28 @@ namespace GW_Devpirot.Managers
         /// </summary>
         private void ReturnToLobby()
         {
-            if (!Runner.IsServer || NetworkManagerInjected == null)
+            if (Runner == null || !Runner.IsServer || NetworkManagerInjected == null || !m_lobbyReturnRequestState.CanAttempt)
             {
                 return;
             }
 
-            m_hasRequestedLobbyReturn = true;
-            StateTimer = TickTimer.None;
-            NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
+            NetworkOperationResult result = NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
+            if (m_lobbyReturnRequestState.RecordResult(result))
+            {
+                StateTimer = TickTimer.None;
+                m_lobbyReturnRetryTimer = TickTimer.None;
+                return;
+            }
+
+            if (m_lobbyReturnRequestState.CanAttempt)
+            {
+                m_lobbyReturnRetryTimer = TickTimer.CreateFromSeconds(Runner, m_lobbyReturnRetryDelaySeconds);
+            }
+            else
+            {
+                m_lobbyReturnRetryTimer = TickTimer.None;
+                Debug.LogError($"[GameManager] 로비 복귀 씬 전환 요청이 {LobbyReturnRequestState.MaxAttempts}회 실패하여 재시도를 중단합니다. 마지막 상태: {result.Status}, 사유: {result.Message}");
+            }
         }
 
         /// <summary>

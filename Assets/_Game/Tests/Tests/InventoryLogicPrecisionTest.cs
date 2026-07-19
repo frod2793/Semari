@@ -13,6 +13,7 @@ using GW_Devpirot.Projectiles;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 using VContainer;
@@ -434,6 +435,323 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(1, clearCount);
         }
 
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 거절되면 시도 횟수를 기록하고 다음 시도를 허용하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 거절 결과를 cooldown 뒤 재시도할 수 있도록 시도 횟수와 허용 상태를 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_01_LobbyReturnRequestState_RecordsRejectedAttemptAndAllowsRetry()
+        {
+            var state = new LobbyReturnRequestState();
+
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Rejected("씬 전환 진행 중")));
+            Assert.AreEqual(1, state.AttemptCount);
+            Assert.IsTrue(state.CanAttempt);
+            Assert.IsFalse(state.HasAcceptedRequest);
+
+            Assert.IsTrue(state.RecordResult(NetworkOperationResult.Success("로비 복귀 시작")));
+            Assert.AreEqual(2, state.AttemptCount);
+            Assert.IsTrue(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
+        }
+
+        /// <summary>
+        /// [기능]: 로비 복귀 성공 결과가 한 번 수락되면 후속 결과를 중복 기록하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 성공 요청의 수락 상태와 멱등성을 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_02_LobbyReturnRequestState_AcceptsSuccessOnlyOnce()
+        {
+            var state = new LobbyReturnRequestState();
+
+            Assert.IsTrue(state.RecordResult(NetworkOperationResult.Success("첫 요청")));
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Success("중복 요청")));
+            Assert.AreEqual(1, state.AttemptCount);
+            Assert.IsTrue(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
+        }
+
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 연속 실패하면 최대 다섯 번 뒤 추가 시도를 차단하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 구조화된 영구 오류 구분이 없어 실패와 거절 모두 동일한 최대 시도 제한을 적용합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_03_LobbyReturnRequestState_ExhaustsAfterFiveFailures()
+        {
+            var state = new LobbyReturnRequestState();
+
+            for (int attempt = 0; attempt < LobbyReturnRequestState.MaxAttempts; attempt++)
+            {
+                Assert.IsFalse(state.RecordResult(NetworkOperationResult.Failed("씬 전환 실패")));
+            }
+
+            Assert.AreEqual(5, state.AttemptCount);
+            Assert.IsFalse(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Rejected("추가 요청")));
+            Assert.AreEqual(5, state.AttemptCount);
+        }
+
+        /// <summary>
+        /// [기능]: 새 라운드 초기화가 로비 복귀 수락 및 시도 횟수를 모두 제거하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재사용되는 요청 상태의 초기화 계약을 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_04_LobbyReturnRequestState_ResetClearsAttemptsAndAcceptance()
+        {
+            var state = new LobbyReturnRequestState();
+            state.RecordResult(NetworkOperationResult.Success("첫 요청"));
+
+            state.Reset();
+
+            Assert.AreEqual(0, state.AttemptCount);
+            Assert.IsFalse(state.HasAcceptedRequest);
+            Assert.IsTrue(state.CanAttempt);
+        }
+
+        /// <summary>
+        /// [기능]: 실제 Single runner의 타이머 만료부터 스테이지 정리와 로비 복귀 요청 수락까지 핵심 라운드 계약을 연결해 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리, 지갑 보존 및 거절 후 수락 흐름을 통합했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
+        {
+            Object.DontDestroyOnLoad(m_env);
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+            NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                LoadSceneMode.Additive,
+                LocalPhysicsMode.None,
+                true);
+            await gameSceneLoad;
+
+            GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+            Assert.IsNotNull(gameManager, "GameScene의 baked GameManager를 찾지 못했습니다.");
+            Assert.IsNotNull(gameManager.Object, "GameManager의 baked NetworkObject가 Runner에 등록되지 않았습니다.");
+            Assert.IsTrue(gameManager.Object.IsValid, "GameManager의 baked NetworkObject가 유효하지 않습니다.");
+            gameManager.NetworkManagerInjected = m_networkManager;
+            SetPrivateField(gameManager, "m_roundTime", 0.05f);
+            SetPrivateField(gameManager, "m_endingDuration", 0.05f);
+            SetPrivateField(gameManager, "m_lobbyReturnRetryDelaySeconds", 0.05f);
+
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8112, Amount = 3 });
+            m_inventory.UsedBagCapacity = 375;
+            m_inventory.Wallet = 444;
+            SetPrivateField(m_networkManager, "m_gameStartOperationState", 1);
+
+            gameManager.StartGame();
+            Assert.AreEqual(GameState.Playing, gameManager.CurrentState);
+            await WaitForGameStateAsync(gameManager, GameState.Ending, "GameManager가 라운드 타이머 만료 뒤 Ending으로 전환되지 않았습니다.");
+
+            AssertBagEmpty();
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(444, m_inventory.Wallet);
+
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8113, Amount = 1 });
+            m_inventory.UsedBagCapacity = 1;
+            await WaitForLobbyReturnAttemptAsync(gameManager, 1, false);
+            Assert.AreEqual(8113, m_inventory.BagItems[0].ItemID, "Ending 반복 갱신이 가방 정리를 두 번 실행했습니다.");
+            Assert.AreEqual(1, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(444, m_inventory.Wallet);
+
+            bool didCaptureLoadingGame = false;
+            bool wasGateAcquiredAtLoadingGame = false;
+            bool didCaptureLobbyCompletion = false;
+            System.Action<NetworkConnectionState, NetworkConnectionState> captureAcceptedTransition = (_, nextState) =>
+            {
+                if (nextState == NetworkConnectionState.LoadingGame)
+                {
+                    didCaptureLoadingGame = true;
+                    wasGateAcquiredAtLoadingGame = GetPrivateField<int>(
+                        m_networkManager,
+                        "m_gameStartOperationState") == 1;
+                }
+            };
+            System.Action<NetworkRunner> captureLobbyCompletion = completedRunner =>
+            {
+                if (completedRunner == m_runner && didCaptureLoadingGame)
+                {
+                    didCaptureLobbyCompletion = true;
+                }
+            };
+            try
+            {
+                m_networkManager.OnSceneLoadDone(m_runner);
+                m_networkManager.ConnectionState.OnStateChanged += captureAcceptedTransition;
+                m_networkManager.OnSceneLoadDoneEvent += captureLobbyCompletion;
+                await WaitForAcceptedLobbyTransitionAsync(
+                    () => didCaptureLoadingGame && didCaptureLobbyCompletion);
+                Assert.IsTrue(
+                    wasGateAcquiredAtLoadingGame,
+                    "LoadingGame 이벤트 발행 시점에 씬 전환 게이트가 획득되어 있어야 합니다.");
+                Assert.AreEqual(
+                    NetworkConnectionState.RoomWaiting,
+                    m_networkManager.ConnectionState.CurrentState,
+                    "후속 로비 씬 완료 콜백이 RoomWaiting 상태를 적용해야 합니다.");
+                Assert.AreEqual(
+                    0,
+                    GetPrivateField<int>(m_networkManager, "m_gameStartOperationState"),
+                    "후속 로비 씬 완료 콜백이 씬 전환 게이트를 해제해야 합니다.");
+            }
+            finally
+            {
+                if (m_networkManager != null && m_networkManager.ConnectionState != null)
+                {
+                    m_networkManager.ConnectionState.OnStateChanged -= captureAcceptedTransition;
+                }
+
+                if (m_networkManager != null)
+                {
+                    m_networkManager.OnSceneLoadDoneEvent -= captureLobbyCompletion;
+                }
+            }
+        });
+
+        /// <summary>
+        /// [기능]: 실제 baked MissionManager가 부분 플레이어 준비를 기다린 뒤 전원 준비 시 한 번만 미션을 분배하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Single runner의 ActivePlayers, PlayerObject 등록, 실제 PlayerMissionHandler RPC를 연결해 준비 장벽을 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_08_12_06_MissionManager_WaitsForPlayerObjectThenDistributesExactlyOnce() => UniTask.ToCoroutine(async () =>
+        {
+            Object.DontDestroyOnLoad(m_env);
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+            NetworkObject originalPlayerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.Despawn(originalPlayerObject);
+            NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            Assert.IsNotNull(playerPrefab);
+            Assert.IsNull(
+                m_runner.GetPlayerObject(m_runner.LocalPlayer),
+                "부분 준비 단계에서는 ActivePlayer의 PlayerObject가 아직 등록되지 않아야 합니다.");
+
+            Random.State previousRandomState = Random.state;
+            bool previousUseScenePlayer = DevelopmentBootstrap.UseScenePlayer;
+            Random.InitState(20260719);
+            try
+            {
+                UnityEngine.Events.UnityAction<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
+                {
+                    if (loadedScene.buildIndex != m_networkManager.GameSceneIndex)
+                    {
+                        return;
+                    }
+
+                    PlayerSpawner playerSpawner = Object.FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
+                    Assert.IsNotNull(playerSpawner, "GameScene의 baked PlayerSpawner가 필요합니다.");
+                    SetPrivateField(playerSpawner, "m_playerPrefab", default(NetworkPrefabRef));
+                    SetStaticPrivateField(
+                        typeof(DevelopmentBootstrap),
+                        "<UseScenePlayer>k__BackingField",
+                        false);
+                };
+                SceneManager.sceneLoaded += suppressAutomaticPlayerSpawn;
+                try
+                {
+                    NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                        SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                        LoadSceneMode.Additive,
+                        LocalPhysicsMode.None,
+                        true);
+                    await gameSceneLoad;
+                }
+                finally
+                {
+                    SceneManager.sceneLoaded -= suppressAutomaticPlayerSpawn;
+                }
+
+                GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+                MissionManager missionManager = Object.FindFirstObjectByType<MissionManager>(FindObjectsInactive.Include);
+                Assert.IsNotNull(gameManager, "GameScene의 baked GameManager가 필요합니다.");
+                Assert.IsNotNull(missionManager, "GameScene의 baked MissionManager가 필요합니다.");
+                Assert.IsTrue(missionManager.Object != null && missionManager.Object.IsValid);
+                missionManager.GameManagerInjected = gameManager;
+                SetPrivateField(gameManager, "m_roundTime", 30.0f);
+                gameManager.StartGame();
+
+                await WaitForFixedFramesAsync(3);
+
+                Assert.IsFalse(GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission"));
+                Assert.AreEqual(
+                    MissionDistributionReadinessFailure.PlayerObjectNotReady,
+                    GetPrivateField<MissionDistributionReadinessFailure>(missionManager, "m_lastReadinessFailure"));
+
+                NetworkObject readyPlayerObject = m_runner.Spawn(
+                    playerPrefab,
+                    Vector3.zero,
+                    Quaternion.identity,
+                    m_runner.LocalPlayer);
+                PlayerMissionHandler missionHandler = readyPlayerObject.GetComponentInChildren<PlayerMissionHandler>();
+                Assert.IsNotNull(missionHandler);
+                Assert.AreEqual(m_runner.LocalPlayer, readyPlayerObject.InputAuthority);
+                NetworkObject registeredPlayerObject = m_runner.GetPlayerObject(m_runner.LocalPlayer);
+                Assert.IsTrue(
+                    registeredPlayerObject == null || registeredPlayerObject == readyPlayerObject,
+                    "PlayerSpawner가 테스트에서 준비한 객체와 다른 PlayerObject를 등록하면 안 됩니다.");
+                Assert.AreEqual(0, missionHandler.RevealedConditions.Count);
+
+                int clearEventCount = 0;
+                int revealedEventCount = 0;
+                System.Action captureClear = () => clearEventCount++;
+                System.Action<GW_Devpirot.Data.MissionComponentDTO> captureReveal = _ => revealedEventCount++;
+                missionHandler.OnConditionsCleared += captureClear;
+                missionHandler.OnConditionRevealed += captureReveal;
+                try
+                {
+                    m_runner.SetPlayerObject(m_runner.LocalPlayer, readyPlayerObject);
+                    await WaitForMissionGeneratedAsync(missionManager, missionHandler);
+
+                    int revealedConditionCount = missionHandler.RevealedConditions.Count;
+                    int clearCountAfterGeneration = clearEventCount;
+                    int revealCountAfterGeneration = revealedEventCount;
+                    Assert.Greater(revealedConditionCount, 0, "준비 완료 플레이어가 미션 RPC를 수신해야 합니다.");
+                    Assert.Greater(clearCountAfterGeneration, 0, "새 미션 분배 전에 실제 handler clear 경로가 호출되어야 합니다.");
+                    Assert.AreEqual(revealedConditionCount, revealCountAfterGeneration);
+
+                    await WaitForFixedFramesAsync(5);
+
+                    Assert.IsTrue(GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission"));
+                    Assert.AreEqual(revealedConditionCount, missionHandler.RevealedConditions.Count);
+                    Assert.AreEqual(clearCountAfterGeneration, clearEventCount, "후속 틱이 미션을 다시 초기화하면 안 됩니다.");
+                    Assert.AreEqual(revealCountAfterGeneration, revealedEventCount, "후속 틱이 미션 RPC를 다시 보내면 안 됩니다.");
+                }
+                finally
+                {
+                    if (missionHandler != null)
+                    {
+                        missionHandler.OnConditionsCleared -= captureClear;
+                        missionHandler.OnConditionRevealed -= captureReveal;
+                    }
+                }
+            }
+            finally
+            {
+                Random.state = previousRandomState;
+                SetStaticPrivateField(
+                    typeof(DevelopmentBootstrap),
+                    "<UseScenePlayer>k__BackingField",
+                    previousUseScenePlayer);
+            }
+        });
+
         [UnityTest]
         public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
         {
@@ -753,6 +1071,38 @@ namespace GW_Devpirot.Tests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
             field.SetValue(target, value);
+        }
+
+        /// <summary>
+        /// [기능]: 테스트 대상의 지정한 private 필드 값을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GameManager의 실제 로비 복귀 상태를 제품 API 추가 없이 관찰합니다.
+        /// </summary>
+        private static T GetPrivateField<T>(object target, string fieldName)
+        {
+            System.Reflection.FieldInfo field = target.GetType().GetField(
+                fieldName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
+            return (T)field.GetValue(target);
+        }
+
+        /// <summary>
+        /// [기능]: 테스트 fixture 구성을 위해 지정한 타입의 private static 필드를 설정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GameScene 자동 플레이어 연결을 끄고 부분 준비 상태를 실제 Runner에서 재현합니다.
+        /// </summary>
+        private static void SetStaticPrivateField(System.Type targetType, string fieldName, object value)
+        {
+            System.Reflection.FieldInfo field = targetType.GetField(
+                fieldName,
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Expected private static field {fieldName} on {targetType.Name}.");
+            field.SetValue(null, value);
         }
 
         private InventoryItem[] CaptureBagItems()
@@ -1576,6 +1926,140 @@ namespace GW_Devpirot.Tests
                 + $"ActualCapacity={(inventory != null ? inventory.UsedBagCapacity : -1)}, "
                 + $"Wallet={(inventory != null ? inventory.Wallet : -1)}, "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 실제 Runner가 GameManager의 기대 상태를 복제할 때까지 제한된 시간 동안 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 FixedUpdateNetwork 전이 실패 시 무기한 대기하지 않도록 진단 가능한 제한을 추가했습니다.
+        /// </summary>
+        private static async UniTask WaitForGameStateAsync(
+            GameManager gameManager,
+            GameState expectedState,
+            string timeoutMessage)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (gameManager != null && gameManager.CurrentState == expectedState)
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                $"{timeoutMessage} GameManagerPresent={gameManager != null}, "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: GameManager의 실제 로비 복귀 요청 상태가 지정한 시도 및 수락 상태가 될 때까지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 FixedUpdateNetwork 재시도와 cooldown 결과를 private 상태에서 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForLobbyReturnAttemptAsync(
+            GameManager gameManager,
+            int expectedAttemptCount,
+            bool expectedAccepted)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (gameManager != null)
+                {
+                    LobbyReturnRequestState state = GetPrivateField<LobbyReturnRequestState>(
+                        gameManager,
+                        "m_lobbyReturnRequestState");
+                    if (state.AttemptCount == expectedAttemptCount
+                        && state.HasAcceptedRequest == expectedAccepted)
+                    {
+                        return;
+                    }
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                $"로비 복귀 요청 상태가 기대값에 도달하지 않았습니다. "
+                + $"ExpectedAttempts={expectedAttemptCount}, ExpectedAccepted={expectedAccepted}, "
+                + $"GameManagerPresent={gameManager != null}, TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 로비 재시도의 LoadingGame 전이와 후속 씬 완료 이벤트가 영속 캡처될 때까지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 동기 요청 상태와 비동기 씬 완료를 기존 제품 이벤트에서 저장한 뒤 함께 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForAcceptedLobbyTransitionAsync(System.Func<bool> wasCaptured)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (wasCaptured())
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                "로비 복귀 재시도의 LoadingGame 전이 또는 후속 씬 완료 이벤트가 관찰되지 않았습니다. "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 실제 MissionManager가 준비 장벽을 통과해 현재 미션을 생성할 때까지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 네트워크 틱 분배 실패 시 무기한 대기하지 않도록 제한과 진단을 제공합니다.
+        /// </summary>
+        private static async UniTask WaitForMissionGeneratedAsync(
+            MissionManager missionManager,
+            PlayerMissionHandler missionHandler)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (missionManager != null
+                    && GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission")
+                    && missionHandler != null
+                    && missionHandler.RevealedConditions.Count > 0)
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                "MissionManager가 전원 준비 후 미션을 생성하지 않았습니다. "
+                + $"MissionManagerPresent={missionManager != null}, TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 횟수의 실제 Fusion FixedUpdate 이후까지 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 준비 실패 및 생성 완료 후속 틱의 멱등성을 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForFixedFramesAsync(int frameCount)
+        {
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
         }
 
         private static async UniTask WaitForThrownPhysicsAsync(Rigidbody body)
