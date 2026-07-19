@@ -363,7 +363,6 @@ namespace GW_Devpirot.Editor
             int bakeLayer)
         {
             RenderTexture previousActive = RenderTexture.active;
-            Scene previousActiveScene = SceneManager.GetActiveScene();
             Scene temporaryScene = default;
             RenderTexture renderTexture = null;
             Texture2D texture = null;
@@ -373,10 +372,6 @@ namespace GW_Devpirot.Editor
             try
             {
                 temporaryScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-                if (!SceneManager.SetActiveScene(temporaryScene))
-                {
-                    throw new InvalidOperationException("미니맵 임시 Additive scene을 active scene으로 설정할 수 없습니다.");
-                }
                 mapClone = Object.Instantiate(mapRoot);
                 mapClone.name = $"{mapRoot.name} (Minimap Bake Clone)";
                 mapClone.hideFlags = HideFlags.DontSave;
@@ -435,11 +430,6 @@ namespace GW_Devpirot.Editor
             finally
             {
                 RenderTexture.active = previousActive;
-                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
-                {
-                    SceneManager.SetActiveScene(previousActiveScene);
-                }
-
                 if (renderTexture != null)
                 {
                     renderTexture.Release();
