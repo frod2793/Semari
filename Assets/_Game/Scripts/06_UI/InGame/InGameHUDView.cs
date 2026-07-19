@@ -36,6 +36,7 @@ namespace GW_Devpirot.UI
         [SerializeField] private RectTransform[] m_playerMarkers;
         [SerializeField] private RectTransform m_emojiMapMarker;
         [SerializeField] private TMP_Text m_emojiMapMarkerText;
+        [SerializeField] private GameObject m_exitMarker;
         [FormerlySerializedAs("m_bagWeightText")]
         [SerializeField] private TMP_Text m_legacyBagWeightText;
         [SerializeField] private BagCapacityIndicatorView m_bagCapacityIndicator;
@@ -142,6 +143,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged += HandleWalletChanged;
             m_viewModel.OnBagChanged += HandleBagChanged;
             m_viewModel.OnClockChanged += HandleClockChanged;
+            m_viewModel.OnExitMarkerVisibilityChanged += HandleExitMarkerVisibilityChanged;
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
@@ -166,6 +168,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged -= HandleWalletChanged;
             m_viewModel.OnBagChanged -= HandleBagChanged;
             m_viewModel.OnClockChanged -= HandleClockChanged;
+            m_viewModel.OnExitMarkerVisibilityChanged -= HandleExitMarkerVisibilityChanged;
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged -= HandleMinimapFrameChanged;
@@ -267,6 +270,21 @@ namespace GW_Devpirot.UI
             else
             {
                 StopClockWarning();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 라운드 목표 단계에 따라 미니맵 탈출 마커를 표시하거나 숨깁니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 금고 개방 전 탈출 위치를 노출하지 않도록 단계 바인딩을 추가했습니다.
+        /// </summary>
+        private void HandleExitMarkerVisibilityChanged(bool isVisible)
+        {
+            if (m_exitMarker != null)
+            {
+                m_exitMarker.SetActive(isVisible);
             }
         }
 

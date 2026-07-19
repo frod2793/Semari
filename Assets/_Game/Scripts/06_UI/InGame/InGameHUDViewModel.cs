@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
@@ -44,6 +45,7 @@ namespace GW_Devpirot.UI
         public event Action<string> OnWalletChanged;
         public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
+        public event Action<bool> OnExitMarkerVisibilityChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapWorldChanged;
         public event Action<MinimapMarkerDTO[], int, MinimapFrameDTO> OnMinimapFrameChanged;
@@ -59,6 +61,8 @@ namespace GW_Devpirot.UI
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
         private PlayerInventory m_inventory;
+        private PlayerRoundClueHandler m_roundClueHandler;
+        private IReadOnlyList<RoundClueDTO> m_roundClues;
         private float m_nextUpdateTime;
         private int m_lastWallet = int.MinValue;
         private int m_lastUsedBagCapacity = -1;
@@ -67,6 +71,9 @@ namespace GW_Devpirot.UI
         private string m_lastClue = string.Empty;
         private float m_nextEmojiAggregationTime;
         private bool m_isEmojiFeedDirty;
+        private bool m_hasObservedTrapPenalty;
+        private int m_lastArrestDeadline = -1;
+        private RoundObjectivePhase? m_lastObjectivePhase;
         #endregion
 
         #region 초기화
@@ -90,6 +97,11 @@ namespace GW_Devpirot.UI
             m_clockLogic = clockLogic;
             m_bagCapacityPolicy = bagCapacityPolicy;
             EmojiProjectile.OnEmojiUsed += HandleEmojiUsed;
+            if (m_gameManager != null)
+            {
+                m_gameManager.OnObjectivePhaseChanged += HandleObjectivePhaseChanged;
+                m_gameManager.OnArrestDeadlineChanged += HandleArrestDeadlineChanged;
+            }
         }
 
         /// <summary>
@@ -102,6 +114,16 @@ namespace GW_Devpirot.UI
         public void Dispose()
         {
             EmojiProjectile.OnEmojiUsed -= HandleEmojiUsed;
+            if (m_gameManager != null)
+            {
+                m_gameManager.OnObjectivePhaseChanged -= HandleObjectivePhaseChanged;
+                m_gameManager.OnArrestDeadlineChanged -= HandleArrestDeadlineChanged;
+            }
+
+            if (m_roundClueHandler != null)
+            {
+                m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
+            }
         }
         #endregion
 
@@ -122,6 +144,7 @@ namespace GW_Devpirot.UI
 
             m_nextUpdateTime = Time.unscaledTime + k_UpdateInterval;
             BindLocalInventory();
+            UpdateObjectivePhase();
             UpdateClue();
             UpdateClock();
             UpdateInventoryState();
@@ -149,6 +172,18 @@ namespace GW_Devpirot.UI
             if (playerObject != null)
             {
                 m_inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
+                if (handler != null && handler != m_roundClueHandler)
+                {
+                    if (m_roundClueHandler != null)
+                    {
+                        m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
+                    }
+
+                    m_roundClueHandler = handler;
+                    m_roundClueHandler.CluesChanged += HandleRoundCluesChanged;
+                    HandleRoundCluesChanged(m_roundClueHandler.Clues);
+                }
             }
         }
 
@@ -161,7 +196,8 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateClue()
         {
-            string clue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
+            string missionClue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
+            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue);
             if (clue == m_lastClue)
             {
                 return;
@@ -192,25 +228,53 @@ namespace GW_Devpirot.UI
             }
 
             m_lastClockMinutes = totalMinutes;
-            bool isWarning = IsTimeClueWarningActive();
+            bool isWarning = RoundClueFormatter.IsClockRiskActive(
+                m_gameManager.ObjectivePhase,
+                m_hasObservedTrapPenalty);
             OnClockChanged?.Invoke($"{m_gameManager.CurrentGameHour:00}:{m_gameManager.CurrentGameMinute:00}", isWarning);
         }
 
-        /// <summary>
-        /// [기능]: 시간 단서 30분 전 경고 구간 여부를 계산합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 순수 시계 정책을 통해 경고 판정을 분리했습니다.
-        /// </summary>
-        private bool IsTimeClueWarningActive()
+        private void UpdateObjectivePhase()
         {
-            if (m_missionViewModel == null || m_missionViewModel.TimeConstraintSeconds < 0)
+            if (m_gameManager == null || m_gameManager.Object == null || !m_gameManager.Object.IsValid)
             {
-                return false;
+                return;
             }
 
-            return m_clockLogic != null && m_clockLogic.IsWarningActive(m_gameManager.ElapsedGameMinutes, m_missionViewModel.TimeConstraintSeconds);
+            RoundObjectivePhase phase = m_gameManager.ObjectivePhase;
+            if (m_lastObjectivePhase == phase)
+            {
+                return;
+            }
+
+            m_lastObjectivePhase = phase;
+            OnExitMarkerVisibilityChanged?.Invoke(RoundClueFormatter.ShouldShowExitMarker(phase));
+            m_lastClockMinutes = -1;
+        }
+
+        private void HandleRoundCluesChanged(IReadOnlyList<RoundClueDTO> clues)
+        {
+            m_roundClues = clues;
+            m_lastClue = string.Empty;
+            UpdateClue();
+        }
+
+        private void HandleObjectivePhaseChanged(RoundObjectivePhase phase)
+        {
+            m_lastObjectivePhase = null;
+            UpdateObjectivePhase();
+        }
+
+        private void HandleArrestDeadlineChanged(int deadline)
+        {
+            if (m_lastArrestDeadline >= 0 && deadline < m_lastArrestDeadline
+                && (m_gameManager == null || m_gameManager.ObjectivePhase == RoundObjectivePhase.Locked))
+            {
+                m_hasObservedTrapPenalty = true;
+            }
+
+            m_lastArrestDeadline = deadline;
+            m_lastClockMinutes = -1;
         }
 
         /// <summary>

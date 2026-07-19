@@ -17,6 +17,9 @@ namespace GW_Devpirot.Items
         [Header("설정 (Settings)")]
         [SerializeField] private int m_maxStack = 99;
 
+        [SerializeField, Tooltip("가방에 영구 저장할 수 있는 아이템인지 여부입니다.")]
+        private bool m_canStoreInBag = true;
+
         [SerializeField, Min(1), Tooltip("한 개를 가방에 보관할 때 사용하는 수용량입니다.")]
         [UnityEngine.Serialization.FormerlySerializedAs("m_carryWeight")]
         private int m_bagCapacityCost = 1;
@@ -33,6 +36,7 @@ namespace GW_Devpirot.Items
         public string ItemName => m_itemName;
         public Sprite Icon => m_icon;
         public int MaxStack => m_maxStack;
+        public bool CanStoreInBag => m_canStoreInBag;
         public int BagCapacityCost => Mathf.Max(1, m_bagCapacityCost);
         public int SellPrice => m_sellPrice;
         public GameObject WorldPrefab => m_worldItemPrefab;
