@@ -1,4 +1,5 @@
 using GW_Devpirot.Network;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 
 namespace GW_Devpirot.Tests
@@ -73,6 +74,126 @@ namespace GW_Devpirot.Tests
             bool resolved = NetworkSceneTransitionPolicy.TryResolveCompletion(1, 1, 1, out _);
 
             Assert.IsFalse(resolved);
+        }
+
+        /// <summary>
+        /// [기능]: 활성 플레이어와 준비 처리자 컬렉션이 모두 없으면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미션 분배 준비 상태의 null 경계값 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_BothCollectionsAreNull_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(null, null);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 활성 플레이어 컬렉션만 없으면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 활성 플레이어 null 경계값 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_ActivePlayersAreNull_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(null, new[] { 1 });
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 준비 처리자 컬렉션만 없으면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 준비 처리자 null 경계값 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_ReadyHandlersAreNull_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1 }, null);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 활성 플레이어와 준비 처리자가 비어 있으면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 빈 컬렉션 경계값 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_EmptyCollections_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new int[0], new int[0]);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 일부 플레이어만 준비되면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 부분 준비 상태 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_PartialReadyHandlers_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1, 2 }, new[] { 1 });
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 모든 플레이어가 순서와 무관하게 정확히 준비되면 준비된 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 순서 무관 전체 준비 상태 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_ExactUnorderedHandlers_ReturnsTrue()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1, 2, 3 }, new[] { 3, 1, 2 });
+
+            Assert.IsTrue(result);
+        }
+
+        /// <summary>
+        /// [기능]: 중복된 활성 플레이어 식별자를 하나로 축약해 준비 상태를 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 활성 플레이어 중복 식별자 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_DuplicateActivePlayerIds_ReturnsTrue()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1, 1, 2 }, new[] { 2, 1 });
+
+            Assert.IsTrue(result);
+        }
+
+        /// <summary>
+        /// [기능]: 활성 플레이어가 아닌 준비 처리자가 포함되면 준비되지 않은 것으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 추가 준비 처리자 식별자 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_ExtraReadyHandler_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1, 2 }, new[] { 1, 2, 3 });
+
+            Assert.IsFalse(result);
         }
     }
 }
