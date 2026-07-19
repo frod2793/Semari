@@ -57,6 +57,49 @@ namespace GW_Devpirot.Managers
     }
 
     /// <summary>
+    /// [기능]: 로비 복귀 씬 전환 요청이 실제로 수락되었는지 기록합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public struct LobbyReturnRequestState
+    {
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 성공 결과로 수락되었는지 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool HasRequested { get; private set; }
+
+        /// <summary>
+        /// [기능]: 성공한 네트워크 작업 결과를 최초 한 번만 로비 복귀 요청으로 수락합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 거절되거나 실패한 요청은 재시도할 수 있도록 완료 상태에 기록하지 않습니다.
+        /// </summary>
+        public bool TryAccept(NetworkOperationResult result)
+        {
+            if (HasRequested || !result.IsSuccess)
+            {
+                return false;
+            }
+
+            HasRequested = true;
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 새 라운드를 시작할 때 로비 복귀 요청 상태를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이전 라운드의 수락 상태를 제거합니다.
+        /// </summary>
+        public void Reset()
+        {
+            HasRequested = false;
+        }
+    }
+
+    /// <summary>
     /// [기능]: 게임의 전반적인 상태(대기, 진행, 종료)와 타이머, 점수 등을 관리하는 핵심 매니저 클래스입니다.
     /// [설명]: 이 클래스는 네트워크 상태를 관리하고 게임 흐름을 제어합니다.
     /// [작성자]: 윤승종
@@ -143,7 +186,7 @@ namespace GW_Devpirot.Managers
         #endregion
 
         #region 내부 필드
-        private bool m_hasRequestedLobbyReturn;
+        private LobbyReturnRequestState m_lobbyReturnRequestState;
         #endregion
 
         #region 이벤트
@@ -215,7 +258,7 @@ namespace GW_Devpirot.Managers
             StateTimer = TickTimer.CreateFromSeconds(Runner, m_roundTime);
             ElapsedGameMinutes = 0;
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
-            m_hasRequestedLobbyReturn = false;
+            m_lobbyReturnRequestState.Reset();
             Debug.Log("[GameManager] 게임 시작!");
         }
 
@@ -288,7 +331,7 @@ namespace GW_Devpirot.Managers
                     }
                     break;
                 case GameState.Ending:
-                    if (!m_hasRequestedLobbyReturn && StateTimer.Expired(Runner))
+                    if (!m_lobbyReturnRequestState.HasRequested && StateTimer.Expired(Runner))
                     {
                         ReturnToLobby();
                     }
@@ -328,14 +371,16 @@ namespace GW_Devpirot.Managers
         /// </summary>
         private void ReturnToLobby()
         {
-            if (!Runner.IsServer || NetworkManagerInjected == null)
+            if (Runner == null || !Runner.IsServer || NetworkManagerInjected == null || m_lobbyReturnRequestState.HasRequested)
             {
                 return;
             }
 
-            m_hasRequestedLobbyReturn = true;
-            StateTimer = TickTimer.None;
-            NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
+            NetworkOperationResult result = NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
+            if (m_lobbyReturnRequestState.TryAccept(result))
+            {
+                StateTimer = TickTimer.None;
+            }
         }
 
         /// <summary>

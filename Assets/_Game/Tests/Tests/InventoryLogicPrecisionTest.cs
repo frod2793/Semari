@@ -412,6 +412,45 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(1, clearCount);
         }
 
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 거절된 뒤 다음 시도에서 성공 결과를 수락하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 거절된 씬 전환을 완료로 기록하지 않고 재시도할 수 있는 계약을 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_01_LobbyReturnRequestState_RetriesAfterRejectedResult()
+        {
+            var state = new LobbyReturnRequestState();
+
+            Assert.IsFalse(state.TryAccept(NetworkOperationResult.Rejected("씬 전환 진행 중")));
+            Assert.IsFalse(state.HasRequested);
+            Assert.IsTrue(state.TryAccept(NetworkOperationResult.Success("로비 복귀 시작")));
+            Assert.IsTrue(state.HasRequested);
+        }
+
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 한 번 수락되면 후속 요청을 중복 수락하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 성공 요청의 멱등성과 라운드 시작 초기화 계약을 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_02_LobbyReturnRequestState_AcceptsOnlyOnceAndResets()
+        {
+            var state = new LobbyReturnRequestState();
+
+            Assert.IsTrue(state.TryAccept(NetworkOperationResult.Success("첫 요청")));
+            Assert.IsFalse(state.TryAccept(NetworkOperationResult.Success("중복 요청")));
+            Assert.IsTrue(state.HasRequested);
+
+            state.Reset();
+
+            Assert.IsFalse(state.HasRequested);
+        }
+
         [UnityTest]
         public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
         {
