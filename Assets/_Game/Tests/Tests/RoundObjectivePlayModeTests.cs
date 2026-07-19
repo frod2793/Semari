@@ -1,0 +1,227 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Cysharp.Threading.Tasks;
+using Fusion;
+using GW_Devpirot.Data;
+using GW_Devpirot.Items;
+using GW_Devpirot.Managers;
+using GW_Devpirot.Props;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Assert = NUnit.Framework.Assert;
+
+namespace GW_Devpirot.Tests
+{
+    public sealed class RoundObjectivePlayModeTests
+    {
+        private NetworkRunner m_runner;
+        private readonly List<ScriptableObject> m_runtimeAssets = new List<ScriptableObject>();
+
+        [UnityTearDown]
+        public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
+        {
+            if (m_runner != null && m_runner.IsRunning)
+            {
+                await m_runner.Shutdown();
+            }
+
+            if (m_runner != null)
+            {
+                Object.DestroyImmediate(m_runner.gameObject);
+                m_runner = null;
+            }
+
+            for (int index = 0; index < m_runtimeAssets.Count; index++)
+            {
+                Object.DestroyImmediate(m_runtimeAssets[index]);
+            }
+
+            m_runtimeAssets.Clear();
+            Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+            if (!titleScene.isLoaded)
+            {
+                await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                titleScene = SceneManager.GetSceneByBuildIndex(0);
+            }
+
+            SceneManager.SetActiveScene(titleScene);
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
+            if (gameScene.isLoaded)
+            {
+                await SceneManager.UnloadSceneAsync(gameScene);
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator CorrectKey_OpensVaultDisablesDoorAndDespawnsKeyOnce() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            VaultController vault = CreateVault(gameManager, true);
+            int originalDeadline = gameManager.ArrestDeadlineElapsedMinutes;
+            NetworkObject keyObject = SpawnKey(gameManager.CorrectKeyColor);
+
+            InvokeTrigger(vault, keyObject.GetComponent<Collider>());
+            InvokeTrigger(vault, keyObject.GetComponent<Collider>());
+            await UniTask.DelayFrame(3);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+            Assert.That(gameManager.ArrestDeadlineElapsedMinutes,
+                Is.EqualTo(System.Math.Min(originalDeadline, gameManager.ElapsedGameMinutes + 30)));
+            Assert.That(vault.IsOpen, Is.True);
+            Assert.That(vault.GetComponent<Collider>().enabled, Is.False);
+            Assert.That(keyObject == null || !keyObject.IsValid, Is.True, "처리된 열쇠는 한 번만 despawn돼야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator TrapKey_AppliesSinglePenaltyKeepsDoorAndDespawnsKey() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            VaultController vault = CreateVault(gameManager, true);
+            int originalDeadline = gameManager.ArrestDeadlineElapsedMinutes;
+            NetworkObject keyObject = SpawnKey(gameManager.TrapKeyColor);
+            Collider keyCollider = keyObject.GetComponent<Collider>();
+
+            InvokeTrigger(vault, keyCollider);
+            InvokeTrigger(vault, keyCollider);
+            await UniTask.DelayFrame(3);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
+            Assert.That(gameManager.ArrestDeadlineElapsedMinutes, Is.EqualTo(originalDeadline - 30));
+            Assert.That(vault.GetComponent<Collider>().enabled, Is.True);
+            Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator UnrelatedKeyAndAlreadyOpenVault_IgnoreContactAndKeepKeys() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            VaultController vault = CreateVault(gameManager, true);
+            VaultKeyColor unrelatedColor = FindUnrelatedColor(gameManager);
+            NetworkObject unrelatedKey = SpawnKey(unrelatedColor);
+            int deadline = gameManager.ArrestDeadlineElapsedMinutes;
+
+            InvokeTrigger(vault, unrelatedKey.GetComponent<Collider>());
+            await UniTask.DelayFrame(1);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
+            Assert.That(gameManager.ArrestDeadlineElapsedMinutes, Is.EqualTo(deadline));
+            Assert.That(unrelatedKey.IsValid, Is.True);
+
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            NetworkObject lateKey = SpawnKey(gameManager.TrapKeyColor);
+            InvokeTrigger(vault, lateKey.GetComponent<Collider>());
+            await UniTask.DelayFrame(1);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+            Assert.That(lateKey.IsValid, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator SpawnedAndChangedVisuals_OpenWithoutAnimatorAndPreserveChildLootIds() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            VaultController vault = CreateVault(gameManager, false);
+            NetworkObject loot = SpawnKey(FindUnrelatedColor(gameManager));
+            loot.transform.SetParent(vault.transform, true);
+            NetworkId[] before = { loot.Id };
+
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            vault.Spawned();
+            vault.OpenVisuals();
+            NetworkId[] after = { loot.Id };
+
+            Assert.That(vault.IsOpen, Is.True);
+            Assert.That(vault.GetComponent<Collider>().enabled, Is.False, "Animator가 없어도 문 collider는 열려야 합니다.");
+            CollectionAssert.AreEqual(before, after, "개방은 기존 자식 전리품을 재생성하면 안 됩니다.");
+            Assert.That(loot.IsValid, Is.True);
+        });
+
+        private async UniTask<GameManager> StartGameSceneAsync()
+        {
+            if (SceneManager.GetActiveScene().buildIndex == 1)
+            {
+                await SceneManager.LoadSceneAsync(0);
+            }
+
+            GameObject runnerObject = new GameObject("RoundObjectiveRunner");
+            m_runner = runnerObject.AddComponent<NetworkRunner>();
+            StartGameResult result = await m_runner.StartGame(new StartGameArgs
+            {
+                GameMode = GameMode.Single,
+                Scene = SceneRef.FromIndex(1),
+                SceneManager = runnerObject.AddComponent<NetworkSceneManagerDefault>(),
+                SessionProperties = new Dictionary<string, SessionProperty> { { "TestMode", (SessionProperty)0 } }
+            });
+            Assert.That(result.Ok, Is.True, result.ShutdownReason.ToString());
+            await UniTask.WaitUntil(() => SceneManager.GetActiveScene().buildIndex == 1).Timeout(System.TimeSpan.FromSeconds(10));
+            GameManager gameManager = Object.FindFirstObjectByType<GameManager>();
+            await UniTask.WaitUntil(() => gameManager != null && gameManager.Object != null && gameManager.CurrentState == GameState.Playing)
+                .Timeout(System.TimeSpan.FromSeconds(10));
+            return gameManager;
+        }
+
+        private VaultController CreateVault(GameManager gameManager, bool withAnimator)
+        {
+            GameObject vaultObject = new GameObject("Vault", typeof(BoxCollider));
+            vaultObject.transform.SetParent(gameManager.transform, false);
+            if (withAnimator)
+            {
+                vaultObject.AddComponent<Animator>();
+            }
+
+            VaultController vault = vaultObject.AddComponent<VaultController>();
+            vault.Spawned();
+            return vault;
+        }
+
+        private NetworkObject SpawnKey(VaultKeyColor color)
+        {
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            NetworkObject keyObject = m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
+            ItemPickup pickup = keyObject.gameObject.AddComponent<ItemPickup>();
+            VaultKeyData keyData = ScriptableObject.CreateInstance<VaultKeyData>();
+            m_runtimeAssets.Add(keyData);
+            SetPrivateField(keyData, "m_color", color);
+            SetPrivateField(pickup, "m_itemData", keyData);
+            Collider collider = keyObject.GetComponent<Collider>();
+            if (collider == null)
+            {
+                collider = keyObject.gameObject.AddComponent<BoxCollider>();
+            }
+
+            return keyObject;
+        }
+
+        private static void InvokeTrigger(VaultController vault, Collider other)
+        {
+            MethodInfo trigger = typeof(VaultController).GetMethod("OnTriggerEnter", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(trigger, Is.Not.Null);
+            trigger.Invoke(vault, new object[] { other });
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            field.SetValue(target, value);
+        }
+
+        private static VaultKeyColor FindUnrelatedColor(GameManager gameManager)
+        {
+            foreach (VaultKeyColor color in System.Enum.GetValues(typeof(VaultKeyColor)))
+            {
+                if (color != gameManager.CorrectKeyColor && color != gameManager.TrapKeyColor)
+                {
+                    return color;
+                }
+            }
+
+            Assert.Fail("정답과 함정이 아닌 열쇠 색상이 필요합니다.");
+            return default;
+        }
+    }
+}
