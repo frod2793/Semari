@@ -169,6 +169,141 @@ namespace GW_Devpirot.Tests
             }
         }
 
+        [Test]
+        public void EscapeZone_RequiresTriggerColliderAndStartsInactive()
+        {
+            RequireComponent attribute = typeof(EscapeZone).GetCustomAttribute<RequireComponent>();
+            Assert.That(attribute, Is.Not.Null);
+            Assert.That(attribute.m_Type0, Is.EqualTo(typeof(Collider)));
+
+            GameObject zoneObject = new GameObject("EscapeZoneContract", typeof(BoxCollider));
+            GameObject marker = new GameObject("EscapeMarker");
+            try
+            {
+                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
+                SetPrivateField(zone, "m_marker", marker);
+                InvokePrivate(zone, "Awake");
+
+                Assert.That(zone.IsActive, Is.False);
+                Assert.That(zoneObject.GetComponent<Collider>().isTrigger, Is.True);
+                Assert.That(zoneObject.GetComponent<Collider>().enabled, Is.False);
+                Assert.That(marker.activeSelf, Is.False);
+                Assert.That(zone.PlayersInside, Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(zoneObject);
+                Object.DestroyImmediate(marker);
+            }
+        }
+
+        [Test]
+        public void EscapeZone_ReconcileActivePlayers_RemovesDisconnectedAndRejectsZeroActivePlayers()
+        {
+            GameObject zoneObject = new GameObject("EscapeZoneReconciliation", typeof(BoxCollider));
+            try
+            {
+                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
+                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
+                inside.Add(1);
+                inside.Add(2);
+
+                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int> { 2 });
+                CollectionAssert.AreEquivalent(new[] { 2 }, zone.PlayersInside);
+                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.True);
+
+                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int>());
+                Assert.That(zone.PlayersInside, Is.Empty);
+                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(zoneObject);
+            }
+        }
+
+        [Test]
+        public void EscapeZone_TwoActivePlayers_RequiresAllAndCancelsAfterExit()
+        {
+            GameObject zoneObject = new GameObject("EscapeZoneAllPlayers", typeof(BoxCollider));
+            try
+            {
+                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
+                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
+                InvokePrivate(zone, "ReconcileActivePlayers", new HashSet<int> { 1, 2 });
+
+                inside.Add(1);
+                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False, "한 명만 진입하면 완료되면 안 됩니다.");
+
+                inside.Add(2);
+                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.True, "활성 플레이어 전원이 진입해야 합니다.");
+
+                inside.Remove(1);
+                Assert.That((bool)InvokePrivate(zone, "AreAllActivePlayersInside"), Is.False, "한 명이 이탈하면 완료 조건이 해제돼야 합니다.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(zoneObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EscapeZone_VaultOpenedLateState_ActivatesColliderAndMarker() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            GameObject zoneObject = new GameObject("EscapeZoneLateState", typeof(BoxCollider));
+            GameObject marker = new GameObject("EscapeMarker");
+            zoneObject.transform.SetParent(gameManager.transform, false);
+            EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
+            SetPrivateField(zone, "m_marker", marker);
+
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            zone.Spawned();
+
+            Assert.That(zone.IsActive, Is.True);
+            Assert.That(zoneObject.GetComponent<Collider>().enabled, Is.True);
+            Assert.That(marker.activeSelf, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator EscapeCompletion_OnArrestDeadlineTick_EndsArrested() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync();
+            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
+            gameManager.ElapsedGameMinutes = gameManager.ArrestDeadlineElapsedMinutes;
+            var activePlayerIds = new HashSet<int>();
+            foreach (PlayerRef player in m_runner.ActivePlayers)
+            {
+                activePlayerIds.Add(player.RawEncoded);
+            }
+
+            Assert.That(gameManager.TryCompleteEscape(activePlayerIds), Is.False);
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Arrested));
+        });
+
+        [Test]
+        public void EscapeZone_DuplicateEnterAndExit_PreservesSetConsistency()
+        {
+            GameObject zoneObject = new GameObject("EscapeZoneDuplicates", typeof(BoxCollider));
+            try
+            {
+                EscapeZone zone = zoneObject.AddComponent<EscapeZone>();
+                HashSet<int> inside = GetPrivateField<HashSet<int>>(zone, "m_playersInside");
+
+                inside.Add(7);
+                inside.Add(7);
+                Assert.That(zone.PlayersInside.Count, Is.EqualTo(1));
+
+                inside.Remove(7);
+                inside.Remove(7);
+                Assert.That(zone.PlayersInside, Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(zoneObject);
+            }
+        }
+
         private async UniTask<GameManager> StartGameSceneAsync()
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
@@ -244,6 +379,13 @@ namespace GW_Devpirot.Tests
             FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null);
             return (T)field.GetValue(target);
+        }
+
+        private static object InvokePrivate(object target, string methodName, params object[] arguments)
+        {
+            MethodInfo method = target.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            return method.Invoke(target, arguments);
         }
 
         private static HashSet<NetworkId> CaptureChildLootIds(VaultController vault)
