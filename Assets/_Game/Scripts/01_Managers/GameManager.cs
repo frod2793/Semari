@@ -241,6 +241,7 @@ namespace GW_Devpirot.Managers
             {
                 // [설명]: 세션 속성에서 테스트 모드 설정을 가져와 동기화합니다.
                 if (Runner.SessionInfo != null
+                    && Runner.SessionInfo.Properties != null
                     && Runner.SessionInfo.Properties.TryGetValue("TestMode", out var testModeProp))
                 {
                     m_isTestMode = (int)testModeProp == 1;
