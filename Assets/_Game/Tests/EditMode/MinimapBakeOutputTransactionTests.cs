@@ -111,6 +111,48 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 이미지 복원이 실패해도 신규 Definition 자산과 meta를 정리하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이미지와 Definition 롤백 단계의 독립성 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void Restore_WhenImageRestoreFails_StillDeletesNewDefinition()
+        {
+            string folderPath = CreateTemporaryFolder();
+            string definitionPath = $"{folderPath}/Definition.asset";
+            string imagePath = Path.Combine(Path.GetTempPath(), $"MinimapRollback_{Guid.NewGuid():N}.png");
+
+            try
+            {
+                File.WriteAllBytes(imagePath, new byte[] { 1, 2, 3 });
+                MinimapMapBaker.OutputTransaction transaction = new MinimapMapBaker.OutputTransaction(imagePath, definitionPath);
+                MinimapMapBaker.OutputTransaction.Snapshot snapshot = transaction.Capture();
+
+                File.Delete(imagePath);
+                Directory.CreateDirectory(imagePath);
+                AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<MinimapMapDefinition>(), definitionPath);
+
+                Assert.Throws<AggregateException>(() => transaction.Restore(snapshot));
+                Assert.IsFalse(File.Exists(definitionPath));
+                Assert.IsFalse(File.Exists($"{definitionPath}.meta"));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folderPath);
+                if (Directory.Exists(imagePath))
+                {
+                    Directory.Delete(imagePath);
+                }
+                else if (File.Exists(imagePath))
+                {
+                    File.Delete(imagePath);
+                }
+            }
+        }
+
+        /// <summary>
         /// [기능]: AssetDatabase 아래에 테스트 전용 폴더를 생성합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19

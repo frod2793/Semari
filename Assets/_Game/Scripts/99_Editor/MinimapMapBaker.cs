@@ -569,7 +569,40 @@ namespace GW_Devpirot.Editor
             /// </summary>
             internal void Restore(Snapshot snapshot)
             {
-                RestoreImage(snapshot);
+                List<Exception> exceptions = new List<Exception>();
+                try
+                {
+                    RestoreImage(snapshot);
+                }
+                catch (Exception exception)
+                {
+                    exceptions.Add(exception);
+                }
+
+                try
+                {
+                    RestoreDefinition(snapshot);
+                }
+                catch (Exception exception)
+                {
+                    exceptions.Add(exception);
+                }
+
+                if (exceptions.Count > 0)
+                {
+                    throw new AggregateException("미니맵 출력 롤백 일부가 실패했습니다.", exceptions);
+                }
+            }
+
+            /// <summary>
+            /// [기능]: Definition의 스칼라 필드와 Sprite 참조를 이전 상태로 복원합니다.
+            /// [작성자]: 윤승종
+            /// [수정 날짜]: 2026-07-19
+            /// [마지막 수정 작성자]: 윤승종
+            /// [수정 내용]: 이미지 롤백 실패와 독립적으로 Definition 롤백을 시도합니다.
+            /// </summary>
+            private void RestoreDefinition(Snapshot snapshot)
+            {
                 if (!snapshot.DefinitionExisted)
                 {
                     DeleteAssetAndFiles(m_definitionPath);
@@ -582,13 +615,18 @@ namespace GW_Devpirot.Editor
                     throw new InvalidOperationException("기존 미니맵 정의 에셋을 복원할 수 없습니다.");
                 }
 
-                Sprite sprite = snapshot.SpriteWasNull ? null : ResolveSprite(snapshot);
                 SerializedObject serializedDefinition = new SerializedObject(definition);
-                serializedDefinition.FindProperty("m_mapSprite").objectReferenceValue = sprite;
                 serializedDefinition.FindProperty("m_worldCenter").vector2Value = snapshot.WorldCenter;
                 serializedDefinition.FindProperty("m_worldSize").vector2Value = snapshot.WorldSize;
                 serializedDefinition.FindProperty("m_northRotation").floatValue = snapshot.NorthRotation;
                 serializedDefinition.FindProperty("m_defaultZoom").floatValue = snapshot.DefaultZoom;
+                serializedDefinition.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(definition);
+                AssetDatabase.SaveAssets();
+
+                Sprite sprite = snapshot.SpriteWasNull ? null : ResolveSprite(snapshot);
+                serializedDefinition.Update();
+                serializedDefinition.FindProperty("m_mapSprite").objectReferenceValue = sprite;
                 serializedDefinition.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(definition);
                 AssetDatabase.SaveAssets();
@@ -626,6 +664,11 @@ namespace GW_Devpirot.Editor
                 {
                     EditorJsonUtility.FromJsonOverwrite(snapshot.ImporterJson, importer);
                     importer.SaveAndReimport();
+                }
+
+                if (!snapshot.ImageMetaExisted)
+                {
+                    DeleteFileIfPresent($"{m_imagePath}.meta");
                 }
             }
 
