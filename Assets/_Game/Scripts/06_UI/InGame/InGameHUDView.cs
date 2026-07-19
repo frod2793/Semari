@@ -449,8 +449,8 @@ namespace GW_Devpirot.UI
             MinimapProjectionResult mapCenter = MinimapProjection.Project(
                 m_minimapDefinition.WorldCenter,
                 new Vector2(frame.LocalWorldX, frame.LocalWorldZ),
-                0.0f,
-                0.0f,
+                frame.LocalHeadingDegrees,
+                m_minimapDefinition.NorthRotation,
                 m_minimapDefinition.WorldBounds,
                 m_minimapDefinition.DefaultZoom,
                 viewportSize);

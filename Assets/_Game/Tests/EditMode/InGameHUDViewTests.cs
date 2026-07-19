@@ -77,6 +77,24 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void MinimapFrame_OffsetLocalYaw90_KeepsMapLocalPointAtViewportCenter()
+        {
+            var frame = new MinimapFrameDTO
+            {
+                LocalWorldX = 10.0f,
+                LocalHeadingDegrees = 90.0f
+            };
+
+            Invoke("HandleMinimapFrameChanged", new MinimapMarkerDTO[0], 0, frame);
+
+            Vector2 localPointInsideMap = new Vector2(20.0f, 0.0f);
+            Vector2 rotatedLocalPoint = Quaternion.Euler(0.0f, 0.0f, m_content.localEulerAngles.z) * localPointInsideMap;
+            Vector2 viewportPosition = m_content.anchoredPosition + rotatedLocalPoint;
+            Assert.That(viewportPosition.x, Is.EqualTo(0.0f).Within(0.01f));
+            Assert.That(viewportPosition.y, Is.EqualTo(0.0f).Within(0.01f));
+        }
+
+        [Test]
         public void EmojiMarker_AfterFiveUnscaledSeconds_IsHidden()
         {
             Invoke("HandleEmojiMapWorldChanged", 3, 10.0f, 0.0f);
