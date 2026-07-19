@@ -22,7 +22,7 @@ namespace GW_Devpirot.Network
         /// [기능]: 씬 전환 완료 후 적용할 네트워크 연결 상태를 반환합니다.
         /// [작성자]: 윤승종
         /// </summary>
-        public NetworkConnectionState NetworkConnectionState { get; }
+        public NetworkConnectionState ConnectionState { get; }
 
         /// <summary>
         /// [기능]: 네트워크 씬 전환 완료 상태를 초기화합니다.
@@ -34,11 +34,11 @@ namespace GW_Devpirot.Network
         public NetworkSceneCompletionState(
             RoomPhase roomPhase,
             PlayerRoomState playerRoomState,
-            NetworkConnectionState networkConnectionState)
+            NetworkConnectionState connectionState)
         {
             RoomPhase = roomPhase;
             PlayerRoomState = playerRoomState;
-            NetworkConnectionState = networkConnectionState;
+            ConnectionState = connectionState;
         }
     }
 

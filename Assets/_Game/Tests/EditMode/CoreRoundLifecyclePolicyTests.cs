@@ -24,7 +24,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(resolved);
             Assert.AreEqual(RoomPhase.InGame, state.RoomPhase);
             Assert.AreEqual(PlayerRoomState.SceneLoaded, state.PlayerRoomState);
-            Assert.AreEqual(NetworkConnectionState.InGame, state.NetworkConnectionState);
+            Assert.AreEqual(NetworkConnectionState.InGame, state.ConnectionState);
         }
 
         /// <summary>
@@ -42,7 +42,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(resolved);
             Assert.AreEqual(RoomPhase.Waiting, state.RoomPhase);
             Assert.AreEqual(PlayerRoomState.ProfileReady, state.PlayerRoomState);
-            Assert.AreEqual(NetworkConnectionState.RoomWaiting, state.NetworkConnectionState);
+            Assert.AreEqual(NetworkConnectionState.RoomWaiting, state.ConnectionState);
         }
 
         /// <summary>
