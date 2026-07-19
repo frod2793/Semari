@@ -550,6 +550,7 @@ namespace GW_Devpirot.Tests
 
             bool didCaptureLoadingGame = false;
             bool wasGateAcquiredAtLoadingGame = false;
+            bool didCaptureLobbyCompletion = false;
             System.Action<NetworkConnectionState, NetworkConnectionState> captureAcceptedTransition = (_, nextState) =>
             {
                 if (nextState == NetworkConnectionState.LoadingGame)
@@ -560,20 +561,42 @@ namespace GW_Devpirot.Tests
                         "m_gameStartOperationState") == 1;
                 }
             };
-            m_networkManager.ConnectionState.OnStateChanged += captureAcceptedTransition;
+            System.Action<NetworkRunner> captureLobbyCompletion = completedRunner =>
+            {
+                if (completedRunner == m_runner && didCaptureLoadingGame)
+                {
+                    didCaptureLobbyCompletion = true;
+                }
+            };
             try
             {
                 m_networkManager.OnSceneLoadDone(m_runner);
-                await WaitForAcceptedLobbyTransitionAsync(() => didCaptureLoadingGame);
+                m_networkManager.ConnectionState.OnStateChanged += captureAcceptedTransition;
+                m_networkManager.OnSceneLoadDoneEvent += captureLobbyCompletion;
+                await WaitForAcceptedLobbyTransitionAsync(
+                    () => didCaptureLoadingGame && didCaptureLobbyCompletion);
                 Assert.IsTrue(
                     wasGateAcquiredAtLoadingGame,
                     "LoadingGame 이벤트 발행 시점에 씬 전환 게이트가 획득되어 있어야 합니다.");
+                Assert.AreEqual(
+                    NetworkConnectionState.RoomWaiting,
+                    m_networkManager.ConnectionState.CurrentState,
+                    "후속 로비 씬 완료 콜백이 RoomWaiting 상태를 적용해야 합니다.");
+                Assert.AreEqual(
+                    0,
+                    GetPrivateField<int>(m_networkManager, "m_gameStartOperationState"),
+                    "후속 로비 씬 완료 콜백이 씬 전환 게이트를 해제해야 합니다.");
             }
             finally
             {
                 if (m_networkManager != null && m_networkManager.ConnectionState != null)
                 {
                     m_networkManager.ConnectionState.OnStateChanged -= captureAcceptedTransition;
+                }
+
+                if (m_networkManager != null)
+                {
+                    m_networkManager.OnSceneLoadDoneEvent -= captureLobbyCompletion;
                 }
             }
         });
@@ -1783,11 +1806,11 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 로비 재시도의 LoadingGame 전이 이벤트가 영속 캡처될 때까지 제한 대기합니다.
+        /// [기능]: 로비 재시도의 LoadingGame 전이와 후속 씬 완료 이벤트가 영속 캡처될 때까지 제한 대기합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 과도 상태 폴링 대신 NetworkConnectionStateModel 이벤트에서 저장한 수락 증거를 관찰합니다.
+        /// [수정 내용]: 동기 요청 상태와 비동기 씬 완료를 기존 제품 이벤트에서 저장한 뒤 함께 관찰합니다.
         /// </summary>
         private static async UniTask WaitForAcceptedLobbyTransitionAsync(System.Func<bool> wasCaptured)
         {
@@ -1803,7 +1826,7 @@ namespace GW_Devpirot.Tests
             }
 
             Assert.Fail(
-                "로비 복귀 재시도의 LoadingGame 전이 이벤트가 관찰되지 않았습니다. "
+                "로비 복귀 재시도의 LoadingGame 전이 또는 후속 씬 완료 이벤트가 관찰되지 않았습니다. "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 
