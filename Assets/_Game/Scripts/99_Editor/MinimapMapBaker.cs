@@ -105,9 +105,28 @@ namespace GW_Devpirot.Editor
                 Vector2 worldSize = new Vector2(squareExtent, squareExtent);
                 int bakeLayer = FindUnusedRendererLayer();
                 byte[] pngBytes = CapturePng(gameScene, renderers, bounds, squareExtent, bakeLayer);
-                WriteImage(pngBytes);
-                Sprite sprite = ImportSprite();
-                WriteDefinition(sprite, worldCenter, worldSize);
+                OutputSnapshot outputSnapshot = CaptureOutputSnapshot();
+                try
+                {
+                    WriteImage(pngBytes);
+                    Sprite sprite = ImportSprite();
+                    WriteDefinition(sprite, worldCenter, worldSize);
+                }
+                catch (Exception)
+                {
+                    try
+                    {
+                        RestoreOutputSnapshot(outputSnapshot);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        Debug.LogError($"[MinimapMapBaker] 출력 롤백에도 실패했습니다: {rollbackException}");
+                    }
+
+                    throw;
+                }
+
+                Debug.Log($"[MinimapMapBaker] 캡처 범위 중심 {worldCenter}, 크기 {worldSize}");
             }
             finally
             {
@@ -222,7 +241,7 @@ namespace GW_Devpirot.Editor
         }
 
         /// <summary>
-        /// [기능]: 로드된 모든 씬의 활성 Renderer가 사용하지 않는 임시 베이크 레이어를 찾습니다.
+        /// [기능]: 로드된 모든 씬의 GameObject와 프로젝트 명명 규칙이 사용하지 않는 임시 베이크 레이어를 찾습니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
@@ -242,27 +261,23 @@ namespace GW_Devpirot.Editor
                 GameObject[] roots = scene.GetRootGameObjects();
                 for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
                 {
-                    Renderer[] renderers = roots[rootIndex].GetComponentsInChildren<Renderer>(false);
-                    for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+                    Transform[] transforms = roots[rootIndex].GetComponentsInChildren<Transform>(true);
+                    for (int transformIndex = 0; transformIndex < transforms.Length; transformIndex++)
                     {
-                        Renderer renderer = renderers[rendererIndex];
-                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
-                        {
-                            usedLayers[renderer.gameObject.layer] = true;
-                        }
+                        usedLayers[transforms[transformIndex].gameObject.layer] = true;
                     }
                 }
             }
 
-            for (int layer = 31; layer >= 0; layer--)
+            for (int layer = 31; layer >= 8; layer--)
             {
-                if (!usedLayers[layer])
+                if (!usedLayers[layer] && string.IsNullOrEmpty(LayerMask.LayerToName(layer)))
                 {
                     return layer;
                 }
             }
 
-            throw new InvalidOperationException("로드된 씬의 모든 레이어가 활성 Renderer에 사용 중이어서 미니맵을 격리할 수 없습니다.");
+            throw new InvalidOperationException("사용되지 않고 프로젝트 이름도 지정되지 않은 사용자 레이어가 없어 미니맵을 격리할 수 없습니다.");
         }
 
         /// <summary>
@@ -376,7 +391,26 @@ namespace GW_Devpirot.Editor
         private static void WriteImage(byte[] pngBytes)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(k_ImagePath));
-            File.WriteAllBytes(k_ImagePath, pngBytes);
+            string temporaryPath = $"{k_ImagePath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllBytes(temporaryPath, pngBytes);
+                if (File.Exists(k_ImagePath))
+                {
+                    File.Replace(temporaryPath, k_ImagePath, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, k_ImagePath);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                {
+                    File.Delete(temporaryPath);
+                }
+            }
         }
 
         /// <summary>
@@ -403,6 +437,9 @@ namespace GW_Devpirot.Editor
             importer.mipmapEnabled = false;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.isReadable = false;
+            TextureImporterPlatformSettings standaloneSettings = importer.GetPlatformTextureSettings("Standalone");
+            standaloneSettings.overridden = false;
+            importer.SetPlatformTextureSettings(standaloneSettings);
             importer.SaveAndReimport();
 
             Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(k_ImagePath);
@@ -440,6 +477,176 @@ namespace GW_Devpirot.Editor
             serializedDefinition.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(definition);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// [기능]: 출력 갱신 실패 시 복원할 PNG, importer 및 정의 에셋 상태를 저장합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 출력 트랜잭션 스냅샷을 추가했습니다.
+        /// </summary>
+        private static OutputSnapshot CaptureOutputSnapshot()
+        {
+            bool imageExisted = File.Exists(k_ImagePath);
+            byte[] imageBytes = imageExisted ? File.ReadAllBytes(k_ImagePath) : null;
+            TextureImporter importer = AssetImporter.GetAtPath(k_ImagePath) as TextureImporter;
+            string importerJson = importer != null ? EditorJsonUtility.ToJson(importer) : null;
+
+            MinimapMapDefinition definition = AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(k_DefinitionPath);
+            if (File.Exists(k_DefinitionPath) && definition == null)
+            {
+                throw new InvalidOperationException("기존 미니맵 정의 파일을 MinimapMapDefinition으로 로드할 수 없습니다.");
+            }
+
+            bool definitionExisted = definition != null;
+            string definitionJson = definitionExisted ? EditorJsonUtility.ToJson(definition) : null;
+            return new OutputSnapshot(imageExisted, imageBytes, importerJson, definitionExisted, definitionJson);
+        }
+
+        /// <summary>
+        /// [기능]: 실패한 베이크가 변경한 출력 자산을 이전 상태로 되돌립니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 기존 자산 복원과 신규 자산 제거를 추가했습니다.
+        /// </summary>
+        private static void RestoreOutputSnapshot(OutputSnapshot snapshot)
+        {
+            List<Exception> rollbackExceptions = new List<Exception>();
+            try
+            {
+                RestoreImageSnapshot(snapshot);
+            }
+            catch (Exception exception)
+            {
+                rollbackExceptions.Add(exception);
+            }
+
+            try
+            {
+                RestoreDefinitionSnapshot(snapshot);
+            }
+            catch (Exception exception)
+            {
+                rollbackExceptions.Add(exception);
+            }
+
+            if (rollbackExceptions.Count > 0)
+            {
+                throw new AggregateException("미니맵 출력 롤백 일부가 실패했습니다.", rollbackExceptions);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: PNG와 TextureImporter를 이전 상태로 복원합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이미지 롤백을 정의 롤백과 독립적으로 수행합니다.
+        /// </summary>
+        private static void RestoreImageSnapshot(OutputSnapshot snapshot)
+        {
+            if (!snapshot.ImageExisted)
+            {
+                AssetDatabase.DeleteAsset(k_ImagePath);
+                DeleteFileIfPresent(k_ImagePath);
+                DeleteFileIfPresent($"{k_ImagePath}.meta");
+            }
+            else
+            {
+                File.WriteAllBytes(k_ImagePath, snapshot.ImageBytes);
+                AssetDatabase.ImportAsset(k_ImagePath, ImportAssetOptions.ForceSynchronousImport);
+                TextureImporter importer = AssetImporter.GetAtPath(k_ImagePath) as TextureImporter;
+                if (importer == null)
+                {
+                    throw new InvalidOperationException("기존 미니맵 PNG importer를 복원할 수 없습니다.");
+                }
+
+                if (!string.IsNullOrEmpty(snapshot.ImporterJson))
+                {
+                    EditorJsonUtility.FromJsonOverwrite(snapshot.ImporterJson, importer);
+                    importer.SaveAndReimport();
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: MinimapMapDefinition을 이전 상태로 복원합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 정의 롤백을 이미지 롤백과 독립적으로 수행합니다.
+        /// </summary>
+        private static void RestoreDefinitionSnapshot(OutputSnapshot snapshot)
+        {
+            if (!snapshot.DefinitionExisted)
+            {
+                AssetDatabase.DeleteAsset(k_DefinitionPath);
+                DeleteFileIfPresent(k_DefinitionPath);
+                DeleteFileIfPresent($"{k_DefinitionPath}.meta");
+            }
+            else
+            {
+                MinimapMapDefinition definition = AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(k_DefinitionPath);
+                if (definition == null)
+                {
+                    throw new InvalidOperationException("기존 미니맵 정의 에셋을 복원할 수 없습니다.");
+                }
+
+                EditorJsonUtility.FromJsonOverwrite(snapshot.DefinitionJson, definition);
+                EditorUtility.SetDirty(definition);
+                AssetDatabase.SaveAssets();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 신규 출력 롤백 후 남을 수 있는 파일을 제거합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: AssetDatabase 미등록 파일까지 신규 출력 롤백 범위에 포함합니다.
+        /// </summary>
+        private static void DeleteFileIfPresent(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 베이크 출력 자산의 롤백 데이터를 보관합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private sealed class OutputSnapshot
+        {
+            public readonly bool ImageExisted;
+            public readonly byte[] ImageBytes;
+            public readonly string ImporterJson;
+            public readonly bool DefinitionExisted;
+            public readonly string DefinitionJson;
+
+            /// <summary>
+            /// [기능]: 출력 자산 롤백 데이터를 초기화합니다.
+            /// [작성자]: 윤승종
+            /// [수정 날짜]: 2026-07-19
+            /// [마지막 수정 작성자]: 윤승종
+            /// [수정 내용]: PNG/importer/definition 이전 상태를 저장합니다.
+            /// </summary>
+            public OutputSnapshot(
+                bool imageExisted,
+                byte[] imageBytes,
+                string importerJson,
+                bool definitionExisted,
+                string definitionJson)
+            {
+                ImageExisted = imageExisted;
+                ImageBytes = imageBytes;
+                ImporterJson = importerJson;
+                DefinitionExisted = definitionExisted;
+                DefinitionJson = definitionJson;
+            }
         }
 
         /// <summary>

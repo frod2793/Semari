@@ -13,6 +13,8 @@ using Assert = NUnit.Framework.Assert;
 
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine.SceneManagement;
 #endif
 
 namespace GW_Devpirot.Tests
@@ -257,14 +259,40 @@ namespace GW_Devpirot.Tests
 
             Assert.IsTrue(File.Exists(imagePath), $"미니맵 이미지가 필요합니다: {imagePath}");
             Assert.IsTrue(File.Exists(definitionPath), $"미니맵 정의 에셋이 필요합니다: {definitionPath}");
+            Assert.Greater(new FileInfo(imagePath).Length, 0, "미니맵 PNG가 비어 있으면 안 됩니다.");
 
             MinimapMapDefinition definition = AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(definitionPath);
             Assert.IsNotNull(definition, "GameScene 미니맵 정의를 로드할 수 있어야 합니다.");
             Assert.IsNotNull(definition.MapSprite, "미니맵 정의에 베이크된 스프라이트가 필요합니다.");
+            Assert.AreEqual(1024, definition.MapSprite.texture.width, "미니맵 텍스처 너비는 1024여야 합니다.");
+            Assert.AreEqual(1024, definition.MapSprite.texture.height, "미니맵 텍스처 높이는 1024여야 합니다.");
             Assert.IsTrue(IsPositiveFinite(definition.WorldSize.x), "미니맵 월드 X 크기는 양의 유한값이어야 합니다.");
             Assert.IsTrue(IsPositiveFinite(definition.WorldSize.y), "미니맵 월드 Z 크기는 양의 유한값이어야 합니다.");
+            Assert.That(definition.WorldSize.x, Is.EqualTo(definition.WorldSize.y).Within(0.001f),
+                "정사각 캡처와 정의의 월드 크기가 일치해야 합니다.");
+            Assert.IsTrue(IsFinite(definition.WorldCenter.x) && IsFinite(definition.WorldCenter.y),
+                "미니맵 월드 중심은 유한값이어야 합니다.");
+            Assert.That(definition.NorthRotation, Is.EqualTo(0.0f).Within(0.001f));
+            Assert.That(definition.DefaultZoom, Is.EqualTo(10.0f).Within(0.001f));
             Assert.AreEqual(imagePath, AssetDatabase.GetAssetPath(definition.MapSprite),
                 "미니맵 정의의 스프라이트가 베이크된 PNG를 참조해야 합니다.");
+
+            TextureImporter importer = AssetImporter.GetAtPath(imagePath) as TextureImporter;
+            Assert.IsNotNull(importer, "미니맵 PNG importer가 필요합니다.");
+            Assert.AreEqual(TextureImporterType.Sprite, importer.textureType);
+            Assert.AreEqual(SpriteImportMode.Single, importer.spriteImportMode);
+            Assert.AreEqual(TextureWrapMode.Clamp, importer.wrapMode);
+            Assert.AreEqual(TextureImporterAlphaSource.FromInput, importer.alphaSource);
+            Assert.IsTrue(importer.alphaIsTransparency);
+            Assert.IsFalse(importer.mipmapEnabled);
+            Assert.AreEqual(TextureImporterCompression.Uncompressed, importer.textureCompression);
+            Assert.IsFalse(importer.isReadable);
+            Assert.IsFalse(importer.GetPlatformTextureSettings("Standalone").overridden,
+                "Standalone 플랫폼은 기본 importer 계약을 사용해야 합니다.");
+
+            AssertDefinitionMatchesGameSceneBounds(definition);
+#else
+            Assert.Fail("미니맵 에셋 계약 테스트는 Unity Editor에서 실행해야 합니다.");
 #endif
         }
         #endregion
@@ -354,7 +382,103 @@ namespace GW_Devpirot.Tests
         /// </summary>
         private static bool IsPositiveFinite(float value)
         {
-            return value > 0.0f && !float.IsNaN(value) && !float.IsInfinity(value);
+            return value > 0.0f && IsFinite(value);
+        }
+
+        /// <summary>
+        /// [기능]: 값이 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 중심과 회전값의 유한값 계약 검사를 추가했습니다.
+        /// </summary>
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        /// <summary>
+        /// [기능]: GameScene Map_OBJ의 실제 Renderer 경계가 정의 에셋의 중심과 정사각 크기에 일치하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 베이크 입력 씬과 출력 정의의 좌표 계약 검사를 추가했습니다.
+        /// </summary>
+        private static void AssertDefinitionMatchesGameSceneBounds(MinimapMapDefinition definition)
+        {
+#if UNITY_EDITOR
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            Scene previousActiveScene = SceneManager.GetActiveScene();
+            Scene gameScene = SceneManager.GetSceneByPath(gameScenePath);
+            bool openedScene = !gameScene.IsValid() || !gameScene.isLoaded;
+
+            try
+            {
+                if (openedScene)
+                {
+                    gameScene = EditorSceneManager.OpenScene(gameScenePath, OpenSceneMode.Additive);
+                }
+
+                GameObject mapRoot = null;
+                GameObject[] roots = gameScene.GetRootGameObjects();
+                for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+                {
+                    Transform[] transforms = roots[rootIndex].GetComponentsInChildren<Transform>(true);
+                    for (int index = 0; index < transforms.Length; index++)
+                    {
+                        if (transforms[index].name != "Map_OBJ")
+                        {
+                            continue;
+                        }
+
+                        Assert.IsNull(mapRoot, "GameScene에 이름이 Map_OBJ인 오브젝트가 하나만 있어야 합니다.");
+                        mapRoot = transforms[index].gameObject;
+                    }
+                }
+
+                Assert.IsNotNull(mapRoot, "GameScene에 이름이 정확히 Map_OBJ인 오브젝트가 필요합니다.");
+                Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
+                bool hasBounds = false;
+                Bounds combinedBounds = default;
+                for (int index = 0; index < renderers.Length; index++)
+                {
+                    Renderer renderer = renderers[index];
+                    if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    if (!hasBounds)
+                    {
+                        combinedBounds = renderer.bounds;
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        combinedBounds.Encapsulate(renderer.bounds);
+                    }
+                }
+
+                Assert.IsTrue(hasBounds, "Map_OBJ에 베이크할 활성 Renderer가 필요합니다.");
+                float expectedSize = Mathf.Max(combinedBounds.size.x + 4.0f, combinedBounds.size.z + 4.0f);
+                Assert.That(definition.WorldCenter.x, Is.EqualTo(combinedBounds.center.x).Within(0.01f));
+                Assert.That(definition.WorldCenter.y, Is.EqualTo(combinedBounds.center.z).Within(0.01f));
+                Assert.That(definition.WorldSize.x, Is.EqualTo(expectedSize).Within(0.01f));
+                Assert.That(definition.WorldSize.y, Is.EqualTo(expectedSize).Within(0.01f));
+            }
+            finally
+            {
+                if (openedScene && gameScene.IsValid() && gameScene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(gameScene, true);
+                }
+
+                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+                {
+                    SceneManager.SetActiveScene(previousActiveScene);
+                }
+            }
+#endif
         }
         #endregion
     }
