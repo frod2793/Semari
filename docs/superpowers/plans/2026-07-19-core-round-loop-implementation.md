@@ -148,7 +148,7 @@ public static class RoundClockRules
 
 - [ ] **Step 4: GREEN 및 기존 HUD 로직 테스트 실행**
 
-Run filters: `RoundObjectiveLogicTests|InGameHUDLogicTests`.  
+Run filters: `RoundObjectiveLogicTests|InGameHUDLogicTests`.
 Expected: 모든 테스트 PASS.
 
 - [ ] **Step 5: 커밋**
@@ -454,7 +454,7 @@ git commit -m '금고 열쇠 판정과 개방 구현'
 
 - [ ] **Step 4: PlayMode GREEN 및 네트워크 수명주기 테스트 실행**
 
-Filters: `RoundObjectivePlayModeTests|NetworkManagerLifecycleTests`.  
+Filters: `RoundObjectivePlayModeTests|NetworkManagerLifecycleTests`.
 Expected: PASS.
 
 - [ ] **Step 5: 커밋**
