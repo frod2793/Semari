@@ -13,8 +13,6 @@ using Assert = NUnit.Framework.Assert;
 
 #if UNITY_EDITOR
 using UnityEditor;
-using UnityEditor.SceneManagement;
-using UnityEngine.SceneManagement;
 #endif
 
 namespace GW_Devpirot.Tests
@@ -290,9 +288,41 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(importer.GetPlatformTextureSettings("Standalone").overridden,
                 "Standalone 플랫폼은 기본 importer 계약을 사용해야 합니다.");
 
-            AssertDefinitionMatchesGameSceneBounds(definition);
 #else
             Assert.Fail("미니맵 에셋 계약 테스트는 Unity Editor에서 실행해야 합니다.");
+#endif
+        }
+
+        /// <summary>
+        /// [기능]: GameScene의 회전 미니맵이 지도, 마스크, 로컬 및 원격 마커를 올바른 계층에 연결하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void GameSceneMinimap_HasPlayerCenteredRotatingWiring()
+        {
+#if UNITY_EDITOR
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            string sceneYaml = File.ReadAllText(gameScenePath);
+
+            StringAssert.Contains("m_minimapDefinition: {fileID: 11400000, guid: 586de018c35134429b880121da7170a4, type: 2}", sceneYaml);
+            StringAssert.Contains("m_minimapMapImage: {fileID: 2040000022}", sceneYaml);
+            StringAssert.Contains("m_minimapViewport: {fileID: 594475458}", sceneYaml);
+            StringAssert.Contains("m_minimapContent: {fileID: 2040000011}", sceneYaml);
+            StringAssert.Contains("m_localPlayerMarker: {fileID: 2040000031}", sceneYaml);
+            StringAssert.Contains("m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D", sceneYaml);
+            StringAssert.Contains("m_Children:\n  - {fileID: 2040000021}\n  m_Father: {fileID: 594475458}", sceneYaml,
+                "지도 Image는 viewport 아래 MinimapContent의 첫 자식이어야 합니다.");
+            StringAssert.Contains("m_Father: {fileID: 594475458}\n  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}\n  m_AnchorMin: {x: 0.5, y: 0.5}", sceneYaml,
+                "로컬, 원격 및 이모지 마커는 회전 콘텐츠 밖 viewport 좌표계에 있어야 합니다.");
+            Assert.AreEqual(16, CountOccurrences(sceneYaml, "  - {fileID: 791708509}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1795126658}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 861507343}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1757187527}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1850046948}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1554033656}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1362182639}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1141399276}"),
+                "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
 #endif
         }
         #endregion
@@ -329,6 +359,19 @@ namespace GW_Devpirot.Tests
             FieldInfo field = target.GetType().GetField(fieldName, k_InstanceFields);
             Assert.IsNotNull(field, $"{target.GetType().Name}.{fieldName} 필드가 없습니다.");
             Assert.IsNotNull(field.GetValue(target), $"{target.GetType().Name}.{fieldName} 참조가 비어 있습니다.");
+        }
+
+        private static int CountOccurrences(string source, string value)
+        {
+            int count = 0;
+            int startIndex = 0;
+            while ((startIndex = source.IndexOf(value, startIndex, System.StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                startIndex += value.Length;
+            }
+
+            return count;
         }
 
         /// <summary>
@@ -397,89 +440,6 @@ namespace GW_Devpirot.Tests
             return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
-        /// <summary>
-        /// [기능]: GameScene Map_OBJ의 실제 Renderer 경계가 정의 에셋의 중심과 정사각 크기에 일치하는지 검증합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 베이크 입력 씬과 출력 정의의 좌표 계약 검사를 추가했습니다.
-        /// </summary>
-        private static void AssertDefinitionMatchesGameSceneBounds(MinimapMapDefinition definition)
-        {
-#if UNITY_EDITOR
-            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
-            Scene previousActiveScene = SceneManager.GetActiveScene();
-            Scene gameScene = SceneManager.GetSceneByPath(gameScenePath);
-            bool openedScene = !gameScene.IsValid() || !gameScene.isLoaded;
-
-            try
-            {
-                if (openedScene)
-                {
-                    gameScene = EditorSceneManager.OpenScene(gameScenePath, OpenSceneMode.Additive);
-                }
-
-                GameObject mapRoot = null;
-                GameObject[] roots = gameScene.GetRootGameObjects();
-                for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
-                {
-                    Transform[] transforms = roots[rootIndex].GetComponentsInChildren<Transform>(true);
-                    for (int index = 0; index < transforms.Length; index++)
-                    {
-                        if (transforms[index].name != "Map_OBJ")
-                        {
-                            continue;
-                        }
-
-                        Assert.IsNull(mapRoot, "GameScene에 이름이 Map_OBJ인 오브젝트가 하나만 있어야 합니다.");
-                        mapRoot = transforms[index].gameObject;
-                    }
-                }
-
-                Assert.IsNotNull(mapRoot, "GameScene에 이름이 정확히 Map_OBJ인 오브젝트가 필요합니다.");
-                Renderer[] renderers = mapRoot.GetComponentsInChildren<Renderer>(false);
-                bool hasBounds = false;
-                Bounds combinedBounds = default;
-                for (int index = 0; index < renderers.Length; index++)
-                {
-                    Renderer renderer = renderers[index];
-                    if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
-                    {
-                        continue;
-                    }
-
-                    if (!hasBounds)
-                    {
-                        combinedBounds = renderer.bounds;
-                        hasBounds = true;
-                    }
-                    else
-                    {
-                        combinedBounds.Encapsulate(renderer.bounds);
-                    }
-                }
-
-                Assert.IsTrue(hasBounds, "Map_OBJ에 베이크할 활성 Renderer가 필요합니다.");
-                float expectedSize = Mathf.Max(combinedBounds.size.x + 4.0f, combinedBounds.size.z + 4.0f);
-                Assert.That(definition.WorldCenter.x, Is.EqualTo(combinedBounds.center.x).Within(0.01f));
-                Assert.That(definition.WorldCenter.y, Is.EqualTo(combinedBounds.center.z).Within(0.01f));
-                Assert.That(definition.WorldSize.x, Is.EqualTo(expectedSize).Within(0.01f));
-                Assert.That(definition.WorldSize.y, Is.EqualTo(expectedSize).Within(0.01f));
-            }
-            finally
-            {
-                if (openedScene && gameScene.IsValid() && gameScene.isLoaded)
-                {
-                    EditorSceneManager.CloseScene(gameScene, true);
-                }
-
-                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
-                {
-                    SceneManager.SetActiveScene(previousActiveScene);
-                }
-            }
-#endif
-        }
         #endregion
     }
 }

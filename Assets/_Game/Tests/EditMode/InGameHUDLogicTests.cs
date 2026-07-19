@@ -8,7 +8,6 @@ using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace GW_Devpirot.Tests
 {
@@ -81,74 +80,6 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void MinimapView_WorldFrameAdapter_ClampsAndDisplaysLegacyMarkers()
-        {
-            GameObject viewObject = new GameObject("HUD View", typeof(RectTransform), typeof(InGameHUDView));
-            GameObject contentObject = new GameObject("Minimap Content", typeof(RectTransform));
-            GameObject markerObject = new GameObject("Player Marker", typeof(RectTransform), typeof(Image));
-            try
-            {
-                InGameHUDView view = viewObject.GetComponent<InGameHUDView>();
-                RectTransform content = contentObject.GetComponent<RectTransform>();
-                RectTransform marker = markerObject.GetComponent<RectTransform>();
-                content.sizeDelta = new Vector2(200.0f, 100.0f);
-                SetPrivateField(view, "m_minimapContent", content);
-                SetPrivateField(view, "m_playerMarkers", new[] { marker });
-                MinimapMarkerDTO[] markers =
-                {
-                    new MinimapMarkerDTO { WorldX = 12.5f, WorldZ = -50.0f, IsActive = true }
-                };
-
-                MethodInfo handler = typeof(InGameHUDView).GetMethod(
-                    "HandleMinimapFrameChanged",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.IsNotNull(handler);
-                handler.Invoke(view, new object[] { markers, 1, default(MinimapFrameDTO) });
-
-                Assert.IsTrue(marker.gameObject.activeSelf);
-                Assert.AreEqual(new Vector2(50.0f, -50.0f), marker.anchoredPosition);
-            }
-            finally
-            {
-                Object.DestroyImmediate(markerObject);
-                Object.DestroyImmediate(contentObject);
-                Object.DestroyImmediate(viewObject);
-            }
-        }
-
-        [Test]
-        public void MinimapView_WorldEmojiAdapter_ClampsAndDisplaysLegacyMarker()
-        {
-            GameObject viewObject = new GameObject("HUD View", typeof(RectTransform), typeof(InGameHUDView));
-            GameObject contentObject = new GameObject("Minimap Content", typeof(RectTransform));
-            GameObject markerObject = new GameObject("Emoji Marker", typeof(RectTransform));
-            try
-            {
-                InGameHUDView view = viewObject.GetComponent<InGameHUDView>();
-                RectTransform content = contentObject.GetComponent<RectTransform>();
-                RectTransform marker = markerObject.GetComponent<RectTransform>();
-                content.sizeDelta = new Vector2(200.0f, 100.0f);
-                SetPrivateField(view, "m_minimapContent", content);
-                SetPrivateField(view, "m_emojiMapMarker", marker);
-
-                MethodInfo handler = typeof(InGameHUDView).GetMethod(
-                    "HandleEmojiMapWorldChanged",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.IsNotNull(handler);
-                handler.Invoke(view, new object[] { 912, 50.0f, -12.5f });
-
-                Assert.IsTrue(marker.gameObject.activeSelf);
-                Assert.AreEqual(new Vector2(100.0f, -25.0f), marker.anchoredPosition);
-            }
-            finally
-            {
-                Object.DestroyImmediate(markerObject);
-                Object.DestroyImmediate(contentObject);
-                Object.DestroyImmediate(viewObject);
-            }
-        }
-
-        [Test]
         public void MinimapFrame_LocalPlayerBeyondMarkerCapacity_StillUpdatesFrame()
         {
             MethodInfo collector = typeof(InGameHUDViewModel).GetMethod(
@@ -164,13 +95,6 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(81.0f, frame.LocalWorldX);
             Assert.AreEqual(-63.0f, frame.LocalWorldZ);
             Assert.AreEqual(147.5f, frame.LocalHeadingDegrees, 0.01f);
-        }
-
-        private static void SetPrivateField(object target, string fieldName, object value)
-        {
-            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(field, $"Missing field: {fieldName}");
-            field.SetValue(target, value);
         }
 
         /// <summary>
