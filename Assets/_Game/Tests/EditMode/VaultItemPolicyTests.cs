@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace GW_Devpirot.Tests
 {
@@ -49,6 +51,31 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void VaultKeyData_OnValidate_LogsErrorWithoutChangingStorablePolicy()
+        {
+            VaultKeyData key = ScriptableObject.CreateInstance<VaultKeyData>();
+            MethodInfo onValidate = typeof(VaultKeyData).GetMethod(
+                "OnValidate",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            try
+            {
+                Assert.That(onValidate, Is.Not.Null);
+                Assert.That(key.CanStoreInBag, Is.True);
+                LogAssert.Expect(LogType.Error, "[VaultKeyData] 금고 열쇠는 가방 저장 불가로 설정해야 합니다.");
+
+                onValidate.Invoke(key, null);
+
+                Assert.That(key.CanStoreInBag, Is.True,
+                    "OnValidate는 잘못된 설정을 알리기만 하고 직렬화 필드를 강제로 변경하지 않아야 합니다.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(key);
+            }
+        }
+
+        [Test]
         public void ExistingNonKeyItemAssets_RemainStorable()
         {
             string[] itemGuids = AssetDatabase.FindAssets("t:ItemData", new[] { "Assets/_Game" });
@@ -58,10 +85,7 @@ namespace GW_Devpirot.Tests
             {
                 string path = AssetDatabase.GUIDToAssetPath(itemGuids[index]);
                 ItemData item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
-                SerializedObject serializedItem = item != null ? new SerializedObject(item) : null;
-                SerializedProperty canStoreInBag = serializedItem?.FindProperty("m_canStoreInBag");
-                if (item != null && item.GetType() == typeof(ItemData)
-                    && (canStoreInBag == null || !canStoreInBag.boolValue))
+                if (item != null && !(item is VaultKeyData) && !item.CanStoreInBag)
                 {
                     nonStorablePaths.Add(path);
                 }
