@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
 using Fusion;
@@ -125,20 +126,48 @@ namespace GW_Devpirot.Tests
         {
             GameManager gameManager = await StartGameSceneAsync();
             VaultController vault = CreateVault(gameManager, false);
-            NetworkObject loot = SpawnKey(FindUnrelatedColor(gameManager));
-            loot.transform.SetParent(vault.transform, true);
-            NetworkId[] before = { loot.Id };
+            NetworkObject firstLoot = SpawnKey(FindUnrelatedColor(gameManager));
+            NetworkObject secondLoot = SpawnKey(FindUnrelatedColor(gameManager));
+            firstLoot.transform.SetParent(vault.transform, true);
+            secondLoot.transform.SetParent(vault.transform, true);
+            HashSet<NetworkId> before = CaptureChildLootIds(vault);
+            Assert.That(before.Count, Is.EqualTo(2));
 
             Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
             vault.Spawned();
             vault.OpenVisuals();
-            NetworkId[] after = { loot.Id };
+            HashSet<NetworkId> after = CaptureChildLootIds(vault);
 
             Assert.That(vault.IsOpen, Is.True);
             Assert.That(vault.GetComponent<Collider>().enabled, Is.False, "Animator가 없어도 문 collider는 열려야 합니다.");
-            CollectionAssert.AreEqual(before, after, "개방은 기존 자식 전리품을 재생성하면 안 됩니다.");
-            Assert.That(loot.IsValid, Is.True);
+            CollectionAssert.AreEquivalent(before, after, "개방은 기존 자식 전리품을 누락하거나 새로 생성하면 안 됩니다.");
+            Assert.That(firstLoot.IsValid, Is.True);
+            Assert.That(secondLoot.IsValid, Is.True);
         });
+
+        [Test]
+        public void VaultController_RequiresColliderAndRecoversMissingSerializedReference()
+        {
+            RequireComponent attribute = typeof(VaultController).GetCustomAttribute<RequireComponent>();
+            Assert.That(attribute, Is.Not.Null);
+            Assert.That(attribute.m_Type0, Is.EqualTo(typeof(Collider)));
+
+            GameObject vaultObject = new GameObject("VaultColliderContract", typeof(BoxCollider));
+            try
+            {
+                VaultController vault = vaultObject.AddComponent<VaultController>();
+                SetPrivateField(vault, "m_doorCollider", null);
+
+                vault.OpenVisuals();
+
+                Assert.That(vaultObject.GetComponent<Collider>(), Is.Not.Null);
+                Assert.That(GetPrivateField<Collider>(vault, "m_doorCollider"), Is.SameAs(vaultObject.GetComponent<Collider>()));
+            }
+            finally
+            {
+                Object.DestroyImmediate(vaultObject);
+            }
+        }
 
         private async UniTask<GameManager> StartGameSceneAsync()
         {
@@ -208,6 +237,22 @@ namespace GW_Devpirot.Tests
             FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null);
             field.SetValue(target, value);
+        }
+
+        private static T GetPrivateField<T>(object target, string fieldName)
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            return (T)field.GetValue(target);
+        }
+
+        private static HashSet<NetworkId> CaptureChildLootIds(VaultController vault)
+        {
+            return vault.GetComponentsInChildren<ItemPickup>(true)
+                .Select(pickup => pickup.GetComponentInParent<NetworkObject>())
+                .Where(networkObject => networkObject != null && networkObject.IsValid)
+                .Select(networkObject => networkObject.Id)
+                .ToHashSet();
         }
 
         private static VaultKeyColor FindUnrelatedColor(GameManager gameManager)

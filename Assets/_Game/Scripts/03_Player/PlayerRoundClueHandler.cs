@@ -14,6 +14,9 @@ namespace GW_Devpirot.Player
         private readonly List<RoundClueDTO> m_clues = new List<RoundClueDTO>();
 
         public IReadOnlyList<RoundClueDTO> Clues => m_clues;
+
+        /// <summary>현재 세션에서 단서 payload가 성공적으로 적용된 횟수를 반환합니다.</summary>
+        public int ReceivedCluesRevision { get; private set; }
         public event Action<IReadOnlyList<RoundClueDTO>> CluesChanged;
 
         /// <summary>
@@ -45,6 +48,7 @@ namespace GW_Devpirot.Player
                 m_clues.AddRange(clues);
             }
 
+            ReceivedCluesRevision++;
             CluesChanged?.Invoke(m_clues);
         }
 
@@ -58,6 +62,7 @@ namespace GW_Devpirot.Player
         public void ClearClues()
         {
             m_clues.Clear();
+            ReceivedCluesRevision = 0;
             CluesChanged?.Invoke(m_clues);
         }
 

@@ -11,6 +11,7 @@ namespace GW_Devpirot.Props
     /// [기능]: 서버에서 금고 열쇠를 판정하고 현재 목표 단계에 맞춰 문 표시를 갱신합니다.
     /// [작성자]: 윤승종
     /// </summary>
+    [RequireComponent(typeof(Collider))]
     public sealed class VaultController : NetworkBehaviour
     {
         [SerializeField] private GameManager m_gameManager;
@@ -23,6 +24,19 @@ namespace GW_Devpirot.Props
         public bool IsOpen => m_gameManager != null && m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened;
 
         /// <summary>
+        /// [기능]: 직렬화된 문 collider가 누락돼도 같은 GameObject의 필수 collider를 연결합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 금고 문 collider 필수 계약을 초기화 시 검증합니다.
+        /// </summary>
+        private void Awake()
+        {
+            ResolveReferences();
+            ValidateDoorCollider();
+        }
+
+        /// <summary>
         /// [기능]: 네트워크 스폰 시 현재 목표 단계를 문 표시에 즉시 반영합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
@@ -32,6 +46,11 @@ namespace GW_Devpirot.Props
         public override void Spawned()
         {
             ResolveReferences();
+            if (!ValidateDoorCollider())
+            {
+                return;
+            }
+
             if (m_gameManager != null)
             {
                 m_gameManager.OnObjectivePhaseChanged -= HandleObjectivePhaseChanged;
@@ -68,11 +87,13 @@ namespace GW_Devpirot.Props
         public void OpenVisuals()
         {
             ResolveReferences();
-            bool isOpen = IsOpen;
-            if (m_doorCollider != null)
+            if (!ValidateDoorCollider())
             {
-                m_doorCollider.enabled = !isOpen;
+                return;
             }
+
+            bool isOpen = IsOpen;
+            m_doorCollider.enabled = !isOpen;
 
             if (m_animator != null)
             {
@@ -168,6 +189,25 @@ namespace GW_Devpirot.Props
             {
                 m_animator = GetComponent<Animator>();
             }
+        }
+
+        /// <summary>
+        /// [기능]: 문 collider 필수 참조가 실제로 연결됐는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 잘못 구성된 금고가 조용히 표시 갱신을 건너뛰지 않게 합니다.
+        /// </summary>
+        private bool ValidateDoorCollider()
+        {
+            if (m_doorCollider != null)
+            {
+                return true;
+            }
+
+            Debug.LogError("[VaultController] 문 Collider가 필요합니다.", this);
+            enabled = false;
+            return false;
         }
 
         /// <summary>

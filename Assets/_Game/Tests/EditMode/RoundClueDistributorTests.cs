@@ -97,6 +97,27 @@ namespace GW_Devpirot.Tests
                 Assert.That(handler.Clues.Count, Is.EqualTo(1));
                 Assert.That(handler.Clues[0].Kind, Is.EqualTo(RoundClueKind.ArrestTime));
                 Assert.That(handler.Clues[0].IntegerValue, Is.EqualTo(30));
+                Assert.That(handler.ReceivedCluesRevision, Is.EqualTo(1));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void ApplyClues_SamePayloadTwice_IncrementsActualReceiveRevisionTwice()
+        {
+            GameObject gameObject = new GameObject(nameof(PlayerRoundClueHandlerTests));
+            try
+            {
+                PlayerRoundClueHandler handler = gameObject.AddComponent<PlayerRoundClueHandler>();
+                RoundClueDTO[] clues = { CreateClue(RoundClueKind.CorrectKey, 2) };
+
+                handler.ApplyClues(clues);
+                handler.ApplyClues(clues);
+
+                Assert.That(handler.ReceivedCluesRevision, Is.EqualTo(2));
             }
             finally
             {
@@ -123,6 +144,7 @@ namespace GW_Devpirot.Tests
                 handler.ClearClues();
 
                 Assert.That(handler.Clues, Is.Empty);
+                Assert.That(handler.ReceivedCluesRevision, Is.Zero);
                 Assert.That(eventCount, Is.EqualTo(1));
                 Assert.That(eventClues, Is.Empty);
             }

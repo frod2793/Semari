@@ -62,7 +62,7 @@ namespace GW_Devpirot.Tests
             Assert.That(gameManager.StateTimer, Is.EqualTo(TickTimer.None));
             Assert.That(clueHandler.Clues.Count, Is.GreaterThan(0));
             await UniTask.DelayFrame(5);
-            Assert.That(m_clueProbe.ClueChangedCount, Is.EqualTo(1), "초기 참가자 단서는 정확히 한 번만 전달돼야 합니다.");
+            Assert.That(clueHandler.ReceivedCluesRevision, Is.EqualTo(1), "초기 참가자 단서는 정확히 한 번만 전달돼야 합니다.");
 
             RoundObjectivePhase phase = gameManager.ObjectivePhase;
             int deadline = gameManager.ArrestDeadlineElapsedMinutes;
@@ -152,7 +152,6 @@ namespace GW_Devpirot.Tests
         private sealed class ClueSubscriptionProbe : SimulationBehaviour
         {
             public PlayerRoundClueHandler Handler { get; private set; }
-            public int ClueChangedCount { get; private set; }
 
             public override void FixedUpdateNetwork()
             {
@@ -172,12 +171,6 @@ namespace GW_Devpirot.Tests
                     Handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
                     if (Handler != null)
                     {
-                        Handler.CluesChanged += _ => ClueChangedCount++;
-                        if (Handler.Clues.Count > 0)
-                        {
-                            ClueChangedCount = 1;
-                        }
-
                         return;
                     }
                 }
