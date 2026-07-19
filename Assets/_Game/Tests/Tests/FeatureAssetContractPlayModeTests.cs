@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using Fusion;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
@@ -263,6 +265,91 @@ namespace GW_Devpirot.Tests
             Assert.Greater(emojiCount, 0, "ItemDatabase에 이모지 카드가 하나 이상 필요합니다.");
 #endif
         }
+
+        /// <summary>
+        /// [기능]: GameScene 미니맵 이미지와 정의 에셋이 같은 좌표 투영 계약을 만족하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 베이크된 미니맵 출력 에셋 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void GameSceneMinimapBake_HasValidImageAndDefinitionAssets()
+        {
+#if UNITY_EDITOR
+            const string imagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
+            const string definitionPath = "Assets/_Game/Data/Minimap/GameSceneMinimapDefinition.asset";
+
+            Assert.IsTrue(File.Exists(imagePath), $"미니맵 이미지가 필요합니다: {imagePath}");
+            Assert.IsTrue(File.Exists(definitionPath), $"미니맵 정의 에셋이 필요합니다: {definitionPath}");
+            Assert.Greater(new FileInfo(imagePath).Length, 0, "미니맵 PNG가 비어 있으면 안 됩니다.");
+
+            MinimapMapDefinition definition = AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(definitionPath);
+            Assert.IsNotNull(definition, "GameScene 미니맵 정의를 로드할 수 있어야 합니다.");
+            Assert.IsNotNull(definition.MapSprite, "미니맵 정의에 베이크된 스프라이트가 필요합니다.");
+            Assert.AreEqual(1024, definition.MapSprite.texture.width, "미니맵 텍스처 너비는 1024여야 합니다.");
+            Assert.AreEqual(1024, definition.MapSprite.texture.height, "미니맵 텍스처 높이는 1024여야 합니다.");
+            Assert.IsTrue(IsPositiveFinite(definition.WorldSize.x), "미니맵 월드 X 크기는 양의 유한값이어야 합니다.");
+            Assert.IsTrue(IsPositiveFinite(definition.WorldSize.y), "미니맵 월드 Z 크기는 양의 유한값이어야 합니다.");
+            Assert.That(definition.WorldSize.x, Is.EqualTo(definition.WorldSize.y).Within(0.001f),
+                "정사각 캡처와 정의의 월드 크기가 일치해야 합니다.");
+            Assert.IsTrue(IsFinite(definition.WorldCenter.x) && IsFinite(definition.WorldCenter.y),
+                "미니맵 월드 중심은 유한값이어야 합니다.");
+            Assert.That(definition.NorthRotation, Is.EqualTo(0.0f).Within(0.001f));
+            Assert.That(definition.DefaultZoom, Is.EqualTo(10.0f).Within(0.001f));
+            Assert.AreEqual(imagePath, AssetDatabase.GetAssetPath(definition.MapSprite),
+                "미니맵 정의의 스프라이트가 베이크된 PNG를 참조해야 합니다.");
+
+            TextureImporter importer = AssetImporter.GetAtPath(imagePath) as TextureImporter;
+            Assert.IsNotNull(importer, "미니맵 PNG importer가 필요합니다.");
+            Assert.AreEqual(TextureImporterType.Sprite, importer.textureType);
+            Assert.AreEqual(SpriteImportMode.Single, importer.spriteImportMode);
+            Assert.AreEqual(TextureWrapMode.Clamp, importer.wrapMode);
+            Assert.AreEqual(TextureImporterAlphaSource.FromInput, importer.alphaSource);
+            Assert.IsTrue(importer.alphaIsTransparency);
+            Assert.IsFalse(importer.mipmapEnabled);
+            Assert.AreEqual(TextureImporterCompression.Uncompressed, importer.textureCompression);
+            Assert.IsFalse(importer.isReadable);
+            Assert.IsFalse(importer.GetPlatformTextureSettings("Standalone").overridden,
+                "Standalone 플랫폼은 기본 importer 계약을 사용해야 합니다.");
+
+#else
+            Assert.Fail("미니맵 에셋 계약 테스트는 Unity Editor에서 실행해야 합니다.");
+#endif
+        }
+
+        /// <summary>
+        /// [기능]: GameScene의 회전 미니맵이 지도, 마스크, 로컬 및 원격 마커를 올바른 계층에 연결하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void GameSceneMinimap_HasPlayerCenteredRotatingWiring()
+        {
+#if UNITY_EDITOR
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            string sceneYaml = File.ReadAllText(gameScenePath);
+
+            StringAssert.Contains("m_minimapDefinition: {fileID: 11400000, guid: 586de018c35134429b880121da7170a4, type: 2}", sceneYaml);
+            StringAssert.Contains("m_minimapMapImage: {fileID: 2040000022}", sceneYaml);
+            StringAssert.Contains("m_minimapViewport: {fileID: 594475458}", sceneYaml);
+            StringAssert.Contains("m_minimapContent: {fileID: 2040000011}", sceneYaml);
+            StringAssert.Contains("m_localPlayerMarker: {fileID: 2040000031}", sceneYaml);
+            StringAssert.Contains("m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D", sceneYaml);
+            StringAssert.Contains("m_Children:\n  - {fileID: 2040000021}\n  m_Father: {fileID: 594475458}", sceneYaml,
+                "지도 Image는 viewport 아래 MinimapContent의 첫 자식이어야 합니다.");
+            StringAssert.Contains("m_Father: {fileID: 594475458}\n  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}\n  m_AnchorMin: {x: 0.5, y: 0.5}", sceneYaml,
+                "로컬, 원격 및 이모지 마커는 회전 콘텐츠 밖 viewport 좌표계에 있어야 합니다.");
+            Assert.AreEqual(16, CountOccurrences(sceneYaml, "  - {fileID: 791708509}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1795126658}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 861507343}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1757187527}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1850046948}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1554033656}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1362182639}")
+                + CountOccurrences(sceneYaml, "  - {fileID: 1141399276}"),
+                "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
+#endif
+        }
         #endregion
 
         #region 내부 메서드 (Private Methods)
@@ -297,6 +384,19 @@ namespace GW_Devpirot.Tests
             FieldInfo field = target.GetType().GetField(fieldName, k_InstanceFields);
             Assert.IsNotNull(field, $"{target.GetType().Name}.{fieldName} 필드가 없습니다.");
             Assert.IsNotNull(field.GetValue(target), $"{target.GetType().Name}.{fieldName} 참조가 비어 있습니다.");
+        }
+
+        private static int CountOccurrences(string source, string value)
+        {
+            int count = 0;
+            int startIndex = 0;
+            while ((startIndex = source.IndexOf(value, startIndex, System.StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                startIndex += value.Length;
+            }
+
+            return count;
         }
 
         /// <summary>
@@ -340,6 +440,31 @@ namespace GW_Devpirot.Tests
             }
 #endif
         }
+
+        /// <summary>
+        /// [기능]: 값이 0보다 크고 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 월드 크기 계약 검사를 추가했습니다.
+        /// </summary>
+        private static bool IsPositiveFinite(float value)
+        {
+            return value > 0.0f && IsFinite(value);
+        }
+
+        /// <summary>
+        /// [기능]: 값이 NaN 또는 무한대가 아닌지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 중심과 회전값의 유한값 계약 검사를 추가했습니다.
+        /// </summary>
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         #endregion
     }
 }

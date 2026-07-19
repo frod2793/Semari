@@ -1,15 +1,27 @@
 namespace GW_Devpirot.Data
 {
     /// <summary>
-    /// [기능]: 미니맵에 표시할 네트워크 객체의 정규화 좌표를 전달합니다.
+    /// [기능]: 미니맵에 표시할 네트워크 객체의 월드 좌표를 전달합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public struct MinimapMarkerDTO
     {
-        public float NormalizedX;
-        public float NormalizedY;
+        public float WorldX;
+        public float WorldZ;
         public bool IsLocalPlayer;
         public bool IsActive;
+    }
+
+    /// <summary>
+    /// [기능]: 플레이어 중심 미니맵이 사용하는 로컬 플레이어의 월드 위치와 방향을 전달합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public struct MinimapFrameDTO
+    {
+        public bool HasLocalPlayer;
+        public float LocalWorldX;
+        public float LocalWorldZ;
+        public float LocalHeadingDegrees;
     }
 
 }

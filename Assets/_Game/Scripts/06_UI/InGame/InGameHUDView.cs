@@ -1,5 +1,6 @@
 using DG.Tweening;
 using GW_Devpirot.Data;
+using GW_Devpirot.Minimap;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -15,6 +16,7 @@ namespace GW_Devpirot.UI
     public sealed class InGameHUDView : MonoBehaviour
     {
         private const string k_BagCapacityIndicatorResourcePath = "UI/BagCapacityIndicator";
+        private const float k_EmojiMapLifetimeSeconds = 5.0f;
 
         #region UI 참조 (Inspector)
         [SerializeField] private TMP_Text m_clueText;
@@ -26,7 +28,11 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_Text m_clockText;
         [SerializeField] private Image m_clockBackground;
         [SerializeField] private Image m_crosshairImage;
+        [SerializeField] private MinimapMapDefinition m_minimapDefinition;
+        [SerializeField] private Image m_minimapMapImage;
+        [SerializeField] private RectTransform m_minimapViewport;
         [SerializeField] private RectTransform m_minimapContent;
+        [SerializeField] private RectTransform m_localPlayerMarker;
         [SerializeField] private RectTransform[] m_playerMarkers;
         [SerializeField] private RectTransform m_emojiMapMarker;
         [SerializeField] private TMP_Text m_emojiMapMarkerText;
@@ -42,6 +48,12 @@ namespace GW_Devpirot.UI
         private Tween m_emojiTween;
         private Color m_clockDefaultColor;
         private bool m_areEventsBound;
+        private MinimapFrameDTO m_lastMinimapFrame;
+        private Vector2 m_emojiMapWorldPosition;
+        private float m_emojiMapExpiryTime;
+        private bool m_hasMinimapFrame;
+        private bool m_hasEmojiMapMarker;
+        private bool m_isMinimapFallbackActive;
         #endregion
 
         #region 초기화 (Initialization)
@@ -92,6 +104,24 @@ namespace GW_Devpirot.UI
                 m_emojiTween = null;
             }
         }
+
+        /// <summary>
+        /// [기능]: 실시간 배율과 무관한 시간 기준으로 이모지 미니맵 마커를 만료시킵니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void Update()
+        {
+            if (!m_hasEmojiMapMarker || Time.unscaledTime < m_emojiMapExpiryTime)
+            {
+                return;
+            }
+
+            m_hasEmojiMapMarker = false;
+            if (m_emojiMapMarker != null)
+            {
+                m_emojiMapMarker.gameObject.SetActive(false);
+            }
+        }
         #endregion
 
         #region 이벤트 구독 (Event Binding)
@@ -115,8 +145,8 @@ namespace GW_Devpirot.UI
             m_viewModel.OnClockChanged += HandleClockChanged;
             m_viewModel.OnExitMarkerVisibilityChanged += HandleExitMarkerVisibilityChanged;
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
-            m_viewModel.OnEmojiMapChanged += HandleEmojiMapChanged;
-            m_viewModel.OnMinimapChanged += HandleMinimapChanged;
+            m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
+            m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
             m_areEventsBound = true;
         }
 
@@ -140,8 +170,8 @@ namespace GW_Devpirot.UI
             m_viewModel.OnClockChanged -= HandleClockChanged;
             m_viewModel.OnExitMarkerVisibilityChanged -= HandleExitMarkerVisibilityChanged;
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
-            m_viewModel.OnEmojiMapChanged -= HandleEmojiMapChanged;
-            m_viewModel.OnMinimapChanged -= HandleMinimapChanged;
+            m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
+            m_viewModel.OnMinimapFrameChanged -= HandleMinimapFrameChanged;
             m_areEventsBound = false;
         }
         #endregion
@@ -321,16 +351,17 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 미니맵 이모지 마커 표시를 추가했습니다.
         /// </summary>
-        private void HandleEmojiMapChanged(int itemId, float normalizedX, float normalizedY)
+        private void HandleEmojiMapWorldChanged(int itemId, float worldX, float worldZ)
         {
-            if (m_minimapContent == null || m_emojiMapMarker == null)
+            if (m_emojiMapMarker == null)
             {
                 return;
             }
 
-            Vector2 halfSize = m_minimapContent.rect.size * 0.5f;
-            m_emojiMapMarker.gameObject.SetActive(true);
-            m_emojiMapMarker.anchoredPosition = new Vector2(normalizedX * halfSize.x, normalizedY * halfSize.y);
+            m_emojiMapWorldPosition = new Vector2(worldX, worldZ);
+            m_emojiMapExpiryTime = Time.unscaledTime + k_EmojiMapLifetimeSeconds;
+            m_hasEmojiMapMarker = true;
+            UpdateEmojiMapMarker();
             if (m_emojiMapMarkerText != null)
             {
                 m_emojiMapMarkerText.text = $"#{itemId}";
@@ -344,14 +375,41 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 정적 단면도 좌표 투영을 추가했습니다.
         /// </summary>
-        private void HandleMinimapChanged(MinimapMarkerDTO[] markers, int markerCount)
+        private void HandleMinimapFrameChanged(
+            MinimapMarkerDTO[] markers,
+            int markerCount,
+            MinimapFrameDTO frame)
         {
-            if (m_minimapContent == null || m_playerMarkers == null)
+            if (!frame.HasLocalPlayer)
             {
+                if (!m_hasMinimapFrame)
+                {
+                    HideMinimapMarkers();
+                    if (m_localPlayerMarker != null)
+                    {
+                        m_localPlayerMarker.gameObject.SetActive(false);
+                    }
+                }
+
                 return;
             }
 
-            Vector2 halfSize = m_minimapContent.rect.size * 0.5f;
+            m_lastMinimapFrame = frame;
+            m_hasMinimapFrame = true;
+            if (!TryApplyMinimapMap(frame) || m_playerMarkers == null)
+            {
+                HideMinimapMarkers();
+                return;
+            }
+
+            Vector2 viewportSize = m_minimapViewport.rect.size;
+            Vector2 localWorldPosition = new Vector2(frame.LocalWorldX, frame.LocalWorldZ);
+            if (m_localPlayerMarker != null)
+            {
+                m_localPlayerMarker.anchoredPosition = Vector2.zero;
+                m_localPlayerMarker.gameObject.SetActive(true);
+            }
+
             for (int i = 0; i < m_playerMarkers.Length; i++)
             {
                 RectTransform marker = m_playerMarkers[i];
@@ -360,19 +418,156 @@ namespace GW_Devpirot.UI
                     continue;
                 }
 
-                bool isActive = i < markerCount && markers[i].IsActive;
+                bool isActive = i < markerCount && markers[i].IsActive && !markers[i].IsLocalPlayer;
+                MinimapProjectionResult projection = default;
+                if (isActive)
+                {
+                    projection = MinimapProjection.Project(
+                        new Vector2(markers[i].WorldX, markers[i].WorldZ),
+                        localWorldPosition,
+                        frame.LocalHeadingDegrees,
+                        m_minimapDefinition.NorthRotation,
+                        m_minimapDefinition.WorldBounds,
+                        m_minimapDefinition.DefaultZoom,
+                        viewportSize);
+                    isActive = projection.IsVisible;
+                }
+
                 marker.gameObject.SetActive(isActive);
                 if (!isActive)
                 {
                     continue;
                 }
 
-                marker.anchoredPosition = new Vector2(markers[i].NormalizedX * halfSize.x, markers[i].NormalizedY * halfSize.y);
+                marker.anchoredPosition = projection.AnchoredPosition;
                 Image markerImage = marker.GetComponent<Image>();
                 if (markerImage != null)
                 {
                     markerImage.color = markers[i].IsLocalPlayer ? Color.yellow : Color.white;
                 }
+            }
+
+            UpdateEmojiMapMarker();
+        }
+
+        /// <summary>
+        /// [기능]: 정의 에셋을 지도 Image와 플레이어 중심 콘텐츠 변환에 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private bool TryApplyMinimapMap(MinimapFrameDTO frame)
+        {
+            if (m_minimapDefinition == null || !m_minimapDefinition.IsValid ||
+                m_minimapMapImage == null || m_minimapViewport == null || m_minimapContent == null)
+            {
+                ApplyMinimapFallback();
+                return false;
+            }
+
+            Vector2 viewportSize = m_minimapViewport.rect.size;
+            if (viewportSize.x <= 0.0f || viewportSize.y <= 0.0f)
+            {
+                ApplyMinimapFallback();
+                return false;
+            }
+
+            m_isMinimapFallbackActive = false;
+            m_minimapMapImage.sprite = m_minimapDefinition.MapSprite;
+            m_minimapMapImage.color = Color.white;
+            Vector2 mapSize = Vector2.Scale(viewportSize, Vector2.one * m_minimapDefinition.DefaultZoom);
+            m_minimapContent.sizeDelta = mapSize;
+            m_minimapMapImage.rectTransform.sizeDelta = mapSize;
+            m_minimapMapImage.rectTransform.anchoredPosition = Vector2.zero;
+
+            MinimapProjectionResult mapCenter = MinimapProjection.Project(
+                m_minimapDefinition.WorldCenter,
+                new Vector2(frame.LocalWorldX, frame.LocalWorldZ),
+                frame.LocalHeadingDegrees,
+                m_minimapDefinition.NorthRotation,
+                m_minimapDefinition.WorldBounds,
+                m_minimapDefinition.DefaultZoom,
+                viewportSize);
+            m_minimapContent.anchoredPosition = mapCenter.AnchoredPosition;
+            m_minimapContent.localRotation = Quaternion.Euler(
+                0.0f,
+                0.0f,
+                frame.LocalHeadingDegrees + m_minimapDefinition.NorthRotation);
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 정의가 무효일 때 단색 배경을 유지하고 상태 전환당 한 번만 경고합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ApplyMinimapFallback()
+        {
+            if (!m_isMinimapFallbackActive)
+            {
+                Debug.LogWarning("[InGameHUDView] 미니맵 정의, Sprite, 크기 또는 UI 참조가 유효하지 않아 단색 배경을 사용합니다.");
+                m_isMinimapFallbackActive = true;
+            }
+
+            if (m_minimapMapImage != null)
+            {
+                m_minimapMapImage.sprite = null;
+                m_minimapMapImage.color = Color.white;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 이모지 월드 위치를 마지막 로컬 프레임의 단일 미니맵 좌표계로 투영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UpdateEmojiMapMarker()
+        {
+            if (m_emojiMapMarker == null || !m_hasEmojiMapMarker ||
+                m_minimapDefinition == null || !m_minimapDefinition.IsValid || m_minimapViewport == null)
+            {
+                if (m_emojiMapMarker != null)
+                {
+                    m_emojiMapMarker.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (!m_hasMinimapFrame)
+            {
+                m_emojiMapMarker.gameObject.SetActive(false);
+                return;
+            }
+
+            MinimapProjectionResult projection = MinimapProjection.Project(
+                m_emojiMapWorldPosition,
+                new Vector2(m_lastMinimapFrame.LocalWorldX, m_lastMinimapFrame.LocalWorldZ),
+                m_lastMinimapFrame.LocalHeadingDegrees,
+                m_minimapDefinition.NorthRotation,
+                m_minimapDefinition.WorldBounds,
+                m_minimapDefinition.DefaultZoom,
+                m_minimapViewport.rect.size);
+            m_emojiMapMarker.anchoredPosition = projection.AnchoredPosition;
+            m_emojiMapMarker.gameObject.SetActive(projection.IsVisible);
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 폴백 상태에서 로컬 외 표시 마커를 숨깁니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HideMinimapMarkers()
+        {
+            if (m_playerMarkers != null)
+            {
+                for (int index = 0; index < m_playerMarkers.Length; index++)
+                {
+                    if (m_playerMarkers[index] != null)
+                    {
+                        m_playerMarkers[index].gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            if (m_emojiMapMarker != null)
+            {
+                m_emojiMapMarker.gameObject.SetActive(false);
             }
         }
         #endregion

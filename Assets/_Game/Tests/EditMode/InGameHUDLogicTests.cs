@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Systems;
@@ -17,6 +18,89 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        [Test]
+        public void MinimapFrame_WorldStateContract_PreservesMarkerAndLocalPlayerPose()
+        {
+            MinimapMarkerDTO marker = new MinimapMarkerDTO
+            {
+                WorldX = 73.25f,
+                WorldZ = -41.5f,
+                IsLocalPlayer = true,
+                IsActive = true
+            };
+            MinimapFrameDTO frame = new MinimapFrameDTO
+            {
+                HasLocalPlayer = true,
+                LocalWorldX = marker.WorldX,
+                LocalWorldZ = marker.WorldZ,
+                LocalHeadingDegrees = 271.75f
+            };
+
+            Assert.AreEqual(73.25f, marker.WorldX);
+            Assert.AreEqual(-41.5f, marker.WorldZ);
+            Assert.IsTrue(marker.IsLocalPlayer);
+            Assert.IsTrue(marker.IsActive);
+            Assert.AreEqual(marker.WorldX, frame.LocalWorldX);
+            Assert.AreEqual(marker.WorldZ, frame.LocalWorldZ);
+            Assert.AreEqual(271.75f, frame.LocalHeadingDegrees, 0.01f);
+            Assert.IsTrue(frame.HasLocalPlayer);
+            Assert.AreEqual(
+                typeof(System.Action<MinimapMarkerDTO[], int, MinimapFrameDTO>),
+                typeof(InGameHUDViewModel).GetEvent(nameof(InGameHUDViewModel.OnMinimapFrameChanged)).EventHandlerType);
+        }
+
+        [Test]
+        public void EmojiMap_UsedAtWorldPosition_EmitsUnclampedWorldCoordinates()
+        {
+            var viewModel = new InGameHUDViewModel(null, null, null, new InGameClockLogic(), null);
+            int emittedItemId = 0;
+            float emittedWorldX = 0.0f;
+            float emittedWorldZ = 0.0f;
+            viewModel.OnEmojiMapWorldChanged += (itemId, worldX, worldZ) =>
+            {
+                emittedItemId = itemId;
+                emittedWorldX = worldX;
+                emittedWorldZ = worldZ;
+            };
+
+            try
+            {
+                MethodInfo handler = typeof(InGameHUDViewModel).GetMethod(
+                    "HandleEmojiUsed",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(handler);
+
+                handler.Invoke(viewModel, new object[] { 3, 912, 73.25f, -41.5f });
+
+                Assert.AreEqual(912, emittedItemId);
+                Assert.AreEqual(73.25f, emittedWorldX);
+                Assert.AreEqual(-41.5f, emittedWorldZ);
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
+        }
+
+        [Test]
+        public void MinimapFrame_LocalPlayerBeyondMarkerCapacity_StillUpdatesFrame()
+        {
+            MethodInfo collector = typeof(InGameHUDViewModel).GetMethod(
+                "CaptureLocalMinimapFrame",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(collector);
+            MinimapFrameDTO frame = default;
+            object[] arguments = { new Vector3(81.0f, 2.0f, -63.0f), 147.5f, true, frame };
+
+            collector.Invoke(null, arguments);
+            frame = (MinimapFrameDTO)arguments[3];
+
+            Assert.AreEqual(81.0f, frame.LocalWorldX);
+            Assert.AreEqual(-63.0f, frame.LocalWorldZ);
+            Assert.AreEqual(147.5f, frame.LocalHeadingDegrees, 0.01f);
+            Assert.IsTrue(frame.HasLocalPlayer);
+        }
+
         [TestCase(17 * 60 + 30, "경찰은 17:30에 도착함")]
         public void FormatArrestTime_Uses24HourClock(int minuteOfDay, string expected)
         {

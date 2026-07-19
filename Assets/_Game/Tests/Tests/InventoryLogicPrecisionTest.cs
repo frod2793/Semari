@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Fusion;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Data;
 using GW_Devpirot.Managers;
@@ -15,6 +16,7 @@ using GW_Devpirot.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 using VContainer;
 using VContainer.Unity;
@@ -800,6 +802,82 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
+        public IEnumerator Test_08_14_MinimapView_LocalOffsetYaw90_ComposesRuntimeRectTransforms()
+        {
+            GameObject hudRoot = new GameObject("MinimapRuntimeHUD", typeof(RectTransform), typeof(InGameHUDView));
+            hudRoot.transform.SetParent(m_env.transform, false);
+            InGameHUDView view = hudRoot.GetComponent<InGameHUDView>();
+            RectTransform viewport = CreateMinimapRect("Viewport", hudRoot.transform, new Vector2(200.0f, 200.0f));
+            RectTransform content = CreateMinimapRect("Content", viewport, new Vector2(200.0f, 200.0f));
+            Image mapImage = CreateMinimapRect("Map", content, new Vector2(200.0f, 200.0f)).gameObject.AddComponent<Image>();
+            RectTransform localMarker = CreateMinimapRect("Local", viewport, new Vector2(16.0f, 16.0f));
+            RectTransform remoteMarker = CreateMinimapRect("Remote", viewport, new Vector2(16.0f, 16.0f));
+            RectTransform emojiMarker = CreateMinimapRect("Emoji", viewport, new Vector2(16.0f, 16.0f));
+            Texture2D texture = new Texture2D(2, 2);
+            Sprite sprite = Sprite.Create(texture, new Rect(0.0f, 0.0f, 2.0f, 2.0f), Vector2.one * 0.5f);
+            MinimapMapDefinition definition = ScriptableObject.CreateInstance<MinimapMapDefinition>();
+
+            try
+            {
+                SetPrivateField(definition, "m_mapSprite", sprite);
+                SetPrivateField(definition, "m_worldCenter", Vector2.zero);
+                SetPrivateField(definition, "m_worldSize", Vector2.one * 100.0f);
+                SetPrivateField(definition, "m_northRotation", 0.0f);
+                SetPrivateField(definition, "m_defaultZoom", 1.0f);
+                SetPrivateField(view, "m_minimapDefinition", definition);
+                SetPrivateField(view, "m_minimapMapImage", mapImage);
+                SetPrivateField(view, "m_minimapViewport", viewport);
+                SetPrivateField(view, "m_minimapContent", content);
+                SetPrivateField(view, "m_localPlayerMarker", localMarker);
+                SetPrivateField(view, "m_playerMarkers", new[] { remoteMarker });
+                SetPrivateField(view, "m_emojiMapMarker", emojiMarker);
+
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                var markers = new[]
+                {
+                    new MinimapMarkerDTO { WorldX = 35.0f, WorldZ = 5.0f, IsActive = true }
+                };
+                var frame = new MinimapFrameDTO
+                {
+                    HasLocalPlayer = true,
+                    LocalWorldX = 10.0f,
+                    LocalWorldZ = 5.0f,
+                    LocalHeadingDegrees = 90.0f
+                };
+                System.Reflection.MethodInfo handler = typeof(InGameHUDView).GetMethod(
+                    "HandleMinimapFrameChanged",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.IsNotNull(handler,
+                    "Fusion authority를 별도 구성하지 않고 View의 런타임 프레임 소비 경로를 직접 검증합니다.");
+
+                handler.Invoke(view, new object[] { markers, 1, frame });
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(localMarker.anchoredPosition.x, Is.EqualTo(0.0f).Within(0.01f));
+                Assert.That(localMarker.anchoredPosition.y, Is.EqualTo(0.0f).Within(0.01f));
+                Assert.That(Mathf.DeltaAngle(content.localEulerAngles.z, 90.0f), Is.EqualTo(0.0f).Within(0.5f));
+                Vector2 mapLocalPoint = new Vector2(20.0f, 10.0f);
+                Vector2 composedLocalPoint = content.anchoredPosition
+                    + (Vector2)(content.localRotation * (Vector3)mapLocalPoint);
+                Assert.That(composedLocalPoint.x, Is.EqualTo(0.0f).Within(0.01f));
+                Assert.That(composedLocalPoint.y, Is.EqualTo(0.0f).Within(0.01f));
+                Assert.IsTrue(remoteMarker.gameObject.activeSelf);
+                Assert.That(remoteMarker.anchoredPosition.x, Is.EqualTo(0.0f).Within(0.01f));
+                Assert.That(remoteMarker.anchoredPosition.y, Is.EqualTo(50.0f).Within(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(definition);
+                Object.DestroyImmediate(sprite);
+                Object.DestroyImmediate(texture);
+                Object.DestroyImmediate(hudRoot);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Test_09_01_StoreInBag_RejectsUnheldWorldItem() => UniTask.ToCoroutine(async () =>
         {
             ItemData item = CreateBagItem(8201, 25, 40);
@@ -1071,6 +1149,15 @@ namespace GW_Devpirot.Tests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
             field.SetValue(target, value);
+        }
+
+        private static RectTransform CreateMinimapRect(string name, Transform parent, Vector2 size)
+        {
+            var gameObject = new GameObject(name, typeof(RectTransform));
+            RectTransform rect = gameObject.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.sizeDelta = size;
+            return rect;
         }
 
         /// <summary>
