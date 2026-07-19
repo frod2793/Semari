@@ -368,6 +368,7 @@ namespace GW_Devpirot.Editor
             RenderTexture renderTexture = null;
             Texture2D texture = null;
             GameObject cameraObject = null;
+            Camera bakeCamera = null;
             GameObject mapClone = null;
 
             try
@@ -411,7 +412,7 @@ namespace GW_Devpirot.Editor
 
                 cameraObject = new GameObject("Minimap Bake Camera") { hideFlags = HideFlags.HideAndDontSave };
                 SceneManager.MoveGameObjectToScene(cameraObject, temporaryScene);
-                Camera bakeCamera = cameraObject.AddComponent<Camera>();
+                bakeCamera = cameraObject.AddComponent<Camera>();
                 float cameraHeight = bounds.max.y + k_CameraSafetyMargin;
                 bakeCamera.transform.SetPositionAndRotation(
                     new Vector3(bounds.center.x, cameraHeight, bounds.center.z),
@@ -449,6 +450,11 @@ namespace GW_Devpirot.Editor
                 if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
                 {
                     SceneManager.SetActiveScene(previousActiveScene);
+                }
+
+                if (bakeCamera != null)
+                {
+                    bakeCamera.targetTexture = null;
                 }
 
                 if (renderTexture != null)
