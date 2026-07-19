@@ -15,6 +15,7 @@ namespace GW_Devpirot.UI
     public sealed class InGameHUDView : MonoBehaviour
     {
         private const string k_BagCapacityIndicatorResourcePath = "UI/BagCapacityIndicator";
+        private const float k_LegacyMinimapHalfExtent = 25.0f;
 
         #region UI 참조 (Inspector)
         [SerializeField] private TMP_Text m_clueText;
@@ -113,8 +114,8 @@ namespace GW_Devpirot.UI
             m_viewModel.OnBagChanged += HandleBagChanged;
             m_viewModel.OnClockChanged += HandleClockChanged;
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
-            m_viewModel.OnEmojiMapChanged += HandleEmojiMapChanged;
-            m_viewModel.OnMinimapChanged += HandleMinimapChanged;
+            m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
+            m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
             m_areEventsBound = true;
         }
 
@@ -137,8 +138,8 @@ namespace GW_Devpirot.UI
             m_viewModel.OnBagChanged -= HandleBagChanged;
             m_viewModel.OnClockChanged -= HandleClockChanged;
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
-            m_viewModel.OnEmojiMapChanged -= HandleEmojiMapChanged;
-            m_viewModel.OnMinimapChanged -= HandleMinimapChanged;
+            m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
+            m_viewModel.OnMinimapFrameChanged -= HandleMinimapFrameChanged;
             m_areEventsBound = false;
         }
         #endregion
@@ -303,7 +304,7 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 미니맵 이모지 마커 표시를 추가했습니다.
         /// </summary>
-        private void HandleEmojiMapChanged(int itemId, float normalizedX, float normalizedY)
+        private void HandleEmojiMapWorldChanged(int itemId, float worldX, float worldZ)
         {
             if (m_minimapContent == null || m_emojiMapMarker == null)
             {
@@ -312,7 +313,9 @@ namespace GW_Devpirot.UI
 
             Vector2 halfSize = m_minimapContent.rect.size * 0.5f;
             m_emojiMapMarker.gameObject.SetActive(true);
-            m_emojiMapMarker.anchoredPosition = new Vector2(normalizedX * halfSize.x, normalizedY * halfSize.y);
+            m_emojiMapMarker.anchoredPosition = new Vector2(
+                Mathf.Clamp(worldX / k_LegacyMinimapHalfExtent, -1.0f, 1.0f) * halfSize.x,
+                Mathf.Clamp(worldZ / k_LegacyMinimapHalfExtent, -1.0f, 1.0f) * halfSize.y);
             if (m_emojiMapMarkerText != null)
             {
                 m_emojiMapMarkerText.text = $"#{itemId}";
@@ -326,13 +329,17 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 정적 단면도 좌표 투영을 추가했습니다.
         /// </summary>
-        private void HandleMinimapChanged(MinimapMarkerDTO[] markers, int markerCount)
+        private void HandleMinimapFrameChanged(
+            MinimapMarkerDTO[] markers,
+            int markerCount,
+            MinimapFrameDTO frame)
         {
             if (m_minimapContent == null || m_playerMarkers == null)
             {
                 return;
             }
 
+            Vector2 halfSize = m_minimapContent.rect.size * 0.5f;
             for (int i = 0; i < m_playerMarkers.Length; i++)
             {
                 RectTransform marker = m_playerMarkers[i];
@@ -341,7 +348,21 @@ namespace GW_Devpirot.UI
                     continue;
                 }
 
-                marker.gameObject.SetActive(false);
+                bool isActive = i < markerCount && markers[i].IsActive;
+                marker.gameObject.SetActive(isActive);
+                if (!isActive)
+                {
+                    continue;
+                }
+
+                marker.anchoredPosition = new Vector2(
+                    Mathf.Clamp(markers[i].WorldX / k_LegacyMinimapHalfExtent, -1.0f, 1.0f) * halfSize.x,
+                    Mathf.Clamp(markers[i].WorldZ / k_LegacyMinimapHalfExtent, -1.0f, 1.0f) * halfSize.y);
+                Image markerImage = marker.GetComponent<Image>();
+                if (markerImage != null)
+                {
+                    markerImage.color = markers[i].IsLocalPlayer ? Color.yellow : Color.white;
+                }
             }
         }
         #endregion

@@ -45,10 +45,8 @@ namespace GW_Devpirot.UI
         public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
-        public event Action<int, float, float> OnEmojiMapChanged;
         public event Action<int, float, float> OnEmojiMapWorldChanged;
         public event Action<MinimapMarkerDTO[], int, MinimapFrameDTO> OnMinimapFrameChanged;
-        public event Action<MinimapMarkerDTO[], int> OnMinimapChanged;
         #endregion
 
         #region 내부 필드
@@ -261,13 +259,23 @@ namespace GW_Devpirot.UI
             for (int i = 0; i < NetworkPlayerInfo.SpawnedInstances.Count; i++)
             {
                 NetworkPlayerInfo playerInfo = NetworkPlayerInfo.SpawnedInstances[i];
-                if (playerInfo == null || markerCount >= k_MaxMinimapMarkers)
+                if (playerInfo == null)
                 {
                     continue;
                 }
 
                 Vector3 position = playerInfo.transform.position;
                 bool isLocalPlayer = playerInfo.Object != null && playerInfo.Object.HasInputAuthority;
+                CaptureLocalMinimapFrame(
+                    position,
+                    playerInfo.transform.eulerAngles.y,
+                    isLocalPlayer,
+                    ref frame);
+                if (markerCount >= k_MaxMinimapMarkers)
+                {
+                    continue;
+                }
+
                 m_markerBuffer[markerCount] = new MinimapMarkerDTO
                 {
                     WorldX = position.x,
@@ -276,18 +284,26 @@ namespace GW_Devpirot.UI
                     IsActive = true
                 };
 
-                if (isLocalPlayer)
-                {
-                    frame.LocalWorldX = position.x;
-                    frame.LocalWorldZ = position.z;
-                    frame.LocalHeadingDegrees = playerInfo.transform.eulerAngles.y;
-                }
-
                 markerCount++;
             }
 
             OnMinimapFrameChanged?.Invoke(m_markerBuffer, markerCount, frame);
-            OnMinimapChanged?.Invoke(m_markerBuffer, markerCount);
+        }
+
+        private static void CaptureLocalMinimapFrame(
+            Vector3 position,
+            float headingDegrees,
+            bool isLocalPlayer,
+            ref MinimapFrameDTO frame)
+        {
+            if (!isLocalPlayer)
+            {
+                return;
+            }
+
+            frame.LocalWorldX = position.x;
+            frame.LocalWorldZ = position.z;
+            frame.LocalHeadingDegrees = headingDegrees;
         }
 
         /// <summary>
