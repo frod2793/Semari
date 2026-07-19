@@ -4,7 +4,9 @@ using Fusion;
 using Fusion.Sockets;
 using GW_Devpirot.Network;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
 using LogType = UnityEngine.LogType;
@@ -438,20 +440,111 @@ namespace GW_Devpirot.Tests
         public void SceneTransitionGate_GameToLobbyRoundTrip_ReleasesAndReacquiresGate()
         {
             m_networkManager.ConnectionState = new NetworkConnectionStateModel();
-            SetPrivateField("m_gameStartOperationState", 1);
+            GameObject runnerObject = new GameObject("RoundTripSceneRunner");
+            NetworkRunner runner = runnerObject.AddComponent<NetworkRunner>();
+            SetPrivateField("m_runner", runner);
+            Scene previousActiveScene = SceneManager.GetActiveScene();
+            Scene gameScene = default;
+            Scene lobbyScene = default;
 
-            Assert.IsTrue(InvokeCompleteSceneTransition(m_networkManager.GameSceneIndex));
-            Assert.AreEqual(NetworkConnectionState.InGame, m_networkManager.ConnectionState.CurrentState);
-            InvokePrivateMethod("ReleaseSceneTransitionGate");
-            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+            try
+            {
+                gameScene = EditorSceneManager.OpenScene(
+                    "Assets/_Game/Scenes/GameScene.unity",
+                    OpenSceneMode.Additive);
+                lobbyScene = EditorSceneManager.OpenScene(
+                    "Assets/_Game/Scenes/TitleScene.unity",
+                    OpenSceneMode.Additive);
 
-            Assert.IsTrue((bool)InvokePrivateMethod("TryAcquireSceneTransitionGate"));
-            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
-            Assert.IsTrue(InvokeCompleteSceneTransition(m_networkManager.LobbySceneIndex));
-            Assert.AreEqual(NetworkConnectionState.RoomWaiting, m_networkManager.ConnectionState.CurrentState);
-            InvokePrivateMethod("ReleaseSceneTransitionGate");
+                Assert.IsTrue(SceneManager.SetActiveScene(gameScene));
+                AssertCompletionStateCaptured(
+                    m_networkManager.GameSceneIndex,
+                    RoomPhase.InGame,
+                    PlayerRoomState.SceneLoaded,
+                    NetworkConnectionState.InGame);
+                SetPrivateField("m_gameStartOperationState", 1);
+                m_networkManager.OnSceneLoadDone(runner);
 
-            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+                Assert.AreEqual(NetworkConnectionState.InGame, m_networkManager.ConnectionState.CurrentState);
+                Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+                Assert.IsTrue((bool)InvokePrivateMethod("TryAcquireSceneTransitionGate"));
+
+                Assert.IsTrue(SceneManager.SetActiveScene(lobbyScene));
+                AssertCompletionStateCaptured(
+                    m_networkManager.LobbySceneIndex,
+                    RoomPhase.Waiting,
+                    PlayerRoomState.ProfileReady,
+                    NetworkConnectionState.RoomWaiting);
+                m_networkManager.OnSceneLoadDone(runner);
+
+                Assert.AreEqual(NetworkConnectionState.RoomWaiting, m_networkManager.ConnectionState.CurrentState);
+                Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+            }
+            finally
+            {
+                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+                {
+                    SceneManager.SetActiveScene(previousActiveScene);
+                }
+
+                if (lobbyScene.IsValid() && lobbyScene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(lobbyScene, true);
+                }
+
+                if (gameScene.IsValid() && gameScene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(gameScene, true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 씬 완료 정책의 방, 플레이어 및 연결 상태가 적용 경계에 모두 전달되는지 캡처합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 씬 완료 콜백 왕복과 같은 목적지 상태 세 값을 함께 관찰합니다.
+        /// </summary>
+        private void AssertCompletionStateCaptured(
+            int sceneIndex,
+            RoomPhase expectedRoomPhase,
+            PlayerRoomState expectedPlayerState,
+            NetworkConnectionState expectedConnectionState)
+        {
+            Assert.IsTrue(NetworkSceneTransitionPolicy.TryResolveCompletion(
+                sceneIndex,
+                m_networkManager.LobbySceneIndex,
+                m_networkManager.GameSceneIndex,
+                out NetworkSceneCompletionState state));
+
+            RoomPhase capturedRoomPhase = default;
+            PlayerRoomState capturedPlayerState = default;
+            NetworkConnectionState capturedConnectionState = default;
+            MethodInfo applyMethod = typeof(NetworkManager).GetMethod(
+                "ApplySceneCompletionState",
+                BindingFlags.Static | BindingFlags.NonPublic,
+                null,
+                new[]
+                {
+                    typeof(NetworkSceneCompletionState),
+                    typeof(System.Action<RoomPhase>),
+                    typeof(System.Action<PlayerRoomState>),
+                    typeof(System.Action<NetworkConnectionState>)
+                },
+                null);
+            Assert.IsNotNull(applyMethod);
+            applyMethod.Invoke(null, new object[]
+            {
+                state,
+                new System.Action<RoomPhase>(value => capturedRoomPhase = value),
+                new System.Action<PlayerRoomState>(value => capturedPlayerState = value),
+                new System.Action<NetworkConnectionState>(value => capturedConnectionState = value)
+            });
+
+            Assert.AreEqual(expectedRoomPhase, capturedRoomPhase);
+            Assert.AreEqual(expectedPlayerState, capturedPlayerState);
+            Assert.AreEqual(expectedConnectionState, capturedConnectionState);
         }
 
         /// <summary>

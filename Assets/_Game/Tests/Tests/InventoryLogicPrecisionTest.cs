@@ -12,6 +12,7 @@ using GW_Devpirot.Projectiles;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 using VContainer;
@@ -509,40 +510,45 @@ namespace GW_Devpirot.Tests
         public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
         {
             m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+            NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                LoadSceneMode.Additive,
+                LocalPhysicsMode.None,
+                true);
+            await gameSceneLoad;
+
+            GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+            Assert.IsNotNull(gameManager, "GameScene의 baked GameManager를 찾지 못했습니다.");
+            Assert.IsNotNull(gameManager.Object, "GameManager의 baked NetworkObject가 Runner에 등록되지 않았습니다.");
+            Assert.IsTrue(gameManager.Object.IsValid, "GameManager의 baked NetworkObject가 유효하지 않습니다.");
+            gameManager.NetworkManagerInjected = m_networkManager;
+            SetPrivateField(gameManager, "m_roundTime", 0.05f);
+            SetPrivateField(gameManager, "m_endingDuration", 0.05f);
+            SetPrivateField(gameManager, "m_lobbyReturnRetryDelaySeconds", 0.05f);
+
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8112, Amount = 3 });
             m_inventory.UsedBagCapacity = 375;
             m_inventory.Wallet = 444;
-            GameState state = GameState.Playing;
-            int clearCount = 0;
-            TickTimer roundTimer = TickTimer.CreateFromSeconds(m_runner, 0.05f);
+            SetPrivateField(m_networkManager, "m_gameStartOperationState", 1);
 
-            await WaitForTickTimerExpirationAsync(roundTimer, "라운드 타이머가 만료되지 않았습니다.");
-            bool ended = StageEndTransition.TryEnd(m_runner.IsServer, ref state, () =>
-            {
-                clearCount++;
-                StageEndBagClearer.ClearAll(m_runner);
-            });
+            gameManager.StartGame();
+            Assert.AreEqual(GameState.Playing, gameManager.CurrentState);
+            await WaitForGameStateAsync(gameManager, GameState.Ending, "GameManager가 라운드 타이머 만료 뒤 Ending으로 전환되지 않았습니다.");
 
-            Assert.IsTrue(ended);
-            Assert.AreEqual(GameState.Ending, state);
-            Assert.AreEqual(1, clearCount);
             AssertBagIsEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
             Assert.AreEqual(444, m_inventory.Wallet);
 
-            Assert.IsFalse(StageEndTransition.TryEnd(m_runner.IsServer, ref state, () => clearCount++));
-            Assert.AreEqual(1, clearCount, "Ending 상태의 반복 갱신은 가방 정리를 다시 실행하면 안 됩니다.");
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8113, Amount = 1 });
+            m_inventory.UsedBagCapacity = 1;
+            await WaitForLobbyReturnAttemptAsync(gameManager, 1, false);
+            Assert.AreEqual(8113, m_inventory.BagItems[0].ItemID, "Ending 반복 갱신이 가방 정리를 두 번 실행했습니다.");
+            Assert.AreEqual(1, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(444, m_inventory.Wallet);
 
-            TickTimer endingTimer = TickTimer.CreateFromSeconds(m_runner, 0.05f);
-            await WaitForTickTimerExpirationAsync(endingTimer, "Ending 타이머가 만료되지 않았습니다.");
-            var lobbyRequestState = new LobbyReturnRequestState();
-
-            Assert.IsFalse(lobbyRequestState.RecordResult(NetworkOperationResult.Rejected("씬 전환 진행 중")));
-            Assert.IsTrue(lobbyRequestState.CanAttempt);
-            Assert.IsTrue(lobbyRequestState.RecordResult(NetworkOperationResult.Success("로비 복귀 시작")));
-            Assert.IsTrue(lobbyRequestState.HasAcceptedRequest);
-            Assert.IsFalse(lobbyRequestState.CanAttempt);
-            Assert.AreEqual(2, lobbyRequestState.AttemptCount);
+            m_networkManager.OnSceneLoadDone(m_runner);
+            await WaitForLobbyReturnAttemptAsync(gameManager, 2, true);
         });
 
         [UnityTest]
@@ -844,6 +850,22 @@ namespace GW_Devpirot.Tests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
             field.SetValue(target, value);
+        }
+
+        /// <summary>
+        /// [기능]: 테스트 대상의 지정한 private 필드 값을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GameManager의 실제 로비 복귀 상태를 제품 API 추가 없이 관찰합니다.
+        /// </summary>
+        private static T GetPrivateField<T>(object target, string fieldName)
+        {
+            System.Reflection.FieldInfo field = target.GetType().GetField(
+                fieldName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
+            return (T)field.GetValue(target);
         }
 
         private InventoryItem[] CaptureBagItems()
@@ -1670,18 +1692,21 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 실제 Runner 틱이 지정한 타이머를 만료시킬 때까지 제한된 시간 동안 대기합니다.
+        /// [기능]: 실제 Runner가 GameManager의 기대 상태를 복제할 때까지 제한된 시간 동안 대기합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 통합 테스트가 Runner 정지 시 무기한 대기하지 않도록 진단 가능한 제한을 추가했습니다.
+        /// [수정 내용]: 실제 FixedUpdateNetwork 전이 실패 시 무기한 대기하지 않도록 진단 가능한 제한을 추가했습니다.
         /// </summary>
-        private async UniTask WaitForTickTimerExpirationAsync(TickTimer timer, string timeoutMessage)
+        private static async UniTask WaitForGameStateAsync(
+            GameManager gameManager,
+            GameState expectedState,
+            string timeoutMessage)
         {
             float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
             while (Time.realtimeSinceStartup < timeoutAt)
             {
-                if (m_runner != null && m_runner.IsRunning && timer.Expired(m_runner))
+                if (gameManager != null && gameManager.CurrentState == expectedState)
                 {
                     return;
                 }
@@ -1690,8 +1715,44 @@ namespace GW_Devpirot.Tests
             }
 
             Assert.Fail(
-                $"{timeoutMessage} RunnerRunning={m_runner != null && m_runner.IsRunning}, "
+                $"{timeoutMessage} GameManagerPresent={gameManager != null}, "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: GameManager의 실제 로비 복귀 요청 상태가 지정한 시도 및 수락 상태가 될 때까지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 FixedUpdateNetwork 재시도와 cooldown 결과를 private 상태에서 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForLobbyReturnAttemptAsync(
+            GameManager gameManager,
+            int expectedAttemptCount,
+            bool expectedAccepted)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (gameManager != null)
+                {
+                    LobbyReturnRequestState state = GetPrivateField<LobbyReturnRequestState>(
+                        gameManager,
+                        "m_lobbyReturnRequestState");
+                    if (state.AttemptCount == expectedAttemptCount
+                        && state.HasAcceptedRequest == expectedAccepted)
+                    {
+                        return;
+                    }
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                $"로비 복귀 요청 상태가 기대값에 도달하지 않았습니다. "
+                + $"ExpectedAttempts={expectedAttemptCount}, ExpectedAccepted={expectedAccepted}, "
+                + $"GameManagerPresent={gameManager != null}, TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 
         private static async UniTask WaitForThrownPhysicsAsync(Rigidbody body)
