@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GW_Devpirot.Network;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
@@ -194,6 +195,74 @@ namespace GW_Devpirot.Tests
             bool result = MissionDistributionReadiness.AreAllPlayersReady(new[] { 1, 2 }, new[] { 1, 2, 3 });
 
             Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 버퍼 기반 준비 판정이 기존 내용을 제거하고 정확한 집합 일치를 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재사용 버퍼의 초기 상태와 무관한 전원 준비 판정 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_DirtyReusableBuffers_ReturnsTrueAndReplacesContents()
+        {
+            HashSet<int> activeBuffer = new HashSet<int> { 99 };
+            HashSet<int> readyBuffer = new HashSet<int> { 98 };
+
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(
+                new[] { 1, 2, 3 },
+                new[] { 3, 1, 2 },
+                activeBuffer,
+                readyBuffer);
+
+            Assert.IsTrue(result);
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, activeBuffer);
+            CollectionAssert.AreEquivalent(new[] { 1, 2, 3 }, readyBuffer);
+        }
+
+        /// <summary>
+        /// [기능]: 버퍼 기반 준비 판정이 일부 플레이어만 준비된 상태를 거부하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재사용 버퍼 경로의 부분 준비 회귀 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_ReusableBuffersWithPartialHandlers_ReturnsFalse()
+        {
+            bool result = MissionDistributionReadiness.AreAllPlayersReady(
+                new[] { 1, 2 },
+                new[] { 1 },
+                new HashSet<int>(),
+                new HashSet<int>());
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 버퍼 기반 준비 판정이 null 버퍼를 안전하게 거부하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재사용 버퍼 null 경계값 테스트를 추가했습니다.
+        /// </summary>
+        [Test]
+        public void AreAllPlayersReady_NullReusableBuffer_ReturnsFalse()
+        {
+            bool nullActiveResult = MissionDistributionReadiness.AreAllPlayersReady(
+                new[] { 1 },
+                new[] { 1 },
+                null,
+                new HashSet<int>());
+            bool nullReadyResult = MissionDistributionReadiness.AreAllPlayersReady(
+                new[] { 1 },
+                new[] { 1 },
+                new HashSet<int>(),
+                null);
+
+            Assert.IsFalse(nullActiveResult);
+            Assert.IsFalse(nullReadyResult);
         }
     }
 }

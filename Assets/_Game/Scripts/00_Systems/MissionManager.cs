@@ -39,6 +39,14 @@ namespace GW_Devpirot.Systems
         /// [설명]: 유효한 미션 핸들러를 가진 플레이어 식별자 재사용 버퍼입니다.
         /// </summary>
         private readonly List<int> m_readyPlayerIds = new List<int>();
+        /// <summary>
+        /// [설명]: 준비 판정 시 활성 플레이어 식별자를 중복 없이 비교하는 재사용 집합입니다.
+        /// </summary>
+        private readonly HashSet<int> m_activePlayerIdSet = new HashSet<int>();
+        /// <summary>
+        /// [설명]: 준비 판정 시 유효한 핸들러 식별자를 중복 없이 비교하는 재사용 집합입니다.
+        /// </summary>
+        private readonly HashSet<int> m_readyPlayerIdSet = new HashSet<int>();
         private bool m_hasGeneratedCurrentMission;
         private bool m_isMissionCompleted;
         private float m_missionStartSimulationTime;
@@ -286,7 +294,11 @@ namespace GW_Devpirot.Systems
                 m_readyPlayerIds.Add(readyPlayerId);
             }
 
-            return MissionDistributionReadiness.AreAllPlayersReady(m_activePlayerIds, m_readyPlayerIds);
+            return MissionDistributionReadiness.AreAllPlayersReady(
+                m_activePlayerIds,
+                m_readyPlayerIds,
+                m_activePlayerIdSet,
+                m_readyPlayerIdSet);
         }
 
         /// <summary>
