@@ -22,7 +22,6 @@ namespace GW_Devpirot.Editor
         private const string k_ImagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
         private const string k_DefinitionPath = "Assets/_Game/Data/Minimap/GameSceneMinimapDefinition.asset";
         private const int k_TextureSize = 1024;
-        private const int k_BakeLayer = 31;
         private const float k_BoundsPadding = 2.0f;
         private const float k_CameraSafetyMargin = 10.0f;
         private const float k_DefaultZoom = 10.0f;
@@ -39,6 +38,7 @@ namespace GW_Devpirot.Editor
         public static void BakeGameScene()
         {
             Scene previousActiveScene = SceneManager.GetActiveScene();
+            bool previousActiveSceneWasDirty = previousActiveScene.IsValid() && previousActiveScene.isDirty;
             Object[] previousSelection = Selection.objects;
             Scene gameScene = FindLoadedScene(k_GameScenePath);
             bool openedScene = !gameScene.IsValid();
@@ -70,6 +70,10 @@ namespace GW_Devpirot.Editor
                 if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
                 {
                     SceneManager.SetActiveScene(previousActiveScene);
+                    if (!previousActiveSceneWasDirty && previousActiveScene.isDirty)
+                    {
+                        EditorSceneManager.MarkSceneClean(previousActiveScene);
+                    }
                 }
             }
         }
@@ -99,7 +103,8 @@ namespace GW_Devpirot.Editor
 
                 Vector2 worldCenter = new Vector2(bounds.center.x, bounds.center.z);
                 Vector2 worldSize = new Vector2(squareExtent, squareExtent);
-                byte[] pngBytes = CapturePng(renderers, bounds, squareExtent);
+                int bakeLayer = FindUnusedRendererLayer();
+                byte[] pngBytes = CapturePng(gameScene, renderers, bounds, squareExtent, bakeLayer);
                 WriteImage(pngBytes);
                 Sprite sprite = ImportSprite();
                 WriteDefinition(sprite, worldCenter, worldSize);
@@ -217,13 +222,62 @@ namespace GW_Devpirot.Editor
         }
 
         /// <summary>
+        /// [기능]: 로드된 모든 씬의 활성 Renderer가 사용하지 않는 임시 베이크 레이어를 찾습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 기존 Renderer와 충돌하지 않는 레이어를 31번부터 역순으로 선택합니다.
+        /// </summary>
+        private static int FindUnusedRendererLayer()
+        {
+            bool[] usedLayers = new bool[32];
+            for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+            {
+                Scene scene = SceneManager.GetSceneAt(sceneIndex);
+                if (!scene.isLoaded)
+                {
+                    continue;
+                }
+
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+                {
+                    Renderer[] renderers = roots[rootIndex].GetComponentsInChildren<Renderer>(false);
+                    for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+                    {
+                        Renderer renderer = renderers[rendererIndex];
+                        if (renderer.enabled && renderer.gameObject.activeInHierarchy)
+                        {
+                            usedLayers[renderer.gameObject.layer] = true;
+                        }
+                    }
+                }
+            }
+
+            for (int layer = 31; layer >= 0; layer--)
+            {
+                if (!usedLayers[layer])
+                {
+                    return layer;
+                }
+            }
+
+            throw new InvalidOperationException("로드된 씬의 모든 레이어가 활성 Renderer에 사용 중이어서 미니맵을 격리할 수 없습니다.");
+        }
+
+        /// <summary>
         /// [기능]: 대상 렌더러만 임시 레이어로 격리해 투명 RGBA PNG 데이터를 캡처합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 정사각 정사영 캡처와 모든 임시 상태 복원을 추가했습니다.
         /// </summary>
-        private static byte[] CapturePng(Renderer[] renderers, Bounds bounds, float squareExtent)
+        private static byte[] CapturePng(
+            Scene gameScene,
+            Renderer[] renderers,
+            Bounds bounds,
+            float squareExtent,
+            int bakeLayer)
         {
             Dictionary<GameObject, int> originalLayers = new Dictionary<GameObject, int>();
             RenderTexture previousActive = RenderTexture.active;
@@ -245,11 +299,12 @@ namespace GW_Devpirot.Editor
                     if (!originalLayers.ContainsKey(rendererObject))
                     {
                         originalLayers.Add(rendererObject, rendererObject.layer);
-                        rendererObject.layer = k_BakeLayer;
+                        rendererObject.layer = bakeLayer;
                     }
                 }
 
                 cameraObject = new GameObject("Minimap Bake Camera") { hideFlags = HideFlags.HideAndDontSave };
+                SceneManager.MoveGameObjectToScene(cameraObject, gameScene);
                 Camera bakeCamera = cameraObject.AddComponent<Camera>();
                 float cameraHeight = bounds.max.y + k_CameraSafetyMargin;
                 bakeCamera.transform.SetPositionAndRotation(
@@ -261,7 +316,7 @@ namespace GW_Devpirot.Editor
                 bakeCamera.farClipPlane = Mathf.Max(k_CameraSafetyMargin * 2.0f, cameraHeight - bounds.min.y + k_CameraSafetyMargin);
                 bakeCamera.clearFlags = CameraClearFlags.SolidColor;
                 bakeCamera.backgroundColor = Color.clear;
-                bakeCamera.cullingMask = 1 << k_BakeLayer;
+                bakeCamera.cullingMask = 1 << bakeLayer;
                 bakeCamera.allowHDR = false;
                 bakeCamera.allowMSAA = false;
 
