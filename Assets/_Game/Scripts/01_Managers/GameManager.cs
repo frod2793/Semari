@@ -57,32 +57,57 @@ namespace GW_Devpirot.Managers
     }
 
     /// <summary>
-    /// [기능]: 로비 복귀 씬 전환 요청이 실제로 수락되었는지 기록합니다.
+    /// [기능]: 로비 복귀 씬 전환 요청의 수락 여부와 제한된 재시도 횟수를 기록합니다.
+    /// [설명]: 구조화된 영구 오류 구분이 없으므로 실패와 거절 모두 같은 재시도 제한을 적용합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public struct LobbyReturnRequestState
     {
         /// <summary>
+        /// [기능]: 로비 복귀 씬 전환의 최대 시도 횟수입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public const int MaxAttempts = 5;
+
+        /// <summary>
         /// [기능]: 로비 복귀 요청이 성공 결과로 수락되었는지 반환합니다.
         /// [작성자]: 윤승종
         /// </summary>
-        public bool HasRequested { get; private set; }
+        public bool HasAcceptedRequest { get; private set; }
 
         /// <summary>
-        /// [기능]: 성공한 네트워크 작업 결과를 최초 한 번만 로비 복귀 요청으로 수락합니다.
+        /// [기능]: 현재 라운드에서 수행한 로비 복귀 씬 전환 시도 횟수를 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public int AttemptCount { get; private set; }
+
+        /// <summary>
+        /// [기능]: 성공 요청이 없고 최대 시도 횟수에 도달하지 않아 다시 시도할 수 있는지 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool CanAttempt => !HasAcceptedRequest && AttemptCount < MaxAttempts;
+
+        /// <summary>
+        /// [기능]: 허용된 네트워크 작업 결과를 기록하고 성공 결과를 최초 한 번만 수락합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 거절되거나 실패한 요청은 재시도할 수 있도록 완료 상태에 기록하지 않습니다.
+        /// [수정 내용]: 실패와 거절 모두 시도 횟수에 포함하며 최대 다섯 번까지만 재시도하도록 제한합니다.
         /// </summary>
-        public bool TryAccept(NetworkOperationResult result)
+        public bool RecordResult(NetworkOperationResult result)
         {
-            if (HasRequested || !result.IsSuccess)
+            if (!CanAttempt)
             {
                 return false;
             }
 
-            HasRequested = true;
+            AttemptCount++;
+            if (!result.IsSuccess)
+            {
+                return false;
+            }
+
+            HasAcceptedRequest = true;
             return true;
         }
 
@@ -95,7 +120,8 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public void Reset()
         {
-            HasRequested = false;
+            HasAcceptedRequest = false;
+            AttemptCount = 0;
         }
     }
 
@@ -121,6 +147,9 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
         [SerializeField, Min(0.1f)] private float m_endingDuration = 5.0f;
+
+        [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
+        [SerializeField, Min(0.1f)] private float m_lobbyReturnRetryDelaySeconds = 1.0f;
         #endregion
 
         #region 프로퍼티
@@ -187,6 +216,7 @@ namespace GW_Devpirot.Managers
 
         #region 내부 필드
         private LobbyReturnRequestState m_lobbyReturnRequestState;
+        private TickTimer m_lobbyReturnRetryTimer;
         #endregion
 
         #region 이벤트
@@ -259,6 +289,7 @@ namespace GW_Devpirot.Managers
             ElapsedGameMinutes = 0;
             GameMinuteTimer = TickTimer.CreateFromSeconds(Runner, m_realSecondsPerGameMinute);
             m_lobbyReturnRequestState.Reset();
+            m_lobbyReturnRetryTimer = TickTimer.None;
             Debug.Log("[GameManager] 게임 시작!");
         }
 
@@ -331,7 +362,10 @@ namespace GW_Devpirot.Managers
                     }
                     break;
                 case GameState.Ending:
-                    if (!m_lobbyReturnRequestState.HasRequested && StateTimer.Expired(Runner))
+                    if (!m_lobbyReturnRequestState.HasAcceptedRequest
+                        && m_lobbyReturnRequestState.CanAttempt
+                        && StateTimer.Expired(Runner)
+                        && m_lobbyReturnRetryTimer.ExpiredOrNotRunning(Runner))
                     {
                         ReturnToLobby();
                     }
@@ -371,15 +405,27 @@ namespace GW_Devpirot.Managers
         /// </summary>
         private void ReturnToLobby()
         {
-            if (Runner == null || !Runner.IsServer || NetworkManagerInjected == null || m_lobbyReturnRequestState.HasRequested)
+            if (Runner == null || !Runner.IsServer || NetworkManagerInjected == null || !m_lobbyReturnRequestState.CanAttempt)
             {
                 return;
             }
 
             NetworkOperationResult result = NetworkManagerInjected.LoadGameScene(NetworkManagerInjected.LobbySceneIndex);
-            if (m_lobbyReturnRequestState.TryAccept(result))
+            if (m_lobbyReturnRequestState.RecordResult(result))
             {
                 StateTimer = TickTimer.None;
+                m_lobbyReturnRetryTimer = TickTimer.None;
+                return;
+            }
+
+            if (m_lobbyReturnRequestState.CanAttempt)
+            {
+                m_lobbyReturnRetryTimer = TickTimer.CreateFromSeconds(Runner, m_lobbyReturnRetryDelaySeconds);
+            }
+            else
+            {
+                m_lobbyReturnRetryTimer = TickTimer.None;
+                Debug.LogError($"[GameManager] 로비 복귀 씬 전환 요청이 {LobbyReturnRequestState.MaxAttempts}회 실패하여 재시도를 중단합니다. 마지막 상태: {result.Status}, 사유: {result.Message}");
             }
         }
 

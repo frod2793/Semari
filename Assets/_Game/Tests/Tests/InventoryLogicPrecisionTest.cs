@@ -413,42 +413,84 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 로비 복귀 요청이 거절된 뒤 다음 시도에서 성공 결과를 수락하는지 검증합니다.
+        /// [기능]: 로비 복귀 요청이 거절되면 시도 횟수를 기록하고 다음 시도를 허용하는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 거절된 씬 전환을 완료로 기록하지 않고 재시도할 수 있는 계약을 검증합니다.
+        /// [수정 내용]: 거절 결과를 cooldown 뒤 재시도할 수 있도록 시도 횟수와 허용 상태를 검증합니다.
         /// </summary>
         [Test]
-        public void Test_08_12_01_LobbyReturnRequestState_RetriesAfterRejectedResult()
+        public void Test_08_12_01_LobbyReturnRequestState_RecordsRejectedAttemptAndAllowsRetry()
         {
             var state = new LobbyReturnRequestState();
 
-            Assert.IsFalse(state.TryAccept(NetworkOperationResult.Rejected("씬 전환 진행 중")));
-            Assert.IsFalse(state.HasRequested);
-            Assert.IsTrue(state.TryAccept(NetworkOperationResult.Success("로비 복귀 시작")));
-            Assert.IsTrue(state.HasRequested);
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Rejected("씬 전환 진행 중")));
+            Assert.AreEqual(1, state.AttemptCount);
+            Assert.IsTrue(state.CanAttempt);
+            Assert.IsFalse(state.HasAcceptedRequest);
         }
 
         /// <summary>
-        /// [기능]: 로비 복귀 요청이 한 번 수락되면 후속 요청을 중복 수락하지 않는지 검증합니다.
+        /// [기능]: 로비 복귀 성공 결과가 한 번 수락되면 후속 결과를 중복 기록하지 않는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 성공 요청의 멱등성과 라운드 시작 초기화 계약을 검증합니다.
+        /// [수정 내용]: 성공 요청의 수락 상태와 멱등성을 검증합니다.
         /// </summary>
         [Test]
-        public void Test_08_12_02_LobbyReturnRequestState_AcceptsOnlyOnceAndResets()
+        public void Test_08_12_02_LobbyReturnRequestState_AcceptsSuccessOnlyOnce()
         {
             var state = new LobbyReturnRequestState();
 
-            Assert.IsTrue(state.TryAccept(NetworkOperationResult.Success("첫 요청")));
-            Assert.IsFalse(state.TryAccept(NetworkOperationResult.Success("중복 요청")));
-            Assert.IsTrue(state.HasRequested);
+            Assert.IsTrue(state.RecordResult(NetworkOperationResult.Success("첫 요청")));
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Success("중복 요청")));
+            Assert.AreEqual(1, state.AttemptCount);
+            Assert.IsTrue(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
+        }
+
+        /// <summary>
+        /// [기능]: 로비 복귀 요청이 연속 실패하면 최대 다섯 번 뒤 추가 시도를 차단하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 구조화된 영구 오류 구분이 없어 실패와 거절 모두 동일한 최대 시도 제한을 적용합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_03_LobbyReturnRequestState_ExhaustsAfterFiveFailures()
+        {
+            var state = new LobbyReturnRequestState();
+
+            for (int attempt = 0; attempt < LobbyReturnRequestState.MaxAttempts; attempt++)
+            {
+                Assert.IsFalse(state.RecordResult(NetworkOperationResult.Failed("씬 전환 실패")));
+            }
+
+            Assert.AreEqual(5, state.AttemptCount);
+            Assert.IsFalse(state.HasAcceptedRequest);
+            Assert.IsFalse(state.CanAttempt);
+            Assert.IsFalse(state.RecordResult(NetworkOperationResult.Rejected("추가 요청")));
+            Assert.AreEqual(5, state.AttemptCount);
+        }
+
+        /// <summary>
+        /// [기능]: 새 라운드 초기화가 로비 복귀 수락 및 시도 횟수를 모두 제거하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재사용되는 요청 상태의 초기화 계약을 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_08_12_04_LobbyReturnRequestState_ResetClearsAttemptsAndAcceptance()
+        {
+            var state = new LobbyReturnRequestState();
+            state.RecordResult(NetworkOperationResult.Success("첫 요청"));
 
             state.Reset();
 
-            Assert.IsFalse(state.HasRequested);
+            Assert.AreEqual(0, state.AttemptCount);
+            Assert.IsFalse(state.HasAcceptedRequest);
+            Assert.IsTrue(state.CanAttempt);
         }
 
         [UnityTest]
