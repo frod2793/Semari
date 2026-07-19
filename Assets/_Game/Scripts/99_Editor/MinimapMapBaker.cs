@@ -42,11 +42,18 @@ namespace GW_Devpirot.Editor
         {
             Scene previousActiveScene = SceneManager.GetActiveScene();
             Object[] previousSelection = Selection.objects;
-            Scene gameScene = FindLoadedScene(k_GameScenePath);
-            bool openedScene = !gameScene.IsValid();
+            Scene gameScene = default;
+            bool openedScene = false;
+            bool closedEmptyUntitledScene = false;
+            bool emptyUntitledSceneWasActive = false;
 
             try
             {
+                closedEmptyUntitledScene = CloseRestorableEmptyUntitledScene(
+                    previousActiveScene,
+                    out emptyUntitledSceneWasActive);
+                gameScene = FindLoadedScene(k_GameScenePath);
+                openedScene = !gameScene.IsValid();
                 if (openedScene)
                 {
                     gameScene = EditorSceneManager.OpenScene(k_GameScenePath, OpenSceneMode.Additive);
@@ -62,18 +69,77 @@ namespace GW_Devpirot.Editor
             }
             finally
             {
-                Selection.objects = previousSelection;
-
                 if (openedScene && gameScene.IsValid() && gameScene.isLoaded)
                 {
                     EditorSceneManager.CloseScene(gameScene, true);
                 }
 
-                if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+                Scene restoredEmptyScene = default;
+                if (closedEmptyUntitledScene)
+                {
+                    NewSceneMode mode = SceneManager.sceneCount == 0 ? NewSceneMode.Single : NewSceneMode.Additive;
+                    restoredEmptyScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, mode);
+                }
+
+                if (emptyUntitledSceneWasActive && restoredEmptyScene.IsValid())
+                {
+                    SceneManager.SetActiveScene(restoredEmptyScene);
+                }
+                else if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
                 {
                     SceneManager.SetActiveScene(previousActiveScene);
                 }
+
+                Selection.objects = previousSelection;
             }
+        }
+
+        /// <summary>
+        /// [기능]: Additive scene 생성을 막는 깨끗한 빈 untitled scene 하나를 임시로 닫습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 배치 모드 기본 빈 scene을 안전하게 제거하고 복원 상태를 기록합니다.
+        /// </summary>
+        private static bool CloseRestorableEmptyUntitledScene(Scene previousActiveScene, out bool wasActive)
+        {
+            wasActive = false;
+            Scene untitledScene = default;
+            int untitledCount = 0;
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene scene = SceneManager.GetSceneAt(index);
+                if (!scene.isLoaded || !string.IsNullOrEmpty(scene.path))
+                {
+                    continue;
+                }
+
+                untitledCount++;
+                untitledScene = scene;
+            }
+
+            if (untitledCount == 0)
+            {
+                return false;
+            }
+
+            if (untitledCount > 1)
+            {
+                throw new InvalidOperationException("미저장 씬이 둘 이상입니다. 미저장 씬을 저장하거나 닫은 뒤 다시 베이크하세요.");
+            }
+
+            if (untitledScene.isDirty || untitledScene.rootCount > 0)
+            {
+                throw new InvalidOperationException("미저장 씬에 변경 또는 오브젝트가 있습니다. 미저장 씬을 저장하거나 닫은 뒤 다시 베이크하세요.");
+            }
+
+            wasActive = previousActiveScene == untitledScene;
+            if (!EditorSceneManager.CloseScene(untitledScene, true))
+            {
+                throw new InvalidOperationException("빈 미저장 씬을 임시로 닫을 수 없습니다.");
+            }
+
+            return true;
         }
 
         /// <summary>
