@@ -473,23 +473,22 @@ namespace GW_Devpirot.Network
         /// </summary>
         public NetworkOperationResult LoadGameScene(int sceneIndex)
         {
-            if (sceneIndex != m_gameSceneIndex && sceneIndex != m_lobbySceneIndex)
+            if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer)
+            {
+                Debug.LogError("[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
+                return NetworkOperationResult.Rejected("서버 권한의 실행 중인 Runner가 필요합니다.");
+            }
+
+            if (!IsSupportedNetworkScene(sceneIndex))
             {
                 Debug.LogError($"[NetworkManager] 지원하지 않는 네트워크 씬 인덱스입니다: {sceneIndex}");
                 return NetworkOperationResult.Rejected("지원하지 않는 네트워크 씬입니다.");
             }
 
-            if (Interlocked.CompareExchange(ref m_gameStartOperationState, 1, 0) != 0)
+            if (!TryAcquireSceneTransitionGate())
             {
                 Debug.LogWarning("[NetworkManager] 이미 네트워크 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
                 return NetworkOperationResult.Rejected("네트워크 씬 전환이 이미 진행 중입니다.");
-            }
-
-            if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer)
-            {
-                ReleaseSceneTransitionGate();
-                Debug.LogError("[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
-                return NetworkOperationResult.Rejected("서버 권한의 실행 중인 Runner가 필요합니다.");
             }
 
             try
@@ -638,6 +637,30 @@ namespace GW_Devpirot.Network
             {
                 Debug.Log($"[NetworkManager] 연결 상태 변경: {previousState} -> {nextState}");
             }
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 씬 인덱스가 네트워크 전환 대상으로 구성됐는지 확인합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 대상 검증을 게이트 획득과 분리해 순서 계약을 명확히 했습니다.
+        /// </summary>
+        private bool IsSupportedNetworkScene(int sceneIndex)
+        {
+            return sceneIndex == m_gameSceneIndex || sceneIndex == m_lobbySceneIndex;
+        }
+
+        /// <summary>
+        /// [기능]: 진행 중인 전환이 없을 때 네트워크 씬 전환 게이트를 원자적으로 획득합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 중복 요청 판정을 독립된 private 게이트 경계로 분리했습니다.
+        /// </summary>
+        private bool TryAcquireSceneTransitionGate()
+        {
+            return Interlocked.CompareExchange(ref m_gameStartOperationState, 1, 0) == 0;
         }
 
         /// <summary>

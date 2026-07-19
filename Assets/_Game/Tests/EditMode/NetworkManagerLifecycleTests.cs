@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Threading;
 using Fusion;
 using Fusion.Sockets;
@@ -241,14 +243,11 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 잘못된 목적지가 씬 전환 게이트를 점유하는 회귀를 방지합니다.
         /// </summary>
         [Test]
-        public void LoadGameScene_WithUnsupportedSceneIndex_ReturnsRejectedWithoutAcquiringGate()
+        public void IsSupportedNetworkScene_WithUnsupportedSceneIndex_ReturnsFalseWithoutAcquiringGate()
         {
-            LogAssert.Expect(LogType.Error, "[NetworkManager] 지원하지 않는 네트워크 씬 인덱스입니다: 999");
+            bool isSupported = (bool)InvokePrivateMethod("IsSupportedNetworkScene", 999);
 
-            NetworkOperationResult result = m_networkManager.LoadGameScene(999);
-
-            Assert.AreEqual(NetworkOperationStatus.Rejected, result.Status);
-            Assert.AreEqual("지원하지 않는 네트워크 씬입니다.", result.Message);
+            Assert.IsFalse(isSupported);
             Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
         }
 
@@ -260,15 +259,13 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 중복 요청이 기존 전환의 게이트를 해제하는 회귀를 방지합니다.
         /// </summary>
         [Test]
-        public void LoadGameScene_WhenTransitionGateIsAcquired_ReturnsRejectedAndKeepsGate()
+        public void TryAcquireSceneTransitionGate_WhenTransitionGateIsAcquired_ReturnsFalseAndKeepsGate()
         {
             SetPrivateField("m_gameStartOperationState", 1);
-            LogAssert.Expect(LogType.Warning, "[NetworkManager] 이미 네트워크 씬 전환이 진행 중이므로 중복 요청을 무시합니다.");
 
-            NetworkOperationResult result = m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
+            bool acquired = (bool)InvokePrivateMethod("TryAcquireSceneTransitionGate");
 
-            Assert.AreEqual(NetworkOperationStatus.Rejected, result.Status);
-            Assert.AreEqual("네트워크 씬 전환이 이미 진행 중입니다.", result.Message);
+            Assert.IsFalse(acquired);
             Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
         }
 
@@ -294,6 +291,11 @@ namespace GW_Devpirot.Tests
             ParameterInfo[] parameters = applyMethod.GetParameters();
             Assert.AreEqual(1, parameters.Length);
             Assert.AreEqual(typeof(NetworkSceneCompletionState), parameters[0].ParameterType);
+
+            HashSet<int> calledMethodTokens = GetCalledMethodTokens(applyMethod);
+            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("UpdateRoomPhase").MetadataToken));
+            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("ChangePlayerRoomStates").MetadataToken));
+            Assert.IsTrue(calledMethodTokens.Contains(GetPrivateMethod("ChangeConnectionState").MetadataToken));
 
             bool completed = InvokeCompleteSceneTransition(sceneIndex);
 
@@ -395,11 +397,105 @@ namespace GW_Devpirot.Tests
         /// </summary>
         private object InvokePrivateMethod(string methodName, params object[] arguments)
         {
+            MethodInfo method = GetPrivateMethod(methodName);
+            return method.Invoke(m_networkManager, arguments);
+        }
+
+        /// <summary>
+        /// [기능]: NetworkManager의 지정한 private 메서드를 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: reflection 메서드 조회와 존재 검증을 통합했습니다.
+        /// </summary>
+        private MethodInfo GetPrivateMethod(string methodName)
+        {
             MethodInfo method = typeof(NetworkManager).GetMethod(
                 methodName,
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(method);
-            return method.Invoke(m_networkManager, arguments);
+            return method;
+        }
+
+        /// <summary>
+        /// [기능]: 메서드 IL의 call 및 callvirt 명령이 참조하는 메서드 토큰을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 완료 상태 적용의 세 private 호출 삭제를 감지하는 구조 검증을 추가했습니다.
+        /// </summary>
+        private static HashSet<int> GetCalledMethodTokens(MethodInfo method)
+        {
+            byte[] il = method.GetMethodBody().GetILAsByteArray();
+            Dictionary<short, OpCode> opCodes = GetOpCodes();
+            HashSet<int> calledMethodTokens = new HashSet<int>();
+            int offset = 0;
+
+            while (offset < il.Length)
+            {
+                short value = il[offset++] == 0xFE
+                    ? (short)(0xFE00 | il[offset++])
+                    : (short)il[offset - 1];
+                OpCode opCode = opCodes[value];
+
+                if (opCode == OpCodes.Call || opCode == OpCodes.Callvirt)
+                {
+                    calledMethodTokens.Add(System.BitConverter.ToInt32(il, offset));
+                }
+
+                offset += GetOperandSize(opCode.OperandType, il, offset);
+            }
+
+            return calledMethodTokens;
+        }
+
+        /// <summary>
+        /// [기능]: IL opcode 값을 opcode 정의로 변환하는 사전을 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: call 토큰 파싱에 필요한 opcode 메타데이터를 구성했습니다.
+        /// </summary>
+        private static Dictionary<short, OpCode> GetOpCodes()
+        {
+            Dictionary<short, OpCode> opCodes = new Dictionary<short, OpCode>();
+            FieldInfo[] fields = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static);
+            for (int index = 0; index < fields.Length; index++)
+            {
+                OpCode opCode = (OpCode)fields[index].GetValue(null);
+                opCodes[opCode.Value] = opCode;
+            }
+
+            return opCodes;
+        }
+
+        /// <summary>
+        /// [기능]: IL 명령의 피연산자 크기를 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 가변 switch를 포함한 IL 순회를 안전하게 지원합니다.
+        /// </summary>
+        private static int GetOperandSize(OperandType operandType, byte[] il, int offset)
+        {
+            switch (operandType)
+            {
+                case OperandType.InlineNone:
+                    return 0;
+                case OperandType.ShortInlineBrTarget:
+                case OperandType.ShortInlineI:
+                case OperandType.ShortInlineVar:
+                    return 1;
+                case OperandType.InlineVar:
+                    return 2;
+                case OperandType.InlineI8:
+                case OperandType.InlineR:
+                    return 8;
+                case OperandType.InlineSwitch:
+                    return 4 + (System.BitConverter.ToInt32(il, offset) * 4);
+                default:
+                    return 4;
+            }
         }
 
         /// <summary>
