@@ -198,6 +198,195 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(typeof(CancellationToken), parameters[0].ParameterType);
         }
 
+        /// <summary>
+        /// [기능]: 씬 전환 요청이 수락 여부를 네트워크 작업 결과로 반환하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 전환 요청의 명시적 결과 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void LoadGameScene_HasOperationResultContract()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "LoadGameScene",
+                BindingFlags.Instance | BindingFlags.Public);
+
+            Assert.IsNotNull(method);
+            Assert.AreEqual(typeof(NetworkOperationResult), method.ReturnType);
+        }
+
+        /// <summary>
+        /// [기능]: 유효한 Runner가 없으면 씬 전환 요청을 거절하고 게이트를 획득하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Runner 및 서버 권한 검증 실패 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void LoadGameScene_WithoutValidRunner_ReturnsRejectedWithoutAcquiringGate()
+        {
+            LogAssert.Expect(LogType.Error, "[NetworkManager] 씬 로드 실패: 서버가 아니거나 Runner가 유효하지 않습니다.");
+            NetworkOperationResult result = m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
+
+            Assert.AreEqual(NetworkOperationStatus.Rejected, result.Status);
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: 알려진 씬 전환 완료 상태가 연결 상태 모델에 적용되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 게임 및 로비 완료 정책 소비 계약을 추가했습니다.
+        /// </summary>
+        [TestCase(1, NetworkConnectionState.InGame)]
+        [TestCase(0, NetworkConnectionState.RoomWaiting)]
+        public void CompleteSceneTransition_KnownDestination_AppliesConnectionState(
+            int sceneIndex,
+            NetworkConnectionState expectedState)
+        {
+            m_networkManager.ConnectionState = new NetworkConnectionStateModel();
+
+            bool completed = InvokeCompleteSceneTransition(sceneIndex);
+
+            Assert.IsTrue(completed);
+            Assert.AreEqual(expectedState, m_networkManager.ConnectionState.CurrentState);
+        }
+
+        /// <summary>
+        /// [기능]: 관리 대상이 아닌 씬은 완료 상태로 처리하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 알 수 없는 씬 인덱스 거절 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void CompleteSceneTransition_UnknownDestination_ReturnsFalseWithoutChangingState()
+        {
+            m_networkManager.ConnectionState = new NetworkConnectionStateModel();
+
+            bool completed = InvokeCompleteSceneTransition(999);
+
+            Assert.IsFalse(completed);
+            Assert.AreEqual(NetworkConnectionState.Idle, m_networkManager.ConnectionState.CurrentState);
+        }
+
+        /// <summary>
+        /// [기능]: 씬 로드 완료 이벤트 구독자가 예외를 던져도 씬 전환 게이트가 해제되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이벤트 예외 시 게이트 영구 잠금 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void OnSceneLoadDone_WhenCompletionEventThrows_ReleasesGate()
+        {
+            SetPrivateField("m_gameStartOperationState", 1);
+            m_networkManager.OnSceneLoadDoneEvent += _ => throw new System.InvalidOperationException("test");
+
+            Assert.Throws<System.InvalidOperationException>(() => m_networkManager.OnSceneLoadDone(null));
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: 세션 상태 정리가 진행 중인 씬 전환 게이트도 해제하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 세션 정리 뒤 다음 씬 전환이 차단되는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void ClearSessionState_ReleasesSceneTransitionGate()
+        {
+            SetPrivateField("m_gameStartOperationState", 1);
+
+            InvokePrivateMethod("ClearSessionState");
+
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: 현재 Runner의 종료 콜백이 복구 분기 전에 씬 전환 게이트를 해제하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Runner 종료 중 게이트가 남는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void OnShutdown_FromCurrentReplacingRunner_ReleasesSceneTransitionGate()
+        {
+            GameObject runnerObject = new GameObject("CurrentReplacingRunner");
+            NetworkRunner runner = runnerObject.AddComponent<NetworkRunner>();
+            SetPrivateField("m_runner", runner);
+            SetPrivateField("m_isReplacingRunner", true);
+            SetPrivateField("m_gameStartOperationState", 1);
+
+            m_networkManager.OnShutdown(runner, ShutdownReason.Ok);
+
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
+        /// [기능]: private 씬 완료 메서드를 호출하고 bool 결과를 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 테스트 전용 public API 없이 완료 정책 소비를 검증합니다.
+        /// </summary>
+        private bool InvokeCompleteSceneTransition(int sceneIndex)
+        {
+            return (bool)InvokePrivateMethod("CompleteSceneTransition", sceneIndex);
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 private 메서드를 reflection으로 호출합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 수명주기 내부 계약 테스트의 중복 reflection 코드를 통합했습니다.
+        /// </summary>
+        private object InvokePrivateMethod(string methodName, params object[] arguments)
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+            return method.Invoke(m_networkManager, arguments);
+        }
+
+        /// <summary>
+        /// [기능]: NetworkManager의 private 필드 값을 설정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 게이트 및 Runner 수명주기 상태 구성을 지원합니다.
+        /// </summary>
+        private void SetPrivateField(string fieldName, object value)
+        {
+            FieldInfo field = typeof(NetworkManager).GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+            field.SetValue(m_networkManager, value);
+        }
+
+        /// <summary>
+        /// [기능]: NetworkManager의 private 필드 값을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 게이트 수명주기 결과를 관찰합니다.
+        /// </summary>
+        private T GetPrivateField<T>(string fieldName)
+        {
+            FieldInfo field = typeof(NetworkManager).GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+            return (T)field.GetValue(m_networkManager);
+        }
+
         #endregion
 
         #region 실패 사유 검증 (Failure Reason Validation)
