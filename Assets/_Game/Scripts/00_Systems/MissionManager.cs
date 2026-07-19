@@ -27,6 +27,18 @@ namespace GW_Devpirot.Systems
         /// </summary>
         private List<MissionComponentDTO> m_activeMissionPieces = new List<MissionComponentDTO>();
         private readonly MissionProgressLogic m_progressLogic = new MissionProgressLogic();
+        /// <summary>
+        /// [설명]: 현재 틱에 미션을 받을 준비가 완료된 플레이어 핸들러 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<PlayerMissionHandler> m_readyPlayerHandlers = new List<PlayerMissionHandler>();
+        /// <summary>
+        /// [설명]: 현재 활성 플레이어 식별자 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<int> m_activePlayerIds = new List<int>();
+        /// <summary>
+        /// [설명]: 유효한 미션 핸들러를 가진 플레이어 식별자 재사용 버퍼입니다.
+        /// </summary>
+        private readonly List<int> m_readyPlayerIds = new List<int>();
         private bool m_hasGeneratedCurrentMission;
         private bool m_isMissionCompleted;
         private float m_missionStartSimulationTime;
@@ -58,11 +70,7 @@ namespace GW_Devpirot.Systems
                 return;
             }
 
-            var playerEnumerator = Runner.ActivePlayers.GetEnumerator();
-            if (playerEnumerator.MoveNext())
-            {
-                func_GenerateAndDistributeMissions();
-            }
+            TryGenerateAndDistributeMissions();
         }
         #endregion
 
@@ -72,29 +80,37 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public void func_GenerateAndDistributeMissions()
         {
+            TryGenerateAndDistributeMissions();
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권위와 전원 준비 상태를 재검증한 뒤 새로운 미션을 생성하고 분배합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 활성 플레이어 전원의 유효한 미션 핸들러가 준비된 경우에만 분배하도록 장벽을 추가했습니다.
+        /// </summary>
+        /// <returns>모든 플레이어에게 미션 분배를 완료했으면 true입니다.</returns>
+        private bool TryGenerateAndDistributeMissions()
+        {
             if (!Object.HasStateAuthority)
             {
-                return;
+                return false;
+            }
+
+            if (!TryGetReadyPlayerHandlers(m_readyPlayerHandlers))
+            {
+                return false;
             }
 
             m_activeMissionPieces.Clear();
             m_isMissionCompleted = false;
 
-            var activeHandlers = GetActivePlayerHandlers();
-            if (activeHandlers.Count == 0)
-            {
-                Debug.LogWarning("[미션] 정보를 분배할 플레이어가 없습니다.");
-                return;
-            }
-
-            // 1. 플레이어 ID 리스트 추출 (PlayerRef를 int로 변환하여 전달)
-            List<int> playerIds = activeHandlers.ConvertAll(h => h.Object.InputAuthority.RawEncoded);
-
             // 2. MissionGenerator를 통한 생성 및 분배 계산
-            var distribution = MissionGenerator.GenerateAndDistribute(activeHandlers.Count, playerIds);
+            var distribution = MissionGenerator.GenerateAndDistribute(m_readyPlayerHandlers.Count, m_readyPlayerIds);
             if (distribution == null)
             {
-                return;
+                return false;
             }
 
             // 3. 전체 활성 미션 조각 수집 (나중에 전체 공개용)
@@ -113,7 +129,7 @@ namespace GW_Devpirot.Systems
             m_progressLogic.Configure(m_activeMissionPieces);
 
             // 4. 각 플레이어에게 정보 전송
-            foreach (var handler in activeHandlers)
+            foreach (var handler in m_readyPlayerHandlers)
             {
                 handler.ClearConditions();
                 handler.RPC_ClearConditions();
@@ -131,6 +147,7 @@ namespace GW_Devpirot.Systems
             Debug.Log($"[미션] 새로운 구역 미션 생성 및 분배 완료. (총 {m_activeMissionPieces.Count}개 조각)");
             m_missionStartSimulationTime = Runner.SimulationTime;
             m_hasGeneratedCurrentMission = true;
+            return true;
         }
 
         /// <summary>
@@ -227,6 +244,51 @@ namespace GW_Devpirot.Systems
         #endregion
 
         #region 헬퍼 메서드
+        /// <summary>
+        /// [기능]: 활성 플레이어와 유효한 미션 핸들러를 재사용 버퍼에 수집하고 전원 준비 여부를 판정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 스폰 중간 상태와 중복 핸들러를 미션 분배 준비 완료로 오인하지 않도록 검증합니다.
+        /// </summary>
+        /// <param name="handlers">준비 완료된 플레이어 핸들러를 받을 재사용 목록입니다.</param>
+        /// <returns>활성 플레이어 전원이 서로 다른 유효한 핸들러를 가지면 true입니다.</returns>
+        private bool TryGetReadyPlayerHandlers(List<PlayerMissionHandler> handlers)
+        {
+            handlers.Clear();
+            m_activePlayerIds.Clear();
+            m_readyPlayerIds.Clear();
+
+            foreach (var playerRef in Runner.ActivePlayers)
+            {
+                int activePlayerId = playerRef.RawEncoded;
+                m_activePlayerIds.Add(activePlayerId);
+
+                var playerObject = Runner.GetPlayerObject(playerRef);
+                if (playerObject == null || !playerObject.IsValid)
+                {
+                    continue;
+                }
+
+                var handler = playerObject.GetComponentInChildren<PlayerMissionHandler>();
+                if (handler == null || handler.Object == null || !handler.Object.IsValid)
+                {
+                    continue;
+                }
+
+                int readyPlayerId = handler.Object.InputAuthority.RawEncoded;
+                if (handlers.Contains(handler) || m_readyPlayerIds.Contains(readyPlayerId))
+                {
+                    return false;
+                }
+
+                handlers.Add(handler);
+                m_readyPlayerIds.Add(readyPlayerId);
+            }
+
+            return MissionDistributionReadiness.AreAllPlayersReady(m_activePlayerIds, m_readyPlayerIds);
+        }
+
         /// <summary>
         /// [기능]: 현재 활동 중인 플레이어들의 미션 핸들러 목록을 수집합니다.
         /// [작성자]: 윤승종

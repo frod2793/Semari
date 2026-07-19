@@ -5,6 +5,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
 using GW_Devpirot.Props;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
 using Assert = NUnit.Framework.Assert;
@@ -127,6 +128,29 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(prefab.GetComponentInChildren<PlayerEquipment>(true), "장착 시각화 컴포넌트가 필요합니다.");
             Assert.IsNotNull(prefab.GetComponentInChildren<PlayerMissionHandler>(true), "개인 미션 수신 컴포넌트가 필요합니다.");
             Assert.IsNotNull(prefab.GetComponentInChildren<NetworkCharacterBridge>(true), "네트워크 캐릭터 브리지가 필요합니다.");
+        }
+
+        /// <summary>
+        /// [기능]: 미션 분배의 Inspector 콜백과 내부 준비 장벽 메서드 시그니처를 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 기존 void 콜백 호환성과 bool 내부 분배 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void MissionManager_PreservesPublicCallbackAndPrivateDistributionContract()
+        {
+            MethodInfo publicCallback = typeof(MissionManager).GetMethod(
+                "func_GenerateAndDistributeMissions",
+                BindingFlags.Instance | BindingFlags.Public);
+            MethodInfo privateDistribution = typeof(MissionManager).GetMethod(
+                "TryGenerateAndDistributeMissions",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            Assert.IsNotNull(publicCallback, "기존 Inspector 미션 생성 콜백을 유지해야 합니다.");
+            Assert.AreEqual(typeof(void), publicCallback.ReturnType, "Inspector 콜백은 void 반환 계약을 유지해야 합니다.");
+            Assert.IsNotNull(privateDistribution, "준비 상태를 재검증하는 내부 분배 메서드가 필요합니다.");
+            Assert.AreEqual(typeof(bool), privateDistribution.ReturnType, "내부 분배 메서드는 성공 여부를 bool로 반환해야 합니다.");
         }
 
         /// <summary>
