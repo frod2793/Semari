@@ -548,8 +548,34 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(1, m_inventory.UsedBagCapacity);
             Assert.AreEqual(444, m_inventory.Wallet);
 
-            m_networkManager.OnSceneLoadDone(m_runner);
-            await WaitForAcceptedLobbyTransitionAsync(m_networkManager);
+            bool didCaptureLoadingGame = false;
+            bool wasGateAcquiredAtLoadingGame = false;
+            System.Action<NetworkConnectionState, NetworkConnectionState> captureAcceptedTransition = (_, nextState) =>
+            {
+                if (nextState == NetworkConnectionState.LoadingGame)
+                {
+                    didCaptureLoadingGame = true;
+                    wasGateAcquiredAtLoadingGame = GetPrivateField<int>(
+                        m_networkManager,
+                        "m_gameStartOperationState") == 1;
+                }
+            };
+            m_networkManager.ConnectionState.OnStateChanged += captureAcceptedTransition;
+            try
+            {
+                m_networkManager.OnSceneLoadDone(m_runner);
+                await WaitForAcceptedLobbyTransitionAsync(() => didCaptureLoadingGame);
+                Assert.IsTrue(
+                    wasGateAcquiredAtLoadingGame,
+                    "LoadingGame 이벤트 발행 시점에 씬 전환 게이트가 획득되어 있어야 합니다.");
+            }
+            finally
+            {
+                if (m_networkManager != null && m_networkManager.ConnectionState != null)
+                {
+                    m_networkManager.ConnectionState.OnStateChanged -= captureAcceptedTransition;
+                }
+            }
         });
 
         [UnityTest]
@@ -1757,21 +1783,18 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 로비 재시도가 실제 씬 전환 요청으로 수락되어 외부 네트워크 상태와 게이트를 점유하는지 제한 대기합니다.
+        /// [기능]: 로비 재시도의 LoadingGame 전이 이벤트가 영속 캡처될 때까지 제한 대기합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 씬 전환으로 파괴될 수 있는 GameManager 대신 유지되는 NetworkManager의 외부 상태를 관찰합니다.
+        /// [수정 내용]: 과도 상태 폴링 대신 NetworkConnectionStateModel 이벤트에서 저장한 수락 증거를 관찰합니다.
         /// </summary>
-        private static async UniTask WaitForAcceptedLobbyTransitionAsync(NetworkManager networkManager)
+        private static async UniTask WaitForAcceptedLobbyTransitionAsync(System.Func<bool> wasCaptured)
         {
             float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
             while (Time.realtimeSinceStartup < timeoutAt)
             {
-                if (networkManager != null
-                    && networkManager.ConnectionState != null
-                    && networkManager.ConnectionState.CurrentState == NetworkConnectionState.LoadingGame
-                    && GetPrivateField<int>(networkManager, "m_gameStartOperationState") == 1)
+                if (wasCaptured())
                 {
                     return;
                 }
@@ -1780,9 +1803,7 @@ namespace GW_Devpirot.Tests
             }
 
             Assert.Fail(
-                "로비 복귀 재시도가 실제 씬 전환으로 수락되지 않았습니다. "
-                + $"NetworkManagerPresent={networkManager != null}, "
-                + $"ConnectionState={(networkManager != null && networkManager.ConnectionState != null ? networkManager.ConnectionState.CurrentState : NetworkConnectionState.Idle)}, "
+                "로비 복귀 재시도의 LoadingGame 전이 이벤트가 관찰되지 않았습니다. "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 
