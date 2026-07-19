@@ -428,6 +428,33 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 게임 씬 완료 뒤 게이트를 재획득하여 로비 씬 완료까지 왕복할 수 있는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 완료 상태 적용, 게이트 해제 및 다음 전환 획득을 하나의 왕복 수명주기로 연결했습니다.
+        /// </summary>
+        [Test]
+        public void SceneTransitionGate_GameToLobbyRoundTrip_ReleasesAndReacquiresGate()
+        {
+            m_networkManager.ConnectionState = new NetworkConnectionStateModel();
+            SetPrivateField("m_gameStartOperationState", 1);
+
+            Assert.IsTrue(InvokeCompleteSceneTransition(m_networkManager.GameSceneIndex));
+            Assert.AreEqual(NetworkConnectionState.InGame, m_networkManager.ConnectionState.CurrentState);
+            InvokePrivateMethod("ReleaseSceneTransitionGate");
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+
+            Assert.IsTrue((bool)InvokePrivateMethod("TryAcquireSceneTransitionGate"));
+            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.IsTrue(InvokeCompleteSceneTransition(m_networkManager.LobbySceneIndex));
+            Assert.AreEqual(NetworkConnectionState.RoomWaiting, m_networkManager.ConnectionState.CurrentState);
+            InvokePrivateMethod("ReleaseSceneTransitionGate");
+
+            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+        }
+
+        /// <summary>
         /// [기능]: private 씬 완료 메서드를 호출하고 bool 결과를 반환합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19

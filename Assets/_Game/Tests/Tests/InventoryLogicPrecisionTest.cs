@@ -498,6 +498,53 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(state.CanAttempt);
         }
 
+        /// <summary>
+        /// [기능]: 실제 Single runner의 타이머 만료부터 스테이지 정리와 로비 복귀 요청 수락까지 핵심 라운드 계약을 연결해 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 로드를 실행하지 않고 권위 타이머, 가방 정리 멱등성, 지갑 보존 및 거절 후 수락 흐름을 통합했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
+        {
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
+            m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8112, Amount = 3 });
+            m_inventory.UsedBagCapacity = 375;
+            m_inventory.Wallet = 444;
+            GameState state = GameState.Playing;
+            int clearCount = 0;
+            TickTimer roundTimer = TickTimer.CreateFromSeconds(m_runner, 0.05f);
+
+            await WaitForTickTimerExpirationAsync(roundTimer, "라운드 타이머가 만료되지 않았습니다.");
+            bool ended = StageEndTransition.TryEnd(m_runner.IsServer, ref state, () =>
+            {
+                clearCount++;
+                StageEndBagClearer.ClearAll(m_runner);
+            });
+
+            Assert.IsTrue(ended);
+            Assert.AreEqual(GameState.Ending, state);
+            Assert.AreEqual(1, clearCount);
+            AssertBagIsEmpty();
+            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
+            Assert.AreEqual(444, m_inventory.Wallet);
+
+            Assert.IsFalse(StageEndTransition.TryEnd(m_runner.IsServer, ref state, () => clearCount++));
+            Assert.AreEqual(1, clearCount, "Ending 상태의 반복 갱신은 가방 정리를 다시 실행하면 안 됩니다.");
+
+            TickTimer endingTimer = TickTimer.CreateFromSeconds(m_runner, 0.05f);
+            await WaitForTickTimerExpirationAsync(endingTimer, "Ending 타이머가 만료되지 않았습니다.");
+            var lobbyRequestState = new LobbyReturnRequestState();
+
+            Assert.IsFalse(lobbyRequestState.RecordResult(NetworkOperationResult.Rejected("씬 전환 진행 중")));
+            Assert.IsTrue(lobbyRequestState.CanAttempt);
+            Assert.IsTrue(lobbyRequestState.RecordResult(NetworkOperationResult.Success("로비 복귀 시작")));
+            Assert.IsTrue(lobbyRequestState.HasAcceptedRequest);
+            Assert.IsFalse(lobbyRequestState.CanAttempt);
+            Assert.AreEqual(2, lobbyRequestState.AttemptCount);
+        });
+
         [UnityTest]
         public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
         {
@@ -1619,6 +1666,31 @@ namespace GW_Devpirot.Tests
                 $"{timeoutMessage} ExpectedCapacity={expectedCapacity}, "
                 + $"ActualCapacity={(inventory != null ? inventory.UsedBagCapacity : -1)}, "
                 + $"Wallet={(inventory != null ? inventory.Wallet : -1)}, "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 실제 Runner 틱이 지정한 타이머를 만료시킬 때까지 제한된 시간 동안 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 통합 테스트가 Runner 정지 시 무기한 대기하지 않도록 진단 가능한 제한을 추가했습니다.
+        /// </summary>
+        private async UniTask WaitForTickTimerExpirationAsync(TickTimer timer, string timeoutMessage)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (m_runner != null && m_runner.IsRunning && timer.Expired(m_runner))
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                $"{timeoutMessage} RunnerRunning={m_runner != null && m_runner.IsRunning}, "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 
