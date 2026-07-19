@@ -283,7 +283,7 @@ namespace GW_Devpirot.Editor
         {
             RenderTexture previousActive = RenderTexture.active;
             Scene previousActiveScene = SceneManager.GetActiveScene();
-            Scene previewScene = default;
+            Scene temporaryScene = default;
             RenderTexture renderTexture = null;
             Texture2D texture = null;
             GameObject cameraObject = null;
@@ -291,17 +291,17 @@ namespace GW_Devpirot.Editor
 
             try
             {
-                previewScene = EditorSceneManager.NewPreviewScene();
-                if (!SceneManager.SetActiveScene(previewScene))
+                temporaryScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                if (!SceneManager.SetActiveScene(temporaryScene))
                 {
-                    throw new InvalidOperationException("미니맵 PreviewScene을 active scene으로 설정할 수 없습니다.");
+                    throw new InvalidOperationException("미니맵 임시 Additive scene을 active scene으로 설정할 수 없습니다.");
                 }
                 mapClone = Object.Instantiate(mapRoot);
                 mapClone.name = $"{mapRoot.name} (Minimap Bake Clone)";
                 mapClone.hideFlags = HideFlags.DontSave;
                 mapClone.transform.SetPositionAndRotation(mapRoot.transform.position, mapRoot.transform.rotation);
                 mapClone.transform.localScale = mapRoot.transform.lossyScale;
-                SceneManager.MoveGameObjectToScene(mapClone, previewScene);
+                SceneManager.MoveGameObjectToScene(mapClone, temporaryScene);
 
                 Transform[] cloneTransforms = mapClone.GetComponentsInChildren<Transform>(true);
                 for (int index = 0; index < cloneTransforms.Length; index++)
@@ -318,7 +318,7 @@ namespace GW_Devpirot.Editor
                 }
 
                 cameraObject = new GameObject("Minimap Bake Camera") { hideFlags = HideFlags.HideAndDontSave };
-                SceneManager.MoveGameObjectToScene(cameraObject, previewScene);
+                SceneManager.MoveGameObjectToScene(cameraObject, temporaryScene);
                 Camera bakeCamera = cameraObject.AddComponent<Camera>();
                 float cameraHeight = bounds.max.y + k_CameraSafetyMargin;
                 bakeCamera.transform.SetPositionAndRotation(
@@ -380,9 +380,9 @@ namespace GW_Devpirot.Editor
                     Object.DestroyImmediate(mapClone);
                 }
 
-                if (previewScene.IsValid() && previewScene.isLoaded)
+                if (temporaryScene.IsValid() && temporaryScene.isLoaded)
                 {
-                    EditorSceneManager.ClosePreviewScene(previewScene);
+                    EditorSceneManager.CloseScene(temporaryScene, true);
                 }
             }
         }
@@ -392,7 +392,7 @@ namespace GW_Devpirot.Editor
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: PreviewScene clone과 원본 Renderer 경계 일치 검증을 추가했습니다.
+        /// [수정 내용]: 임시 Additive scene clone과 원본 Renderer 경계 일치 검증을 추가했습니다.
         /// </summary>
         private static bool Approximately(Vector3 left, Vector3 right, float tolerance)
         {
