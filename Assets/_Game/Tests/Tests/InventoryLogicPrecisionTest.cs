@@ -626,7 +626,7 @@ namespace GW_Devpirot.Tests
             Random.InitState(20260719);
             try
             {
-                System.Action<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
+                UnityEngine.Events.UnityAction<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
                 {
                     if (loadedScene.buildIndex != m_networkManager.GameSceneIndex)
                     {
