@@ -617,28 +617,44 @@ namespace GW_Devpirot.Tests
             m_runner.Despawn(originalPlayerObject);
             NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
             Assert.IsNotNull(playerPrefab);
-            NetworkObject readyPlayerObject = m_runner.Spawn(
-                playerPrefab,
-                Vector3.zero,
-                Quaternion.identity,
-                m_runner.LocalPlayer);
-            PlayerMissionHandler missionHandler = readyPlayerObject.GetComponentInChildren<PlayerMissionHandler>();
-            Assert.IsNotNull(missionHandler);
-            Assert.AreEqual(m_runner.LocalPlayer, readyPlayerObject.InputAuthority);
             Assert.IsNull(
                 m_runner.GetPlayerObject(m_runner.LocalPlayer),
                 "부분 준비 단계에서는 ActivePlayer의 PlayerObject가 아직 등록되지 않아야 합니다.");
 
             Random.State previousRandomState = Random.state;
+            bool previousUseScenePlayer = DevelopmentBootstrap.UseScenePlayer;
             Random.InitState(20260719);
             try
             {
-                NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
-                    SceneRef.FromIndex(m_networkManager.GameSceneIndex),
-                    LoadSceneMode.Additive,
-                    LocalPhysicsMode.None,
-                    true);
-                await gameSceneLoad;
+                System.Action<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
+                {
+                    if (loadedScene.buildIndex != m_networkManager.GameSceneIndex)
+                    {
+                        return;
+                    }
+
+                    PlayerSpawner playerSpawner = Object.FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
+                    Assert.IsNotNull(playerSpawner, "GameScene의 baked PlayerSpawner가 필요합니다.");
+                    SetPrivateField(playerSpawner, "m_playerPrefab", default(NetworkPrefabRef));
+                    SetStaticPrivateField(
+                        typeof(DevelopmentBootstrap),
+                        "<UseScenePlayer>k__BackingField",
+                        false);
+                };
+                SceneManager.sceneLoaded += suppressAutomaticPlayerSpawn;
+                try
+                {
+                    NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                        SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                        LoadSceneMode.Additive,
+                        LocalPhysicsMode.None,
+                        true);
+                    await gameSceneLoad;
+                }
+                finally
+                {
+                    SceneManager.sceneLoaded -= suppressAutomaticPlayerSpawn;
+                }
 
                 GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
                 MissionManager missionManager = Object.FindFirstObjectByType<MissionManager>(FindObjectsInactive.Include);
@@ -655,6 +671,19 @@ namespace GW_Devpirot.Tests
                 Assert.AreEqual(
                     MissionDistributionReadinessFailure.PlayerObjectNotReady,
                     GetPrivateField<MissionDistributionReadinessFailure>(missionManager, "m_lastReadinessFailure"));
+
+                NetworkObject readyPlayerObject = m_runner.Spawn(
+                    playerPrefab,
+                    Vector3.zero,
+                    Quaternion.identity,
+                    m_runner.LocalPlayer);
+                PlayerMissionHandler missionHandler = readyPlayerObject.GetComponentInChildren<PlayerMissionHandler>();
+                Assert.IsNotNull(missionHandler);
+                Assert.AreEqual(m_runner.LocalPlayer, readyPlayerObject.InputAuthority);
+                NetworkObject registeredPlayerObject = m_runner.GetPlayerObject(m_runner.LocalPlayer);
+                Assert.IsTrue(
+                    registeredPlayerObject == null || registeredPlayerObject == readyPlayerObject,
+                    "PlayerSpawner가 테스트에서 준비한 객체와 다른 PlayerObject를 등록하면 안 됩니다.");
                 Assert.AreEqual(0, missionHandler.RevealedConditions.Count);
 
                 int clearEventCount = 0;
@@ -694,6 +723,10 @@ namespace GW_Devpirot.Tests
             finally
             {
                 Random.state = previousRandomState;
+                SetStaticPrivateField(
+                    typeof(DevelopmentBootstrap),
+                    "<UseScenePlayer>k__BackingField",
+                    previousUseScenePlayer);
             }
         });
 
@@ -1012,6 +1045,22 @@ namespace GW_Devpirot.Tests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(field, $"Expected private field {fieldName} on {target.GetType().Name}.");
             return (T)field.GetValue(target);
+        }
+
+        /// <summary>
+        /// [기능]: 테스트 fixture 구성을 위해 지정한 타입의 private static 필드를 설정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: GameScene 자동 플레이어 연결을 끄고 부분 준비 상태를 실제 Runner에서 재현합니다.
+        /// </summary>
+        private static void SetStaticPrivateField(System.Type targetType, string fieldName, object value)
+        {
+            System.Reflection.FieldInfo field = targetType.GetField(
+                fieldName,
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Expected private static field {fieldName} on {targetType.Name}.");
+            field.SetValue(null, value);
         }
 
         private InventoryItem[] CaptureBagItems()
