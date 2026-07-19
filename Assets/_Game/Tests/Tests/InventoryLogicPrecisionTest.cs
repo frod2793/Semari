@@ -601,6 +601,102 @@ namespace GW_Devpirot.Tests
             }
         });
 
+        /// <summary>
+        /// [기능]: 실제 baked MissionManager가 부분 플레이어 준비를 기다린 뒤 전원 준비 시 한 번만 미션을 분배하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Single runner의 ActivePlayers, PlayerObject 등록, 실제 PlayerMissionHandler RPC를 연결해 준비 장벽을 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_08_12_06_MissionManager_WaitsForPlayerObjectThenDistributesExactlyOnce() => UniTask.ToCoroutine(async () =>
+        {
+            Object.DontDestroyOnLoad(m_env);
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+            NetworkObject originalPlayerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.Despawn(originalPlayerObject);
+            NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            Assert.IsNotNull(playerPrefab);
+            NetworkObject readyPlayerObject = m_runner.Spawn(
+                playerPrefab,
+                Vector3.zero,
+                Quaternion.identity,
+                m_runner.LocalPlayer);
+            PlayerMissionHandler missionHandler = readyPlayerObject.GetComponentInChildren<PlayerMissionHandler>();
+            Assert.IsNotNull(missionHandler);
+            Assert.AreEqual(m_runner.LocalPlayer, readyPlayerObject.InputAuthority);
+            Assert.IsNull(
+                m_runner.GetPlayerObject(m_runner.LocalPlayer),
+                "부분 준비 단계에서는 ActivePlayer의 PlayerObject가 아직 등록되지 않아야 합니다.");
+
+            Random.State previousRandomState = Random.state;
+            Random.InitState(20260719);
+            try
+            {
+                NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                    SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                    LoadSceneMode.Additive,
+                    LocalPhysicsMode.None,
+                    true);
+                await gameSceneLoad;
+
+                GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+                MissionManager missionManager = Object.FindFirstObjectByType<MissionManager>(FindObjectsInactive.Include);
+                Assert.IsNotNull(gameManager, "GameScene의 baked GameManager가 필요합니다.");
+                Assert.IsNotNull(missionManager, "GameScene의 baked MissionManager가 필요합니다.");
+                Assert.IsTrue(missionManager.Object != null && missionManager.Object.IsValid);
+                missionManager.GameManagerInjected = gameManager;
+                SetPrivateField(gameManager, "m_roundTime", 30.0f);
+                gameManager.StartGame();
+
+                await WaitForFixedFramesAsync(3);
+
+                Assert.IsFalse(GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission"));
+                Assert.AreEqual(
+                    MissionDistributionReadinessFailure.PlayerObjectNotReady,
+                    GetPrivateField<MissionDistributionReadinessFailure>(missionManager, "m_lastReadinessFailure"));
+                Assert.AreEqual(0, missionHandler.RevealedConditions.Count);
+
+                int clearEventCount = 0;
+                int revealedEventCount = 0;
+                System.Action captureClear = () => clearEventCount++;
+                System.Action<GW_Devpirot.Data.MissionComponentDTO> captureReveal = _ => revealedEventCount++;
+                missionHandler.OnConditionsCleared += captureClear;
+                missionHandler.OnConditionRevealed += captureReveal;
+                try
+                {
+                    m_runner.SetPlayerObject(m_runner.LocalPlayer, readyPlayerObject);
+                    await WaitForMissionGeneratedAsync(missionManager, missionHandler);
+
+                    int revealedConditionCount = missionHandler.RevealedConditions.Count;
+                    int clearCountAfterGeneration = clearEventCount;
+                    int revealCountAfterGeneration = revealedEventCount;
+                    Assert.Greater(revealedConditionCount, 0, "준비 완료 플레이어가 미션 RPC를 수신해야 합니다.");
+                    Assert.Greater(clearCountAfterGeneration, 0, "새 미션 분배 전에 실제 handler clear 경로가 호출되어야 합니다.");
+                    Assert.AreEqual(revealedConditionCount, revealCountAfterGeneration);
+
+                    await WaitForFixedFramesAsync(5);
+
+                    Assert.IsTrue(GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission"));
+                    Assert.AreEqual(revealedConditionCount, missionHandler.RevealedConditions.Count);
+                    Assert.AreEqual(clearCountAfterGeneration, clearEventCount, "후속 틱이 미션을 다시 초기화하면 안 됩니다.");
+                    Assert.AreEqual(revealCountAfterGeneration, revealedEventCount, "후속 틱이 미션 RPC를 다시 보내면 안 됩니다.");
+                }
+                finally
+                {
+                    if (missionHandler != null)
+                    {
+                        missionHandler.OnConditionsCleared -= captureClear;
+                        missionHandler.OnConditionRevealed -= captureReveal;
+                    }
+                }
+            }
+            finally
+            {
+                Random.state = previousRandomState;
+            }
+        });
+
         [UnityTest]
         public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
         {
@@ -1828,6 +1924,51 @@ namespace GW_Devpirot.Tests
             Assert.Fail(
                 "로비 복귀 재시도의 LoadingGame 전이 또는 후속 씬 완료 이벤트가 관찰되지 않았습니다. "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 실제 MissionManager가 준비 장벽을 통과해 현재 미션을 생성할 때까지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 네트워크 틱 분배 실패 시 무기한 대기하지 않도록 제한과 진단을 제공합니다.
+        /// </summary>
+        private static async UniTask WaitForMissionGeneratedAsync(
+            MissionManager missionManager,
+            PlayerMissionHandler missionHandler)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (missionManager != null
+                    && GetPrivateField<bool>(missionManager, "m_hasGeneratedCurrentMission")
+                    && missionHandler != null
+                    && missionHandler.RevealedConditions.Count > 0)
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                "MissionManager가 전원 준비 후 미션을 생성하지 않았습니다. "
+                + $"MissionManagerPresent={missionManager != null}, TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 횟수의 실제 Fusion FixedUpdate 이후까지 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 준비 실패 및 생성 완료 후속 틱의 멱등성을 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForFixedFramesAsync(int frameCount)
+        {
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
         }
 
         private static async UniTask WaitForThrownPhysicsAsync(Rigidbody body)
