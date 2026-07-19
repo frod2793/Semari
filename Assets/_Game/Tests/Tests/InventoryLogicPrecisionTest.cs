@@ -504,11 +504,12 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 씬 로드를 실행하지 않고 권위 타이머, 가방 정리 멱등성, 지갑 보존 및 거절 후 수락 흐름을 통합했습니다.
+        /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리, 지갑 보존 및 거절 후 수락 흐름을 통합했습니다.
         /// </summary>
         [UnityTest]
         public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
         {
+            Object.DontDestroyOnLoad(m_env);
             m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
             SetPrivateField(m_networkManager, "m_runner", m_runner);
             NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
@@ -536,7 +537,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(GameState.Playing, gameManager.CurrentState);
             await WaitForGameStateAsync(gameManager, GameState.Ending, "GameManager가 라운드 타이머 만료 뒤 Ending으로 전환되지 않았습니다.");
 
-            AssertBagIsEmpty();
+            AssertBagEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
             Assert.AreEqual(444, m_inventory.Wallet);
 
@@ -548,7 +549,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(444, m_inventory.Wallet);
 
             m_networkManager.OnSceneLoadDone(m_runner);
-            await WaitForLobbyReturnAttemptAsync(gameManager, 2, true);
+            await WaitForAcceptedLobbyTransitionAsync(m_networkManager);
         });
 
         [UnityTest]
@@ -1753,6 +1754,36 @@ namespace GW_Devpirot.Tests
                 $"로비 복귀 요청 상태가 기대값에 도달하지 않았습니다. "
                 + $"ExpectedAttempts={expectedAttemptCount}, ExpectedAccepted={expectedAccepted}, "
                 + $"GameManagerPresent={gameManager != null}, TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
+        }
+
+        /// <summary>
+        /// [기능]: 로비 재시도가 실제 씬 전환 요청으로 수락되어 외부 네트워크 상태와 게이트를 점유하는지 제한 대기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 전환으로 파괴될 수 있는 GameManager 대신 유지되는 NetworkManager의 외부 상태를 관찰합니다.
+        /// </summary>
+        private static async UniTask WaitForAcceptedLobbyTransitionAsync(NetworkManager networkManager)
+        {
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (Time.realtimeSinceStartup < timeoutAt)
+            {
+                if (networkManager != null
+                    && networkManager.ConnectionState != null
+                    && networkManager.ConnectionState.CurrentState == NetworkConnectionState.LoadingGame
+                    && GetPrivateField<int>(networkManager, "m_gameStartOperationState") == 1)
+                {
+                    return;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.FixedUpdate);
+            }
+
+            Assert.Fail(
+                "로비 복귀 재시도가 실제 씬 전환으로 수락되지 않았습니다. "
+                + $"NetworkManagerPresent={networkManager != null}, "
+                + $"ConnectionState={(networkManager != null && networkManager.ConnectionState != null ? networkManager.ConnectionState.CurrentState : NetworkConnectionState.Idle)}, "
+                + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 
         private static async UniTask WaitForThrownPhysicsAsync(Rigidbody body)

@@ -430,14 +430,14 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 게임 씬 완료 뒤 게이트를 재획득하여 로비 씬 완료까지 왕복할 수 있는지 검증합니다.
+        /// [기능]: 게임 및 로비 씬 완료 콜백이 게이트를 해제하여 다음 완료 주기에 재획득 가능한지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 완료 상태 적용, 게이트 해제 및 다음 전환 획득을 하나의 왕복 수명주기로 연결했습니다.
+        /// [수정 내용]: 실제 로드 요청과 분리하여 완료 콜백의 상태 적용, 게이트 해제 및 재획득 책임만 검증합니다.
         /// </summary>
         [Test]
-        public void SceneTransitionGate_GameToLobbyRoundTrip_ReleasesAndReacquiresGate()
+        public void OnSceneLoadDone_GameThenLobby_ReleasesAndReacquiresCompletionGate()
         {
             m_networkManager.ConnectionState = new NetworkConnectionStateModel();
             GameObject runnerObject = new GameObject("RoundTripSceneRunner");
@@ -500,11 +500,11 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 씬 완료 정책의 방, 플레이어 및 연결 상태가 적용 경계에 모두 전달되는지 캡처합니다.
+        /// [기능]: 완료 콜백이 소비하는 정책의 방, 플레이어 및 연결 상태를 적용 경계에서 캡처합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 실제 씬 완료 콜백 왕복과 같은 목적지 상태 세 값을 함께 관찰합니다.
+        /// [수정 내용]: 씬 로드 요청 검증과 분리하여 완료 목적지 상태 세 값의 전달만 관찰합니다.
         /// </summary>
         private void AssertCompletionStateCaptured(
             int sceneIndex,
