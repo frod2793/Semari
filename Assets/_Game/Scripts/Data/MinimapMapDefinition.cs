@@ -1,3 +1,4 @@
+using GW_Devpirot.Minimap;
 using UnityEngine;
 
 namespace GW_Devpirot.Data
@@ -23,6 +24,9 @@ namespace GW_Devpirot.Data
 
         /// <summary>미니맵 이미지 전체에 대응하는 월드 X/Z 크기를 가져옵니다.</summary>
         public Vector2 WorldSize => m_worldSize;
+
+        /// <summary>베이크 중심과 X/Z 크기를 투영 정책용 값 타입으로 가져옵니다.</summary>
+        public MinimapWorldBounds WorldBounds => new MinimapWorldBounds(m_worldCenter, m_worldSize);
 
         /// <summary>이미지의 위쪽을 월드 북쪽에 맞추기 위한 회전 각도를 가져옵니다.</summary>
         public float NorthRotation => m_northRotation;

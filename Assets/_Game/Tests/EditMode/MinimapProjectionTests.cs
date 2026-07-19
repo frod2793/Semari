@@ -47,25 +47,35 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 로컬 플레이어 진행 방향 0, 90, 180, 270도에 따라 상대 위치가 반대 각도로 회전하는지 검증합니다.
+        /// [기능]: Unity yaw 기준 전방과 오른쪽이 각각 UI 위쪽과 오른쪽으로 투영되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 진행 방향 회전 계약을 추가했습니다.
+        /// [수정 내용]: Unity XZ yaw와 UI XY 축의 의미 기반 회전 계약으로 수정했습니다.
         /// </summary>
-        [TestCase(0.0f, 50.0f, 0.0f)]
-        [TestCase(90.0f, 0.0f, -50.0f)]
-        [TestCase(180.0f, -50.0f, 0.0f)]
-        [TestCase(270.0f, 0.0f, 50.0f)]
-        public void Project_LocalHeading_RotatesRelativeOffsetByOppositeAngle(
+        [TestCase(0.0f, 0.0f, 50.0f, 50.0f, 0.0f)]
+        [TestCase(90.0f, 50.0f, 0.0f, 0.0f, -50.0f)]
+        [TestCase(180.0f, 0.0f, -50.0f, -50.0f, 0.0f)]
+        [TestCase(270.0f, -50.0f, 0.0f, 0.0f, 50.0f)]
+        public void Project_UnityYaw_MapsForwardUpAndRightRight(
             float headingDegrees,
-            float expectedX,
-            float expectedY)
+            float forwardWorldX,
+            float forwardWorldZ,
+            float rightWorldX,
+            float rightWorldZ)
         {
             var bounds = new MinimapWorldBounds(Vector2.zero, new Vector2(200.0f, 200.0f));
 
-            MinimapProjectionResult result = MinimapProjection.Project(
-                new Vector2(50.0f, 0.0f),
+            MinimapProjectionResult forwardResult = MinimapProjection.Project(
+                new Vector2(forwardWorldX, forwardWorldZ),
+                Vector2.zero,
+                headingDegrees,
+                0.0f,
+                bounds,
+                1.0f,
+                new Vector2(200.0f, 200.0f));
+            MinimapProjectionResult rightResult = MinimapProjection.Project(
+                new Vector2(rightWorldX, rightWorldZ),
                 Vector2.zero,
                 headingDegrees,
                 0.0f,
@@ -73,15 +83,16 @@ namespace GW_Devpirot.Tests
                 1.0f,
                 new Vector2(200.0f, 200.0f));
 
-            AssertPosition(result, new Vector2(expectedX, expectedY));
+            AssertPosition(forwardResult, new Vector2(0.0f, 50.0f));
+            AssertPosition(rightResult, new Vector2(50.0f, 0.0f));
         }
 
         /// <summary>
-        /// [기능]: 북쪽 보정 각도가 진행 방향과 합산되어 같은 회전 규칙을 따르는지 검증합니다.
+        /// [기능]: 베이크 이미지 북쪽 보정이 heading에 더해져 양의 수학 2D 회전을 적용하는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 북쪽 보정 회전 계약을 추가했습니다.
+        /// [수정 내용]: 북쪽 보정의 양의 수학 회전 부호를 명시했습니다.
         /// </summary>
         [Test]
         public void Project_NorthRotation_AddsToLocalHeading()
@@ -97,7 +108,7 @@ namespace GW_Devpirot.Tests
                 1.0f,
                 new Vector2(200.0f, 200.0f));
 
-            AssertPosition(result, new Vector2(0.0f, -50.0f));
+            AssertPosition(result, new Vector2(0.0f, 50.0f));
         }
 
         /// <summary>
@@ -124,6 +135,43 @@ namespace GW_Devpirot.Tests
 
             AssertPosition(result, Vector2.zero);
             Assert.IsTrue(result.IsVisible);
+        }
+
+        /// <summary>
+        /// [기능]: 베이크 중심과 두 월드 위치의 공통 이동이 플레이어 상대 투영 결과를 바꾸지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-19
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 맵 중심 기준 계산의 translation-invariance 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void Project_CommonWorldTranslation_ReturnsIdenticalRelativePosition()
+        {
+            var originalCenter = new Vector2(300.0f, -100.0f);
+            var translation = new Vector2(1000.0f, 500.0f);
+            var size = new Vector2(400.0f, 200.0f);
+            var worldPosition = new Vector2(360.0f, -50.0f);
+            var localPlayerWorldPosition = new Vector2(340.0f, -70.0f);
+
+            MinimapProjectionResult original = MinimapProjection.Project(
+                worldPosition,
+                localPlayerWorldPosition,
+                37.0f,
+                8.0f,
+                new MinimapWorldBounds(originalCenter, size),
+                1.5f,
+                new Vector2(320.0f, 180.0f));
+            MinimapProjectionResult translated = MinimapProjection.Project(
+                worldPosition + translation,
+                localPlayerWorldPosition + translation,
+                37.0f,
+                8.0f,
+                new MinimapWorldBounds(originalCenter + translation, size),
+                1.5f,
+                new Vector2(320.0f, 180.0f));
+
+            AssertPosition(translated, original.AnchoredPosition);
+            Assert.AreEqual(original.IsVisible, translated.IsVisible);
         }
 
         /// <summary>

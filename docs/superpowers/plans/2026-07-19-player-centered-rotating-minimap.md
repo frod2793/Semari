@@ -38,18 +38,23 @@
 `MinimapProjectionTests`에 다음 계약을 작성한다.
 
 ```csharp
-[TestCase(0.0f, 10.0f, 0.0f, 1.0f)]
-[TestCase(90.0f, 10.0f, -1.0f, 0.0f)]
-[TestCase(180.0f, 10.0f, 0.0f, -1.0f)]
-public void Project_PlayerHeading_RotatesWorldOffsetIntoLocalMap(
-    float heading, float worldZ, float expectedX, float expectedY)
+[TestCase(0.0f, 0.0f, 10.0f, 10.0f, 0.0f)]
+[TestCase(90.0f, 10.0f, 0.0f, 0.0f, -10.0f)]
+[TestCase(180.0f, 0.0f, -10.0f, -10.0f, 0.0f)]
+[TestCase(270.0f, -10.0f, 0.0f, 0.0f, 10.0f)]
+public void Project_UnityYaw_MapsForwardUpAndRightRight(
+    float heading, float forwardX, float forwardZ, float rightX, float rightZ)
 {
-    var bounds = new MinimapWorldBounds(Vector2.zero, new Vector2(100.0f, 80.0f));
-    MinimapProjectionResult result = MinimapProjection.Project(
-        new Vector2(0.0f, worldZ), Vector2.zero, heading, bounds, 10.0f, new Vector2(100.0f, 100.0f));
+    var bounds = new MinimapWorldBounds(Vector2.zero, new Vector2(100.0f, 100.0f));
+    MinimapProjectionResult forward = MinimapProjection.Project(
+        new Vector2(forwardX, forwardZ), Vector2.zero, heading, 0.0f, bounds, 1.0f, new Vector2(100.0f, 100.0f));
+    MinimapProjectionResult right = MinimapProjection.Project(
+        new Vector2(rightX, rightZ), Vector2.zero, heading, 0.0f, bounds, 1.0f, new Vector2(100.0f, 100.0f));
 
-    Assert.AreEqual(expectedX * 100.0f, result.AnchoredPosition.x, 0.01f);
-    Assert.AreEqual(expectedY * 100.0f, result.AnchoredPosition.y, 0.01f);
+    Assert.AreEqual(0.0f, forward.AnchoredPosition.x, 0.01f);
+    Assert.AreEqual(10.0f, forward.AnchoredPosition.y, 0.01f);
+    Assert.AreEqual(10.0f, right.AnchoredPosition.x, 0.01f);
+    Assert.AreEqual(0.0f, right.AnchoredPosition.y, 0.01f);
 }
 
 [Test]
@@ -95,7 +100,7 @@ public sealed class MinimapMapDefinition : ScriptableObject
 }
 ```
 
-`MinimapProjection.Project`는 `Quaternion.Euler(0, 0, heading + northRotation)`을 사용하지 않고 `Mathf.Sin/Cos`로 XZ 오프셋을 `-heading`만큼 회전한다. `viewportHalfSize`를 넘으면 `IsVisible=false`로 반환하며 좌표를 Clamp하지 않는다.
+`MinimapProjection.Project`는 `Quaternion.Euler`을 사용하지 않고 `Mathf.Sin/Cos`로 XZ 오프셋을 `+(heading + northRotation)`만큼 양의 수학 2D 회전한다. Unity yaw 0도의 `+Z` 전방과 yaw 90도의 `+X` 전방을 UI `+Y`로 옮기기 위한 축 변환이다. 사용자 시각상 지도는 플레이어 회전의 반대로 움직이지만 RectTransform/투영 수치 공식의 부호는 양수다. `world - bounds.Center`와 `local - bounds.Center`를 각각 계산한 뒤 차를 구해 베이크 중심이 translation invariance로 상쇄됨을 명시한다. `viewportHalfSize`를 넘으면 `IsVisible=false`로 반환하며 좌표를 Clamp하지 않는다.
 
 - [ ] **Step 4: 대상 테스트 GREEN 확인**
 
@@ -267,7 +272,7 @@ PlayMode 테스트는 로컬 플레이어를 이동·회전하고 다음을 확�
 
 ```csharp
 Assert.AreEqual(Vector2.zero, localMarker.anchoredPosition, 0.01f);
-Assert.AreEqual(-90.0f, mapContent.localEulerAngles.z, 0.5f);
+Assert.AreEqual(90.0f, mapContent.localEulerAngles.z, 0.5f);
 Assert.AreEqual(expectedRemotePosition, remoteMarker.anchoredPosition, 1.0f);
 ```
 
@@ -277,7 +282,7 @@ Expected: 정의·지도·마스크 필드와 회전 동작이 없어 FAIL.
 
 - [ ] **Step 3: View 구현**
 
-`InGameHUDView`는 `MinimapProjection.Project`만 사용해 마커를 배치한다. 로컬 마커는 `(0,0)`에 고정한다. 지도 이미지는 월드 전체 크기와 확대 배율에 맞는 `sizeDelta`를 사용하고, 로컬 위치 오프셋을 적용한 뒤 콘텐츠 루트 전체를 `-(heading + northRotation)`만큼 회전한다. 원격 마커와 이모지 마커는 콘텐츠와 중복 회전하지 않도록 하나의 좌표계만 선택한다.
+`InGameHUDView`는 `MinimapProjection.Project`만 사용해 마커를 배치한다. 로컬 마커는 `(0,0)`에 고정한다. 지도 이미지는 월드 전체 크기와 확대 배율에 맞는 `sizeDelta`를 사용하고, 로컬 위치 오프셋을 적용한 뒤 Unity XZ yaw를 UI XY로 변환하는 수치 계약에 따라 콘텐츠 루트에 `+(heading + northRotation)`을 적용한다. 사용자 시각상 지도 이동은 플레이어 회전의 반대이며, 원격 마커와 이모지 마커는 콘텐츠와 중복 회전하지 않도록 하나의 좌표계만 선택한다.
 
 누락 정의·Sprite·무효 크기는 상태 전환 시 한 번만 경고하고 단색 배경으로 폴백한다. 이모지 마커는 `Time.unscaledTime + 5.0f`에 만료되며 Tick 또는 View 갱신에서 비활성화한다.
 

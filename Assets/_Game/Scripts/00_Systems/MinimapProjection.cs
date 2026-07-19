@@ -8,7 +8,10 @@ namespace GW_Devpirot.Minimap
     /// </summary>
     public readonly struct MinimapWorldBounds
     {
-        /// <summary>미니맵 이미지 중심에 대응하는 월드 X/Z 좌표를 가져옵니다.</summary>
+        /// <summary>
+        /// 베이크 이미지 기준인 월드 X/Z 중심을 가져옵니다.
+        /// 마커의 플레이어 상대 투영에서는 두 위치에 공통 적용되어 대수적으로 상쇄됩니다.
+        /// </summary>
         public Vector2 Center { get; }
 
         /// <summary>미니맵 이미지 전체에 대응하는 월드 X/Z 크기를 가져옵니다.</summary>
@@ -110,8 +113,10 @@ namespace GW_Devpirot.Minimap
                 return new MinimapProjectionResult(Vector2.zero, false);
             }
 
-            Vector2 relativePosition = worldPosition - localPlayerWorldPosition;
-            float radians = -(localHeadingDegrees + northRotationDegrees) * Mathf.Deg2Rad;
+            Vector2 worldFromCenter = worldPosition - worldBounds.Center;
+            Vector2 localFromCenter = localPlayerWorldPosition - worldBounds.Center;
+            Vector2 relativePosition = worldFromCenter - localFromCenter;
+            float radians = (localHeadingDegrees + northRotationDegrees) * Mathf.Deg2Rad;
             float sine = Mathf.Sin(radians);
             float cosine = Mathf.Cos(radians);
             var rotatedPosition = new Vector2(
