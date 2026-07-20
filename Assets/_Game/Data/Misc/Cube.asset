@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemData
   m_id: 1
   m_itemName: cube
-  m_icon: {fileID: 21300000, guid: decc33e0428e74349941f54fe6299753, type: 3}
+  m_icon: {fileID: 21300000, guid: 68baa97bd0eb64e56a6b4ead9a00b9f1, type: 3}
   m_maxStack: 99
   m_worldPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
   m_equipPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}

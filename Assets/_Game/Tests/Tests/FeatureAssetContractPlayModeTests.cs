@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Fusion;
 using GW_Devpirot.Data;
@@ -10,6 +11,7 @@ using GW_Devpirot.Props;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Assert = NUnit.Framework.Assert;
 
 #if UNITY_EDITOR
@@ -154,6 +156,30 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(typeof(void), publicCallback.ReturnType, "Inspector 콜백은 void 반환 계약을 유지해야 합니다.");
             Assert.IsNotNull(privateDistribution, "준비 상태를 재검증하는 내부 분배 메서드가 필요합니다.");
             Assert.AreEqual(typeof(bool), privateDistribution.ReturnType, "내부 분배 메서드는 성공 여부를 bool로 반환해야 합니다.");
+        }
+
+        /// <summary>
+        /// [기능]: 핫바 장착 모델과 직접 집은 월드 오브젝트가 동일한 손 장착 지점을 사용하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 핫바 인덱스를 바꿔도 장착 모델이 머리 본에 생성되어 보이지 않는 회귀를 방지합니다.
+        /// </summary>
+        [Test]
+        public void PlayerPrefab_EquipmentUsesInteractionHandPoint()
+        {
+            GameObject prefab = LoadPrefab("Assets/_Game/Prefabs/Player.prefab");
+            PlayerEquipment equipment = prefab.GetComponentInChildren<PlayerEquipment>(true);
+            PlayerInteractionController interaction = prefab.GetComponentInChildren<PlayerInteractionController>(true);
+
+            Assert.IsNotNull(equipment);
+            Assert.IsNotNull(interaction);
+
+            Transform equipmentHand = GetPrivateReference<Transform>(equipment, "m_handTransform");
+            Transform interactionHand = GetPrivateReference<Transform>(interaction, "m_holdPoint");
+
+            Assert.AreSame(interactionHand, equipmentHand,
+                "핫바 장착 모델은 월드 오브젝트와 동일한 Hand_r_equipment 지점에 생성되어야 합니다.");
         }
 
         /// <summary>
@@ -320,6 +346,56 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: GameScene의 모든 획득 가능 ItemPickup이 데이터, 아이콘, DB 등록 계약을 만족하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 환경 Props를 제외한 실제 씬 획득 아이템 전수 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void GameScene_AllItemPickupsHaveIconAndDatabaseEntry()
+        {
+#if UNITY_EDITOR
+            const string scenePath = "Assets/_Game/Scenes/GameScene.unity";
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            bool didOpenScene = !scene.isLoaded;
+            if (didOpenScene)
+            {
+                SceneManager.LoadScene(scenePath, LoadSceneMode.Additive);
+                scene = SceneManager.GetSceneByPath(scenePath);
+            }
+
+            try
+            {
+                ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(
+                    "Assets/_Game/Data/Items/ItemDatabase.asset");
+                List<ItemData> databaseItems = ReadDatabaseItems(database);
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+                {
+                    ItemPickup[] pickups = roots[rootIndex].GetComponentsInChildren<ItemPickup>(true);
+                    for (int pickupIndex = 0; pickupIndex < pickups.Length; pickupIndex++)
+                    {
+                        ItemPickup pickup = pickups[pickupIndex];
+                        ItemData data = ReadPickupData(pickup);
+                        Assert.IsNotNull(data, $"{pickup.name} ItemData 누락");
+                        Assert.IsNotNull(data.Icon, $"{data.name} Icon 누락");
+                        Assert.AreEqual(1, databaseItems.Count(item => item == data),
+                            $"{data.name} DB 등록 수가 정확히 1이어야 합니다.");
+                    }
+                }
+            }
+            finally
+            {
+                if (didOpenScene)
+                {
+                    SceneManager.UnloadSceneAsync(scene);
+                }
+            }
+#endif
+        }
+
+        /// <summary>
         /// [기능]: GameScene의 회전 미니맵이 지도, 마스크, 로컬 및 원격 마커를 올바른 계층에 연결하는지 검증합니다.
         /// [작성자]: 윤승종
         /// </summary>
@@ -351,6 +427,31 @@ namespace GW_Devpirot.Tests
                 "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
 #endif
         }
+
+        /// <summary>
+        /// [기능]: Cube 아이템의 임시 상자 썸네일과 중앙 DB 단일 등록을 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 상자 획득 시 핫바 썸네일 누락 회귀 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void CubeItem_UsesTemporaryCrateThumbnailAndSingleDatabaseEntry()
+        {
+#if UNITY_EDITOR
+            ItemData cube = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/_Game/Data/Misc/Cube.asset");
+            Assert.IsNotNull(cube, "Cube ItemData 에셋이 필요합니다.");
+            Assert.IsNotNull(cube.Icon, "Cube 아이템에 임시 상자 썸네일이 필요합니다.");
+            Assert.AreEqual(
+                "Assets/_Game/Art_2D/ItemIcons/wooden-crate-temp.png",
+                AssetDatabase.GetAssetPath(cube.Icon));
+
+            ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(
+                "Assets/_Game/Data/Items/ItemDatabase.asset");
+            Assert.AreEqual(1, ReadDatabaseItems(database).Count(item => item == cube),
+                "Cube 아이템은 중앙 DB에 정확히 한 번 등록되어야 합니다.");
+#endif
+        }
         #endregion
 
         #region 내부 메서드 (Private Methods)
@@ -371,6 +472,53 @@ namespace GW_Devpirot.Tests
             Assert.Fail("에셋 계약 테스트는 Unity Editor에서 실행해야 합니다.");
             return null;
 #endif
+        }
+
+        /// <summary>
+        /// [기능]: 대상의 비공개 Unity Object 참조를 읽고 할당 상태를 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 플레이어 장착 지점 계약 검증용 참조 조회를 문서화했습니다.
+        /// </summary>
+        private static T GetPrivateReference<T>(object target, string fieldName) where T : Object
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, k_InstanceFields);
+            Assert.IsNotNull(field, $"{target.GetType().Name}.{fieldName} 필드를 찾을 수 없습니다.");
+            T value = field.GetValue(target) as T;
+            Assert.IsNotNull(value, $"{target.GetType().Name}.{fieldName} 참조가 비어 있습니다.");
+            return value;
+        }
+
+        /// <summary>
+        /// [기능]: ItemDatabase의 직렬화된 아이템 목록을 읽습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 씬 및 썸네일 에셋 계약 검증용 목록 조회를 추가했습니다.
+        /// </summary>
+        private static List<ItemData> ReadDatabaseItems(ItemDatabase database)
+        {
+            Assert.IsNotNull(database, "ItemDatabase 에셋이 필요합니다.");
+            FieldInfo field = typeof(ItemDatabase).GetField("m_allItemData", k_InstanceFields);
+            Assert.IsNotNull(field);
+            List<ItemData> items = field.GetValue(database) as List<ItemData>;
+            Assert.IsNotNull(items);
+            return items;
+        }
+
+        /// <summary>
+        /// [기능]: ItemPickup의 직렬화된 ItemData 참조를 읽습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 씬 픽업 데이터 계약 검증용 참조 조회를 추가했습니다.
+        /// </summary>
+        private static ItemData ReadPickupData(ItemPickup pickup)
+        {
+            FieldInfo field = typeof(ItemPickup).GetField("m_itemData", k_InstanceFields);
+            Assert.IsNotNull(field);
+            return field.GetValue(pickup) as ItemData;
         }
 
         /// <summary>
