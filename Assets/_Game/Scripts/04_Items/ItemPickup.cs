@@ -234,6 +234,20 @@ namespace GW_Devpirot.Items
                 m_pendingItemID = id;
             }
         }
+
+        /// <summary>
+        /// [기능]: 로컬 장착 모델을 포함한 아이템 인스턴스에 실제 아이템 데이터와 ID를 함께 설정합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 네트워크 Spawn 전 손 장착 모델도 선택된 이모지 데이터를 표시하도록 추가했습니다.
+        /// </summary>
+        /// <param name="itemData">인스턴스에 적용할 아이템 데이터입니다.</param>
+        public void SetItemData(ItemData itemData)
+        {
+            m_itemData = itemData;
+            SetItemID(itemData != null ? itemData.ID : 0);
+        }
         #endregion
 
         #region 네트워크 로직 (RPC)

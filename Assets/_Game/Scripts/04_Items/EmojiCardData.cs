@@ -31,6 +31,15 @@ namespace GW_Devpirot.Items
         #endregion
 
         #region 프로퍼티
+        /// <summary>
+        /// [기능]: 이모지 카드는 손 슬롯에서 사용하는 아이템이므로 가방 저장을 허용하지 않습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 카드 타입의 가방 저장 불가 정책을 고정했습니다.
+        /// </summary>
+        public override bool CanStoreInBag => false;
+
         public GameObject ProjectilePrefab => m_projectilePrefab;
         // 부모(ItemData)의 WorldPrefab (m_worldItemPrefab)을 사용합니다.
         public GameObject WorldItemPrefab => WorldPrefab; 

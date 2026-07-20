@@ -187,6 +187,18 @@ namespace GW_Devpirot.Player
             m_currentEquippedModel = Instantiate(data.EquipPrefab, m_handTransform);
             m_currentEquippedModel.transform.localPosition = Vector3.zero;
             m_currentEquippedModel.transform.localRotation = Quaternion.identity;
+
+            ItemPickup pickup = m_currentEquippedModel.GetComponentInChildren<ItemPickup>(true);
+            if (pickup != null)
+            {
+                pickup.SetItemData(data);
+            }
+
+            EmojiCardWorldVisuals emojiVisuals = m_currentEquippedModel.GetComponentInChildren<EmojiCardWorldVisuals>(true);
+            if (emojiVisuals != null)
+            {
+                emojiVisuals.UpdateVisuals();
+            }
             
             // [Fix] 부모(손)의 스케일 영향을 받지 않도록 역보정
             if (m_handTransform.lossyScale.sqrMagnitude > 0)

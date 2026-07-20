@@ -149,6 +149,24 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
+        public IEnumerator Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+            m_inventory.UsedBagCapacity = 10;
+            m_inventory.Wallet = 20;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(emojiCard.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 10, 20);
+        });
+
+        [UnityTest]
         public IEnumerator Test_08_02_StoreInBag_RejectsCapacityOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
         {
             ItemData item = CreateBagItem(8102, 101, 300);
@@ -1570,6 +1588,54 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
+        /// [기능]: 서로 다른 이모지 핫바 슬롯을 선택하면 손 장착 모델의 아이템 데이터도 선택 카드로 교체되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 핫바 인덱스만 변경되고 손 모델이 이전 이모지로 남는 회귀를 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_07_02A_EmojiHotbarSelection_UpdatesHeldModelItemData() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
+            EmojiCardData secondCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_01_Question.asset");
+            Assert.IsNotNull(firstCard);
+            Assert.IsNotNull(secondCard);
+            InstallItemDatabase(firstCard, secondCard);
+
+            Assert.IsTrue(m_inventory.Internal_TryAddItem(firstCard.ID, 1));
+            Assert.IsTrue(m_inventory.Internal_TryAddItem(secondCard.ID, 1));
+
+            int secondSlot = -1;
+            for (int index = 0; index < m_inventory.HandSlotCount; index++)
+            {
+                if (m_inventory.Items[index].ItemID == secondCard.ID)
+                {
+                    secondSlot = index;
+                    break;
+                }
+            }
+
+            Assert.GreaterOrEqual(secondSlot, 0);
+            PlayerEquipment equipment = m_inventory.GetComponentInParent<NetworkObject>()
+                .GetComponentInChildren<PlayerEquipment>(true);
+            Assert.IsNotNull(equipment);
+            equipment.NetworkManagerInjected = m_networkManager;
+
+            m_inventory.SelectedSlotIndex = secondSlot;
+            m_inventory.OnSelectedSlotChanged();
+            await UniTask.DelayFrame(2);
+
+            GameObject equippedModel = GetPrivateField<GameObject>(equipment, "m_currentEquippedModel");
+            Assert.IsNotNull(equippedModel, "선택한 이모지의 손 장착 모델이 생성되어야 합니다.");
+            ItemPickup equippedPickup = equippedModel.GetComponentInChildren<ItemPickup>(true);
+            Assert.IsNotNull(equippedPickup);
+            Assert.AreSame(secondCard, equippedPickup.ItemData, "손 장착 모델은 현재 선택한 이모지 데이터를 사용해야 합니다.");
+        });
+
+        /// <summary>
         /// [시나리오]: 선택한 데칼 카드를 투척할 때, 슬롯에서 카드가 소모(차감)되고 월드에 EmojiProjectile 투사체가 생성되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
@@ -1734,6 +1800,19 @@ namespace GW_Devpirot.Tests
             Rigidbody stuckBody = thrownProj.GetComponent<Rigidbody>();
             NUnit.Framework.Assert.IsNotNull(stuckBody, "EmojiProjectile의 Rigidbody를 찾지 못했습니다.");
             NUnit.Framework.Assert.Less(stuckBody.angularVelocity.sqrMagnitude, 0.0001f, "부착된 투사체의 회전은 정지해야 합니다.");
+
+            GameObject decalGraphic = GetPrivateField<GameObject>(thrownProj, "m_decalGraphic");
+            NUnit.Framework.Assert.IsNotNull(decalGraphic, "투사체에 데칼 그래픽 참조가 필요합니다.");
+            NUnit.Framework.Assert.IsTrue(decalGraphic.activeSelf, "충돌 후 데칼 그래픽이 활성화되어야 합니다.");
+            SpriteRenderer decalSpriteRenderer = GetPrivateField<SpriteRenderer>(thrownProj, "m_decalSpriteRenderer");
+            NUnit.Framework.Assert.IsNotNull(decalSpriteRenderer, "데칼 스프라이트 렌더러가 필요합니다.");
+            NUnit.Framework.Assert.AreSame(emojiCard.DecalSprite, decalSpriteRenderer.sprite, "선택한 이모지 스프라이트가 데칼에 적용되어야 합니다.");
+            NUnit.Framework.Assert.IsTrue(decalSpriteRenderer.enabled, "Sprite 모드 데칼 렌더링을 위해 소스 렌더러가 활성 상태여야 합니다.");
+            DecalCollider.Runtime.DecalCollider decalCollider = decalGraphic.GetComponent<DecalCollider.Runtime.DecalCollider>();
+            NUnit.Framework.Assert.IsNotNull(decalCollider, "데칼 그래픽에 DecalCollider가 필요합니다.");
+            Mesh virtualMesh = GetPrivateField<Mesh>(decalCollider, "m_VirtualMesh");
+            NUnit.Framework.Assert.IsNotNull(virtualMesh, "Sprite 모드에서 충돌 표면에 투영된 데칼 메시가 생성되어야 합니다.");
+            NUnit.Framework.Assert.Greater(virtualMesh.vertexCount, 0, "생성된 데칼 메시에는 정점이 있어야 합니다.");
 
             // 5. CleanUp
             if (wall != null)

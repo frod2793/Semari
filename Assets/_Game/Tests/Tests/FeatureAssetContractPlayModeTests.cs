@@ -255,6 +255,7 @@ namespace GW_Devpirot.Tests
                 }
 
                 emojiCount++;
+                Assert.IsFalse(emojiCard.CanStoreInBag, $"{emojiCard.name} 이모지 카드는 가방 저장 불가여야 합니다.");
                 Assert.IsNotNull(emojiCard.ProjectilePrefab, $"{emojiCard.name}의 투사체 프리팹이 필요합니다.");
                 Assert.IsNotNull(emojiCard.WorldItemPrefab, $"{emojiCard.name}의 월드 프리팹이 필요합니다.");
                 Assert.IsNotNull(emojiCard.Icon, $"{emojiCard.name}의 아이콘이 필요합니다.");
