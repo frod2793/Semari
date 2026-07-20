@@ -16,13 +16,13 @@
 - Modify: `Assets/_Game/Tests/Tests/FeatureAssetContractPlayModeTests.cs:233`
 - Modify: `Assets/_Game/Tests/Tests/InventoryLogicPrecisionTest.cs:135`
 
-- [ ] `ItemDatabase_EmojiCardsHaveCompleteUniqueDefinitions`에서 모든 `EmojiCardData.CanStoreInBag`이 `false`인지 검증한다.
+- [x] `ItemDatabase_EmojiCardsHaveCompleteUniqueDefinitions`에서 모든 `EmojiCardData.CanStoreInBag`이 `false`인지 검증한다.
 
 ```csharp
 Assert.IsFalse(emojiCard.CanStoreInBag, $"{emojiCard.name} 이모지 카드는 가방 저장 불가여야 합니다.");
 ```
 
-- [ ] 실제 `Emoji_00_Exclamation.asset`을 데이터베이스에 설치한 뒤 `Internal_TryStoreInBag` 호출이 실패하고 가방·용량·소지금이 변하지 않는 테스트를 추가한다.
+- [x] 실제 `Emoji_00_Exclamation.asset`을 데이터베이스에 설치한 뒤 `Internal_TryStoreInBag` 호출이 실패하고 가방·용량·소지금이 변하지 않는 테스트를 추가한다.
 
 ```csharp
 [UnityTest]
@@ -44,14 +44,14 @@ public IEnumerator Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation() => U
 });
 ```
 
-- [ ] 임시 Unity TestRunnerApi 실행기를 사용해 다음 테스트를 실행하고, 현재 구현에서 이모지 저장 정책 위반으로 실패하는지 확인한다.
+- [x] 임시 Unity TestRunnerApi 실행기를 사용해 다음 테스트를 실행하고, 현재 구현에서 이모지 저장 정책 위반으로 실패하는지 확인한다.
 
 ```text
 GW_Devpirot.PlayMode.Tests.FeatureAssetContractPlayModeTests.ItemDatabase_EmojiCardsHaveCompleteUniqueDefinitions
 GW_Devpirot.PlayMode.Tests.InventoryLogicPrecisionTest.Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation
 ```
 
-- [ ] 테스트 변경만 스테이징하고 커밋한다.
+- [x] 테스트 변경만 스테이징하고 커밋한다.
 
 ```bash
 git add Assets/_Game/Tests/Tests/FeatureAssetContractPlayModeTests.cs Assets/_Game/Tests/Tests/InventoryLogicPrecisionTest.cs
@@ -64,13 +64,13 @@ git commit -m "이모지 카드 가방 정책 회귀 테스트 추가"
 - Modify: `Assets/_Game/Scripts/04_Items/ItemData.cs:36`
 - Modify: `Assets/_Game/Scripts/04_Items/EmojiCardData.cs:42`
 
-- [ ] `ItemData.CanStoreInBag`을 기존 직렬화 기본값을 보존하는 `virtual` 프로퍼티로 변경한다.
+- [x] `ItemData.CanStoreInBag`을 기존 직렬화 기본값을 보존하는 `virtual` 프로퍼티로 변경한다.
 
 ```csharp
 public virtual bool CanStoreInBag => m_canStoreInBag;
 ```
 
-- [ ] `EmojiCardData`에서 가방 저장 가능 여부를 항상 `false`로 재정의하고 프로젝트 XML 문서 규칙을 적용한다.
+- [x] `EmojiCardData`에서 가방 저장 가능 여부를 항상 `false`로 재정의하고 프로젝트 XML 문서 규칙을 적용한다.
 
 ```csharp
 /// <summary>
@@ -83,8 +83,8 @@ public virtual bool CanStoreInBag => m_canStoreInBag;
 public override bool CanStoreInBag => false;
 ```
 
-- [ ] Task 1의 두 테스트를 다시 실행해 통과하는지 확인한다.
-- [ ] 구현 파일만 스테이징하고 커밋한다.
+- [x] Task 1의 두 테스트를 다시 실행해 통과하는지 확인한다.
+- [x] 구현 파일만 스테이징하고 커밋한다.
 
 ```bash
 git add Assets/_Game/Scripts/04_Items/ItemData.cs Assets/_Game/Scripts/04_Items/EmojiCardData.cs
@@ -97,7 +97,7 @@ git commit -m "이모지 카드 가방 저장 차단"
 - Verify: `Assets/_Game/Tests/Tests/InventoryLogicPrecisionTest.cs`
 - Verify: `Assets/_Game/Tests/Tests/FeatureAssetContractPlayModeTests.cs`
 
-- [ ] 임시 테스트 실행기로 다음 회귀 세트를 실행한다.
+- [x] 임시 테스트 실행기로 다음 회귀 세트를 실행한다.
 
 ```text
 ItemDatabase_EmojiCardsHaveCompleteUniqueDefinitions
@@ -107,13 +107,13 @@ Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation
 Test_09_03A_StoreInBag_NonStorableItemKeepsHeldItem
 ```
 
-- [ ] 임시 실행기와 Unity가 생성한 테스트 씬·메타 파일만 정확한 경로로 제거하고, 추적 중인 자동 생성 노이즈만 복원한다.
-- [ ] `git diff --check`로 변경 파일의 공백 오류를 확인한다.
-- [ ] Unity 배치 모드로 최종 스크립트 컴파일을 실행하고 종료 코드와 `error CS` 부재를 확인한다.
-- [ ] 프로젝트 하네스 검사를 실행하고 기존 경고와 신규 실패를 구분한다.
+- [x] 임시 실행기와 Unity가 생성한 테스트 씬·메타 파일만 정확한 경로로 제거하고, 추적 중인 자동 생성 노이즈만 복원한다.
+- [x] `git diff --check`로 변경 파일의 공백 오류를 확인한다.
+- [x] Unity 배치 모드로 최종 스크립트 컴파일을 실행하고 종료 코드와 `error CS` 부재를 확인한다.
+- [x] 프로젝트 하네스 검사를 실행하고 기존 경고와 신규 실패를 구분한다.
 
 ```bash
 bash .agents/scripts/lint/check-harness.sh --project-root . --format machine
 ```
 
-- [ ] `git status --short`, `git diff main...HEAD --stat`, 최근 커밋을 확인해 승인 범위 외 변경이 없는지 검수한다.
+- [x] `git status --short`, `git diff main...HEAD --stat`, 최근 커밋을 확인해 승인 범위 외 변경이 없는지 검수한다.
