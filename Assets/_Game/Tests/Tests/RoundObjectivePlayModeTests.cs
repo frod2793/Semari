@@ -335,6 +335,18 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = Object.FindFirstObjectByType<GameManager>();
             await UniTask.WaitUntil(() => gameManager != null && gameManager.Object != null && gameManager.CurrentState == GameState.Playing)
                 .Timeout(System.TimeSpan.FromSeconds(10));
+
+            EscapeZone[] sceneEscapeZones = Object.FindObjectsByType<EscapeZone>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            for (int index = 0; index < sceneEscapeZones.Length; index++)
+            {
+                if (sceneEscapeZones[index].gameObject.scene == SceneManager.GetActiveScene())
+                {
+                    Object.DestroyImmediate(sceneEscapeZones[index]);
+                }
+            }
+
             return gameManager;
         }
 

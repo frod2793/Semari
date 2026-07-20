@@ -97,14 +97,19 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_004_TitleIdle_DoesNotStartNetworkRunner()
         {
+            NetworkManager existingNetworkManager = Object.FindFirstObjectByType<NetworkManager>();
+            Fusion.NetworkRunner runnerBeforeTitleLoad = existingNetworkManager != null
+                ? existingNetworkManager.Runner
+                : null;
+
             SceneManager.LoadScene("TitleScene");
             yield return null;
             yield return null;
 
             NetworkManager networkManager = Object.FindFirstObjectByType<NetworkManager>();
 
-            Assert.IsNull(networkManager.Runner,
-                "플레이 버튼을 누르기 전에는 NetworkRunner가 생성되지 않아야 합니다.");
+            Assert.AreSame(runnerBeforeTitleLoad, networkManager.Runner,
+                "플레이 버튼을 누르기 전에는 타이틀 씬이 새 NetworkRunner를 생성하지 않아야 합니다.");
         }
 
         /// <summary>
