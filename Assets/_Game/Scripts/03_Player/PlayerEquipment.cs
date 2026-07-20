@@ -86,6 +86,11 @@ namespace GW_Devpirot.Player
                 m_inventory.InventoryChangedEvent -= OnInventoryItemChanged;
             }
         }
+
+        public override void Render()
+        {
+            UpdateEquipmentVisuals();
+        }
         #endregion
 
         #region UI 이벤트 핸들러
