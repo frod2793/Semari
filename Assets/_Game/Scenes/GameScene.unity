@@ -4184,7 +4184,8 @@ MonoBehaviour:
   - {fileID: 1141399276}
   m_emojiMapMarker: {fileID: 116299327}
   m_emojiMapMarkerText: {fileID: 343528538}
-  m_bagWeightText: {fileID: 383742756}
+  m_legacyBagWeightText: {fileID: 383742756}
+  m_bagCapacityIndicator: {fileID: 0}
 --- !u!1 &241129453 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5251261609941092250, guid: 32f91464c9f842d48929abff4f4b7a50, type: 3}
@@ -20324,41 +20325,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1879261904}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
---- !u!1 &1023629223
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1023629224}
-  m_Layer: 0
-  m_Name: InventoryUI_Test
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &1023629224
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1023629223}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
-  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1032294101 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 5a25a87f731798446be19dd2433994f8, type: 3}
@@ -22702,41 +22668,6 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -1444909868921906229, guid: 9daac6d2659744340b46c54dfb41b51f, type: 3}
---- !u!1 &1153387432
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1153387433}
-  m_Layer: 0
-  m_Name: InventoryUI_Test
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &1153387433
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1153387432}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
-  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1001 &1159050535
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -23166,6 +23097,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: world_card (1)
       objectReference: {fileID: 0}
+    - target: {fileID: 3810860590528098887, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value:
+      objectReference: {fileID: 2100000, guid: cf8c1646c22f2de4db08c787d8488a9e, type: 2}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
       value: 239559926
@@ -29663,41 +29598,6 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5365713564520892586, guid: 69e6304b43937094e947b5f88e5a195f, type: 3}
---- !u!1 &1586649256
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1586649257}
-  m_Layer: 0
-  m_Name: InventoryUI_Test
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &1586649257
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1586649256}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
-  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &1590300026 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 5a25a87f731798446be19dd2433994f8, type: 3}
@@ -31891,6 +31791,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: world_card
       objectReference: {fileID: 0}
+    - target: {fileID: 3810860590528098887, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value:
+      objectReference: {fileID: 2100000, guid: cf8c1646c22f2de4db08c787d8488a9e, type: 2}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
       value: 1723125934
@@ -41437,7 +41341,7 @@ MonoBehaviour:
   m_explosionRadius: 1.5
   m_gravityRatio: 1
   m_useCollision: 1
-  m_isGrabbable: 0
+  m_isGrabbable: 1
   m_isBreakable: 1
   m_dropTableKey: 
   m_dropSpawnHeight: 1
@@ -41901,6 +41805,3 @@ SceneRoots:
   - {fileID: 1520378264468462193}
   - {fileID: 4326593658776186919}
   - {fileID: 580052197930534765}
-  - {fileID: 1153387433}
-  - {fileID: 1023629224}
-  - {fileID: 1586649257}

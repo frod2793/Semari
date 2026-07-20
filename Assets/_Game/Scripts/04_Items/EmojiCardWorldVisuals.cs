@@ -71,7 +71,20 @@ namespace GW_Devpirot.Items
             Sprite icon = emojiData.Icon;
             if (icon != null)
             {
+                if (emojiData.CardMeshMaterial != null
+                    && m_targetRenderer.sharedMaterial != emojiData.CardMeshMaterial)
+                {
+                    m_targetRenderer.sharedMaterial = emojiData.CardMeshMaterial;
+                }
+
                 m_propBlock.SetTexture(m_mainTexProperty, icon.texture);
+                Rect textureRect = icon.textureRect;
+                Vector4 atlasTransform = new Vector4(
+                    textureRect.width / icon.texture.width,
+                    textureRect.height / icon.texture.height,
+                    textureRect.x / icon.texture.width,
+                    textureRect.y / icon.texture.height);
+                m_propBlock.SetVector(m_mainTexProperty + "_ST", atlasTransform);
                 m_targetRenderer.SetPropertyBlock(m_propBlock);
             }
         }
