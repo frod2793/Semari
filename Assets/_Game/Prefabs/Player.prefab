@@ -392,7 +392,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e39b652a9091747438fabdd628cef52f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
-  m_handTransform: {fileID: 8333479356781133658}
+  m_handTransform: {fileID: 673067350099084876}
   m_inventory: {fileID: 1521478770445969730}
 --- !u!1001 &4296080722198833968
 PrefabInstance:
