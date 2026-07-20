@@ -27,6 +27,9 @@ namespace GW_Devpirot.Player
         
         [Tooltip("상호작용 탐지 대상 레이어입니다. (기본값: 6번 Interaction)")]
         [SerializeField] private LayerMask m_interactionLayer;
+
+        [Tooltip("서버가 주변 이모지 카드를 자동 획득하는 거리입니다.")]
+        [SerializeField, Min(0.1f)] private float m_emojiAutoPickupRadius = 1.5f;
         
         [Tooltip("아이템을 들었을 때 고정될 위치(Transform)입니다.")]
         [SerializeField] private Transform m_holdPoint;
@@ -61,14 +64,17 @@ namespace GW_Devpirot.Player
         [Networked] private TickTimer m_interactionCooldown { get; set; }
         [Networked] private NetworkButtons m_prevButtons { get; set; }
         [Networked] private NetworkId m_heldObjectId { get; set; }
+        [Networked] private TickTimer m_emojiAutoPickupTimer { get; set; }
 
         private static readonly RaycastHit[] s_hitBuffer = new RaycastHit[8];
+        private static readonly Collider[] s_autoPickupBuffer = new Collider[16];
 
         // 상수 정의
         private const float k_EyeHeightStanding = 1.6f;
         private const float k_EyeHeightCrouching = 0.9f;
         private const float k_SphereRadius = 0.2f;
         private const float k_UpdateInterval = 0.05f; // 50ms (반응성 향상)
+        private const float k_AutoPickupInterval = 0.1f;
         #endregion
 
         #region 의존성 주입 (DI)
@@ -212,6 +218,12 @@ namespace GW_Devpirot.Player
         #region 물리 시뮬레이션 및 갱신 (Fusion)
         public override void FixedUpdateNetwork()
         {
+            if (HasStateAuthority && Runner.IsServer && m_emojiAutoPickupTimer.ExpiredOrNotRunning(Runner))
+            {
+                TryCollectNearbyEmojiCards();
+                m_emojiAutoPickupTimer = TickTimer.CreateFromSeconds(Runner, k_AutoPickupInterval);
+            }
+
             if (GetInput(out NetworkInputData input))
             {
                 // 입력 상태 변화 감지
@@ -240,6 +252,50 @@ namespace GW_Devpirot.Player
             if (Runner.IsServer && m_heldObjectId.IsValid)
             {
                 UpdateHeldObjectPosition();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권한으로 1.5m 이내의 이모지 카드만 자동 획득합니다.
+        /// </summary>
+        private void TryCollectNearbyEmojiCards()
+        {
+            PlayerRef player = Object.InputAuthority;
+            if (player == PlayerRef.None && Runner.GameMode == GameMode.Single)
+            {
+                player = Runner.LocalPlayer;
+            }
+
+            if (player == PlayerRef.None)
+            {
+                return;
+            }
+
+            int hitCount = Runner.GetPhysicsScene().OverlapSphere(
+                transform.position,
+                m_emojiAutoPickupRadius,
+                s_autoPickupBuffer,
+                m_interactionLayer,
+                QueryTriggerInteraction.Ignore);
+
+            for (int index = 0; index < hitCount; index++)
+            {
+                Collider hitCollider = s_autoPickupBuffer[index];
+                s_autoPickupBuffer[index] = null;
+                if (hitCollider == null)
+                {
+                    continue;
+                }
+
+                ItemPickup pickup = hitCollider.GetComponentInParent<ItemPickup>();
+                if (pickup == null
+                    || !(pickup.ItemData is EmojiCardData)
+                    || !pickup.CanInteract())
+                {
+                    continue;
+                }
+
+                pickup.Interact(Runner, player);
             }
         }
 

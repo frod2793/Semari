@@ -328,12 +328,24 @@ namespace GW_Devpirot.Player
         /// </summary>
         public bool Internal_TryAddItem(int itemId, int amount, int recoveryCount = 0)
         {
-            if (!HasStateAuthority || itemId <= 0 || amount <= 0 || HandSlotCount <= 0)
+            if (!HasStateAuthority
+                || itemId <= 0
+                || amount <= 0
+                || HandSlotCount <= 0
+                || NetworkManagerInjected == null
+                || NetworkManagerInjected.ItemDatabase == null)
             {
                 return false;
             }
 
-            int maxStack = ResolveMaxStack(itemId);
+            ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
+            if (!HotbarItemPolicy.CanStore(itemData))
+            {
+                Debug.LogWarning($"[PlayerInventory] 이모지 카드가 아닌 아이템은 핫바에 저장할 수 없습니다: ID={itemId}");
+                return false;
+            }
+
+            int maxStack = Mathf.Max(1, itemData.MaxStack);
             long availableCapacity = 0L;
             for (int i = 0; i < HandSlotCount; i++)
             {
@@ -387,6 +399,7 @@ namespace GW_Devpirot.Player
             }
 
             Debug.Log($"[PlayerInventory] 아이템 추가 완료: ID={itemId}, 수량={amount}, 회수={recoveryCount}");
+
             return true;
         }
 

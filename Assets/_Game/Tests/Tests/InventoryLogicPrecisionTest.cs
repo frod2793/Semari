@@ -1098,8 +1098,8 @@ namespace GW_Devpirot.Tests
                 "E interaction must register an emoji card in the hotbar inventory.");
             Assert.AreEqual(2, m_inventory.Items[4].Amount,
                 "The collected emoji card must stack into its matching hotbar slot.");
-            Assert.AreEqual(4, m_inventory.SelectedSlotIndex,
-                "Collecting an emoji card must select the slot that actually received the card.");
+            Assert.AreEqual(1, m_inventory.SelectedSlotIndex,
+                "Collecting an emoji card must preserve the previously selected slot.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid,
                 "An emoji card must not occupy the generic held-world-object path.");
             Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
@@ -1156,7 +1156,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_10_PlayerEquipment_RenderSynchronizesSelectedEmojiCard() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_10_PlayerEquipment_DoesNotRenderSelectedEmojiCard() => UniTask.ToCoroutine(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -1180,11 +1180,8 @@ namespace GW_Devpirot.Tests
             await UniTask.DelayFrame(1);
 
             GameObject equippedModel = GetPrivateField<GameObject>(equipment, "m_currentEquippedModel");
-            Assert.IsNotNull(equippedModel, "Selected emoji card must create a held equipment model.");
-            ItemPickup equippedPickup = equippedModel.GetComponentInChildren<ItemPickup>(true);
-            Assert.IsNotNull(equippedPickup);
-            Assert.AreSame(secondCard, equippedPickup.ItemData,
-                "The held model must match the currently selected hotbar emoji card.");
+            Assert.IsNull(equippedModel,
+                "Selecting a hotbar emoji must not create a held equipment model.");
         });
 
         private ItemData CreateBagItem(int itemId, int bagCapacityCost, int sellPrice)
@@ -1710,7 +1707,7 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 핫바 인덱스만 변경되고 손 모델이 이전 이모지로 남는 회귀를 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_02A_EmojiHotbarSelection_UpdatesHeldModelItemData() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_02A_EmojiHotbarSelection_DoesNotCreateHeldModel() => UniTask.ToCoroutine(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
@@ -1744,10 +1741,7 @@ namespace GW_Devpirot.Tests
             await UniTask.DelayFrame(2);
 
             GameObject equippedModel = GetPrivateField<GameObject>(equipment, "m_currentEquippedModel");
-            Assert.IsNotNull(equippedModel, "선택한 이모지의 손 장착 모델이 생성되어야 합니다.");
-            ItemPickup equippedPickup = equippedModel.GetComponentInChildren<ItemPickup>(true);
-            Assert.IsNotNull(equippedPickup);
-            Assert.AreSame(secondCard, equippedPickup.ItemData, "손 장착 모델은 현재 선택한 이모지 데이터를 사용해야 합니다.");
+            Assert.IsNull(equippedModel, "선택한 이모지는 손 장착 모델을 생성하지 않아야 합니다.");
         });
 
         /// <summary>

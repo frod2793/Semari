@@ -165,10 +165,17 @@ namespace GW_Devpirot.Player
                 return;
             }
 
+            ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(item.ItemID);
+            if (!HotbarItemPolicy.ShouldShowEquippedModel(itemData))
+            {
+                UnequipCurrent();
+                return;
+            }
+
             // 이미 같은 아이템을 들고 있다면 패스
             if (m_currentEquippedItemID == item.ItemID)
             {
-                return; 
+                return;
             }
 
             // 새 아이템 장착

@@ -15,9 +15,27 @@ namespace GW_Devpirot.Network
     /// </summary>
     public class PlayerSpawner : NetworkBehaviour
     {
+        private enum TestCharacterSelection
+        {
+            [InspectorName("자동 순환 (-1)")]
+            Automatic = -1,
+            [InspectorName("기본 원숭이 (0)")]
+            DefaultMonkey = 0,
+            [InspectorName("고양이 (1)")]
+            Cat = 1,
+            [InspectorName("강아지 (2)")]
+            Dog = 2
+        }
+
         #region 에디터 설정
         [Header("프리팹 (Prefabs)")]
         [SerializeField] private NetworkPrefabRef m_playerPrefab;
+        [Tooltip("기본 플레이어 다음 순서로 배정할 추가 캐릭터 프리팹입니다.")]
+        [SerializeField] private NetworkPrefabRef[] m_additionalPlayerPrefabs = System.Array.Empty<NetworkPrefabRef>();
+
+        [Header("에디터 테스트 (Editor Test)")]
+        [Tooltip("에디터 테스트에서 사용할 캐릭터를 선택합니다.")]
+        [SerializeField] private TestCharacterSelection m_testCharacterIndex = TestCharacterSelection.Automatic;
 
         [Header("스폰 설정 (Spawn Settings)")]
         [SerializeField] private bool m_allowLateJoin = false;
@@ -256,6 +274,7 @@ namespace GW_Devpirot.Network
             {
                 int spawnIndex = SpawnIndexCounter;
                 SpawnIndexCounter++;
+                NetworkPrefabRef playerPrefab = ResolvePlayerPrefabForSpawn(spawnIndex);
 
                 Vector3 spawnPos;
                 Quaternion spawnRot = Quaternion.identity;
@@ -275,9 +294,9 @@ namespace GW_Devpirot.Network
                 }
 
                 // [Fix]: OnBeforeSpawned 콜백을 사용하여 네트워크 트랜스폼의 초기 위치를 확실하게 강제합니다.
-                var obj = runner.Spawn(m_playerPrefab, spawnPos, spawnRot, player, (r, spawnedObj) => 
+                var obj = runner.Spawn(playerPrefab, spawnPos, spawnRot, player, (r, spawnedObj) =>
                 {
-                    // [Fix]: VContainerNetworkObjectProvider가 상위 스코프를 참조할 경우 
+                    // [Fix]: VContainerNetworkObjectProvider가 상위 스코프를 참조할 경우
                     // 하위(Game) 스코프의 InteractionViewModel 등을 주입받지 못하는 문제를 해결하기 위해 명시적 주입 수행
                     if (m_resolver != null)
                     {
@@ -314,6 +333,42 @@ namespace GW_Devpirot.Network
                     runner.Despawn(obj);
                 }
             }
+        }
+
+        /// <summary>
+        /// [기능]: 스폰 순서에 대응하는 플레이어 캐릭터 프리팹을 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-21
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 기본 플레이어 호환성을 유지하며 추가 캐릭터를 순환 배정합니다.
+        /// </summary>
+        /// <param name="spawnIndex">0부터 시작하는 서버 스폰 순서입니다.</param>
+        /// <returns>선택된 프리팹이며, 추가 프리팹이 무효하면 기본 프리팹입니다.</returns>
+        private NetworkPrefabRef ResolvePlayerPrefabForSpawn(int spawnIndex)
+        {
+            int additionalCount = m_additionalPlayerPrefabs != null ? m_additionalPlayerPrefabs.Length : 0;
+            int variantCount = additionalCount + 1;
+            int variantIndex = PlayerCharacterSelectionLogic.ResolveVariantIndex(spawnIndex, variantCount);
+
+            int testCharacterIndex = (int)m_testCharacterIndex;
+            if (Application.isEditor && testCharacterIndex >= 0 && testCharacterIndex < variantCount)
+            {
+                variantIndex = testCharacterIndex;
+            }
+
+            if (variantIndex <= 0)
+            {
+                return m_playerPrefab;
+            }
+
+            NetworkPrefabRef additionalPrefab = m_additionalPlayerPrefabs[variantIndex - 1];
+            if (additionalPrefab.IsValid)
+            {
+                return additionalPrefab;
+            }
+
+            Debug.LogWarning($"[PlayerSpawner] 추가 캐릭터 프리팹 인덱스 {variantIndex - 1}가 유효하지 않아 기본 플레이어를 사용합니다.");
+            return m_playerPrefab;
         }
 
         /// <summary>

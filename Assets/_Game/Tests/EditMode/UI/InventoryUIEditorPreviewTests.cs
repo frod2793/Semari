@@ -142,8 +142,21 @@ namespace GW_Devpirot.Tests
 
                 Image background = child.GetComponent<Image>();
                 Assert.That(background.preserveAspect, Is.True);
-                Assert.That(background.sprite.name, Is.EqualTo(i == 0 ? "Selected" : "Default"));
+                Assert.That(background.sprite.name, Is.EqualTo("Default"));
                 Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(96f, 96f)));
+
+                Transform overlayTransform = child.Find("SelectionOverlay");
+                if (i == 0)
+                {
+                    Assert.That(overlayTransform, Is.Not.Null);
+                    Image overlay = overlayTransform.GetComponent<Image>();
+                    Assert.That(overlay.enabled, Is.True);
+                    Assert.That(overlay.sprite.name, Is.EqualTo("Selected"));
+                }
+                else
+                {
+                    Assert.That(overlayTransform, Is.Null);
+                }
             }
 
             InvokePlayModeStateChange(inventoryUI, PlayModeStateChange.ExitingEditMode);

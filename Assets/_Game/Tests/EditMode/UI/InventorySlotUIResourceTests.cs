@@ -57,14 +57,26 @@ namespace GW_Devpirot.Tests
 
             background.preserveAspect = false;
             slot.SetSelected(true);
-            Assert.That(background.sprite, Is.SameAs(m_selectedSprite));
-            Assert.That(background.color, Is.EqualTo(Color.white));
+            Assert.That(background.sprite, Is.SameAs(m_defaultSprite));
+            Assert.That(background.color.a, Is.EqualTo(0f));
             Assert.That(background.preserveAspect, Is.True);
             Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(authoredSize));
 
+            Transform overlayTransform = m_slotObject.transform.Find("SelectionOverlay");
+            Assert.That(overlayTransform, Is.Not.Null);
+            Image overlay = overlayTransform.GetComponent<Image>();
+            Assert.That(overlay, Is.Not.Null);
+            Assert.That(overlay.enabled, Is.True);
+            Assert.That(overlay.sprite, Is.SameAs(m_selectedSprite));
+            Assert.That(overlay.raycastTarget, Is.False);
+            Assert.That(overlay.rectTransform.sizeDelta, Is.EqualTo(new Vector2(8f, 4f)));
+            Assert.That(overlay.rectTransform.anchoredPosition.y, Is.EqualTo(-46f).Within(0.001f));
+
             slot.SetSelected(false);
             Assert.That(background.sprite, Is.SameAs(m_defaultSprite));
+            Assert.That(background.color, Is.EqualTo(Color.white));
             Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(authoredSize));
+            Assert.That(overlay.enabled, Is.False);
         }
 
         private static FieldInfo GetField(string name)

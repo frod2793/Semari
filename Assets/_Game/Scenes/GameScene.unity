@@ -1566,6 +1566,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerSpawner
   m_playerPrefab:
     RawGuidValue: 4f6278506903fc14f873eb62985e212d
+  m_additionalPlayerPrefabs:
+  - RawGuidValue: 91484e84598f2492aa70c682ee584ffe
+  - RawGuidValue: 3138407b874c144adb7c6dcfb5ce42d1
+  m_testCharacterIndex: -1
   m_allowLateJoin: 0
   m_spawnArea: {fileID: 1198868456}
   _GameStarted: 0

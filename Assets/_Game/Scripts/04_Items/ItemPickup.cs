@@ -309,10 +309,6 @@ namespace GW_Devpirot.Items
                             shouldDespawn = wasAddedToHotbar;
                         }
 
-                        if (wasAddedToHotbar && targetData is EmojiCardData)
-                        {
-                            inventory.Internal_SelectFirstItemSlot(finalID);
-                        }
                     }
                     else
                     {

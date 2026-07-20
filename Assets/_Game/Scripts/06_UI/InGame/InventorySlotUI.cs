@@ -29,6 +29,8 @@ namespace GW_Devpirot.UI
 
         [SerializeField, Tooltip("[설명]: 현재 선택된 슬롯에 표시할 강조 배경 Sprite입니다.")]
         private Sprite m_selectedSlotSprite;
+
+        private Image m_selectionOverlay;
         #endregion
 
         #region 내부 필드
@@ -149,17 +151,83 @@ namespace GW_Devpirot.UI
                     m_Selectable.preserveAspect = true;
                 }
 
-                Sprite targetSprite = isSelected ? m_selectedSlotSprite : m_defaultSlotSprite;
-                if (targetSprite != null && m_Selectable.sprite != targetSprite)
+                if (m_defaultSlotSprite != null && m_Selectable.sprite != m_defaultSlotSprite)
                 {
-                    m_Selectable.sprite = targetSprite;
+                    m_Selectable.sprite = m_defaultSlotSprite;
                 }
 
-                if (m_Selectable.color != Color.white)
+                Color targetBackgroundColor = isSelected
+                    ? new Color(1f, 1f, 1f, 0f)
+                    : Color.white;
+                if (m_Selectable.color != targetBackgroundColor)
                 {
-                    m_Selectable.color = Color.white;
+                    m_Selectable.color = targetBackgroundColor;
                 }
             }
+
+            if (isSelected && m_selectedSlotSprite != null)
+            {
+                EnsureSelectionOverlay();
+                m_selectionOverlay.sprite = m_selectedSlotSprite;
+                m_selectionOverlay.color = Color.white;
+                m_selectionOverlay.SetNativeSize();
+                AlignSelectionOverlayBottom();
+                m_selectionOverlay.enabled = true;
+            }
+            else if (m_selectionOverlay != null)
+            {
+                m_selectionOverlay.enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 슬롯 레이아웃과 독립적으로 원본 크기를 유지하는 선택 강조 이미지를 준비합니다.
+        /// </summary>
+        private void EnsureSelectionOverlay()
+        {
+            if (m_selectionOverlay != null)
+            {
+                return;
+            }
+
+            Transform existingOverlay = transform.Find("SelectionOverlay");
+            if (existingOverlay != null)
+            {
+                m_selectionOverlay = existingOverlay.GetComponent<Image>();
+            }
+
+            if (m_selectionOverlay == null)
+            {
+                GameObject overlayObject = new GameObject(
+                    "SelectionOverlay",
+                    typeof(RectTransform),
+                    typeof(CanvasRenderer),
+                    typeof(Image));
+                overlayObject.transform.SetParent(transform, false);
+                overlayObject.transform.SetSiblingIndex(0);
+                m_selectionOverlay = overlayObject.GetComponent<Image>();
+            }
+
+            RectTransform overlayRect = m_selectionOverlay.rectTransform;
+            overlayRect.anchorMin = new Vector2(0.5f, 0.5f);
+            overlayRect.anchorMax = new Vector2(0.5f, 0.5f);
+            overlayRect.pivot = new Vector2(0.5f, 0.5f);
+            overlayRect.anchoredPosition = Vector2.zero;
+            overlayRect.localScale = Vector3.one;
+            m_selectionOverlay.raycastTarget = false;
+            m_selectionOverlay.preserveAspect = true;
+        }
+
+        /// <summary>
+        /// [기능]: 높이가 큰 선택 이미지의 하단을 기본 슬롯 하단에 맞춥니다.
+        /// </summary>
+        private void AlignSelectionOverlayBottom()
+        {
+            RectTransform overlayRect = m_selectionOverlay.rectTransform;
+            RectTransform slotRect = transform as RectTransform;
+            float slotHeight = slotRect != null ? slotRect.rect.height : 0f;
+            float verticalOffset = (overlayRect.rect.height - slotHeight) * 0.5f;
+            overlayRect.anchoredPosition = new Vector2(0f, verticalOffset);
         }
         #endregion
     }
