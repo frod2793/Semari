@@ -36,7 +36,7 @@ namespace GW_Devpirot.Items
         public string ItemName => m_itemName;
         public Sprite Icon => m_icon;
         public int MaxStack => m_maxStack;
-        public bool CanStoreInBag => m_canStoreInBag;
+        public virtual bool CanStoreInBag => m_canStoreInBag;
         public int BagCapacityCost => Mathf.Max(1, m_bagCapacityCost);
         public int SellPrice => m_sellPrice;
         public GameObject WorldPrefab => m_worldItemPrefab;
