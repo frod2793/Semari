@@ -365,7 +365,6 @@ namespace GW_Devpirot.Projectiles
             m_decalGraphic.transform.position = transform.position - lookDir * (cubeSize * 0.5f);
 
             decalComp.RebuildSafe();
-            if (m_decalSpriteRenderer != null) m_decalSpriteRenderer.enabled = false;
         }
 
         private bool CheckExceedsLimit() 
