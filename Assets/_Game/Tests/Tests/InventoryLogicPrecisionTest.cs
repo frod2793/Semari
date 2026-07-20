@@ -1072,6 +1072,121 @@ namespace GW_Devpirot.Tests
             }
         });
 
+        [UnityTest]
+        public IEnumerator Test_09_08_EmojiCardInteractCollectsIntoHotbarInsteadOfHoldingWorldObject() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard, "GameScene emoji interaction test requires Emoji_04_Good.asset.");
+            InstallItemDatabase(emojiCard);
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            m_inventory.Items.Set(1, new InventoryItem { ItemID = 999999, Amount = 1 });
+            m_inventory.Items.Set(4, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 1 });
+            m_inventory.SelectedSlotIndex = 1;
+
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(emojiCard, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[4].ItemID,
+                "E interaction must register an emoji card in the hotbar inventory.");
+            Assert.AreEqual(2, m_inventory.Items[4].Amount,
+                "The collected emoji card must stack into its matching hotbar slot.");
+            Assert.AreEqual(4, m_inventory.SelectedSlotIndex,
+                "Collecting an emoji card must select the slot that actually received the card.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid,
+                "An emoji card must not occupy the generic held-world-object path.");
+            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
+                "The collected emoji world object must despawn after entering the hotbar.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_09_EmojiCardWorldVisuals_AppliesSelectedSpriteAtlasUv()
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/world_card.prefab");
+            Assert.IsNotNull(emojiCard);
+            Assert.IsNotNull(prefab);
+
+            GameObject instance = Object.Instantiate(prefab);
+            try
+            {
+                ItemPickup pickup = instance.GetComponent<ItemPickup>();
+                EmojiCardWorldVisuals visuals = instance.GetComponent<EmojiCardWorldVisuals>();
+                MeshRenderer renderer = instance.GetComponentInChildren<MeshRenderer>(true);
+                Assert.IsNotNull(pickup);
+                Assert.IsNotNull(visuals);
+                Assert.IsNotNull(renderer);
+
+                pickup.SetItemData(emojiCard);
+                visuals.UpdateVisuals();
+
+                Assert.AreSame(emojiCard.CardMeshMaterial, renderer.sharedMaterial,
+                    "Held emoji cards must replace the world prefab's default URP Lit material.");
+
+                MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(propertyBlock);
+                Vector4 atlasTransform = propertyBlock.GetVector("_MainTex_ST");
+                Rect rect = emojiCard.Icon.textureRect;
+                Texture texture = emojiCard.Icon.texture;
+                Vector4 expected = new Vector4(
+                    rect.width / texture.width,
+                    rect.height / texture.height,
+                    rect.x / texture.width,
+                    rect.y / texture.height);
+
+                Assert.That(atlasTransform.x, Is.EqualTo(expected.x).Within(0.0001f));
+                Assert.That(atlasTransform.y, Is.EqualTo(expected.y).Within(0.0001f));
+                Assert.That(atlasTransform.z, Is.EqualTo(expected.z).Within(0.0001f));
+                Assert.That(atlasTransform.w, Is.EqualTo(expected.w).Within(0.0001f));
+            }
+            finally
+            {
+                Object.Destroy(instance);
+            }
+
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_10_PlayerEquipment_RenderSynchronizesSelectedEmojiCard() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            EmojiCardData secondCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_05_Bad.asset");
+            Assert.IsNotNull(firstCard);
+            Assert.IsNotNull(secondCard);
+            InstallItemDatabase(firstCard, secondCard);
+
+            PlayerEquipment equipment = m_inventory.GetComponent<PlayerEquipment>();
+            Assert.IsNotNull(equipment);
+            equipment.NetworkManagerInjected = m_networkManager;
+            m_inventory.Items.Set(0, new InventoryItem { ItemID = firstCard.ID, Amount = 1 });
+            m_inventory.Items.Set(1, new InventoryItem { ItemID = secondCard.ID, Amount = 1 });
+
+            m_inventory.SelectedSlotIndex = 0;
+            equipment.Render();
+            await UniTask.DelayFrame(1);
+            m_inventory.SelectedSlotIndex = 1;
+            equipment.Render();
+            await UniTask.DelayFrame(1);
+
+            GameObject equippedModel = GetPrivateField<GameObject>(equipment, "m_currentEquippedModel");
+            Assert.IsNotNull(equippedModel, "Selected emoji card must create a held equipment model.");
+            ItemPickup equippedPickup = equippedModel.GetComponentInChildren<ItemPickup>(true);
+            Assert.IsNotNull(equippedPickup);
+            Assert.AreSame(secondCard, equippedPickup.ItemData,
+                "The held model must match the currently selected hotbar emoji card.");
+        });
+
         private ItemData CreateBagItem(int itemId, int bagCapacityCost, int sellPrice)
         {
             ItemData item = ScriptableObject.CreateInstance<ItemData>();
@@ -1800,6 +1915,20 @@ namespace GW_Devpirot.Tests
             Rigidbody stuckBody = thrownProj.GetComponent<Rigidbody>();
             NUnit.Framework.Assert.IsNotNull(stuckBody, "EmojiProjectile의 Rigidbody를 찾지 못했습니다.");
             NUnit.Framework.Assert.Less(stuckBody.angularVelocity.sqrMagnitude, 0.0001f, "부착된 투사체의 회전은 정지해야 합니다.");
+            Transform flyingGraphic = thrownProj.transform.Find("FlyingMeshObject");
+            NUnit.Framework.Assert.IsNotNull(flyingGraphic, "EmojiProjectile의 비행 카드 그래픽을 찾지 못했습니다.");
+            NUnit.Framework.Assert.IsFalse(flyingGraphic.gameObject.activeSelf,
+                "부착 후 비행 카드 메시가 남아 데칼 위에 겹치면 안 됩니다.");
+            SpriteRenderer decalSource = thrownProj.GetComponentInChildren<SpriteRenderer>(true);
+            NUnit.Framework.Assert.IsNotNull(decalSource, "데칼 가상 메시의 SpriteRenderer 소스를 찾지 못했습니다.");
+            NUnit.Framework.Assert.IsFalse(decalSource.enabled,
+                "원본 SpriteRenderer가 활성 상태이면 벽 데칼 앞에 카드가 한 장 더 중복 표시됩니다.");
+            NUnit.Framework.Assert.LessOrEqual(decalSource.color.a, 0.01f,
+                "원본 SpriteRenderer는 데칼 메시와 중복 표시되지 않도록 투명해야 합니다.");
+            NUnit.Framework.Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, decalSource.shadowCastingMode,
+                "데칼 가상 메시 소스는 그림자를 투사하면 안 됩니다.");
+            NUnit.Framework.Assert.IsFalse(decalSource.sharedMaterial.GetShaderPassEnabled("ShadowCaster"),
+                "Graphics.DrawMesh로 그려지는 데칼 머티리얼의 ShadowCaster 패스는 비활성화되어야 합니다.");
 
             GameObject decalGraphic = GetPrivateField<GameObject>(thrownProj, "m_decalGraphic");
             NUnit.Framework.Assert.IsNotNull(decalGraphic, "투사체에 데칼 그래픽 참조가 필요합니다.");
@@ -1807,7 +1936,6 @@ namespace GW_Devpirot.Tests
             SpriteRenderer decalSpriteRenderer = GetPrivateField<SpriteRenderer>(thrownProj, "m_decalSpriteRenderer");
             NUnit.Framework.Assert.IsNotNull(decalSpriteRenderer, "데칼 스프라이트 렌더러가 필요합니다.");
             NUnit.Framework.Assert.AreSame(emojiCard.DecalSprite, decalSpriteRenderer.sprite, "선택한 이모지 스프라이트가 데칼에 적용되어야 합니다.");
-            NUnit.Framework.Assert.IsTrue(decalSpriteRenderer.enabled, "Sprite 모드 데칼 렌더링을 위해 소스 렌더러가 활성 상태여야 합니다.");
             DecalCollider.Runtime.DecalCollider decalCollider = decalGraphic.GetComponent<DecalCollider.Runtime.DecalCollider>();
             NUnit.Framework.Assert.IsNotNull(decalCollider, "데칼 그래픽에 DecalCollider가 필요합니다.");
             Mesh virtualMesh = GetPrivateField<Mesh>(decalCollider, "m_VirtualMesh");

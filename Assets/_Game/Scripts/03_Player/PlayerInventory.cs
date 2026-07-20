@@ -391,6 +391,32 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
+        /// [기능]: 지정한 아이템이 들어있는 첫 번째 손 슬롯을 서버 권한으로 선택합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-20
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 이모지 카드 획득 직후 실제 저장 슬롯을 손 장착 상태에 반영합니다.
+        /// </summary>
+        public bool Internal_SelectFirstItemSlot(int itemId)
+        {
+            if (!HasStateAuthority || itemId <= 0)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < HandSlotCount; index++)
+            {
+                if (!Items[index].IsEmpty && Items[index].ItemID == itemId)
+                {
+                    SelectedSlotIndex = index;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// [기능]: 아이템 데이터에 설정된 최대 스택을 반환합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14

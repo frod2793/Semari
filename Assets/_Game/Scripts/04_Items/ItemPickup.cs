@@ -266,6 +266,7 @@ namespace GW_Devpirot.Items
             }
 
             bool shouldDespawn = false;
+            bool wasAddedToHotbar = false;
             // 1. 발신자(플레이어) 식별
             var playerObj = Runner.GetPlayerObject(sourcePlayer);
             if (playerObj != null)
@@ -298,12 +299,19 @@ namespace GW_Devpirot.Items
                             }
                             else
                             {
-                                shouldDespawn = inventory.Internal_TryAddItem(finalID, m_amount, nextRecoveryCount);
+                                wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, nextRecoveryCount);
+                                shouldDespawn = wasAddedToHotbar;
                             }
                         }
                         else
                         {
-                            shouldDespawn = inventory.Internal_TryAddItem(finalID, m_amount, RecoveryCount);
+                            wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, RecoveryCount);
+                            shouldDespawn = wasAddedToHotbar;
+                        }
+
+                        if (wasAddedToHotbar && targetData is EmojiCardData)
+                        {
+                            inventory.Internal_SelectFirstItemSlot(finalID);
                         }
                     }
                     else

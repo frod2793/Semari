@@ -440,10 +440,27 @@ namespace GW_Devpirot.Player
             Vector3 rayOrigin = GetInteractionOrigin();
             Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
             Vector3 rayDir = lookRotation * Vector3.forward;
+            PlayerRef interactionPlayer = Object.InputAuthority;
+            if (interactionPlayer == PlayerRef.None && Runner.GameMode == GameMode.Single)
+            {
+                interactionPlayer = Runner.LocalPlayer;
+            }
 
             if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
             {
-                if (pickable != null && pickable.CanPick)
+                bool shouldCollectEmojiCard = interactable is ItemPickup itemPickup
+                    && itemPickup.ItemData is EmojiCardData;
+
+                if (shouldCollectEmojiCard && interactable.CanInteract())
+                {
+                    if (Runner.IsServer)
+                    {
+                        interactable.Interact(Runner, interactionPlayer);
+                        RPC_PlayInteractAnimation();
+                    }
+                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+                }
+                else if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
@@ -466,7 +483,7 @@ namespace GW_Devpirot.Player
                 {
                     if (Runner.IsServer)
                     {
-                        interactable.Interact(Runner, Object.InputAuthority);
+                        interactable.Interact(Runner, interactionPlayer);
                         RPC_PlayInteractAnimation();
                     }
                     m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);

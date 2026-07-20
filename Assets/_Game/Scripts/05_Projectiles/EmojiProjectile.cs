@@ -6,6 +6,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using VContainer;
 using DecalCollider.Runtime;
+using UnityEngine.Rendering;
 
 namespace GW_Devpirot.Projectiles
 {
@@ -338,8 +339,21 @@ namespace GW_Devpirot.Projectiles
             if (m_decalSpriteRenderer == null) m_decalSpriteRenderer = m_decalGraphic.GetComponentInChildren<SpriteRenderer>(true);
             if (m_decalSpriteRenderer != null) {
                 m_decalSpriteRenderer.enabled = true;
+                m_decalSpriteRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                m_decalSpriteRenderer.receiveShadows = false;
                 m_decalSpriteRenderer.sprite = emojiData.DecalSprite;
                 decalComp.sourceSpriteRenderer = m_decalSpriteRenderer;
+
+                Material decalMaterial = m_decalSpriteRenderer.sharedMaterial;
+                if (decalMaterial != null)
+                {
+                    decalMaterial.SetShaderPassEnabled("ShadowCaster", false);
+                    decalMaterial.EnableKeyword("_RECEIVE_SHADOWS_OFF");
+                    if (decalMaterial.HasProperty("_ReceiveShadows"))
+                    {
+                        decalMaterial.SetFloat("_ReceiveShadows", 0f);
+                    }
+                }
                 
                 if (emojiData.DecalSprite != null) {
                     float w = emojiData.DecalSprite.rect.width / emojiData.DecalSprite.pixelsPerUnit;
@@ -365,6 +379,17 @@ namespace GW_Devpirot.Projectiles
             m_decalGraphic.transform.position = transform.position - lookDir * (cubeSize * 0.5f);
 
             decalComp.RebuildSafe();
+
+            // DecalCollider는 sourceSpriteRenderer가 비활성화되어 있어도 생성된
+            // 가상 메시를 Graphics.DrawMesh로 렌더링합니다. 원본 렌더러를 끄지 않으면
+            // 벽 데칼과 별도로 투사 볼륨 중앙에 카드 한 장이 중복 표시됩니다.
+            if (m_decalSpriteRenderer != null)
+            {
+                Color sourceColor = m_decalSpriteRenderer.color;
+                sourceColor.a = 0f;
+                m_decalSpriteRenderer.color = sourceColor;
+                m_decalSpriteRenderer.enabled = false;
+            }
         }
 
         private bool CheckExceedsLimit() 
