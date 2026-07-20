@@ -149,6 +149,24 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
+        public IEnumerator Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+            m_inventory.UsedBagCapacity = 10;
+            m_inventory.Wallet = 20;
+            InventoryItem[] before = CaptureBagItems();
+
+            bool stored = m_inventory.Internal_TryStoreInBag(emojiCard.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(stored);
+            AssertBagUnchanged(before, 10, 20);
+        });
+
+        [UnityTest]
         public IEnumerator Test_08_02_StoreInBag_RejectsCapacityOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
         {
             ItemData item = CreateBagItem(8102, 101, 300);
