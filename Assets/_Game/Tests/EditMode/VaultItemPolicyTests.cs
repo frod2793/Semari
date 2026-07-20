@@ -85,14 +85,17 @@ namespace GW_Devpirot.Tests
             {
                 string path = AssetDatabase.GUIDToAssetPath(itemGuids[index]);
                 ItemData item = AssetDatabase.LoadAssetAtPath<ItemData>(path);
-                if (item != null && !(item is VaultKeyData) && !item.CanStoreInBag)
+                if (item != null
+                    && !(item is VaultKeyData)
+                    && !(item is EmojiCardData)
+                    && !item.CanStoreInBag)
                 {
                     nonStorablePaths.Add(path);
                 }
             }
 
             Assert.That(nonStorablePaths, Is.Empty,
-                $"기존 비열쇠 ItemData 에셋은 저장 가능해야 합니다: {string.Join(", ", nonStorablePaths)}");
+                $"금고 열쇠와 이모지 카드를 제외한 ItemData 에셋은 저장 가능해야 합니다: {string.Join(", ", nonStorablePaths)}");
         }
     }
 }

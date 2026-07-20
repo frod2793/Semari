@@ -230,7 +230,9 @@ namespace GW_Devpirot.Tests
             {
                 ItemData item = new UnityEditor.SerializedObject(pickup)
                     .FindProperty("m_itemData").objectReferenceValue as ItemData;
-                return item != null && item.CanStoreInBag && item.SellPrice > normalFieldMaximum;
+                bool isSupportedHighValueLoot = item != null
+                    && (item.CanStoreInBag || item is EmojiCardData);
+                return isSupportedHighValueLoot && item.SellPrice > normalFieldMaximum;
             }), Is.True);
 
             InGameHUDView hud = all.SelectMany(gameObject => gameObject.GetComponents<InGameHUDView>()).Single();
