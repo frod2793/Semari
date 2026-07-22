@@ -4,7 +4,7 @@
 
 **Goal:** 기존 `HighValueLoot_1~3` 배치 위치를 유지하면서 `world_card.prefab`을 복제한 임시 고가치 전리품 전용 Fusion 프리팹으로 교체한다.
 
-**Architecture:** 기존 가방 저장 및 소지금 정산 런타임은 그대로 재사용하고, 고가치 전리품의 `ItemData`, 전용 프리팹과 씬 인스턴스의 직렬화 계약만 분리한다. Unity Editor API로 프리팹을 생성·교체하며 기존 씬의 사용자 변경과 세 배치물의 Transform·이름·SortKey를 보존한다.
+**Architecture:** 기존 가방 저장 및 소지금 정산 런타임은 그대로 재사용하고, 고가치 전리품의 `ItemData`, 전용 프리팹과 씬 인스턴스의 직렬화 계약만 분리한다. Unity Editor API로 프리팹을 생성·교체하며 기존 씬의 사용자 변경과 세 배치물의 Transform·이름을 보존한다. SortKey는 전용 프리팹 GUID로 변경된 `GlobalObjectId`를 기반으로 Fusion이 재산출한 값을 수용하고 저장·재베이크 안정성을 검증한다.
 
 **Tech Stack:** Unity 6000.3.19f1, Photon Fusion 2.x, VContainer, Unity `PrefabUtility`/`AssetDatabase`, NUnit EditMode Tests
 
@@ -57,11 +57,21 @@ localPosition
 localRotation
 localScale
 activeSelf
-NetworkObject.SortKey
+NetworkObject.SortKey (교체 전 진단값이며 복원 대상이 아님)
 source prefab GUID
 ```
 
 Expected: 각 이름별 정확히 한 개가 존재하고 현재 source prefab GUID가 `world_card.prefab` GUID다. 누락·중복이면 중단한다.
+
+전용 프리팹 교체 뒤 Fusion이 `GlobalObjectId` 기반으로 산출할 승인 SortKey는 다음과 같다.
+
+```text
+HighValueLoot_1 = 2741890477
+HighValueLoot_2 = 2560278373
+HighValueLoot_3 = 423021402
+```
+
+세 값은 모두 0이 아니고 서로 고유해야 하며, 씬 저장과 Fusion 재베이크 후에도 동일해야 한다.
 
 - [ ] **Step 3: ID 충돌 확인**
 
@@ -314,11 +324,10 @@ private readonly struct PlacementSnapshot
     public readonly Quaternion LocalRotation;
     public readonly Vector3 LocalScale;
     public readonly bool ActiveSelf;
-    public readonly uint SortKey;
 }
 ```
 
-실제 `SortKey` 프로퍼티 타입이 `uint`와 다르면 설치된 Fusion API 타입을 그대로 사용한다. 임의 캐스팅으로 값을 손실하지 않는다.
+교체 전 SortKey는 진단 로그에만 남긴다. 전용 프리팹은 GUID가 달라 `GlobalObjectId`가 변경되며 Fusion이 SortKey를 재산출하므로 스냅샷 복원 대상에 포함하지 않는다.
 
 - [ ] **Step 3: 전용 프리팹 인스턴스로 교체**
 
@@ -337,10 +346,9 @@ replacement.transform.localRotation = snapshot.LocalRotation;
 replacement.transform.localScale = snapshot.LocalScale;
 replacement.name = snapshot.Name;
 replacement.SetActive(snapshot.ActiveSelf);
-replacement.GetComponent<NetworkObject>().SortKey = snapshot.SortKey;
 ```
 
-세 교체 인스턴스가 모두 유효한 경우에만 `Undo.DestroyObjectImmediate` 또는 동등한 Editor 안전 경로로 기존 인스턴스를 제거한다. 하나라도 실패하면 새 인스턴스를 제거하고 씬을 저장하지 않는다.
+세 교체 인스턴스가 모두 유효한 경우에만 `Undo.DestroyObjectImmediate` 또는 동등한 Editor 안전 경로로 기존 인스턴스를 제거한다. 하나라도 실패하면 새 인스턴스를 제거하고 씬을 저장하지 않는다. 과거 SortKey를 직접 대입하지 않고 Fusion 베이크가 새 `GlobalObjectId`에 맞는 값을 생성하도록 한다.
 
 - [ ] **Step 4: 저장 전 불변조건 검사**
 
@@ -351,11 +359,12 @@ HighValueLoot_1~3 각각 정확히 1개
 전용 프리팹 원본 연결 3개
 ItemPickup.m_itemData == TemporaryHighValueLoot.asset
 Transform == 교체 전 스냅샷
-NetworkObject.SortKey == 교체 전 스냅샷
+NetworkObject.SortKey == 인스턴스별 Fusion 재베이크 승인값
+SortKey 3개 모두 nonzero 및 상호 고유
 원본 world_card 프리팹 연결인 HighValueLoot 없음
 ```
 
-모두 통과한 경우에만 `EditorSceneManager.MarkSceneDirty`와 `EditorSceneManager.SaveScene`을 호출한다.
+인스턴스별 승인값은 `HighValueLoot_1=2741890477`, `HighValueLoot_2=2560278373`, `HighValueLoot_3=423021402`다. 모두 통과한 경우에만 `EditorSceneManager.MarkSceneDirty`와 `EditorSceneManager.SaveScene`을 호출한다. 저장 후 Fusion 재베이크와 씬 재로드를 수행한 뒤 동일 값, nonzero, 상호 고유 조건을 다시 확인한다.
 
 - [ ] **Step 5: 배럴과 사용자 변경 보존 검사**
 
@@ -389,11 +398,25 @@ GW_Devpirot.Tests.SceneItemPickupValidatorTests
 
 Expected: Test Runner XML의 `<test-run result="Passed" failed="0">`를 확인한다. Unity 프로세스 종료 코드만으로 통과를 판단하지 않는다.
 
-- [ ] **Step 2: Unity 컴파일과 Console 확인**
+- [ ] **Step 2: Fusion 재베이크 저장 안정성 검증**
+
+Unity Editor에서 다음 순서로 검증한다.
+
+```text
+1. GameScene의 Fusion Bake 실행
+2. GameScene 저장
+3. 다른 씬으로 전환한 뒤 GameScene 재로드
+4. TemporaryHighValueLootContractTests 재실행
+5. HighValueLoot_1~3의 SortKey 승인값/nonzero/상호 고유 조건 재확인
+```
+
+계약 테스트는 실행 시점의 저장된 씬 YAML만 읽으므로, 단일 테스트 통과를 재베이크 안정성 증거로 간주하지 않는다. 위 Bake → Save → Reload → 동일 테스트 재실행 전후가 모두 통과해야 안정성이 검증된다.
+
+- [ ] **Step 3: Unity 컴파일과 Console 확인**
 
 Unity 스크립트 컴파일 완료 후 Console의 신규 `Error`가 0건인지 확인한다. Fusion prefab 등록 관련 오류와 missing script/reference 오류가 없어야 한다.
 
-- [ ] **Step 3: 하네스 검사**
+- [ ] **Step 4: 하네스 검사**
 
 Run:
 
@@ -403,7 +426,7 @@ bash .agents/scripts/lint/check-harness.sh --project-root .
 
 Expected: 오류 0건. 기존 경고와 신규 경고를 구분해 기록한다.
 
-- [ ] **Step 4: 변경 범위 검토**
+- [ ] **Step 5: 변경 범위 검토**
 
 Run:
 
@@ -415,7 +438,7 @@ git diff --stat
 
 Expected: 사용자 소유 `.DS_Store`, 솔루션, 씬의 기존 변경과 이번 기능 파일을 구분한다. 전체 작업 트리를 일괄 정리하거나 스테이징하지 않는다.
 
-- [ ] **Step 5: 검증 경계 보고**
+- [ ] **Step 6: 검증 경계 보고**
 
 다음을 별도로 보고한다.
 
@@ -425,7 +448,7 @@ Unity 컴파일 및 Console 결과
 하네스 오류/경고 수
 전용 프리팹 GUID와 FusionPrefab 라벨
 씬 전용 프리팹 인스턴스 수
-Transform/SortKey 보존 결과
+Transform 보존 및 Fusion 재베이크 SortKey 승인값/nonzero/고유성/재저장 안정성 결과
 미실행: 실제 2인 호스트·클라이언트 획득, Player Build, 시각 확인
 ```
 
