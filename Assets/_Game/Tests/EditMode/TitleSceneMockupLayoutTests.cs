@@ -102,6 +102,36 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 타이틀 버튼 TMP 폰트가 Play Mode 진입 후에도 필요한 글리프를 유지하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void TitleScene_ButtonFontKeepsRequiredGlyphsForPlayMode()
+        {
+            TMP_Text playText = FindByRelativePath(
+                "Title_panel/Btn_Group/Play_Btn/Text (TMP)").GetComponent<TMP_Text>();
+            TMP_FontAsset fontAsset = playText.font;
+            Assert.IsNotNull(fontAsset);
+
+            const string requiredCharacters = "PLAYOPTIONGUIDE";
+            foreach (char character in requiredCharacters)
+            {
+                Assert.IsTrue(
+                    fontAsset.HasCharacter(character),
+                    $"{fontAsset.name}에 '{character}' 글리프가 필요합니다.");
+            }
+
+            Assert.Greater(fontAsset.atlasTexture.width, 1, "TMP 폰트 아틀라스가 비어 있습니다.");
+            SerializedObject serializedFont = new(fontAsset);
+            SerializedProperty clearDynamicDataOnBuild = serializedFont.FindProperty(
+                "m_ClearDynamicDataOnBuild");
+            Assert.IsNotNull(clearDynamicDataOnBuild);
+            Assert.IsFalse(
+                clearDynamicDataOnBuild.boolValue,
+                "Play Mode 진입 시 저장된 타이틀 글리프를 비우면 안 됩니다.");
+        }
+
+        /// <summary>
         /// [기능]: 가이드 패널의 초기 상태와 뷰 직렬화 참조를 검증합니다.
         /// [작성자]: 윤승종
         /// </summary>
