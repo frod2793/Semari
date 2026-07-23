@@ -743,7 +743,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 64560823}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 2030703318}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -6243,7 +6243,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 349714529}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 991595049}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -6943,7 +6943,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 387995568}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 2042102345}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -9256,6 +9256,19 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1616186525}
   m_SourcePrefab: {fileID: 100100000, guid: fc7b2590836fe3b4fa3a0a818280a567, type: 3}
+--- !u!134 &545019329
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &545582197 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 69e6304b43937094e947b5f88e5a195f, type: 3}
@@ -11638,6 +11651,19 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 8733429697405204941, guid: 5a25a87f731798446be19dd2433994f8, type: 3}
+--- !u!134 &669350093
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &670296890
 GameObject:
   m_ObjectHideFlags: 0
@@ -12525,7 +12551,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 717457135}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 669350093}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -14168,7 +14194,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 786942809}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 1133243677}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -19328,6 +19354,19 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1747818140}
   m_SourcePrefab: {fileID: 100100000, guid: e64685268a8a65849aeff4d616ed448a, type: 3}
+--- !u!134 &991595049
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &994722897
 GameObject:
   m_ObjectHideFlags: 0
@@ -19967,7 +20006,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1003791504}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 1973335443}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -22159,6 +22198,19 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -8366183600774674403, guid: fc7b2590836fe3b4fa3a0a818280a567, type: 3}
+--- !u!134 &1133243677
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &1134174155 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5462821067661304084, guid: 9b01792c7b6a5194685e5ba06d2abb37, type: 3}
@@ -34659,7 +34711,7 @@ MeshCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1879261902}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 545019329}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -36738,6 +36790,19 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1469421169}
   m_SourcePrefab: {fileID: 100100000, guid: c35bf2309c7a9f54b8d64edcbb3a618c, type: 3}
+--- !u!134 &1973335443
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &1978297408
 GameObject:
   m_ObjectHideFlags: 0
@@ -37408,6 +37473,19 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 99193615}
   m_SourcePrefab: {fileID: 100100000, guid: e64685268a8a65849aeff4d616ed448a, type: 3}
+--- !u!134 &2030703318
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &2033665723
 GameObject:
   m_ObjectHideFlags: 0
@@ -37936,6 +38014,19 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2040000030}
   m_CullTransparentMesh: 1
+--- !u!134 &2042102345
+PhysicsMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  serializedVersion: 2
+  m_DynamicFriction: 0.6
+  m_StaticFriction: 0.6
+  m_Bounciness: 0
+  m_FrictionCombine: 0
+  m_BounceCombine: 0
 --- !u!1 &2042373828 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: c35bf2309c7a9f54b8d64edcbb3a618c, type: 3}
