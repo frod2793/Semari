@@ -87,6 +87,24 @@ namespace GW_Devpirot.Tests
             AssertSerializedReference(view, "m_guidePanel", "GuidePanel");
             AssertSerializedReference(view, "m_guideCloseButton", "Close_Btn");
         }
+
+        /// <summary>
+        /// [기능]: 타이틀 뷰가 가이드 패널을 열고 닫는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void TitlePanelView_OpenAndCloseGuide_TogglesOnlyGuidePanel()
+        {
+            TitlePanelView view = Object.FindFirstObjectByType<TitlePanelView>(
+                FindObjectsInactive.Include);
+            GameObject guidePanel = FindByRelativePath("Title_panel/GuidePanel");
+
+            view.func_OpenGuide();
+            Assert.IsTrue(guidePanel.activeSelf);
+
+            view.func_CloseGuide();
+            Assert.IsFalse(guidePanel.activeSelf);
+        }
         #endregion
 
         #region 내부 검증 (Private Assertions)
