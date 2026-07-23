@@ -41,8 +41,20 @@ namespace GW_Devpirot.Tests
         [Test]
         public void TitleScene_MatchesMainMockupHierarchyAndCopy()
         {
-            AssertRect("Title_panel/Logo", new Vector2(360f, -253f), new Vector2(552f, 330f));
-            AssertRect("Title_panel/Btn_Group", new Vector2(306f, -740f), new Vector2(436f, 484f));
+            AssertRect("Title_panel/Logo", new Vector2(53f, -70f), new Vector2(613f, 360f));
+            AssertRect("Title_panel/Btn_Group", new Vector2(88f, -494f), new Vector2(436f, 484f));
+            AssertRect(
+                "Title_panel/Btn_Group/Play_Btn",
+                new Vector2(0f, 175f),
+                new Vector2(420f, 118f));
+            AssertRect(
+                "Title_panel/Btn_Group/Setting_Btn",
+                new Vector2(0f, 11f),
+                new Vector2(420f, 118f));
+            AssertRect(
+                "Title_panel/Btn_Group/Guide_Btn",
+                new Vector2(0f, -173f),
+                new Vector2(420f, 118f));
             AssertText("Title_panel/Btn_Group/Play_Btn/Text (TMP)", "PLAY");
             AssertText("Title_panel/Btn_Group/Setting_Btn/Text (TMP)", "OPTION");
             AssertText("Title_panel/Btn_Group/Guide_Btn/Text (TMP)", "GUIDE");
@@ -69,6 +81,24 @@ namespace GW_Devpirot.Tests
             AssertSprite(
                 "Title_panel/GuidePanel/Close_Btn",
                 "Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Resources/Close.png");
+        }
+
+        /// <summary>
+        /// [기능]: 타이틀 버튼이 알파 실루엣과 정점색을 분리하는 전용 셰이더를 사용하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void TitleScene_UsesSolidAlphaTintForTitleButtons()
+        {
+            string[] buttonNames = { "Play_Btn", "Setting_Btn", "Guide_Btn" };
+            foreach (string buttonName in buttonNames)
+            {
+                Image image = FindByRelativePath(
+                    $"Title_panel/Btn_Group/{buttonName}").GetComponent<Image>();
+                Assert.IsNotNull(image.material);
+                Assert.IsNotNull(image.material.shader);
+                Assert.AreEqual("UI/SolidAlphaTint", image.material.shader.name);
+            }
         }
 
         /// <summary>
