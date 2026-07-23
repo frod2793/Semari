@@ -116,257 +116,17 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator Test_08_01_StoreInBag_CommitsCapacityWalletAndStackAtomically() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8101, 125, 300);
-            InstallItemDatabase(item);
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 2);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsTrue(stored);
-            Assert.AreEqual(250, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(600, m_inventory.Wallet);
-            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID);
-            Assert.AreEqual(2, m_inventory.BagItems[0].Amount);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_01A_StoreInBag_RejectsNonStorableItemWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8111, 25, 40);
-            JsonUtility.FromJsonOverwrite("{\"m_canStoreInBag\":false}", item);
-            InstallItemDatabase(item);
-            m_inventory.UsedBagCapacity = 10;
-            m_inventory.Wallet = 20;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 10, 20);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_01B_StoreInBag_RejectsEmojiCardWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
-            Assert.IsNotNull(emojiCard);
-            InstallItemDatabase(emojiCard);
-            m_inventory.UsedBagCapacity = 10;
-            m_inventory.Wallet = 20;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(emojiCard.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 10, 20);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_02_StoreInBag_RejectsCapacityOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8102, 101, 300);
-            InstallItemDatabase(item);
-            m_inventory.UsedBagCapacity = 900;
-            m_inventory.Wallet = 45;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 900, 45);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_03_StoreInBag_RejectsFullBagWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8103, 1, 5);
-            InstallItemDatabase(item);
-            for (int index = 0; index < m_inventory.BagItems.Length; index++)
-            {
-                m_inventory.BagItems.Set(index, new InventoryItem { ItemID = 9000 + index, Amount = 1 });
-            }
-
-            m_inventory.UsedBagCapacity = 20;
-            m_inventory.Wallet = 77;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 20, 77);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_04_StoreInBag_RejectsInvalidInputsAndMissingItemWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8104, 10, 20);
-            InstallItemDatabase(item);
-            m_inventory.UsedBagCapacity = 12;
-            m_inventory.Wallet = 34;
-            InventoryItem[] before = CaptureBagItems();
-
-            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(0, 1));
-            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(item.ID, 0));
-            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(item.ID, -1));
-            Assert.IsFalse(m_inventory.Internal_TryStoreInBag(999999, 1));
-            await UniTask.DelayFrame(1);
-
-            AssertBagUnchanged(before, 12, 34);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_05_StoreInBag_RejectsIntegerOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8105, 2, 2);
-            InstallItemDatabase(item);
-            m_inventory.Wallet = int.MaxValue - 1;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, int.MaxValue);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 0, int.MaxValue - 1);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_06_BagMutations_RejectWithoutStateAuthority() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8106, 1, 1);
-            InstallItemDatabase(item);
-            GameObject authorityEnvironment = new GameObject("AuthorityProxyTest");
-            NetworkRunner authorityRunner = authorityEnvironment.AddComponent<NetworkRunner>();
-            VContainerNetworkObjectProvider authorityProvider = authorityEnvironment.AddComponent<VContainerNetworkObjectProvider>();
-            m_container.Inject(authorityProvider);
-            GameObject proxyEnvironment = new GameObject("ProxyRunner");
-            NetworkRunner proxyRunner = proxyEnvironment.AddComponent<NetworkRunner>();
-            VContainerNetworkObjectProvider proxyProvider = proxyEnvironment.AddComponent<VContainerNetworkObjectProvider>();
-            m_container.Inject(proxyProvider);
-            string sessionName = $"BagAuthority_{System.Guid.NewGuid():N}";
-
-            try
-            {
-                StartGameResult authorityStart = await authorityRunner.StartGame(new StartGameArgs
-                {
-                    GameMode = GameMode.Shared,
-                    SessionName = sessionName,
-                    PlayerCount = 2,
-                    SceneManager = authorityRunner.gameObject.AddComponent<NetworkSceneManagerDefault>()
-                });
-                StartGameResult proxyStart = await proxyRunner.StartGame(new StartGameArgs
-                {
-                    GameMode = GameMode.Shared,
-                    SessionName = sessionName,
-                    PlayerCount = 2,
-                    SceneManager = proxyRunner.gameObject.AddComponent<NetworkSceneManagerDefault>()
-                });
-                Assert.IsTrue(authorityStart.Ok, authorityStart.ShutdownReason.ToString());
-                Assert.IsTrue(proxyStart.Ok, proxyStart.ShutdownReason.ToString());
-
-                NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
-                NetworkObject authorityObject = authorityRunner.Spawn(playerPrefab);
-                authorityRunner.SetPlayerObject(authorityObject.StateAuthority, authorityObject);
-                NetworkObject proxyObject = await WaitForNetworkObjectAsync(
-                    proxyRunner,
-                    authorityObject.Id,
-                    "Remote runner did not receive the spawned inventory proxy.");
-                PlayerInventory proxyInventory = proxyObject.GetComponentInChildren<PlayerInventory>();
-                proxyInventory.NetworkManagerInjected = m_networkManager;
-                proxyInventory.BagCapacityPolicy = new LinearBagCapacityPolicy();
-                Assert.IsFalse(proxyInventory.HasStateAuthority);
-                Assert.IsFalse(proxyInventory.Internal_TryStoreInBag(item.ID, 1));
-                Assert.AreEqual(0, proxyInventory.UsedBagCapacity);
-                Assert.AreEqual(0, proxyInventory.Wallet);
-                for (int index = 0; index < proxyInventory.BagItems.Length; index++)
-                {
-                    Assert.IsTrue(proxyInventory.BagItems[index].IsEmpty);
-                }
-
-                PlayerInventory authorityInventory = authorityObject.GetComponentInChildren<PlayerInventory>();
-                authorityInventory.BagItems.Set(0, new InventoryItem { ItemID = item.ID, Amount = 1 });
-                authorityInventory.UsedBagCapacity = 1;
-                authorityInventory.Wallet = 77;
-                await WaitForReplicatedBagCapacityAsync(
-                    proxyInventory,
-                    1,
-                    "Remote inventory did not receive authoritative bag state.");
-
-                Assert.AreEqual(1, proxyInventory.UsedBagCapacity, "Remote inventory did not receive authoritative bag state.");
-                proxyInventory.ClearBagForStageEnd();
-                await UniTask.DelayFrame(3);
-
-                Assert.AreEqual(item.ID, authorityInventory.BagItems[0].ItemID);
-                Assert.AreEqual(1, authorityInventory.UsedBagCapacity);
-                Assert.AreEqual(77, authorityInventory.Wallet);
-
-                authorityRunner.SetPlayerObject(authorityObject.StateAuthority, authorityObject);
-                Assert.AreEqual(authorityObject, authorityRunner.GetPlayerObject(authorityObject.StateAuthority), "Authority runner lost its registered player object.");
-                Assert.IsTrue(authorityInventory.HasStateAuthority, "Spawn owner must retain state authority before stage-end clearing.");
-                int authorityActivePlayerCount = 0;
-                foreach (PlayerRef activePlayer in authorityRunner.ActivePlayers)
-                {
-                    authorityActivePlayerCount++;
-                }
-
-                Assert.GreaterOrEqual(authorityActivePlayerCount, 1, "Authority runner must expose its local player through ActivePlayers.");
-                StageEndBagClearer.ClearAll(authorityRunner);
-                await WaitForReplicatedBagCapacityAsync(
-                    proxyInventory,
-                    0,
-                    "Proxy did not receive the authoritative stage-end capacity reset.");
-
-                Assert.AreEqual(0, authorityInventory.UsedBagCapacity, "Authoritative stage-end clear did not reset the owned inventory.");
-                Assert.AreEqual(77, authorityInventory.Wallet);
-                Assert.AreEqual(0, proxyInventory.UsedBagCapacity, "Proxy did not receive the authoritative stage-end capacity reset.");
-                Assert.AreEqual(77, proxyInventory.Wallet, "Proxy wallet changed during authoritative stage-end clearing.");
-                for (int index = 0; index < proxyInventory.BagItems.Length; index++)
-                {
-                    Assert.IsTrue(proxyInventory.BagItems[index].IsEmpty, $"Replicated bag slot {index} should be empty after stage end.");
-                }
-
-                StageEndBagClearer.ClearAll(authorityRunner);
-                await UniTask.DelayFrame(3);
-                Assert.AreEqual(0, proxyInventory.UsedBagCapacity);
-                Assert.AreEqual(77, proxyInventory.Wallet, "Repeated stage-end clear must not alter wallet cash.");
-            }
-            finally
-            {
-                if (proxyRunner != null && proxyRunner.IsRunning)
-                {
-                    await proxyRunner.Shutdown();
-                }
-
-                if (authorityRunner != null && authorityRunner.IsRunning)
-                {
-                    await authorityRunner.Shutdown();
-                }
-
-                Object.DestroyImmediate(authorityEnvironment);
-                Object.DestroyImmediate(proxyEnvironment);
-            }
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_07_ClearBagForStageEnd_ClearsBagAndCapacityButPreservesWallet() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_07_ClearBagForStageEnd_ClearsBagAndCapacity() => UniTask.ToCoroutine(async () =>
         {
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8107, Amount = 3 });
             m_inventory.BagItems.Set(1, new InventoryItem { ItemID = 8108, Amount = 4 });
             m_inventory.UsedBagCapacity = 700;
-            m_inventory.Wallet = 1234;
 
             m_inventory.ClearBagForStageEnd();
             await UniTask.DelayFrame(1);
 
             AssertBagEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(1234, m_inventory.Wallet);
         });
 
         [UnityTest]
@@ -374,7 +134,6 @@ namespace GW_Devpirot.Tests
         {
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8109, Amount = 3 });
             m_inventory.UsedBagCapacity = 375;
-            m_inventory.Wallet = 444;
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
 
@@ -384,7 +143,6 @@ namespace GW_Devpirot.Tests
 
             AssertBagEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(444, m_inventory.Wallet);
             Assert.IsNull(typeof(PlayerInventory).GetMethod("SettleBag"), "Stage end must not use the legacy delayed-settlement API.");
         });
 
@@ -399,37 +157,6 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0.5f, m_inventory.BagUsageRatio, 0.0001f);
             Assert.AreEqual(0.8f, m_inventory.BagSpeedMultiplier, 0.0001f);
         }
-
-        [UnityTest]
-        public IEnumerator Test_08_10_StoreInBag_RejectsFinalWalletOverflowWithoutMutation() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8111, 1, 10);
-            InstallItemDatabase(item);
-            m_inventory.Wallet = int.MaxValue - 5;
-            InventoryItem[] before = CaptureBagItems();
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            AssertBagUnchanged(before, 0, int.MaxValue - 5);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_08_11_StoreInBag_AllowsZeroPriceItem() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8112, 1, 0);
-            InstallItemDatabase(item);
-            m_inventory.Wallet = 9;
-
-            bool stored = m_inventory.Internal_TryStoreInBag(item.ID, 1);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsTrue(stored);
-            Assert.AreEqual(1, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(9, m_inventory.Wallet);
-            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID);
-        });
 
         [Test]
         public void Test_08_12_StageEndTransition_EndsPlayingStageAndClearsExactlyOnce()
@@ -546,7 +273,7 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리, 지갑 보존 및 거절 후 수락 흐름을 통합했습니다.
+        /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리 및 거절 후 수락 흐름을 통합했습니다.
         /// </summary>
         [UnityTest]
         public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
@@ -572,7 +299,6 @@ namespace GW_Devpirot.Tests
 
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8112, Amount = 3 });
             m_inventory.UsedBagCapacity = 375;
-            m_inventory.Wallet = 444;
             SetPrivateField(m_networkManager, "m_gameStartOperationState", 1);
 
             gameManager.StartGame();
@@ -581,14 +307,12 @@ namespace GW_Devpirot.Tests
 
             AssertBagEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(444, m_inventory.Wallet);
 
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8113, Amount = 1 });
             m_inventory.UsedBagCapacity = 1;
             await WaitForLobbyReturnAttemptAsync(gameManager, 1, false);
             Assert.AreEqual(8113, m_inventory.BagItems[0].ItemID, "Ending 반복 갱신이 가방 정리를 두 번 실행했습니다.");
             Assert.AreEqual(1, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(444, m_inventory.Wallet);
 
             bool didCaptureLoadingGame = false;
             bool wasGateAcquiredAtLoadingGame = false;
@@ -895,143 +619,7 @@ namespace GW_Devpirot.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator Test_09_01_StoreInBag_RejectsUnheldWorldItem() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8201, 25, 40);
-            InstallItemDatabase(item);
-            PlayerInteractionController interaction = GetInteractionController();
-            NetworkObject pickupObject = SpawnBagPickup(item, interaction.transform.position + interaction.transform.forward);
 
-            bool stored = InvokeTryStoreHeldItemInBag(interaction);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(0, m_inventory.Wallet);
-            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_02_StoreInBag_StoresHeldItemOnceAndClearsHeldState() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8202, 125, 300);
-            InstallItemDatabase(item);
-            PlayerInteractionController interaction = GetInteractionController();
-            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
-            SetHeldObjectId(interaction, pickupObject.Id);
-
-            bool stored = InvokeTryStoreHeldItemInBag(interaction);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsTrue(stored);
-            Assert.AreEqual(125, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(300, m_inventory.Wallet);
-            Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
-            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_03_StoreInBag_OverCapacityKeepsHeldItem() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8203, 11, 50);
-            InstallItemDatabase(item);
-            m_inventory.UsedBagCapacity = 990;
-            m_inventory.Wallet = 70;
-            PlayerInteractionController interaction = GetInteractionController();
-            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
-            SetHeldObjectId(interaction, pickupObject.Id);
-
-            bool stored = InvokeTryStoreHeldItemInBag(interaction);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            Assert.AreEqual(990, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(70, m_inventory.Wallet);
-            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
-            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_03A_StoreInBag_NonStorableItemKeepsHeldItem() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8213, 11, 50);
-            JsonUtility.FromJsonOverwrite("{\"m_canStoreInBag\":false}", item);
-            InstallItemDatabase(item);
-            PlayerInteractionController interaction = GetInteractionController();
-            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
-            SetHeldObjectId(interaction, pickupObject.Id);
-
-            bool stored = InvokeTryStoreHeldItemInBag(interaction);
-            await UniTask.DelayFrame(1);
-
-            Assert.IsFalse(stored);
-            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
-            Assert.IsTrue(pickupObject != null && pickupObject.IsValid);
-            Assert.AreEqual(0, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(0, m_inventory.Wallet);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_04_StoreInBag_RepeatedRequestDoesNotCreditTwice() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8204, 75, 120);
-            InstallItemDatabase(item);
-            PlayerInteractionController interaction = GetInteractionController();
-            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
-            SetHeldObjectId(interaction, pickupObject.Id);
-
-            Assert.IsTrue(InvokeTryStoreHeldItemInBag(interaction));
-            Assert.IsFalse(InvokeTryStoreHeldItemInBag(interaction));
-            await UniTask.DelayFrame(1);
-
-            Assert.AreEqual(75, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(120, m_inventory.Wallet);
-            Assert.AreEqual(1, m_inventory.BagItems[0].Amount);
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_05_UnheldItemPromptDoesNotAdvertiseBagAndDirectRpcIsAbsent() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8205, 1, 1);
-            InstallItemDatabase(item);
-            NetworkObject pickupObject = SpawnBagPickup(item, Vector3.up * 4.0f);
-            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
-
-            Assert.IsFalse(pickup.GetInteractText().Contains("[B]"));
-            Assert.IsNull(typeof(ItemPickup).GetMethod("RPC_StoreInBag"));
-            await UniTask.CompletedTask;
-        });
-
-        [UnityTest]
-        public IEnumerator Test_09_06_InteractThenStoreInBag_UsesActualHeldPath() => UniTask.ToCoroutine(async () =>
-        {
-            ItemData item = CreateBagItem(8206, 90, 150);
-            InstallItemDatabase(item);
-            PlayerInteractionController interaction = GetInteractionController();
-            SetPrivateField(interaction, "m_cooldown", 0.0f);
-            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
-            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
-            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
-            Physics.SyncTransforms();
-
-            InvokeInteractionHandler(interaction, "HandleInteract", default);
-            await UniTask.DelayFrame(1);
-
-            IPickable pickable = pickup as IPickable;
-            Assert.IsNotNull(pickable, "A production ItemPickup must be pickable through the E interaction path.");
-            Assert.IsTrue(pickable.IsPicked);
-            Assert.AreEqual(pickupObject.Id, GetHeldObjectId(interaction));
-            Assert.IsTrue(pickupObject.IsValid, "Picking up must not collect or despawn the world item.");
-
-            InvokeInteractionHandler(interaction, "HandleStoreInBag", default);
-            await UniTask.DelayFrame(1);
-
-            Assert.AreEqual(90, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(150, m_inventory.Wallet);
-            Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
-            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid);
-        });
 
         [UnityTest]
         public IEnumerator Test_09_07_ItemPickup_InteractThenThrowRestoresPhysics() => UniTask.ToCoroutine(async () =>
@@ -1089,21 +677,98 @@ namespace GW_Devpirot.Tests
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
             NetworkObject pickupObject = SpawnBagPickup(emojiCard, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
             Physics.SyncTransforms();
 
+            // 1. 검증: EmojiCard는 CanInteract가 false이며 GetInteractText가 비어 있음
+            Assert.IsFalse(pickup.CanInteract(), "EmojiCardItemPickup은 CanInteract가 false여야 합니다.");
+            Assert.AreEqual(string.Empty, pickup.GetInteractText(), "EmojiCardItemPickup은 프롬프트 텍스트가 비어있어야 합니다.");
+
+            // 2. 검증: 수동 E 키 입력(HandleInteract) 시 획득되지 않고 월드 오브젝트 유지
             InvokeInteractionHandler(interaction, "HandleInteract", default);
             await UniTask.DelayFrame(1);
 
+            Assert.AreEqual(1, m_inventory.Items[4].Amount, "수동 E 키 상호작용으로는 이모지 카드가 획득되면 안 됩니다.");
+            Assert.IsTrue(pickupObject.IsValid, "수동 E 키 상호작용 시 월드 이모지 카드가 Despawn되면 안 됩니다.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "이모지 카드는 들기(Held) 상태가 될 수 없습니다.");
+
+            // 3. 검증: 전용 자동 근접 수집(TryCollectNearbyEmojiCards) 시 원자적 수집 및 Despawn
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
             Assert.AreEqual(emojiCard.ID, m_inventory.Items[4].ItemID,
-                "E interaction must register an emoji card in the hotbar inventory.");
+                "근접 자동 수집 경로는 핫바 인벤토리에 이모지 카드를 등록해야 합니다.");
             Assert.AreEqual(2, m_inventory.Items[4].Amount,
-                "The collected emoji card must stack into its matching hotbar slot.");
+                "수집된 이모지 카드는 동일 슬롯에 원자적으로 중첩되어야 합니다.");
             Assert.AreEqual(1, m_inventory.SelectedSlotIndex,
-                "Collecting an emoji card must preserve the previously selected slot.");
+                "이모지 카드 수집은 선택된 슬롯 인덱스(SelectedSlotIndex)를 변경해서는 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid,
-                "An emoji card must not occupy the generic held-world-object path.");
+                "이모지 카드는 일반 들기(Held) 경로를 점유해서는 안 됩니다.");
             Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
-                "The collected emoji world object must despawn after entering the hotbar.");
+                "핫바 보관에 성공한 이모지 카드는 월드에서 Despawn되어야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_08A_EmojiCard_AutoProximityCollection_StorageFailurePreservesWorldObject() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+
+            // 핫바 5개 슬롯을 모두 다른 아이템으로 채워 여유 용량을 0으로 만듦
+            for (int i = 0; i < m_inventory.HandSlotCount; i++)
+            {
+                m_inventory.Items.Set(i, new InventoryItem { ItemID = 9000 + i, Amount = 1 });
+            }
+
+            PlayerInteractionController interaction = GetInteractionController();
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(emojiCard, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            // 근접 수집 시도 (용량 부족 실패)
+            LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex(".*이모지 카드 자동 수집 불변성 위반.*"));
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid,
+                "인벤토리 보관 실패 시 월드 이모지 카드 오브젝트가 보존되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: SelectedSlotIndex = 4이고 슬롯 0과 2가 비어있을 때 새 이모지 카드를 추가하면 슬롯 0에 배치되고 SelectedSlotIndex는 4로 유지되는지 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08B_AddNewEmojiCard_PlacesInLowestEmptySlot0AndPreservesSelectedSlotIndex4() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+
+            // 핫바 초기 구성: 슬롯 0, 2는 빈 슬롯(Empty), 슬롯 1, 3, 4, 5는 다른 아이템으로 채움
+            m_inventory.Items.Set(0, InventoryItem.Empty);
+            m_inventory.Items.Set(1, new InventoryItem { ItemID = 9001, Amount = 1 });
+            m_inventory.Items.Set(2, InventoryItem.Empty);
+            m_inventory.Items.Set(3, new InventoryItem { ItemID = 9003, Amount = 1 });
+            m_inventory.Items.Set(4, new InventoryItem { ItemID = 9004, Amount = 1 });
+            m_inventory.Items.Set(5, new InventoryItem { ItemID = 9005, Amount = 1 });
+
+            m_inventory.SelectedSlotIndex = 4;
+
+            bool added = m_inventory.Internal_TryAddItem(emojiCard.ID, 1);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(added, "이모지 카드 추가에 성공해야 합니다.");
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID, "새 이모지 카드는 가장 낮은 빈 슬롯 0에 배치되어야 합니다.");
+            Assert.AreEqual(1, m_inventory.Items[0].Amount);
+            Assert.IsTrue(m_inventory.Items[2].IsEmpty, "슬롯 2는 여전히 비어있어야 합니다.");
+            Assert.AreEqual(4, m_inventory.SelectedSlotIndex, "아이템 추가 후에도 SelectedSlotIndex는 4로 유지되어야 합니다.");
         });
 
         [UnityTest]
@@ -1184,6 +849,207 @@ namespace GW_Devpirot.Tests
                 "Selecting a hotbar emoji must not create a held equipment model.");
         });
 
+        [UnityTest]
+        public IEnumerator Test_09_17_BagStoreHold_1_49sHold_DoesNotStoreLoot() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(9917, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+
+            for (int frame = 0; frame < 80; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "1.49초(80프레임) 홀드 중에는 가방에 저장되면 안 됩니다.");
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "1.49초 홀드 중에는 월드 아이템이 파괴되면 안 됩니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_18_BagStoreHold_ReleaseBefore1_5s_ResetsTimerAndPreservesItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(9918, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            // 버튼 해제
+            NetworkInputData emptyInput = default;
+            InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", emptyInput);
+            await WaitForFixedFramesAsync(1);
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", emptyInput);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "1.5초 이전 버튼 해제 시 가방에 저장되면 안 됩니다.");
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "버튼 해제 시 월드 아이템이 보존되어야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_19_BagStoreHold_SwitchAimFromItemAToItemB_ResetsTimer() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData itemA = CreateBagItem(9919, 10, 10);
+            ItemData itemB = CreateBagItem(9920, 10, 10);
+            InstallItemDatabase(itemA, itemB);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+
+            NetworkObject pickupObjectA = SpawnBagPickup(itemA, origin + Vector3.forward * 1.25f);
+            NetworkObject pickupObjectB = SpawnBagPickup(itemB, origin + Vector3.right * 1.25f);
+            Physics.SyncTransforms();
+
+            // Item A 조준 (Yaw 0도)
+            NetworkInputData inputA = default;
+            inputA.Buttons.Set(MyButtons.StoreInBag, true);
+            inputA.Yaw = 0;
+
+            for (int frame = 0; frame < 80; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputA);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            // Item B 조준 전환 (Yaw 90도)
+            NetworkInputData inputB = default;
+            inputB.Buttons.Set(MyButtons.StoreInBag, true);
+            inputB.Yaw = 90;
+
+            for (int frame = 0; frame < 40; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputB);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "타겟 전환 직후에는 새로운 1.5초 타이머가 초기화되어 즉시 저장되면 안 됩니다.");
+
+            // Item B 1.5초 만료까지 계속 차징 (추가 55프레임, B 기준 총 95프레임)
+            for (int frame = 0; frame < 55; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputB);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(itemB.ID, m_inventory.BagItems[0].ItemID, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다.");
+            Assert.IsTrue(pickupObjectA != null && pickupObjectA.IsValid, "Item A는 저장되지 않고 월드에 보존되어야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_20_BagStoreHold_ItemMovesOutOfRangeOrLOS_ResetsTimer() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(9921, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            // 아이템을 조준선 범위 밖으로 이동
+            pickupObject.transform.position = origin + Vector3.forward * 50.0f;
+            Physics.SyncTransforms();
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "조준선/범위가 이탈하면 홀드 타이머가 리셋되어 저장되지 않아야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_21_BagStoreHold_Hold1_5s_StoresLootOnce() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(9922, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+
+            // 1.5초 만료 (95프레임)
+            for (int frame = 0; frame < 95; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "1.5초 홀드 완료 시 아이템이 가방에 저장되어야 합니다.");
+            Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "아이템은 단 1회만 저장되어야 합니다.");
+
+            // 계속 홀드 입력
+            for (int frame = 0; frame < 20; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "만료 후 추가 홀드 입력으로 중복 저장되면 안 됩니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_22_BagStoreHold_EmojiCardOrNonStorable_DoesNotStartTimer() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData nonStorable = CreateBagItem(9923, 10, 10);
+            SetPrivateField(nonStorable, "m_canStoreInBag", false);
+            InstallItemDatabase(nonStorable);
+
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 origin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(nonStorable, origin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+
+            for (int frame = 0; frame < 95; frame++)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "CanStoreInBag이 false인 아이템은 홀드가 기동되면 안 됩니다.");
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "가방 보관 불가능한 아이템은 월드에 유지되어야 합니다.");
+        });
+
         private ItemData CreateBagItem(int itemId, int bagCapacityCost, int sellPrice)
         {
             ItemData item = ScriptableObject.CreateInstance<ItemData>();
@@ -1224,14 +1090,7 @@ namespace GW_Devpirot.Tests
             return pickupObject;
         }
 
-        private static bool InvokeTryStoreHeldItemInBag(PlayerInteractionController interaction)
-        {
-            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
-                "TryStoreHeldItemInBag",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            Assert.IsNotNull(method, "PlayerInteractionController must expose its held-only server transaction internally.");
-            return (bool)method.Invoke(interaction, null);
-        }
+
 
         private static Vector3 InvokeGetInteractionOrigin(PlayerInteractionController interaction)
         {
@@ -1251,7 +1110,14 @@ namespace GW_Devpirot.Tests
                 methodName,
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(method, $"Expected interaction handler {methodName}.");
-            method.Invoke(interaction, new object[] { input });
+            if (method.GetParameters().Length == 0)
+            {
+                method.Invoke(interaction, null);
+            }
+            else
+            {
+                method.Invoke(interaction, new object[] { input });
+            }
         }
 
         private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
@@ -1322,28 +1188,7 @@ namespace GW_Devpirot.Tests
             field.SetValue(null, value);
         }
 
-        private InventoryItem[] CaptureBagItems()
-        {
-            InventoryItem[] result = new InventoryItem[m_inventory.BagItems.Length];
-            for (int index = 0; index < result.Length; index++)
-            {
-                result[index] = m_inventory.BagItems[index];
-            }
 
-            return result;
-        }
-
-        private void AssertBagUnchanged(InventoryItem[] expectedItems, int expectedCapacity, int expectedWallet)
-        {
-            Assert.AreEqual(expectedCapacity, m_inventory.UsedBagCapacity);
-            Assert.AreEqual(expectedWallet, m_inventory.Wallet);
-            Assert.AreEqual(expectedItems.Length, m_inventory.BagItems.Length);
-            for (int index = 0; index < expectedItems.Length; index++)
-            {
-                Assert.AreEqual(expectedItems[index].ItemID, m_inventory.BagItems[index].ItemID, $"Bag item ID changed at slot {index}.");
-                Assert.AreEqual(expectedItems[index].Amount, m_inventory.BagItems[index].Amount, $"Bag amount changed at slot {index}.");
-            }
-        }
 
         private void AssertBagEmpty()
         {
@@ -2212,7 +2057,6 @@ namespace GW_Devpirot.Tests
             Assert.Fail(
                 $"{timeoutMessage} ExpectedCapacity={expectedCapacity}, "
                 + $"ActualCapacity={(inventory != null ? inventory.UsedBagCapacity : -1)}, "
-                + $"Wallet={(inventory != null ? inventory.Wallet : -1)}, "
                 + $"TimeoutSeconds={k_NetworkConditionTimeoutSeconds:0.0}.");
         }
 

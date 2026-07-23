@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
@@ -158,6 +159,9 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
         [SerializeField, Min(0.1f)] private float m_lobbyReturnRetryDelaySeconds = 1.0f;
+
+        [Tooltip("게임 시작 시 플레이어에게 초기 지급할 이모지 카드 로드아웃 데이터입니다.")]
+        [SerializeField] private EmojiStartingLoadoutData m_startingEmojiLoadout;
         #endregion
 
         #region 프로퍼티
@@ -165,6 +169,12 @@ namespace GW_Devpirot.Managers
         /// [설명]: 테스트 모드 여부를 반환합니다.
         /// </summary>
         public bool IsTestMode => m_isTestMode;
+
+        /// <summary>
+        /// [설명]: 서버 및 클라이언트에 공유되는 스테이지 공용 재화입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnStageCurrencyChanged))]
+        public int StageCurrency { get; set; }
 
         /// <summary>
         /// [설명]: 현재 게임의 네트워크 동기화 상태입니다.
@@ -242,6 +252,7 @@ namespace GW_Devpirot.Managers
         private LobbyReturnRequestState m_lobbyReturnRequestState;
         private TickTimer m_lobbyReturnRetryTimer;
         private bool m_hasDistributedRoundClues;
+        private bool m_hasGrantedStartingLoadout;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
         #endregion
@@ -257,6 +268,8 @@ namespace GW_Devpirot.Managers
         public event Action<RoundObjectivePhase> OnObjectivePhaseChanged;
         /// <summary>체포 마감 경과 분이 변경될 때 발생합니다.</summary>
         public event Action<int> OnArrestDeadlineChanged;
+        /// <summary>스테이지 공용 재화가 변경될 때 발생합니다.</summary>
+        public event Action<int> OnStageCurrencyChangedEvent;
         #endregion
 
         #region 유니티 생명주기
@@ -288,6 +301,7 @@ namespace GW_Devpirot.Managers
             OnClockChanged();
             OnObjectivePhaseNetworkChanged();
             OnArrestDeadlineNetworkChanged();
+            OnStageCurrencyChanged();
         }
 
         /// <summary>
@@ -303,6 +317,7 @@ namespace GW_Devpirot.Managers
             {
                 SynchronizePlayerSpawnerState();
                 TryDistributeRoundClues();
+                TryGrantStartingEmojiLoadout();
                 UpdateGameState();
                 UpdateGameClock();
             }
@@ -324,7 +339,14 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
+            if (!ValidateItemAcquisitionConfiguration(out string validationError))
+            {
+                Debug.LogError($"[GameManager] 아이템 획득 설정 검증 실패로 게임 시작 중단: {validationError}");
+                return;
+            }
+
             CurrentState = GameState.Playing;
+            StageCurrency = 0;
             StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
                 ? TickTimer.CreateFromSeconds(Runner, m_roundTime)
                 : TickTimer.None;
@@ -333,6 +355,7 @@ namespace GW_Devpirot.Managers
             m_lobbyReturnRequestState.Reset();
             m_lobbyReturnRetryTimer = TickTimer.None;
             m_hasDistributedRoundClues = false;
+            m_hasGrantedStartingLoadout = false;
             m_clockEventGate = new RoundClockEventGate();
             CaptureInitialRoundPlayers();
             Debug.Log("[GameManager] 게임 시작!");
@@ -481,6 +504,127 @@ namespace GW_Devpirot.Managers
         public void OnArrestDeadlineNetworkChanged()
         {
             OnArrestDeadlineChanged?.Invoke(ArrestDeadlineElapsedMinutes);
+        }
+
+        /// <summary>복제된 스테이지 공용 재화 변경을 구독자에게 전달합니다.</summary>
+        public void OnStageCurrencyChanged()
+        {
+            OnStageCurrencyChangedEvent?.Invoke(StageCurrency);
+        }
+
+        /// <summary>
+        /// [기능]: 서버 단일 트랜잭션 진입점으로 가방 저장 계획을 생성하고 스테이지 공용 재화, 플레이어 가방 상태 갱신 및 월드 오브젝트 제거를 원자적으로 수행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool TryStoreLoot(PlayerInventory inventory, ItemPickup pickup, NetworkId heldObjectId)
+        {
+            if (Runner == null || !Runner.IsServer || inventory == null || pickup == null)
+            {
+                return false;
+            }
+
+            NetworkObject pickupObject = pickup.Object;
+            if (pickupObject == null || !pickupObject.IsValid)
+            {
+                return false;
+            }
+
+            if (pickup.IsPicked && heldObjectId != pickupObject.Id)
+            {
+                return false;
+            }
+
+            ItemData itemData = pickup.ItemData;
+            if (itemData == null && pickup.ItemID > 0 && NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
+            {
+                itemData = NetworkManagerInjected.ItemDatabase.GetItem(pickup.ItemID);
+            }
+
+            if (itemData == null || itemData is EmojiCardData || !itemData.CanStoreInBag)
+            {
+                return false;
+            }
+
+            if (!inventory.Internal_TryCreateBagStoragePlan(itemData, pickup.Amount, StageCurrency, out BagStoragePlan plan))
+            {
+                return false;
+            }
+
+            if (pickupObject == null || !pickupObject.IsValid)
+            {
+                return false;
+            }
+
+            if (StageCurrency != plan.PreviousStageCurrency)
+            {
+                return false;
+            }
+
+            if (!inventory.Internal_TryCommitBagStorage(plan))
+            {
+                return false;
+            }
+
+            StageCurrency = plan.FinalStageCurrency;
+            Runner.Despawn(pickupObject);
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 시작 로드아웃과 정적 필드 이모지 배치를 수집하여 스테이지 수용량 규칙을 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool ValidateItemAcquisitionConfiguration(out string error)
+        {
+            if (m_startingEmojiLoadout == null)
+            {
+                error = "시작 로드아웃(EmojiStartingLoadoutData)이 설정되지 않았습니다.";
+                return false;
+            }
+
+            if (!m_startingEmojiLoadout.ValidateLoadout(out string loadoutError))
+            {
+                error = $"시작 로드아웃 검증 실패: {loadoutError}";
+                return false;
+            }
+
+            Dictionary<int, (int starting, int staticWorld)> dict = new Dictionary<int, (int, int)>();
+
+            dict[m_startingEmojiLoadout.Card1.ID] = (m_startingEmojiLoadout.Card1Count, 0);
+            dict[m_startingEmojiLoadout.Card2.ID] = (m_startingEmojiLoadout.Card2Count, 0);
+            dict[m_startingEmojiLoadout.Card3.ID] = (m_startingEmojiLoadout.Card3Count, 0);
+
+            ItemPickup[] staticPickups = UnityEngine.Object.FindObjectsByType<ItemPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < staticPickups.Length; i++)
+            {
+                ItemPickup pickup = staticPickups[i];
+                if (pickup == null)
+                {
+                    continue;
+                }
+
+                ItemData itemData = pickup.ItemData;
+                if (itemData == null && pickup.ItemID > 0 && NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
+                {
+                    itemData = NetworkManagerInjected.ItemDatabase.GetItem(pickup.ItemID);
+                }
+
+                if (itemData is EmojiCardData emojiCard)
+                {
+                    int id = emojiCard.ID;
+                    int currentStarting = dict.TryGetValue(id, out var pair) ? pair.starting : 0;
+                    int currentStatic = dict.TryGetValue(id, out pair) ? pair.staticWorld : 0;
+                    dict[id] = (currentStarting, currentStatic + pickup.Amount);
+                }
+            }
+
+            List<EmojiStageCapacityEntry> entries = new List<EmojiStageCapacityEntry>(dict.Count);
+            foreach (var kvp in dict)
+            {
+                entries.Add(new EmojiStageCapacityEntry(kvp.Key, kvp.Value.starting, kvp.Value.staticWorld));
+            }
+
+            return EmojiStageCapacityRules.Validate(entries, out error);
         }
         #endregion
 
@@ -652,6 +796,91 @@ namespace GW_Devpirot.Managers
             }
 
             m_hasDistributedRoundClues = true;
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권한으로 초기 참가 플레이어 전원에게 시작 이모지 카드를 5개씩 지급합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void TryGrantStartingEmojiLoadout()
+        {
+            if (m_hasGrantedStartingLoadout || CurrentState != GameState.Playing)
+            {
+                return;
+            }
+
+            if (m_startingEmojiLoadout == null)
+            {
+                Debug.LogWarning("[GameManager] m_startingEmojiLoadout 이 설정되지 않았습니다. 기본 이모지 카드를 지급하지 않습니다.");
+                m_hasGrantedStartingLoadout = true;
+                return;
+            }
+
+            if (!m_startingEmojiLoadout.ValidateLoadout(out string errorMessage))
+            {
+                Debug.LogWarning($"[GameManager] 이모지 시작 로드아웃 데이터가 유효하지 않습니다: {errorMessage}");
+                m_hasGrantedStartingLoadout = true;
+                return;
+            }
+
+            var readyPlayerIds = new List<int>(m_initialRoundPlayers.Count);
+            var inventories = new List<PlayerInventory>(m_initialRoundPlayers.Count);
+            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
+            {
+                PlayerRef player = m_initialRoundPlayers[index];
+                NetworkObject playerObject = Runner.GetPlayerObject(player);
+                if (playerObject == null)
+                {
+                    return;
+                }
+
+                PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                if (inventory == null)
+                {
+                    return;
+                }
+
+                readyPlayerIds.Add(player.RawEncoded);
+                inventories.Add(inventory);
+            }
+
+            var playerIds = new List<int>(m_initialRoundPlayers.Count);
+            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
+            {
+                playerIds.Add(m_initialRoundPlayers[index].RawEncoded);
+            }
+
+            if (!InitialRoundParticipants.AreAllReady(playerIds, readyPlayerIds))
+            {
+                return;
+            }
+
+            for (int p = 0; p < inventories.Count; p++)
+            {
+                if (!inventories[p].Internal_CanGrantStartingLoadout(m_startingEmojiLoadout))
+                {
+                    Debug.LogWarning($"[GameManager] 플레이어 인벤토리 용량이 부족하여 시작 로드아웃을 지급할 수 없습니다. (PlayerIndex: {p})");
+                    return;
+                }
+            }
+
+            EmojiCardData[] cards = { m_startingEmojiLoadout.Card1, m_startingEmojiLoadout.Card2, m_startingEmojiLoadout.Card3 };
+            int[] counts = { m_startingEmojiLoadout.Card1Count, m_startingEmojiLoadout.Card2Count, m_startingEmojiLoadout.Card3Count };
+
+            for (int p = 0; p < inventories.Count; p++)
+            {
+                PlayerInventory inventory = inventories[p];
+                for (int c = 0; c < cards.Length; c++)
+                {
+                    if (cards[c] != null)
+                    {
+                        inventory.Internal_TryAddItem(cards[c].ID, counts[c], recoveryCount: 0);
+                    }
+                }
+            }
+
+            m_hasGrantedStartingLoadout = true;
+            Debug.Log($"[GameManager] 모든 초기 플레이어({inventories.Count}명)에게 시작 이모지 카드가 지급되었습니다.");
         }
 
         private void CaptureInitialRoundPlayers()

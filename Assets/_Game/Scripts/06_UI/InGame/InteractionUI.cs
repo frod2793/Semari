@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
 using VContainer;
 using DG.Tweening;
@@ -6,7 +7,7 @@ using DG.Tweening;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 상호작용 프롬프트 UI의 가시성과 텍스트를 제어하는 컴포넌트입니다. (인게임 서브 뷰)
+    /// [기능]: 상호작용 프롬프트 및 가방 보관 차징 UI의 가시성과 텍스트를 제어하는 컴포넌트입니다. (인게임 서브 뷰)
     /// [작성자]: 윤승종
     /// </summary>
     [RequireComponent(typeof(CanvasGroup))]
@@ -16,6 +17,10 @@ namespace GW_Devpirot.UI
         private CanvasGroup m_canvasGroup;
         private RectTransform m_rectTransform;
         private TMP_Text m_promptText;
+
+        [Header("가방 보관 차징 UI 참조")]
+        [SerializeField] private Image m_holdProgressFill;
+        [SerializeField] private TMP_Text m_holdTargetText;
         
         private Tween m_fadeTween;
         private Tween m_scaleTween;
@@ -24,15 +29,13 @@ namespace GW_Devpirot.UI
         #region 초기화
         public override void Initialize(InteractionViewModel viewModel)
         {
-            // [Component Discovery]: 인스펙터 설정 없이 내부에서 탐색
             m_canvasGroup = GetComponent<CanvasGroup>();
             m_rectTransform = GetComponent<RectTransform>();
             m_promptText = GetComponentInChildren<TMP_Text>(true);
 
-            // [Safety Check]: 필수 컴포넌트 확인
-            if (m_promptText == null)
+            if (m_holdProgressFill == null || m_holdTargetText == null)
             {
-                Debug.LogError($"[InteractionUI] 하위에서 TMP_Text를 찾을 수 없습니다! UI가 정상적으로 표시되지 않습니다. (Path: {gameObject.name})");
+                Debug.LogError($"[InteractionUI] {gameObject.name}: m_holdProgressFill or m_holdTargetText is unassigned in Inspector.");
             }
 
             // UI 레이아웃 및 상호작용 방해 금지 설정
@@ -48,7 +51,10 @@ namespace GW_Devpirot.UI
             {
                 // [Initial Sync]: 초기 상태 동기화
                 UpdateText(m_viewModel.InteractionText);
-                ApplyInitialState(m_viewModel.IsVisible);
+                UpdateHoldProgress(m_viewModel.BagStoreHoldProgress);
+                UpdateHoldTargetText(m_viewModel.BagStoreTargetItemName);
+                OnBagStoreHoldingStateChangedHandler(m_viewModel.IsBagStoreHolding);
+                ApplyInitialState(m_viewModel.IsVisible || m_viewModel.IsBagStoreHolding);
                 
                 Debug.Log($"[InteractionUI] 초기화 완료 - TextFound: {m_promptText != null}");
             }
@@ -59,7 +65,10 @@ namespace GW_Devpirot.UI
             if (m_viewModel != null)
             {
                 m_viewModel.OnTextChanged += UpdateText;
-                m_viewModel.OnVisibilityChanged += SetPanelActive;
+                m_viewModel.OnVisibilityChanged += OnVisibilityChangedHandler;
+                m_viewModel.OnBagStoreHoldProgressChanged += UpdateHoldProgress;
+                m_viewModel.OnBagStoreHoldingStateChanged += OnBagStoreHoldingStateChangedHandler;
+                m_viewModel.OnBagStoreTargetItemNameChanged += UpdateHoldTargetText;
             }
         }
 
@@ -68,7 +77,10 @@ namespace GW_Devpirot.UI
             if (m_viewModel != null)
             {
                 m_viewModel.OnTextChanged -= UpdateText;
-                m_viewModel.OnVisibilityChanged -= SetPanelActive;
+                m_viewModel.OnVisibilityChanged -= OnVisibilityChangedHandler;
+                m_viewModel.OnBagStoreHoldProgressChanged -= UpdateHoldProgress;
+                m_viewModel.OnBagStoreHoldingStateChanged -= OnBagStoreHoldingStateChangedHandler;
+                m_viewModel.OnBagStoreTargetItemNameChanged -= UpdateHoldTargetText;
             }
 
             m_fadeTween?.Kill();
@@ -93,6 +105,32 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region 뷰 업데이트 로직
+        private void OnVisibilityChangedHandler(bool isVisible)
+        {
+            RefreshPanelVisibility();
+        }
+
+        private void OnBagStoreHoldingStateChangedHandler(bool isHolding)
+        {
+            if (m_holdProgressFill != null)
+            {
+                m_holdProgressFill.gameObject.SetActive(isHolding);
+            }
+
+            if (m_holdTargetText != null)
+            {
+                m_holdTargetText.gameObject.SetActive(isHolding);
+            }
+
+            RefreshPanelVisibility();
+        }
+
+        private void RefreshPanelVisibility()
+        {
+            bool shouldBeActive = m_viewModel != null && (m_viewModel.IsVisible || m_viewModel.IsBagStoreHolding);
+            SetPanelActive(shouldBeActive);
+        }
+
         /// <summary>
         /// [기능]: 가시성 상태에 따라 애니메이션 연출과 함께 패널을 활성화/비활성화합니다.
         /// [작성자]: 윤승종
@@ -122,9 +160,26 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateText(string newText)
         {
-            if (m_promptText != null)
+            if (m_promptText != null && (m_viewModel == null || !m_viewModel.IsBagStoreHolding))
             {
                 m_promptText.text = newText;
+            }
+        }
+
+        private void UpdateHoldProgress(float progress)
+        {
+            if (m_holdProgressFill != null)
+            {
+                m_holdProgressFill.fillAmount = Mathf.Clamp01(progress);
+            }
+        }
+
+        private void UpdateHoldTargetText(string itemName)
+        {
+            string text = string.IsNullOrEmpty(itemName) ? string.Empty : $"가방에 보관 중... [{itemName}]";
+            if (m_holdTargetText != null)
+            {
+                m_holdTargetText.text = text;
             }
         }
         #endregion

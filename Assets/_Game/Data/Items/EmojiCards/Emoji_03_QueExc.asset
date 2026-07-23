@@ -15,7 +15,7 @@ MonoBehaviour:
   m_id: 203
   m_itemName: QueExc
   m_icon: {fileID: 1046315636, guid: 6cbeeed5498a74f69828c8a6bcbe568a, type: 3}
-  m_maxStack: 99
+  m_maxStack: 9
   m_worldItemPrefab: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
   m_equipPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
   m_bagCapacityCost: 35

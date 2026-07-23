@@ -27,7 +27,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         public float InputPitch;
         public bool CheckInventory;
         public int UsedBagCapacity;
-        public int Wallet;
+        public int StageCurrency;
         public float BagSpeedMultiplier;
         public bool CheckHeldObject;
         public int HeldObjectId;
@@ -152,7 +152,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             if (expected.CheckInventory)
             {
                 AppendMismatch(mismatches, "UsedBagCapacity", expected.UsedBagCapacity, observed.UsedBagCapacity);
-                AppendMismatch(mismatches, "Wallet", expected.Wallet, observed.Wallet);
+                AppendMismatch(mismatches, "StageCurrency", expected.StageCurrency, observed.StageCurrency);
                 if (Mathf.Abs(expected.BagSpeedMultiplier - observed.BagSpeedMultiplier) > 0.001f)
                 {
                     AppendMismatch(

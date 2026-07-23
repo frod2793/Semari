@@ -44,12 +44,29 @@ namespace GW_Devpirot.Tests
 
             PlayerInteractionController interaction = prefab.GetComponentInChildren<PlayerInteractionController>(true);
             PlayerEquipment equipment = prefab.GetComponentInChildren<PlayerEquipment>(true);
+            PlayerInventory inventory = prefab.GetComponentInChildren<PlayerInventory>(true);
             Assert.IsNotNull(interaction);
             Assert.IsNotNull(equipment);
+            Assert.IsNotNull(inventory, $"PlayerInventory가 없습니다: {assetPath}");
 
             Transform holdPoint = ReadTransform(interaction, "m_holdPoint");
             Assert.IsNotNull(holdPoint, $"상호작용 손 기준점이 없습니다: {assetPath}");
             Assert.AreSame(holdPoint, ReadTransform(equipment, "m_handTransform"));
+
+            Assert.AreEqual(6, ReadPrivateField<int>(inventory, "m_inventorySize"), $"m_inventorySize 계약 불일치: {assetPath}");
+            Assert.AreEqual(1.5f, ReadPrivateField<float>(interaction, "m_emojiAutoPickupRadius"), 0.0001f, $"m_emojiAutoPickupRadius 계약 불일치: {assetPath}");
+            Assert.AreEqual(1.5f, ReadPrivateField<float>(interaction, "m_bagStoreHoldDurationSeconds"), 0.0001f, $"m_bagStoreHoldDurationSeconds 계약 불일치: {assetPath}");
+        }
+
+        /// <summary>
+        /// [기능]: 컴포넌트의 비공개 직렬화 필드를 읽습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static T ReadPrivateField<T>(object target, string fieldName)
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, InstancePrivate);
+            Assert.IsNotNull(field, $"직렬화 필드를 찾을 수 없습니다: {target.GetType().Name}.{fieldName}");
+            return (T)field.GetValue(target);
         }
 
         /// <summary>
@@ -58,9 +75,7 @@ namespace GW_Devpirot.Tests
         /// </summary>
         private static Transform ReadTransform(object target, string fieldName)
         {
-            FieldInfo field = target.GetType().GetField(fieldName, InstancePrivate);
-            Assert.IsNotNull(field, $"직렬화 필드를 찾을 수 없습니다: {target.GetType().Name}.{fieldName}");
-            return field.GetValue(target) as Transform;
+            return ReadPrivateField<Transform>(target, fieldName);
         }
     }
 }

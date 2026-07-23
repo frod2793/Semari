@@ -81,21 +81,6 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 인게임 정산 소지금이 로컬 세션 DTO에 유지되는지 검증합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 지갑 씬 전환 데이터 회귀 테스트를 추가했습니다.
-        /// </summary>
-        [Test]
-        public void Test_005_SetWallet_ReflectsInLocalSession()
-        {
-            m_service.SetLocalWallet(620);
-
-            NUnit.Framework.Assert.AreEqual(620, m_service.LocalSession.Wallet);
-        }
-
-        /// <summary>
         /// [기능]: 원격 세션 초기화가 로컬 DTO를 훼손하지 않는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
@@ -107,13 +92,11 @@ namespace GW_Devpirot.Tests
         {
             PlayerRef remotePlayer = PlayerRef.FromIndex(5);
             m_service.SetLocalNickname("LocalPlayer");
-            m_service.SetLocalWallet(100);
             m_service.UpdateRemoteSession(remotePlayer, new PlayerSessionDTO { Nickname = "RemotePlayer" });
 
             m_service.ClearRemoteSessions();
 
             NUnit.Framework.Assert.AreEqual("LocalPlayer", m_service.LocalSession.Nickname);
-            NUnit.Framework.Assert.AreEqual(100, m_service.LocalSession.Wallet);
             NUnit.Framework.Assert.IsNull(m_service.GetSessionData(remotePlayer, false));
         }
 

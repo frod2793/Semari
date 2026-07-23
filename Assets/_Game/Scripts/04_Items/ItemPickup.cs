@@ -200,18 +200,30 @@ namespace GW_Devpirot.Items
 
         /// <summary>
         /// [설명]: UI 표시용 안내 텍스트를 반환합니다.
+        /// 이모지 카드는 전용 자동 근접 수집 경로를 사용하므로 수동 상호작용 프롬프트를 표시하지 않습니다.
         /// </summary>
         public string GetInteractText()
         {
+            if (ItemData is EmojiCardData || m_itemData is EmojiCardData)
+            {
+                return string.Empty;
+            }
+
             string itemName = (ItemData != null) ? ItemData.ItemName : "알 수 없는 아이템";
             return $"[E] {itemName} 손에 들기";
         }
 
         /// <summary>
         /// [설명]: 객체 및 아이템 유효성을 확인합니다.
+        /// 이모지 카드는 수동 E 키 상호작용을 차단하고 전용 근접 자동 수집 경로만 적용합니다.
         /// </summary>
         public bool CanInteract()
         {
+            if (ItemData is EmojiCardData || m_itemData is EmojiCardData)
+            {
+                return false;
+            }
+
             bool isValid = Object != null && Object.IsValid;
             if (!isValid)
             {

@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e82a39f1c7d24e12b4501a9b83e49120, type: 3}
+  m_Name: EmojiStartingLoadout
+  m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.EmojiStartingLoadoutData
+  m_card1: {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 3}
+  m_card1Count: 5
+  m_card2: {fileID: 11400000, guid: 17046006801294b83a2aeca7981f7fe5, type: 3}
+  m_card2Count: 5
+  m_card3: {fileID: 11400000, guid: 512eb4cfbf23849d5a43de886477c2c5, type: 3}
+  m_card3Count: 5

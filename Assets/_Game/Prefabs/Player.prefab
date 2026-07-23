@@ -345,6 +345,8 @@ MonoBehaviour:
   m_cooldown: 0.5
   m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
   m_defaultCard: {fileID: 0}
+  m_emojiAutoPickupRadius: 1.5
+  m_bagStoreHoldDurationSeconds: 1.5
 --- !u!1 &8063247009734845636
 GameObject:
   m_ObjectHideFlags: 0
@@ -390,7 +392,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 17ed06cad9fd48e4dae1354e026eab9b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
-  m_inventorySize: 20
+  m_inventorySize: 6
   m_maxBagCapacity: 1000
   _Wallet: 0
   _SelectedSlotIndex: 0

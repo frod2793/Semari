@@ -15,7 +15,7 @@ MonoBehaviour:
   m_id: 133
   m_itemName: test
   m_icon: {fileID: 21300000, guid: 330babd635d5dfc4691ae3151ffc4491, type: 3}
-  m_maxStack: 99
+  m_maxStack: 9
   m_worldPrefab: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
   m_equipPrefab: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
   m_bagCapacityCost: 10

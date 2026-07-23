@@ -13,6 +13,11 @@ namespace GW_Devpirot.Items
     {
         [SerializeField] private List<ItemData> m_allItemData;
 
+        /// <summary>
+        /// [기능]: 등록된 모든 아이템 데이터 목록을 반환합니다.
+        /// </summary>
+        public IReadOnlyList<ItemData> AllItems => m_allItemData;
+
         private Dictionary<int, ItemData> m_itemCache;
 
         public ItemData GetItem(int id)

@@ -101,11 +101,12 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged += HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged += HandleArrestDeadlineChanged;
+                m_gameManager.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
             }
         }
 
         /// <summary>
-        /// [기능]: 정적 이모지 이벤트 구독을 해제합니다.
+        /// [기능]: 정적 이모지 이벤트 및 게임 매니저 이벤트 구독을 해제합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
@@ -118,6 +119,7 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged -= HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged -= HandleArrestDeadlineChanged;
+                m_gameManager.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
             }
 
             if (m_roundClueHandler != null)
@@ -277,6 +279,17 @@ namespace GW_Devpirot.UI
             m_lastClockMinutes = -1;
         }
 
+        private void HandleStageCurrencyChanged(int stageCurrency)
+        {
+            if (stageCurrency == m_lastWallet)
+            {
+                return;
+            }
+
+            m_lastWallet = stageCurrency;
+            OnWalletChanged?.Invoke($"${m_lastWallet}");
+        }
+
         /// <summary>
         /// [기능]: 로컬 지갑과 가방 무게의 변경 상태를 View에 전달합니다.
         /// [작성자]: 윤승종
@@ -286,15 +299,18 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateInventoryState()
         {
+            if (m_gameManager != null && m_gameManager.Object != null && m_gameManager.Object.IsValid)
+            {
+                if (m_gameManager.StageCurrency != m_lastWallet)
+                {
+                    m_lastWallet = m_gameManager.StageCurrency;
+                    OnWalletChanged?.Invoke($"${m_lastWallet}");
+                }
+            }
+
             if (m_inventory == null)
             {
                 return;
-            }
-
-            if (m_inventory.Wallet != m_lastWallet)
-            {
-                m_lastWallet = m_inventory.Wallet;
-                OnWalletChanged?.Invoke($"${m_lastWallet}");
             }
 
             if (m_inventory.UsedBagCapacity != m_lastUsedBagCapacity ||

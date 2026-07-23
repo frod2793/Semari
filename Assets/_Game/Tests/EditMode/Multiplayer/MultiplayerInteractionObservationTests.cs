@@ -100,7 +100,7 @@ namespace GW_Devpirot.Tests
                 InputPitch = -5.0f,
                 CheckInventory = true,
                 UsedBagCapacity = 250,
-                Wallet = 600,
+                StageCurrency = 600,
                 BagSpeedMultiplier = 0.9f,
                 CheckHeldObject = true,
                 HeldObjectId = 17,
@@ -144,7 +144,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(source.InputPitch, observed.InputPitch, 0.0001f);
             Assert.AreEqual(source.CheckInventory, observed.CheckInventory);
             Assert.AreEqual(source.UsedBagCapacity, observed.UsedBagCapacity);
-            Assert.AreEqual(source.Wallet, observed.Wallet);
+            Assert.AreEqual(source.StageCurrency, observed.StageCurrency);
             Assert.AreEqual(source.BagSpeedMultiplier, observed.BagSpeedMultiplier, 0.0001f);
             Assert.AreEqual(source.CheckHeldObject, observed.CheckHeldObject);
             Assert.AreEqual(source.HeldObjectId, observed.HeldObjectId);
@@ -244,7 +244,7 @@ namespace GW_Devpirot.Tests
             {
                 CheckInventory = true,
                 UsedBagCapacity = 800,
-                Wallet = 4000,
+                StageCurrency = 4000,
                 BagSpeedMultiplier = 0.68f,
                 CheckHeldObject = true,
                 HeldObjectId = 91
@@ -252,7 +252,7 @@ namespace GW_Devpirot.Tests
             var observed = new MultiplayerInteractionObservationDTO
             {
                 UsedBagCapacity = 800,
-                Wallet = 4000,
+                StageCurrency = 4000,
                 BagSpeedMultiplier = 0.68f,
                 HeldObjectId = 91
             };
@@ -264,13 +264,13 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void IsBagStateMatch_WithWalletOrHeldMismatch_ReturnsFalseWithEvidence()
+        public void IsBagStateMatch_WithStageCurrencyOrHeldMismatch_ReturnsFalseWithEvidence()
         {
             var expected = new MultiplayerInteractionObservationDTO
             {
                 CheckInventory = true,
                 UsedBagCapacity = 20,
-                Wallet = 100,
+                StageCurrency = 100,
                 BagSpeedMultiplier = 0.992f,
                 CheckHeldObject = true,
                 HeldObjectId = 0
@@ -278,7 +278,7 @@ namespace GW_Devpirot.Tests
             var observed = new MultiplayerInteractionObservationDTO
             {
                 UsedBagCapacity = 20,
-                Wallet = 200,
+                StageCurrency = 200,
                 BagSpeedMultiplier = 0.992f,
                 HeldObjectId = 77
             };
@@ -286,7 +286,7 @@ namespace GW_Devpirot.Tests
             bool result = MultiplayerInteractionVerifier.IsBagStateMatch(expected, observed, out string error);
 
             Assert.IsFalse(result);
-            StringAssert.Contains("Wallet", error);
+            StringAssert.Contains("StageCurrency", error);
             StringAssert.Contains("HeldObjectId", error);
         }
 

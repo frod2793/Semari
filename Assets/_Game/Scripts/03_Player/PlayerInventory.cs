@@ -46,10 +46,28 @@ namespace GW_Devpirot.Player
         public int UsedBagCapacity { get; set; }
 
         /// <summary>
-        /// [설명]: 현재 플레이어의 정수형 소지금입니다.
+        /// [설명]: 가방 중량 및 부피 동기화 프로퍼티입니다.
         /// </summary>
-        [Networked, OnChangedRender(nameof(OnWalletChanged))]
-        public int Wallet { get; set; }
+        [Networked, OnChangedRender(nameof(OnBagStateChanged))]
+        public float CurrentBagWeight { get; set; }
+
+        [Networked, OnChangedRender(nameof(OnBagStateChanged))]
+        public float CurrentBagVolume { get; set; }
+
+        [SerializeField, Min(1f)] private float m_maxBagWeight = 100f;
+        [SerializeField, Min(1f)] private float m_maxBagVolume = 100f;
+
+        public float MaxBagWeight
+        {
+            get => m_maxBagWeight > 0f ? m_maxBagWeight : 100f;
+            set => m_maxBagWeight = value;
+        }
+
+        public float MaxBagVolume
+        {
+            get => m_maxBagVolume > 0f ? m_maxBagVolume : 100f;
+            set => m_maxBagVolume = value;
+        }
 
         /// <summary>
         /// [설명]: 현재 선택된 슬롯 인덱스입니다. (0부터 시작)
@@ -100,14 +118,9 @@ namespace GW_Devpirot.Player
         public event System.Action BagChangedEvent;
 
         /// <summary>
-        /// [설명]: 소지금이 변경되었을 때 호출됩니다.
-        /// </summary>
-        public event System.Action<int> WalletChangedEvent;
-
-        /// <summary>
         /// [설명]: PDF HUD가 표시하는 손 슬롯의 고정 개수입니다.
         /// </summary>
-        public int HandSlotCount => Mathf.Min(m_inventorySize, 6);
+        public int HandSlotCount => Mathf.Min(m_inventorySize, HotbarItemPolicy.SlotCount);
 
         /// <summary>
         /// [설명]: 가방 사용 용량 비율에 따라 적용되는 이동속도 배율입니다.
@@ -237,22 +250,7 @@ namespace GW_Devpirot.Player
             BagChangedEvent?.Invoke();
         }
 
-        /// <summary>
-        /// [기능]: 소지금 변경을 HUD에 통지합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 소지금 HUD 갱신 이벤트를 추가했습니다.
-        /// </summary>
-        public void OnWalletChanged()
-        {
-            if (Object != null && Object.IsValid && Object.HasInputAuthority && SessionContext != null)
-            {
-                SessionContext.SetLocalWallet(Wallet);
-            }
 
-            WalletChangedEvent?.Invoke(Wallet);
-        }
         #endregion
 
         #region 내부 로직
@@ -281,7 +279,18 @@ namespace GW_Devpirot.Player
             }
 
             var data = NetworkManagerInjected.ItemDatabase.GetItem(item.ItemID);
-            if (data == null || data.WorldPrefab == null)
+            if (data == null)
+            {
+                return;
+            }
+
+            if (!HotbarItemPolicy.CanDrop(data))
+            {
+                Debug.LogWarning($"[PlayerInventory] 아이템 {item.ItemID}은 버릴 수 없는 아이템입니다.");
+                return;
+            }
+
+            if (data.WorldPrefab == null)
             {
                 Debug.LogWarning($"[PlayerInventory] 아이템 {item.ItemID}을 버릴 수 없습니다. 데이터 또는 프리팹이 누락되었습니다.");
                 return;
@@ -345,7 +354,7 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
-            int maxStack = Mathf.Max(1, itemData.MaxStack);
+            int maxStack = HotbarItemPolicy.ResolveMaxStack(itemData);
             long availableCapacity = 0L;
             for (int i = 0; i < HandSlotCount; i++)
             {
@@ -381,15 +390,8 @@ namespace GW_Devpirot.Player
                 Items.Set(i, item);
             }
 
-            int startIndex = Mathf.Clamp(SelectedSlotIndex, 0, HandSlotCount - 1);
-            for (int i = 0; i < HandSlotCount; i++)
+            for (int targetIndex = 0; targetIndex < HandSlotCount && remainingAmount > 0; targetIndex++)
             {
-                if (remainingAmount <= 0)
-                {
-                    break;
-                }
-
-                int targetIndex = (startIndex + i) % HandSlotCount;
                 if (Items[targetIndex].IsEmpty)
                 {
                     int addAmount = Mathf.Min(remainingAmount, maxStack);
@@ -404,136 +406,138 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 지정한 아이템이 들어있는 첫 번째 손 슬롯을 서버 권한으로 선택합니다.
+        /// [기능]: 시작 로드아웃의 이모지 카드 3종(각 5개)이 핫바 슬롯에 모두 들어갈 수 있는지 상태 변경 없이 시뮬레이션 검증합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-20
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 이모지 카드 획득 직후 실제 저장 슬롯을 손 장착 상태에 반영합니다.
         /// </summary>
-        public bool Internal_SelectFirstItemSlot(int itemId)
+        public bool Internal_CanGrantStartingLoadout(EmojiStartingLoadoutData loadout)
         {
-            if (!HasStateAuthority || itemId <= 0)
+            if (loadout == null || !loadout.ValidateLoadout(out _))
             {
                 return false;
             }
 
-            for (int index = 0; index < HandSlotCount; index++)
+            int slotCount = HandSlotCount;
+            if (slotCount <= 0)
             {
-                if (!Items[index].IsEmpty && Items[index].ItemID == itemId)
+                return false;
+            }
+
+            (int itemId, int amount)[] simSlots = new (int itemId, int amount)[slotCount];
+            for (int i = 0; i < slotCount; i++)
+            {
+                InventoryItem item = Items[i];
+                simSlots[i] = (item.ItemID, item.Amount);
+            }
+
+            EmojiCardData[] cards = { loadout.Card1, loadout.Card2, loadout.Card3 };
+            int[] counts = { loadout.Card1Count, loadout.Card2Count, loadout.Card3Count };
+
+            for (int c = 0; c < cards.Length; c++)
+            {
+                EmojiCardData card = cards[c];
+                if (card == null)
                 {
-                    SelectedSlotIndex = index;
-                    return true;
+                    return false;
+                }
+
+                int itemId = card.ID;
+                int remaining = counts[c];
+                int maxStack = HotbarItemPolicy.ResolveMaxStack(card);
+
+                for (int i = 0; i < slotCount && remaining > 0; i++)
+                {
+                    if (simSlots[i].itemId == itemId && simSlots[i].amount < maxStack)
+                    {
+                        int add = Mathf.Min(remaining, maxStack - simSlots[i].amount);
+                        simSlots[i].amount += add;
+                        remaining -= add;
+                    }
+                }
+
+                for (int i = 0; i < slotCount && remaining > 0; i++)
+                {
+                    if (simSlots[i].itemId == 0 || simSlots[i].amount == 0)
+                    {
+                        int add = Mathf.Min(remaining, maxStack);
+                        simSlots[i] = (itemId, add);
+                        remaining -= add;
+                    }
+                }
+
+                if (remaining > 0)
+                {
+                    return false;
                 }
             }
 
-            return false;
+            return true;
         }
 
         /// <summary>
-        /// [기능]: 아이템 데이터에 설정된 최대 스택을 반환합니다.
+        /// [기능]: 서버 권한으로 가방 저장을 위한 순수 도메인 계획(BagStoragePlan)을 생성합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 데이터베이스가 없는 격리 테스트에서는 네트워크 배열 용량을 폴백으로 사용합니다.
         /// </summary>
-        private int ResolveMaxStack(int itemId)
+        public bool Internal_TryCreateBagStoragePlan(ItemData itemData, int amount, int currentStageCurrency, out BagStoragePlan plan)
         {
-            if (NetworkManagerInjected != null && NetworkManagerInjected.ItemDatabase != null)
+            if (!HasStateAuthority || itemData == null || itemData is EmojiCardData || !itemData.CanStoreInBag)
             {
-                ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
-                if (itemData != null)
-                {
-                    return Mathf.Max(1, itemData.MaxStack);
-                }
-            }
-
-            return 9999;
-        }
-
-        /// <summary>
-        /// [기능]: 아이템을 꺼낼 수 없는 가방 영역에 서버 권한으로 보관합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 가방 적재, 사용 용량 누적, 즉시 현금 지급을 구현했습니다.
-        /// </summary>
-        public bool Internal_TryStoreInBag(int itemId, int amount)
-        {
-            if (!HasStateAuthority || itemId <= 0 || amount <= 0 || NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
-            {
+                plan = default;
                 return false;
             }
 
-            ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
-            if (itemData == null)
-            {
-                return false;
-            }
-
-            if (!itemData.CanStoreInBag)
-            {
-                return false;
-            }
-
-            int capacityCost = itemData.BagCapacityCost;
-            int sellPrice = itemData.SellPrice;
-            if (capacityCost < 1 || sellPrice < 0)
-            {
-                return false;
-            }
-
-            long capacityDelta = (long)capacityCost * amount;
-            long walletDelta = (long)sellPrice * amount;
-            long finalCapacity = (long)UsedBagCapacity + capacityDelta;
-            long finalWallet = (long)Wallet + walletDelta;
-            if (capacityDelta > int.MaxValue || walletDelta > int.MaxValue ||
-                finalCapacity < 0L || finalCapacity > int.MaxValue || finalCapacity > MaxBagCapacity ||
-                finalWallet < int.MinValue || finalWallet > int.MaxValue)
-            {
-                return false;
-            }
-
-            int targetIndex = -1;
-            InventoryItem targetItem = InventoryItem.Empty;
+            BagSlotState[] slots = new BagSlotState[BagItems.Length];
             for (int i = 0; i < BagItems.Length; i++)
             {
-                InventoryItem bagItem = BagItems[i];
-                if (bagItem.ItemID == itemId)
-                {
-                    long finalAmount = (long)bagItem.Amount + amount;
-                    if (finalAmount < 1L || finalAmount > int.MaxValue)
-                    {
-                        return false;
-                    }
-
-                    targetIndex = i;
-                    targetItem = bagItem;
-                    targetItem.Amount = (int)finalAmount;
-                    break;
-                }
+                slots[i] = new BagSlotState(BagItems[i].ItemID, BagItems[i].Amount);
             }
 
-            if (targetIndex < 0)
-            {
-                for (int i = 0; i < BagItems.Length; i++)
-                {
-                    if (BagItems[i].IsEmpty)
-                    {
-                        targetIndex = i;
-                        targetItem = new InventoryItem { ItemID = itemId, Amount = amount };
-                        break;
-                    }
-                }
-            }
+            return BagStorageRules.TryCreate(
+                slots,
+                CurrentBagWeight,
+                MaxBagWeight,
+                CurrentBagVolume,
+                MaxBagVolume,
+                currentStageCurrency,
+                itemData.ID,
+                amount,
+                itemData.Weight,
+                itemData.Volume,
+                itemData.SellPrice,
+                out plan);
+        }
 
-            if (targetIndex < 0)
+        /// <summary>
+        /// [기능]: 검증된 가방 저장 계획을 서버 권한으로 원자적으로 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool Internal_TryCommitBagStorage(BagStoragePlan plan)
+        {
+            if (!HasStateAuthority)
             {
                 return false;
             }
 
-            BagItems.Set(targetIndex, targetItem);
-            UsedBagCapacity = (int)finalCapacity;
-            Wallet = (int)finalWallet;
+            if (plan.TargetIndex < 0 || plan.TargetIndex >= BagItems.Length)
+            {
+                return false;
+            }
+
+            InventoryItem currentSlot = BagItems[plan.TargetIndex];
+            if (currentSlot.ItemID != plan.Before.ItemId || currentSlot.Amount != plan.Before.Amount)
+            {
+                return false;
+            }
+
+            if (!Mathf.Approximately(CurrentBagWeight, plan.PreviousWeight) || !Mathf.Approximately(CurrentBagVolume, plan.PreviousVolume))
+            {
+                return false;
+            }
+
+            BagItems.Set(plan.TargetIndex, new InventoryItem { ItemID = plan.After.ItemId, Amount = plan.After.Amount });
+            CurrentBagWeight = plan.FinalWeight;
+            CurrentBagVolume = plan.FinalVolume;
+            UsedBagCapacity = Mathf.CeilToInt(plan.FinalVolume);
+
             return true;
         }
 
@@ -557,6 +561,8 @@ namespace GW_Devpirot.Player
             }
 
             UsedBagCapacity = 0;
+            CurrentBagWeight = 0f;
+            CurrentBagVolume = 0f;
         }
 
         #endregion

@@ -15,7 +15,7 @@ MonoBehaviour:
   m_id: 200
   m_itemName: Exclamation
   m_icon: {fileID: -243815620, guid: 6cbeeed5498a74f69828c8a6bcbe568a, type: 3}
-  m_maxStack: 99
+  m_maxStack: 9
   m_worldItemPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
   m_equipPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
   m_bagCapacityCost: 20

@@ -14,6 +14,18 @@ using VContainer.Unity;
 namespace GW_Devpirot.Player
 {
     /// <summary>
+    /// [기능]: 가방 보관 차징 홀드 상태를 나타내는 열거형입니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public enum BagStoreHoldState
+    {
+        Idle,
+        Holding,
+        Committed,
+        Cancelled
+    }
+
+    /// <summary>
     /// [기능]: 플레이어의 상호작용(탐지, 집기, 투척, 사용)을 총괄하는 컨트롤러 클래스입니다.
     /// [작성자]: 윤승종
     /// </summary>
@@ -47,6 +59,10 @@ namespace GW_Devpirot.Player
         [Tooltip("이모지 카드 투척 시의 스폰 오프셋입니다.")]
         [SerializeField] private Vector3 m_emojiSpawnOffset = new Vector3(0, 1.5f, 0.5f);
 
+        [Header("가방 보관 차징 설정")]
+        [Tooltip("가방 보관을 위한 입력 홀드 시간(초)입니다.")]
+        [SerializeField, Min(0.1f)] private float m_bagStoreHoldDurationSeconds = 1.5f;
+
         [Header("참조 데이터")]
         [SerializeField] private EmojiCardData m_defaultCard;
         #endregion
@@ -65,9 +81,19 @@ namespace GW_Devpirot.Player
         [Networked] private NetworkButtons m_prevButtons { get; set; }
         [Networked] private NetworkId m_heldObjectId { get; set; }
         [Networked] private TickTimer m_emojiAutoPickupTimer { get; set; }
+        [Networked] private NetworkId m_pendingBagTargetId { get; set; }
+        [Networked] private TickTimer m_pendingBagStoreTimer { get; set; }
+        [Networked] private NetworkBool m_pendingBagTargetWasHeld { get; set; }
 
         private static readonly RaycastHit[] s_hitBuffer = new RaycastHit[8];
         private static readonly Collider[] s_autoPickupBuffer = new Collider[16];
+
+        // 가방 보관 차징 홀드 내부 필드
+        private BagStoreHoldState m_bagStoreState = BagStoreHoldState.Idle;
+        private float m_bagStoreHoldTimer = 0f;
+        private ItemPickup m_bagStoreTargetPickup;
+        private bool m_isTargetHeldItem;
+        private string m_bagStoreTargetItemName = string.Empty;
 
         // 상수 정의
         private const float k_EyeHeightStanding = 1.6f;
@@ -77,11 +103,65 @@ namespace GW_Devpirot.Player
         private const float k_AutoPickupInterval = 0.1f;
         #endregion
 
+        #region 공개 프로퍼티 및 이벤트 (Public Properties & Events)
+        /// <summary>
+        /// [설명]: 가방 보관 차징 지정 시간(초)입니다.
+        /// </summary>
+        public float BagStoreHoldDurationSeconds => m_bagStoreHoldDurationSeconds;
+
+        /// <summary>
+        /// [설명]: 현재 가방 보관 차징 상태입니다.
+        /// </summary>
+        public BagStoreHoldState BagStoreState => m_bagStoreState;
+
+        /// <summary>
+        /// [설명]: 현재 가방 보관 차징 진행도(0.0f ~ 1.0f)입니다.
+        /// </summary>
+        public float BagStoreHoldProgress => m_bagStoreHoldDurationSeconds > 0f ? Mathf.Clamp01(m_bagStoreHoldTimer / m_bagStoreHoldDurationSeconds) : 0f;
+
+        /// <summary>
+        /// [설명]: 현재 가방 보관 차징 진행 중 여부입니다.
+        /// </summary>
+        public bool IsBagStoreHolding => m_bagStoreState == BagStoreHoldState.Holding;
+
+        /// <summary>
+        /// [설명]: 현재 차징 타겟 아이템 이름입니다.
+        /// </summary>
+        public string BagStoreTargetItemName => m_bagStoreTargetItemName;
+
+        /// <summary>
+        /// [설명]: 가방 보관 차징 진행도가 변경되었을 때 발생하는 이벤트입니다.
+        /// </summary>
+        public event System.Action<float> OnBagStoreHoldProgressChanged;
+
+        /// <summary>
+        /// [설명]: 가방 보관 차징 상태가 변경되었을 때 발생하는 이벤트입니다.
+        /// </summary>
+        public event System.Action<bool> OnBagStoreHoldStateChanged;
+
+        /// <summary>
+        /// [설명]: 가방 보관 타겟 아이템 이름이 변경되었을 때 발생하는 이벤트입니다.
+        /// </summary>
+        public event System.Action<string> OnBagStoreTargetItemNameChanged;
+        #endregion
+
         #region 의존성 주입 (DI)
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
         [Inject] public InteractionViewModel InteractionViewModel { get; set; }
         [Inject] public IObjectResolver Resolver { get; set; }
         [Inject] public MissionManager MissionManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Managers.GameManager GameManagerInjected { get; set; }
+
+        private GW_Devpirot.Managers.GameManager GetGameManager()
+        {
+            if (GameManagerInjected != null) return GameManagerInjected;
+            if (Runner != null)
+            {
+                var gm = Runner.GetComponent<GW_Devpirot.Managers.GameManager>();
+                if (gm != null) return gm;
+            }
+            return UnityEngine.Object.FindFirstObjectByType<GW_Devpirot.Managers.GameManager>();
+        }
         #endregion
 
         #region 유니티 생명주기 및 초기화
@@ -242,10 +322,18 @@ namespace GW_Devpirot.Player
                     HandleThrow(input);
                 }
 
-                if (pressed.IsSet(MyButtons.StoreInBag))
+                if (input.Buttons.IsSet(MyButtons.StoreInBag))
                 {
-                    HandleStoreInBag(input);
+                    ProcessBagStoreHoldServer(input);
                 }
+                else
+                {
+                    ResetPendingBagStore();
+                }
+            }
+            else
+            {
+                ResetPendingBagStore();
             }
 
             // 들고 있는 물건 위치 동기화 (서버 권한)
@@ -258,8 +346,17 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 서버 권한으로 1.5m 이내의 이모지 카드만 자동 획득합니다.
         /// </summary>
+        /// <summary>
+        /// [기능]: 서버 권한으로 1.5m 이내의 이모지 카드를 전용 자동 수집 경로를 통해 핫바에 원자적으로 보관합니다.
+        /// 보관 성공 시에만 월드 오브젝트를 Despawn하며, 용량 부족 등 실패 시 월드 오브젝트를 보존하고 경고를 출력합니다.
+        /// </summary>
         private void TryCollectNearbyEmojiCards()
         {
+            if (!Runner.IsServer)
+            {
+                return;
+            }
+
             PlayerRef player = Object.InputAuthority;
             if (player == PlayerRef.None && Runner.GameMode == GameMode.Single)
             {
@@ -267,6 +364,24 @@ namespace GW_Devpirot.Player
             }
 
             if (player == PlayerRef.None)
+            {
+                return;
+            }
+
+            if (m_inventory == null)
+            {
+                var bridge = GetComponentInParent<NetworkCharacterBridge>();
+                if (bridge != null)
+                {
+                    m_inventory = bridge.GetComponentInChildren<PlayerInventory>();
+                }
+                else
+                {
+                    m_inventory = GetComponentInChildren<PlayerInventory>();
+                }
+            }
+
+            if (m_inventory == null)
             {
                 return;
             }
@@ -288,14 +403,64 @@ namespace GW_Devpirot.Player
                 }
 
                 ItemPickup pickup = hitCollider.GetComponentInParent<ItemPickup>();
-                if (pickup == null
-                    || !(pickup.ItemData is EmojiCardData)
-                    || !pickup.CanInteract())
+                if (pickup == null)
                 {
                     continue;
                 }
 
-                pickup.Interact(Runner, player);
+                if (!(pickup.ItemData is EmojiCardData emojiCard))
+                {
+                    continue;
+                }
+
+                if (pickup.Object == null || !pickup.Object.IsValid || pickup.IsPicked)
+                {
+                    continue;
+                }
+
+                int finalID = (pickup.ItemData != null) ? pickup.ItemData.ID : pickup.ItemID;
+                if (finalID == 0)
+                {
+                    continue;
+                }
+
+                int currentRecovery = pickup.RecoveryCount;
+                if (currentRecovery == 0)
+                {
+                    var projectile = pickup.GetComponentInParent<EmojiProjectile>();
+                    if (projectile != null)
+                    {
+                        currentRecovery = projectile.RecoveryCount;
+                    }
+                }
+
+                int nextRecoveryCount = currentRecovery;
+                if (emojiCard.MaxRecoveryCount > 0)
+                {
+                    nextRecoveryCount = currentRecovery + 1;
+                    if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
+                    {
+                        Debug.Log($"[PlayerInteractionController] 회수 횟수 초과로 이모지 카드 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
+                        if (pickup.Object != null && pickup.Object.IsValid)
+                        {
+                            Runner.Despawn(pickup.Object);
+                        }
+                        continue;
+                    }
+                }
+
+                bool success = m_inventory.Internal_TryAddItem(finalID, pickup.Amount, nextRecoveryCount);
+                if (success)
+                {
+                    if (pickup.Object != null && pickup.Object.IsValid)
+                    {
+                        Runner.Despawn(pickup.Object);
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning($"[PlayerInteractionController] 이모지 카드 자동 수집 불변성 위반 (인벤토리 보관 실패): Item={emojiCard.ItemName}, ID={finalID}, Amount={pickup.Amount}, WorldObject={pickup.gameObject.name}");
+                }
             }
         }
 
@@ -341,6 +506,7 @@ namespace GW_Devpirot.Player
                     InteractionViewModel.Hide();
                 }
                 m_lastHitObject = null;
+                ProcessBagStoreHoldLocal();
                 return;
             }
 
@@ -351,6 +517,7 @@ namespace GW_Devpirot.Player
             }
             if (m_cameraTransform == null)
             {
+                ProcessBagStoreHoldLocal();
                 return;
             }
 
@@ -391,6 +558,7 @@ namespace GW_Devpirot.Player
                 {
                     InteractionViewModel.Show(promptText);
                     m_lastHitObject = hitObj;
+                    ProcessBagStoreHoldLocal();
                     return;
                 }
             }
@@ -401,7 +569,319 @@ namespace GW_Devpirot.Player
                 InteractionViewModel.Hide();
                 m_lastHitObject = null;
             }
+
+            ProcessBagStoreHoldLocal();
         }
+
+        #region 가방 보관 1.5초 차징 상태 머신 로직
+        /// <summary>
+        /// [기능]: 가방 보관 타겟(1순위 손에 든 아이템, 2순위 에임 타겟 아이템)을 탐색합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-23
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 1.5s 홀드 입력을 위한 타겟 우선순위 탐색 로직
+        /// </summary>
+        private bool TryGetBagStoreTarget(out ItemPickup pickup, out ItemData itemData, out bool isHeldItem)
+        {
+            pickup = null;
+            itemData = null;
+            isHeldItem = false;
+
+            // 1순위: 손에 든 아이템 (m_heldObjectId 유효 시)
+            if (m_heldObjectId.IsValid && Runner != null)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var heldNo) && heldNo != null && heldNo.IsValid)
+                {
+                    var heldPickup = heldNo.GetComponentInChildren<ItemPickup>(true);
+                    if (heldPickup != null && heldPickup.ItemData != null)
+                    {
+                        pickup = heldPickup;
+                        itemData = heldPickup.ItemData;
+                        isHeldItem = true;
+                        return true;
+                    }
+                }
+            }
+
+            // 2순위: 에임 타겟 (라인 오브 사이트 내 ItemPickup)
+            if (m_cameraTransform != null)
+            {
+                Vector3 origin = GetInteractionOrigin();
+                Vector3 direction = m_cameraTransform.forward;
+                if (TryGetInteractionTarget(origin, direction, out var hit, out var interactable, out var pickable))
+                {
+                    if (hit.collider != null)
+                    {
+                        var aimedPickup = hit.collider.gameObject.GetComponentInParent<ItemPickup>();
+                        if (aimedPickup != null && aimedPickup.ItemData != null)
+                        {
+                            pickup = aimedPickup;
+                            itemData = aimedPickup.ItemData;
+                            isHeldItem = false;
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryGetBagStoreTargetServer(NetworkInputData data, out ItemPickup pickup, out ItemData itemData, out bool isHeldItem)
+        {
+            pickup = null;
+            itemData = null;
+            isHeldItem = false;
+
+            if (m_heldObjectId.IsValid && Runner != null)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var heldNo) && heldNo != null && heldNo.IsValid)
+                {
+                    var heldPickup = heldNo.GetComponentInChildren<ItemPickup>(true);
+                    if (heldPickup != null && heldPickup.ItemData != null)
+                    {
+                        pickup = heldPickup;
+                        itemData = heldPickup.ItemData;
+                        isHeldItem = true;
+                        return true;
+                    }
+                }
+            }
+
+            Vector3 rayOrigin = GetInteractionOrigin();
+            Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
+            Vector3 rayDir = lookRotation * Vector3.forward;
+
+            if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
+            {
+                if (hit.collider != null)
+                {
+                    var aimedPickup = hit.collider.gameObject.GetComponentInParent<ItemPickup>();
+                    if (aimedPickup != null && aimedPickup.ItemData != null)
+                    {
+                        pickup = aimedPickup;
+                        itemData = aimedPickup.ItemData;
+                        isHeldItem = false;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void SetBagStoreStateLocal(BagStoreHoldState newState)
+        {
+            if (m_bagStoreState != newState)
+            {
+                m_bagStoreState = newState;
+                OnBagStoreHoldStateChanged?.Invoke(IsBagStoreHolding);
+            }
+        }
+
+        private void SetBagStoreTargetItemNameLocal(string itemName)
+        {
+            if (m_bagStoreTargetItemName != itemName)
+            {
+                m_bagStoreTargetItemName = itemName ?? string.Empty;
+                OnBagStoreTargetItemNameChanged?.Invoke(m_bagStoreTargetItemName);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로컬 클라이언트 프레임 단위 가방 보관 홀드 입력 상태 머신을 업데이트합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-23
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 로컬 홀드 상태머신 연산 및 VM 동기화
+        /// </summary>
+        private void ResetPendingBagStore()
+        {
+            m_pendingBagTargetId = default;
+            m_pendingBagStoreTimer = TickTimer.None;
+            m_pendingBagTargetWasHeld = false;
+        }
+
+        private void ProcessBagStoreHoldLocal()
+        {
+            bool isHeldInputPressed = false;
+            if (NetworkManagerInjected != null && NetworkManagerInjected.LocalInput != null)
+            {
+                isHeldInputPressed = NetworkManagerInjected.LocalInput.StoreInBagInput;
+            }
+
+            if (isHeldInputPressed)
+            {
+                if (TryGetBagStoreTarget(out var pickup, out var itemData, out var isHeldItem))
+                {
+                    if (pickup == null || pickup.Object == null || !pickup.Object.IsValid || itemData is EmojiCardData || !itemData.CanStoreInBag)
+                    {
+                        CancelBagStoreHoldLocal();
+                    }
+                    else
+                    {
+                        NetworkId currentTargetId = pickup.Object.Id;
+
+                        if (m_bagStoreState == BagStoreHoldState.Idle || m_bagStoreState == BagStoreHoldState.Cancelled)
+                        {
+                            SetBagStoreStateLocal(BagStoreHoldState.Holding);
+                            m_bagStoreHoldTimer = 0f;
+                            m_bagStoreTargetPickup = pickup;
+                            m_isTargetHeldItem = isHeldItem;
+                            SetBagStoreTargetItemNameLocal(itemData.ItemName);
+                        }
+                        else if (m_bagStoreState == BagStoreHoldState.Holding)
+                        {
+                            NetworkId prevTargetId = (m_bagStoreTargetPickup != null && m_bagStoreTargetPickup.Object != null && m_bagStoreTargetPickup.Object.IsValid)
+                                ? m_bagStoreTargetPickup.Object.Id
+                                : default;
+
+                            if (prevTargetId != currentTargetId || m_isTargetHeldItem != isHeldItem)
+                            {
+                                m_bagStoreHoldTimer = 0f;
+                                m_bagStoreTargetPickup = pickup;
+                                m_isTargetHeldItem = isHeldItem;
+                                SetBagStoreTargetItemNameLocal(itemData.ItemName);
+                            }
+
+                            m_bagStoreHoldTimer += Time.deltaTime;
+                            m_bagStoreHoldTimer = Mathf.Min(m_bagStoreHoldTimer, m_bagStoreHoldDurationSeconds);
+                            OnBagStoreHoldProgressChanged?.Invoke(BagStoreHoldProgress);
+                        }
+                    }
+                }
+                else
+                {
+                    CancelBagStoreHoldLocal();
+                }
+            }
+            else
+            {
+                if (m_bagStoreState == BagStoreHoldState.Holding)
+                {
+                    CancelBagStoreHoldLocal();
+                }
+            }
+
+            if (InteractionViewModel != null)
+            {
+                InteractionViewModel.UpdateBagStoreHold(
+                    IsBagStoreHolding,
+                    BagStoreHoldProgress,
+                    BagStoreTargetItemName);
+            }
+        }
+
+        private void CancelBagStoreHoldLocal()
+        {
+            if (m_bagStoreState != BagStoreHoldState.Idle)
+            {
+                SetBagStoreStateLocal(BagStoreHoldState.Cancelled);
+                SetBagStoreStateLocal(BagStoreHoldState.Idle);
+            }
+            m_bagStoreHoldTimer = 0f;
+            m_bagStoreTargetPickup = null;
+            m_isTargetHeldItem = false;
+            SetBagStoreTargetItemNameLocal(string.Empty);
+            OnBagStoreHoldProgressChanged?.Invoke(0f);
+        }
+
+        /// <summary>
+        /// [기능]: 서버 권한 틱 단위 가방 보관 홀드 타이머 및 커밋 트랜잭션을 처리합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-23
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 서버 권한 1.5s 홀드 트랜잭션 수립
+        /// </summary>
+        private void ProcessBagStoreHoldServer(NetworkInputData input)
+        {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
+            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
+            {
+                ResetPendingBagStore();
+                return;
+            }
+
+            if (TryGetBagStoreTargetServer(input, out var pickup, out var itemData, out var isHeldItem))
+            {
+                if (pickup == null || pickup.Object == null || !pickup.Object.IsValid || itemData is EmojiCardData || !itemData.CanStoreInBag)
+                {
+                    ResetPendingBagStore();
+                    return;
+                }
+
+                NetworkId targetId = pickup.Object.Id;
+
+                if (m_pendingBagTargetId.IsValid)
+                {
+                    if (m_pendingBagTargetId != targetId || m_pendingBagTargetWasHeld != isHeldItem)
+                    {
+                        ResetPendingBagStore();
+                        m_pendingBagTargetId = targetId;
+                        m_pendingBagTargetWasHeld = isHeldItem;
+                        m_pendingBagStoreTimer = TickTimer.CreateFromSeconds(Runner, m_bagStoreHoldDurationSeconds);
+                    }
+                    else
+                    {
+                        if (m_pendingBagStoreTimer.Expired(Runner))
+                        {
+                            var gm = GetGameManager();
+                            bool success = gm != null && gm.TryStoreLoot(
+                                m_inventory,
+                                pickup,
+                                m_pendingBagTargetWasHeld ? m_pendingBagTargetId : default);
+
+                            if (success)
+                            {
+                                if (m_pendingBagTargetWasHeld && m_heldObjectId == m_pendingBagTargetId)
+                                {
+                                    m_heldObjectId = default;
+                                    m_heldObject = null;
+                                }
+                                RPC_PlayInteractAnimation();
+                                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+                            }
+                            ResetPendingBagStore();
+                        }
+                    }
+                }
+                else
+                {
+                    m_pendingBagTargetId = targetId;
+                    m_pendingBagTargetWasHeld = isHeldItem;
+                    m_pendingBagStoreTimer = TickTimer.CreateFromSeconds(Runner, m_bagStoreHoldDurationSeconds);
+                }
+            }
+            else
+            {
+                ResetPendingBagStore();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 에임 중인 월드 아이템의 가방 저장을 GameManager 트랜잭션에 위임합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private bool TryStoreAimedItemInBag(ItemPickup itemPickup)
+        {
+            if (!HasStateAuthority || !Runner.IsServer || itemPickup == null || m_inventory == null)
+            {
+                return false;
+            }
+
+            var gm = GetGameManager();
+            if (gm == null)
+            {
+                return false;
+            }
+
+            return gm.TryStoreLoot(m_inventory, itemPickup, default);
+        }
+        #endregion
 
         private bool TryGetInteractionTarget(Vector3 origin, Vector3 direction, out RaycastHit hit, out IInteractable interactable, out IPickable pickable)
         {
@@ -440,6 +920,12 @@ namespace GW_Devpirot.Player
 
                 if (foundInteractable != null || foundPickable != null)
                 {
+                    var pickup = currentObj.GetComponentInParent<ItemPickup>();
+                    if (pickup != null && pickup.ItemData is EmojiCardData)
+                    {
+                        continue;
+                    }
+
                     if (currentHit.distance < minTargetDistance)
                     {
                         minTargetDistance = currentHit.distance;
@@ -504,19 +990,7 @@ namespace GW_Devpirot.Player
 
             if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
             {
-                bool shouldCollectEmojiCard = interactable is ItemPickup itemPickup
-                    && itemPickup.ItemData is EmojiCardData;
-
-                if (shouldCollectEmojiCard && interactable.CanInteract())
-                {
-                    if (Runner.IsServer)
-                    {
-                        interactable.Interact(Runner, interactionPlayer);
-                        RPC_PlayInteractAnimation();
-                    }
-                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-                }
-                else if (pickable != null && pickable.CanPick)
+                if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
@@ -574,11 +1048,8 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 들고 있는 월드 아이템의 가방 저장이 성공한 경우에만 held 상태를 해제하고 오브젝트를 제거합니다.
+        /// [기능]: 들고 있는 월드 아이템의 가방 저장을 GameManager 트랜잭션에 위임하고 성공 시에만 held 상태를 해제합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 저장 실패 시 held ID와 월드 오브젝트를 보존하는 원자성 계약을 명시했습니다.
         /// </summary>
         private bool TryStoreHeldItemInBag()
         {
@@ -613,20 +1084,19 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
-            ItemData itemData = itemPickup.ItemData;
-            int itemId = itemData != null ? itemData.ID : itemPickup.ItemID;
-            if (!m_inventory.Internal_TryStoreInBag(itemId, itemPickup.Amount))
+            var gm = GetGameManager();
+            if (gm == null)
+            {
+                return false;
+            }
+
+            if (!gm.TryStoreLoot(m_inventory, itemPickup, heldObjectId))
             {
                 return false;
             }
 
             m_heldObjectId = default;
             m_heldObject = null;
-            if (heldNetworkObject.IsValid)
-            {
-                Runner.Despawn(heldNetworkObject);
-            }
-
             return true;
         }
 

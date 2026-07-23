@@ -121,7 +121,8 @@ namespace GW_Devpirot.Automation.Multiplayer
             ItemData bagItemData = FindPickupItemData();
             PlayerInventory hostInventory = GetInventory(m_players[0]);
             int hostInitialCapacity = hostInventory.UsedBagCapacity;
-            int hostInitialWallet = hostInventory.Wallet;
+            GameManager gameManager = FindRunnerObject<GameManager>();
+            int hostInitialStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
             NetworkObject hostPickup = SpawnPickupForActor(bagItemData, 0, out float hostInputYaw);
             int hostPickupId = unchecked((int)hostPickup.Id.Raw);
 
@@ -134,7 +135,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     "Unheld",
                     hostInputYaw,
                     hostInitialCapacity,
-                    hostInitialWallet,
+                    hostInitialStageCurrency,
                     0),
                 cancellationToken);
 
@@ -145,7 +146,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     "Held",
                     hostInputYaw,
                     hostInitialCapacity,
-                    hostInitialWallet,
+                    hostInitialStageCurrency,
                     hostPickupId);
             hostPickupExpectation.CheckPose = true;
             hostPickupExpectation.CheckActorHoldPoint = true;
@@ -155,7 +156,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             ItemPickup hostItemPickup = hostPickup.GetComponentInChildren<ItemPickup>(true);
             int hostAmount = hostItemPickup != null ? hostItemPickup.Amount : 1;
             int hostStoredCapacity = checked(hostInitialCapacity + bagItemData.BagCapacityCost * hostAmount);
-            int hostStoredWallet = checked(hostInitialWallet + bagItemData.SellPrice * hostAmount);
+            int hostStoredStageCurrency = checked(hostInitialStageCurrency + bagItemData.SellPrice * hostAmount);
             await ExecuteHostPhaseAsync(
                 phase++,
                 CreateBagItemExpectation(
@@ -165,20 +166,22 @@ namespace GW_Devpirot.Automation.Multiplayer
                     "Stored",
                     hostInputYaw,
                     hostStoredCapacity,
-                    hostStoredWallet,
+                    hostStoredStageCurrency,
                     0),
                 cancellationToken);
 
             PlayerInventory clientInventory = GetInventory(m_players[1]);
             int fillAmount = (clientInventory.MaxBagCapacity - clientInventory.UsedBagCapacity)
                 / bagItemData.BagCapacityCost;
-            if (fillAmount <= 0 || !clientInventory.Internal_TryStoreInBag(bagItemData.ID, fillAmount))
+            if (fillAmount <= 0
+                || !clientInventory.Internal_TryCreateBagStoragePlan(bagItemData, fillAmount, gameManager != null ? gameManager.StageCurrency : 0, out BagStoragePlan fillPlan)
+                || !clientInventory.Internal_TryCommitBagStorage(fillPlan))
             {
                 throw new InvalidOperationException("Could not prepare the client bag warning/over-capacity state through the production transaction.");
             }
 
             int clientFilledCapacity = clientInventory.UsedBagCapacity;
-            int clientFilledWallet = clientInventory.Wallet;
+            int clientFilledStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
             if (clientInventory.BagUsageRatio < 0.8f
                 || clientInventory.MaxBagCapacity - clientFilledCapacity >= bagItemData.BagCapacityCost)
             {
@@ -191,7 +194,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 CreateBagStateExpectation(
                     clientInventory,
                     clientFilledCapacity,
-                    clientFilledWallet,
+                    clientFilledStageCurrency,
                     true,
                     k_HudWarningColor),
                 cancellationToken);
@@ -205,7 +208,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     "Held",
                     clientInputYaw,
                     clientFilledCapacity,
-                    clientFilledWallet,
+                    clientFilledStageCurrency,
                     clientPickupId);
             clientPickupExpectation.CheckPose = true;
             clientPickupExpectation.CheckActorHoldPoint = true;
@@ -221,7 +224,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     "OverCapacityHeld",
                     clientInputYaw,
                     clientFilledCapacity,
-                    clientFilledWallet,
+                    clientFilledStageCurrency,
                     clientPickupId),
                 cancellationToken);
 
@@ -267,12 +270,12 @@ namespace GW_Devpirot.Automation.Multiplayer
                 }
             }
 
-            int preservedHostWallet = hostInventory.Wallet;
-            int preservedClientWallet = clientInventory.Wallet;
+            int preservedHostStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
+            int preservedClientStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
             MultiplayerInteractionObservationDTO hostStageEnd = CreateBagStateExpectation(
                 hostInventory,
                 0,
-                preservedHostWallet,
+                preservedHostStageCurrency,
                 false,
                 k_HudNormalColor);
             hostStageEnd.CheckHeldObject = false;
@@ -281,7 +284,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             MultiplayerInteractionObservationDTO clientStageEnd = CreateBagStateExpectation(
                 clientInventory,
                 0,
-                preservedClientWallet,
+                preservedClientStageCurrency,
                 false,
                 k_HudNormalColor);
             clientStageEnd.CheckHeldObject = false;
@@ -361,7 +364,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 State = expected.State,
                 CheckInventory = expected.CheckInventory,
                 UsedBagCapacity = expected.UsedBagCapacity,
-                Wallet = expected.Wallet,
+                StageCurrency = expected.StageCurrency,
                 BagSpeedMultiplier = expected.BagSpeedMultiplier,
                 CheckHeldObject = expected.CheckHeldObject,
                 HeldObjectId = expected.HeldObjectId,
@@ -585,7 +588,8 @@ namespace GW_Devpirot.Automation.Multiplayer
             MultiplayerInteractionObservationDTO observed)
         {
             observed.UsedBagCapacity = inventory.UsedBagCapacity;
-            observed.Wallet = inventory.Wallet;
+            GameManager gameManagerForObs = FindRunnerObject<GameManager>();
+            observed.StageCurrency = gameManagerForObs != null ? gameManagerForObs.StageCurrency : 0;
             observed.BagSpeedMultiplier = MultiplayerInteractionVerifier.ResolveBagSpeedMultiplier(
                 inventory.BagCapacityPolicy,
                 inventory.UsedBagCapacity,
@@ -975,7 +979,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             string state,
             float inputYaw,
             int usedBagCapacity,
-            int wallet,
+            int stageCurrency,
             int heldObjectId)
         {
             float speedMultiplier = inventory.BagCapacityPolicy != null
@@ -992,7 +996,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 InputPitch = 0.0f,
                 CheckInventory = true,
                 UsedBagCapacity = usedBagCapacity,
-                Wallet = wallet,
+                StageCurrency = stageCurrency,
                 BagSpeedMultiplier = speedMultiplier,
                 CheckHeldObject = true,
                 HeldObjectId = heldObjectId,
@@ -1003,7 +1007,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private MultiplayerInteractionObservationDTO CreateBagStateExpectation(
             PlayerInventory inventory,
             int usedBagCapacity,
-            int wallet,
+            int stageCurrency,
             bool isWarning,
             Color hudColor)
         {
@@ -1019,7 +1023,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 State = isWarning ? "Warning" : "Normal",
                 CheckInventory = true,
                 UsedBagCapacity = usedBagCapacity,
-                Wallet = wallet,
+                StageCurrency = stageCurrency,
                 BagSpeedMultiplier = speedMultiplier,
                 CheckHeldObject = true,
                 HeldObjectId = 0,

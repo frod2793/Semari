@@ -5,6 +5,7 @@ using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Managers;
+using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using NUnit.Framework;
 using UnityEngine;
@@ -60,6 +61,31 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() => clueHandler.Clues.Count > 0).Timeout(System.TimeSpan.FromSeconds(10));
 
             Assert.That(gameManager.StateTimer, Is.EqualTo(TickTimer.None));
+            Assert.That(gameManager.StageCurrency, Is.EqualTo(0), "라운드 시작 시 StageCurrency는 0이어야 합니다.");
+
+            NetworkManager networkManager = playerObject.GetComponentInParent<NetworkManager>() ?? Object.FindFirstObjectByType<NetworkManager>();
+            ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
+            int emojiTypeCount = 0;
+            int totalEmojiCards = 0;
+            if (itemDatabase != null)
+            {
+                for (int i = 0; i < inventory.Items.Length; i++)
+                {
+                    InventoryItem item = inventory.Items[i];
+                    if (!item.IsEmpty)
+                    {
+                        ItemData itemData = itemDatabase.GetItem(item.ItemID);
+                        if (itemData is EmojiCardData)
+                        {
+                            emojiTypeCount++;
+                            totalEmojiCards += item.Amount;
+                        }
+                    }
+                }
+            }
+            Assert.That(emojiTypeCount, Is.EqualTo(3), "시작 이모지 카드는 3종류가 지급되어야 합니다.");
+            Assert.That(totalEmojiCards, Is.EqualTo(15), "시작 이모지 카드는 총 15장(3종류 x 5개)이 지급되어야 합니다.");
+
             Assert.That(clueHandler.Clues.Count, Is.GreaterThan(0));
             await UniTask.DelayFrame(5);
             Assert.That(clueHandler.ReceivedCluesRevision, Is.EqualTo(1), "초기 참가자 단서는 정확히 한 번만 전달돼야 합니다.");
@@ -87,19 +113,16 @@ namespace GW_Devpirot.Tests
 
             inventory.BagItems.Set(0, new InventoryItem { ItemID = 999, Amount = 1 });
             inventory.UsedBagCapacity = 1;
-            inventory.Wallet = 77;
             gameManager.ObjectivePhase = RoundObjectivePhase.VaultOpened;
             gameManager.ElapsedGameMinutes = gameManager.ArrestDeadlineElapsedMinutes;
             Assert.That(gameManager.TryCompleteEscape(new[] { localPlayer.RawEncoded }), Is.False);
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Arrested));
             Assert.That(gameManager.CurrentState, Is.EqualTo(GameState.Ending));
             Assert.That(inventory.UsedBagCapacity, Is.Zero);
-            Assert.That(inventory.Wallet, Is.EqualTo(77));
             inventory.BagItems.Set(0, new InventoryItem { ItemID = 1000, Amount = 1 });
             inventory.UsedBagCapacity = 1;
             Assert.That(gameManager.TryCompleteEscape(new[] { localPlayer.RawEncoded }), Is.False);
             Assert.That(inventory.UsedBagCapacity, Is.EqualTo(1), "종착 재요청은 가방 정리를 다시 실행하면 안 됩니다.");
-            Assert.That(inventory.Wallet, Is.EqualTo(77));
         });
 
         [UnityTest]
@@ -108,6 +131,210 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = await StartGameSceneAsync(true);
 
             Assert.That(gameManager.StateTimer, Is.Not.EqualTo(TickTimer.None));
+        });
+
+        [UnityTest]
+        public IEnumerator TryStoreLoot_IntegrationTests() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync(false);
+            PlayerRef localPlayer = m_runner.LocalPlayer;
+            NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
+            PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+            NetworkManager networkManager = playerObject.GetComponentInParent<NetworkManager>() ?? Object.FindFirstObjectByType<NetworkManager>();
+            ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
+
+            Assert.That(itemDatabase, Is.Not.Null, "ItemDatabase가 필요합니다.");
+            ItemData storableItem = null;
+            foreach (ItemData item in itemDatabase.AllItems)
+            {
+                if (item != null && !(item is EmojiCardData) && item.CanStoreInBag)
+                {
+                    storableItem = item;
+                    break;
+                }
+            }
+            Assert.That(storableItem, Is.Not.Null, "가방에 저장 가능한 아이템이 존재해야 합니다.");
+
+            // 1. 정상 저장 테스트 (Valid Storage)
+            NetworkObject pickupNetObj = m_runner.Spawn(storableItem.WorldPrefab, Vector3.zero, Quaternion.identity);
+            await UniTask.WaitUntil(() => pickupNetObj.IsValid);
+            ItemPickup pickup = pickupNetObj.GetComponentInChildren<ItemPickup>();
+            Assert.That(pickup, Is.Not.Null);
+
+            int initialCurrency = gameManager.StageCurrency;
+            float initialWeight = inventory.CurrentBagWeight;
+            float initialVolume = inventory.CurrentBagVolume;
+
+            bool storeSuccess = gameManager.TryStoreLoot(inventory, pickup, default);
+            Assert.That(storeSuccess, Is.True, "정상 루프 아이템 저장은 성공해야 합니다.");
+            Assert.That(gameManager.StageCurrency, Is.EqualTo(initialCurrency + storableItem.SellPrice * pickup.Amount));
+            Assert.That(inventory.CurrentBagWeight, Is.EqualTo(initialWeight + storableItem.Weight * pickup.Amount));
+            Assert.That(inventory.CurrentBagVolume, Is.EqualTo(initialVolume + storableItem.Volume * pickup.Amount));
+            Assert.That(pickupNetObj.IsValid, Is.False, "저장 성공 시 월드 아이템은 Despawn 되어야 합니다.");
+
+            // 2. 중복 요청 거부 테스트 (Duplicate Request Rejection)
+            int currencyAfterValid = gameManager.StageCurrency;
+            float weightAfterValid = inventory.CurrentBagWeight;
+            float volumeAfterValid = inventory.CurrentBagVolume;
+
+            bool duplicateSuccess = gameManager.TryStoreLoot(inventory, pickup, default);
+            Assert.That(duplicateSuccess, Is.False, "이미 Despawn 된 아이템의 중복 저장은 거부되어야 합니다.");
+            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyAfterValid));
+            Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightAfterValid));
+            Assert.That(inventory.CurrentBagVolume, Is.EqualTo(volumeAfterValid));
+
+            // 3. 가방 용량 초과 거부 테스트 (Full Bag Rejection)
+            inventory.CurrentBagVolume = inventory.MaxBagVolume;
+            NetworkObject fullBagPickupObj = m_runner.Spawn(storableItem.WorldPrefab, Vector3.zero, Quaternion.identity);
+            await UniTask.WaitUntil(() => fullBagPickupObj.IsValid);
+            ItemPickup fullBagPickup = fullBagPickupObj.GetComponentInChildren<ItemPickup>();
+
+            int currencyBeforeFull = gameManager.StageCurrency;
+            float weightBeforeFull = inventory.CurrentBagWeight;
+
+            bool fullBagSuccess = gameManager.TryStoreLoot(inventory, fullBagPickup, default);
+            Assert.That(fullBagSuccess, Is.False, "가방 용량이 초과된 경우 저장이 거부되어야 합니다.");
+            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyBeforeFull));
+            Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightBeforeFull));
+            Assert.That(inventory.CurrentBagVolume, Is.EqualTo(inventory.MaxBagVolume));
+            Assert.That(fullBagPickupObj.IsValid, Is.True, "저장 실패 시 월드 아이템은 유지(IsValid == true)되어야 합니다.");
+
+            // 4. 재화 오버플로우 거부 테스트 (Currency Overflow Rejection)
+            inventory.CurrentBagVolume = 0f; // 가방 여유 공간 확보
+            gameManager.StageCurrency = int.MaxValue - 5; // 오버플로우 유도
+            NetworkObject overflowPickupObj = m_runner.Spawn(storableItem.WorldPrefab, Vector3.zero, Quaternion.identity);
+            await UniTask.WaitUntil(() => overflowPickupObj.IsValid);
+            ItemPickup overflowPickup = overflowPickupObj.GetComponentInChildren<ItemPickup>();
+
+            int currencyBeforeOverflow = gameManager.StageCurrency;
+            float weightBeforeOverflow = inventory.CurrentBagWeight;
+            float volumeBeforeOverflow = inventory.CurrentBagVolume;
+
+            bool overflowSuccess = gameManager.TryStoreLoot(inventory, overflowPickup, default);
+            Assert.That(overflowSuccess, Is.False, "재화 오버플로우 발생 시 저장이 거부되어야 합니다.");
+            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyBeforeOverflow));
+            Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightBeforeOverflow));
+            Assert.That(inventory.CurrentBagVolume, Is.EqualTo(volumeBeforeOverflow));
+            Assert.That(overflowPickupObj.IsValid, Is.True, "저장 실패 시 월드 아이템은 유지되어야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator StartGame_WithInvalidLoadout_FailsAndStaysInWaiting() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync(false);
+            var serializedObj = new UnityEditor.SerializedObject(gameManager);
+            serializedObj.FindProperty("m_startingEmojiLoadout").objectReferenceValue = null;
+            serializedObj.ApplyModifiedProperties();
+
+            gameManager.CurrentState = GameState.Waiting;
+            gameManager.StartGame();
+
+            Assert.That(gameManager.CurrentState, Is.EqualTo(GameState.Waiting), "유효하지 않은 로드아웃으로 StartGame 실행 시 CurrentState는 Waiting을 유지해야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator StartGame_WithExceedingStaticPlacement_FailsAndStaysInWaiting() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync(false);
+            PlayerRef localPlayer = m_runner.LocalPlayer;
+            NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
+            NetworkManager networkManager = playerObject.GetComponentInParent<NetworkManager>() ?? Object.FindFirstObjectByType<NetworkManager>();
+            ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
+            Assert.That(itemDatabase, Is.Not.Null);
+
+            EmojiCardData startingCard = itemDatabase.GetItem(200) as EmojiCardData;
+            Assert.That(startingCard, Is.Not.Null);
+
+            for (int i = 0; i < 5; i++)
+            {
+                NetworkObject pickupObj = m_runner.Spawn(startingCard.WorldPrefab, Vector3.zero, Quaternion.identity);
+                await UniTask.WaitUntil(() => pickupObj.IsValid);
+            }
+
+            gameManager.CurrentState = GameState.Waiting;
+            gameManager.StartGame();
+
+            Assert.That(gameManager.CurrentState, Is.EqualTo(GameState.Waiting), "시작 카드 정적 배치가 4개를 초과하면 StartGame 실행 시 CurrentState는 Waiting을 유지해야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator TryGrantStartingEmojiLoadout_IsIdempotent() => UniTask.ToCoroutine(async () =>
+        {
+            GameManager gameManager = await StartGameSceneAsync(false);
+            PlayerRef localPlayer = m_runner.LocalPlayer;
+            NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
+            PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+            await UniTask.WaitUntil(() => inventory.Items[0].Amount > 0).Timeout(System.TimeSpan.FromSeconds(10));
+
+            int totalCardsBefore = 0;
+            for (int i = 0; i < inventory.Items.Length; i++)
+            {
+                if (!inventory.Items[i].IsEmpty)
+                {
+                    totalCardsBefore += inventory.Items[i].Amount;
+                }
+            }
+            Assert.That(totalCardsBefore, Is.EqualTo(15));
+
+            for (int i = 0; i < 10; i++)
+            {
+                await UniTask.DelayFrame(1);
+            }
+
+            int totalCardsAfter = 0;
+            for (int i = 0; i < inventory.Items.Length; i++)
+            {
+                if (!inventory.Items[i].IsEmpty)
+                {
+                    totalCardsAfter += inventory.Items[i].Amount;
+                }
+            }
+            Assert.That(totalCardsAfter, Is.EqualTo(15), "수차례 틱이 경과해도 시작 이모지 카드 총 수량은 15개로 유지되어야 합니다 (멱등성).");
+        });
+
+        [UnityTest]
+        public IEnumerator TryGrantStartingEmojiLoadout_WithFullInventory_FailsCleanly() => UniTask.ToCoroutine(async () =>
+        {
+            var dummyLoadout = ScriptableObject.CreateInstance<EmojiStartingLoadoutData>();
+            var card1 = ScriptableObject.CreateInstance<EmojiCardData>();
+            var card2 = ScriptableObject.CreateInstance<EmojiCardData>();
+            var card3 = ScriptableObject.CreateInstance<EmojiCardData>();
+
+            var s1 = new UnityEditor.SerializedObject(card1);
+            s1.FindProperty("m_id").intValue = 301;
+            s1.ApplyModifiedProperties();
+
+            var s2 = new UnityEditor.SerializedObject(card2);
+            s2.FindProperty("m_id").intValue = 302;
+            s2.ApplyModifiedProperties();
+
+            var s3 = new UnityEditor.SerializedObject(card3);
+            s3.FindProperty("m_id").intValue = 303;
+            s3.ApplyModifiedProperties();
+
+            var sLoadout = new UnityEditor.SerializedObject(dummyLoadout);
+            sLoadout.FindProperty("m_card1").objectReferenceValue = card1;
+            sLoadout.FindProperty("m_card2").objectReferenceValue = card2;
+            sLoadout.FindProperty("m_card3").objectReferenceValue = card3;
+            sLoadout.ApplyModifiedProperties();
+
+            GameManager gameManager = await StartGameSceneAsync(false);
+            PlayerRef localPlayer = m_runner.LocalPlayer;
+            NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
+            PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+
+            for (int i = 0; i < inventory.HandSlotCount; i++)
+            {
+                inventory.Items.Set(i, new InventoryItem { ItemID = 9900 + i, Amount = 1 });
+            }
+
+            bool canGrant = inventory.Internal_CanGrantStartingLoadout(dummyLoadout);
+            Assert.That(canGrant, Is.False, "핫바 슬롯이 가득 찬 경우 Internal_CanGrantStartingLoadout은 false를 반환해야 합니다.");
+
+            Object.DestroyImmediate(dummyLoadout);
+            Object.DestroyImmediate(card1);
+            Object.DestroyImmediate(card2);
+            Object.DestroyImmediate(card3);
         });
 
         private async UniTask<GameManager> StartGameSceneAsync(bool testMode)

@@ -24,7 +24,7 @@ namespace GW_Devpirot.Items
         [UnityEngine.Serialization.FormerlySerializedAs("m_carryWeight")]
         private int m_bagCapacityCost = 1;
 
-        [SerializeField, Min(0), Tooltip("가방에 넣는 즉시 소지금에 더해지는 개당 가격입니다.")]
+        [SerializeField, Min(0), Tooltip("가방 저장 성공 시 공용 스테이지 재화에 더해지는 개당 가격입니다.")]
         private int m_sellPrice = 10;
         
         [UnityEngine.Serialization.FormerlySerializedAs("m_worldPrefab")]
@@ -38,6 +38,8 @@ namespace GW_Devpirot.Items
         public int MaxStack => m_maxStack;
         public virtual bool CanStoreInBag => m_canStoreInBag;
         public int BagCapacityCost => Mathf.Max(1, m_bagCapacityCost);
+        public virtual float Weight => BagCapacityCost;
+        public virtual float Volume => BagCapacityCost;
         public int SellPrice => m_sellPrice;
         public GameObject WorldPrefab => m_worldItemPrefab;
         public GameObject EquipPrefab => m_equipPrefab;
