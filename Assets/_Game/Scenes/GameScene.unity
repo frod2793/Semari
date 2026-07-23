@@ -758,6 +758,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 2619086233303812490, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
+--- !u!114 &64560826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 64560823}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 0
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 64560824}
+  m_rightDoor: {fileID: 0}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1001 &66133764
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2352,7 +2372,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -6238,6 +6258,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 2619086233303812490, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
+--- !u!114 &349714532
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 349714529}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 0
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 349714530}
+  m_rightDoor: {fileID: 0}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1001 &349968844
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6918,6 +6958,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5225641529676788, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+--- !u!114 &387995571
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 387995568}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 1
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 387995569}
+  m_rightDoor: {fileID: 788280619}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1 &392811478
 GameObject:
   m_ObjectHideFlags: 0
@@ -12480,6 +12540,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5225641529676788, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+--- !u!114 &717457138
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 717457135}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 1
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 717457136}
+  m_rightDoor: {fileID: 82288350}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1 &720707300 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 69e6304b43937094e947b5f88e5a195f, type: 3}
@@ -14103,6 +14183,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5225641529676788, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+--- !u!114 &786942812
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 786942809}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 1
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 786942810}
+  m_rightDoor: {fileID: 1675379810}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1 &788280618 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
@@ -14269,7 +14369,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -14278,6 +14378,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
       insertIndex: -1
       addedObject: {fileID: 349714531}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 349714532}
   m_SourcePrefab: {fileID: 100100000, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
 --- !u!1 &798367392
 GameObject:
@@ -14973,7 +15076,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -16306,7 +16409,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -16315,6 +16418,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       insertIndex: -1
       addedObject: {fileID: 786942811}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 786942812}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
 --- !u!1 &871757219
 GameObject:
@@ -19876,6 +19982,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5225641529676788, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+--- !u!114 &1003791507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1003791504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 1
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 1003791505}
+  m_rightDoor: {fileID: 2034068703}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1001 &1017072234
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -20207,7 +20333,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -20216,6 +20342,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1879261904}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1879261905}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
 --- !u!1 &1032294101 stripped
 GameObject:
@@ -22966,7 +23095,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -22975,6 +23104,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       insertIndex: -1
       addedObject: {fileID: 387995570}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 387995571}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
 --- !u!1 &1193631773
 GameObject:
@@ -26167,7 +26299,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -26176,6 +26308,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1003791506}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1003791507}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
 --- !u!1001 &1424318370
 PrefabInstance:
@@ -30611,7 +30746,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -31351,7 +31486,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -34033,7 +34168,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -34042,6 +34177,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
       insertIndex: -1
       addedObject: {fileID: 717457137}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 717457138}
   m_SourcePrefab: {fileID: 100100000, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
 --- !u!1 &1856497946 stripped
 GameObject:
@@ -34293,7 +34431,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: bd29d5cc6c517c94d98685215ecd6810, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -34536,6 +34674,26 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -5225641529676788, guid: 88a6aed4daae0b94581349f948cde840, type: 3}
+--- !u!114 &1879261905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1879261902}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1833eb878c0a446b9f0bda78161b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Props.DoorTweenController
+  m_doorType: 1
+  m_singleDoorDirection: -1
+  m_leftDoor: {fileID: 1879261903}
+  m_rightDoor: {fileID: 1901334407}
+  m_openDistance: 3
+  m_duration: 0.6
+  m_ease: 9
+  m_startOpen: 0
 --- !u!1001 &1884786093
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -38216,7 +38374,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -38225,6 +38383,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
       insertIndex: -1
       addedObject: {fileID: 64560825}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 64560826}
   m_SourcePrefab: {fileID: 100100000, guid: 9c39d89a7ba20a241afef9be5bb2390a, type: 3}
 --- !u!1 &2069836398
 GameObject:
