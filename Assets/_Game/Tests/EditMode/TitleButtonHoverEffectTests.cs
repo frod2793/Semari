@@ -23,7 +23,7 @@ namespace GW_Devpirot.Tests
         {
             "Play_Btn",
             "Setting_Btn",
-            "Exit_Btn"
+            "Guide_Btn"
         };
         #endregion
 
