@@ -357,7 +357,11 @@ namespace GW_Devpirot.UI
         {
             m_entranceSequence.Insert(
                 0f,
-                target.DOAnchorPos(finalPosition, k_ControlDuration)
+                DOTween.To(
+                    () => target.anchoredPosition,
+                    value => target.anchoredPosition = value,
+                    finalPosition,
+                    k_ControlDuration)
                     .SetEase(Ease.OutBack));
         }
 
@@ -369,18 +373,34 @@ namespace GW_Devpirot.UI
         {
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_titleRect.DOAnchorPos(m_titleTargetPosition, k_InfoDuration)
+                DOTween.To(
+                    () => m_titleRect.anchoredPosition,
+                    value => m_titleRect.anchoredPosition = value,
+                    m_titleTargetPosition,
+                    k_InfoDuration)
                     .SetEase(Ease.OutCubic));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_titleCanvasGroup.DOFade(1f, k_InfoDuration));
+                DOTween.To(
+                    () => m_titleCanvasGroup.alpha,
+                    value => m_titleCanvasGroup.alpha = value,
+                    1f,
+                    k_InfoDuration));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_roomCodeRect.DOAnchorPos(m_roomCodeTargetPosition, k_InfoDuration)
+                DOTween.To(
+                    () => m_roomCodeRect.anchoredPosition,
+                    value => m_roomCodeRect.anchoredPosition = value,
+                    m_roomCodeTargetPosition,
+                    k_InfoDuration)
                     .SetEase(Ease.OutCubic));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_roomCodeCanvasGroup.DOFade(1f, k_InfoDuration));
+                DOTween.To(
+                    () => m_roomCodeCanvasGroup.alpha,
+                    value => m_roomCodeCanvasGroup.alpha = value,
+                    1f,
+                    k_InfoDuration));
         }
 
         /// <summary>
@@ -400,7 +420,9 @@ namespace GW_Devpirot.UI
                 float startTime = k_CardStartTime + k_CardStagger * index;
                 m_entranceSequence.Insert(
                     startTime,
-                    cardRect.DOAnchorPos(
+                    DOTween.To(
+                        () => cardRect.anchoredPosition,
+                        value => cardRect.anchoredPosition = value,
                         m_cardTargetPositions[index],
                         k_CardDuration).SetEase(Ease.OutBack));
                 m_entranceSequence.Insert(
