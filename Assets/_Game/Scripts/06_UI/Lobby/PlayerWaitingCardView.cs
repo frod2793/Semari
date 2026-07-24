@@ -12,6 +12,8 @@ namespace GW_Devpirot.UI
     {
         #region UI 참조 (Inspector)
         [SerializeField] private Image m_pinImage;
+        [SerializeField] private Image m_portraitImage;
+        [SerializeField] private GameObject m_emptyStateRoot;
         [SerializeField] private TextMeshProUGUI m_nicknameText;
         [SerializeField] private TextMeshProUGUI m_statusText;
         #endregion
@@ -26,6 +28,16 @@ namespace GW_Devpirot.UI
         /// <param name="accentColor">플레이어를 구분할 핀 색상입니다.</param>
         public void Apply(string displayName, bool isLocal, bool isReady, Color accentColor)
         {
+            if (m_portraitImage != null)
+            {
+                m_portraitImage.gameObject.SetActive(true);
+            }
+
+            if (m_emptyStateRoot != null)
+            {
+                m_emptyStateRoot.SetActive(false);
+            }
+
             SetAccentColor(accentColor);
 
             if (m_nicknameText != null)
@@ -49,6 +61,16 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void SetEmpty()
         {
+            if (m_portraitImage != null)
+            {
+                m_portraitImage.gameObject.SetActive(false);
+            }
+
+            if (m_emptyStateRoot != null)
+            {
+                m_emptyStateRoot.SetActive(true);
+            }
+
             if (m_nicknameText != null)
             {
                 m_nicknameText.text = string.Empty;
