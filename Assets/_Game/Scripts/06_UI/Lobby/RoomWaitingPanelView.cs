@@ -41,14 +41,18 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
 
         private const float k_SequenceDuration = 2.03f;
-        private const float k_ControlDuration = 0.20f;
-        private const float k_InfoStartTime = 0.20f;
-        private const float k_InfoDuration = 0.20f;
-        private const float k_CardStartTime = 0.50f;
+        private const float k_ControlStartTime = 0.20f;
+        private const float k_ControlDuration = 0.70f;
+        private const float k_InfoStartTime = 0.30f;
+        private const float k_InfoDuration = 0.60f;
+        private const float k_InfoFadeDuration = 0.10f;
+        private const float k_CardStartTime = 0.54f;
         private const float k_CardStagger = 0.10f;
-        private const float k_CardDuration = 0.35f;
+        private const float k_CardDuration = 1.10f;
+        private const float k_CardOvershoot = 1.25f;
         private const float k_ControlOffset = 180f;
-        private const float k_CardOffsetY = -420f;
+        private const float k_CardOffsetY = -760f;
+        private const float k_CardSpacing = 77f;
 
         private static readonly Color[] s_PlayerAccentColors =
         {
@@ -67,6 +71,7 @@ namespace GW_Devpirot.UI
         private Sequence m_entranceSequence;
         private RectTransform[] m_cardRects;
         private Vector2[] m_cardTargetPositions;
+        private Vector3[] m_cardTargetScales;
         private Vector2 m_backTargetPosition;
         private Vector2 m_joinTargetPosition;
         private Vector2 m_goTargetPosition;
@@ -150,7 +155,7 @@ namespace GW_Devpirot.UI
             {
                 m_cardRects[index].anchoredPosition =
                     m_cardTargetPositions[index] + Vector2.up * k_CardOffsetY;
-                m_cardRects[index].localScale = Vector3.one * 0.85f;
+                m_cardRects[index].localScale = m_cardTargetScales[index];
             }
 
             m_isEntrancePrepared = true;
@@ -267,12 +272,21 @@ namespace GW_Devpirot.UI
             {
                 m_cardRects = new RectTransform[0];
                 m_cardTargetPositions = new Vector2[0];
+                m_cardTargetScales = new Vector3[0];
                 return;
+            }
+
+            LayoutGroup layoutGroup = m_playerListContent.GetComponent<LayoutGroup>();
+            if (layoutGroup != null)
+            {
+                layoutGroup.enabled = false;
             }
 
             int cardCount = Mathf.Min(4, m_playerListContent.childCount);
             m_cardRects = new RectTransform[cardCount];
             m_cardTargetPositions = new Vector2[cardCount];
+            m_cardTargetScales = new Vector3[cardCount];
+            float totalWidth = 0f;
             for (int index = 0; index < cardCount; index++)
             {
                 RectTransform cardRect =
@@ -280,8 +294,26 @@ namespace GW_Devpirot.UI
                 m_cardRects[index] = cardRect;
                 if (cardRect != null)
                 {
-                    m_cardTargetPositions[index] = cardRect.anchoredPosition;
+                    m_cardTargetScales[index] = cardRect.localScale;
+                    totalWidth += cardRect.rect.width * cardRect.localScale.x;
                 }
+            }
+
+            totalWidth += k_CardSpacing * Mathf.Max(0, cardCount - 1);
+            float nextX = -totalWidth * 0.5f;
+            for (int index = 0; index < cardCount; index++)
+            {
+                RectTransform cardRect = m_cardRects[index];
+                if (cardRect == null)
+                {
+                    continue;
+                }
+
+                float cardWidth = cardRect.rect.width * m_cardTargetScales[index].x;
+                nextX += cardWidth * 0.5f;
+                m_cardTargetPositions[index] = new Vector2(nextX, 0f);
+                cardRect.anchoredPosition = m_cardTargetPositions[index];
+                nextX += cardWidth * 0.5f + k_CardSpacing;
             }
         }
 
@@ -356,7 +388,7 @@ namespace GW_Devpirot.UI
         private void InsertControlTween(RectTransform target, Vector2 finalPosition)
         {
             m_entranceSequence.Insert(
-                0f,
+                k_ControlStartTime,
                 DOTween.To(
                     () => target.anchoredPosition,
                     value => target.anchoredPosition = value,
@@ -378,14 +410,14 @@ namespace GW_Devpirot.UI
                     value => m_titleRect.anchoredPosition = value,
                     m_titleTargetPosition,
                     k_InfoDuration)
-                    .SetEase(Ease.OutCubic));
+                    .SetEase(Ease.OutBack));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
                 DOTween.To(
                     () => m_titleCanvasGroup.alpha,
                     value => m_titleCanvasGroup.alpha = value,
                     1f,
-                    k_InfoDuration));
+                    k_InfoFadeDuration));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
                 DOTween.To(
@@ -393,14 +425,14 @@ namespace GW_Devpirot.UI
                     value => m_roomCodeRect.anchoredPosition = value,
                     m_roomCodeTargetPosition,
                     k_InfoDuration)
-                    .SetEase(Ease.OutCubic));
+                    .SetEase(Ease.OutBack));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
                 DOTween.To(
                     () => m_roomCodeCanvasGroup.alpha,
                     value => m_roomCodeCanvasGroup.alpha = value,
                     1f,
-                    k_InfoDuration));
+                    k_InfoFadeDuration));
         }
 
         /// <summary>
@@ -424,11 +456,7 @@ namespace GW_Devpirot.UI
                         () => cardRect.anchoredPosition,
                         value => cardRect.anchoredPosition = value,
                         m_cardTargetPositions[index],
-                        k_CardDuration).SetEase(Ease.OutBack));
-                m_entranceSequence.Insert(
-                    startTime,
-                    cardRect.DOScale(Vector3.one, k_CardDuration)
-                        .SetEase(Ease.OutBack));
+                        k_CardDuration).SetEase(Ease.OutBack, k_CardOvershoot));
             }
         }
 
@@ -472,7 +500,10 @@ namespace GW_Devpirot.UI
 
             for (int index = 0; index < m_cardRects.Length; index++)
             {
-                RestoreRect(m_cardRects[index], m_cardTargetPositions[index]);
+                RestoreRect(
+                    m_cardRects[index],
+                    m_cardTargetPositions[index],
+                    m_cardTargetScales[index]);
             }
 
             SetEntranceInteraction(true);
@@ -484,13 +515,28 @@ namespace GW_Devpirot.UI
         /// </summary>
         private static void RestoreRect(RectTransform target, Vector2 finalPosition)
         {
+            RestoreRect(target, finalPosition, Vector3.one);
+        }
+
+        /// <summary>
+        /// [기능]: RectTransform을 지정한 최종 위치와 크기로 복구합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="target">복구할 UI RectTransform입니다.</param>
+        /// <param name="finalPosition">복구할 최종 앵커 위치입니다.</param>
+        /// <param name="finalScale">복구할 최종 로컬 크기입니다.</param>
+        private static void RestoreRect(
+            RectTransform target,
+            Vector2 finalPosition,
+            Vector3 finalScale)
+        {
             if (target == null)
             {
                 return;
             }
 
             target.anchoredPosition = finalPosition;
-            target.localScale = Vector3.one;
+            target.localScale = finalScale;
         }
 
         /// <summary>
@@ -687,7 +733,7 @@ namespace GW_Devpirot.UI
 
             if (isLocal && m_readyButtonText != null)
             {
-                m_readyButtonText.text = isReady ? "준비 취소" : "준비";
+                m_readyButtonText.text = isReady ? "CANCEL" : "JOIN";
             }
         }
 

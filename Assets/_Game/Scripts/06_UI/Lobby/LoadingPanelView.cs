@@ -17,6 +17,11 @@ namespace GW_Devpirot.UI
         [SerializeField] private CanvasGroup m_visualCanvasGroup;
         [SerializeField] private TextMeshProUGUI m_loadingText;
         [SerializeField] private RectTransform m_loadingIcon;
+        [SerializeField] private RectTransform m_mockupBackground;
+        [SerializeField] private RectTransform m_titleRect;
+        [SerializeField] private RectTransform m_descriptionRect;
+        [SerializeField] private CanvasGroup m_descriptionCanvasGroup;
+        [SerializeField] private RectTransform m_loadingIndicator;
 
         [Header("진입 연출")]
         [SerializeField, Range(0.1f, 3f)] private float m_entranceSpeed = 1f;
@@ -24,16 +29,27 @@ namespace GW_Devpirot.UI
 
         #region 내부 필드 (Private Fields)
         private const float k_SequenceDuration = 5.03f;
-        private const float k_FadeStartTime = 0.40f;
-        private const float k_FadeDuration = 0.60f;
+        private const float k_FadeStartTime = 0.53f;
+        private const float k_FadeDuration = 0.47f;
+        private const float k_ElementSlideDuration = 0.37f;
+        private const float k_DescriptionStartTime = 0.90f;
+        private const float k_DescriptionDuration = 0.10f;
         private const float k_IconRotationDuration = 1.00f;
         private const int k_DotIntervalMilliseconds = 500;
+        private const float k_TitleStartOffsetX = 626f;
+        private const float k_DescriptionStartOffsetX = 120f;
+        private const float k_LoadingStartOffsetX = -420f;
         private const string k_DefaultLoadingMessage = "LOADING";
 
         private LoadingPanelViewModel m_viewModel;
         private System.Threading.CancellationTokenSource m_animationCts;
         private Tween m_iconRotationTween;
         private Sequence m_entranceSequence;
+        private Vector2 m_backgroundTargetPosition;
+        private Vector2 m_titleTargetPosition;
+        private Vector2 m_descriptionTargetPosition;
+        private Vector2 m_loadingTargetPosition;
+        private bool m_hasCachedEntranceTargets;
         private string m_currentBaseText = k_DefaultLoadingMessage;
         #endregion
 
@@ -112,9 +128,9 @@ namespace GW_Devpirot.UI
         public void PlayEntrance()
         {
             PrepareEntranceState();
-            if (m_visualCanvasGroup == null)
+            if (!HasEntranceReferences())
             {
-                Debug.LogError("[LoadingPanelView] 로딩 연출 CanvasGroup 참조가 누락되었습니다.");
+                Debug.LogError("[LoadingPanelView] 로딩 연출 필수 참조가 누락되었습니다.");
                 return;
             }
 
@@ -132,7 +148,47 @@ namespace GW_Devpirot.UI
                     () => m_visualCanvasGroup.alpha,
                     value => m_visualCanvasGroup.alpha = value,
                     1f,
-                    k_FadeDuration).SetEase(Ease.InOutSine));
+                    k_FadeDuration).SetEase(Ease.InSine));
+            m_entranceSequence.Insert(
+                k_FadeStartTime,
+                DOTween.To(
+                        () => m_mockupBackground.anchoredPosition,
+                        value => m_mockupBackground.anchoredPosition = value,
+                        m_backgroundTargetPosition,
+                        k_FadeDuration)
+                    .SetEase(Ease.OutCubic));
+            m_entranceSequence.Insert(
+                k_FadeStartTime,
+                DOTween.To(
+                        () => m_titleRect.anchoredPosition,
+                        value => m_titleRect.anchoredPosition = value,
+                        m_titleTargetPosition,
+                        k_ElementSlideDuration)
+                    .SetEase(Ease.OutQuad));
+            m_entranceSequence.Insert(
+                k_DescriptionStartTime,
+                DOTween.To(
+                        () => m_descriptionRect.anchoredPosition,
+                        value => m_descriptionRect.anchoredPosition = value,
+                        m_descriptionTargetPosition,
+                        k_DescriptionDuration)
+                    .SetEase(Ease.OutQuad));
+            m_entranceSequence.Insert(
+                k_DescriptionStartTime,
+                DOTween.To(
+                        () => m_descriptionCanvasGroup.alpha,
+                        value => m_descriptionCanvasGroup.alpha = value,
+                        1f,
+                        k_DescriptionDuration)
+                    .SetEase(Ease.Linear));
+            m_entranceSequence.Insert(
+                k_FadeStartTime,
+                DOTween.To(
+                        () => m_loadingIndicator.anchoredPosition,
+                        value => m_loadingIndicator.anchoredPosition = value,
+                        m_loadingTargetPosition,
+                        k_ElementSlideDuration)
+                    .SetEase(Ease.OutQuad));
             m_entranceSequence.AppendInterval(
                 Mathf.Max(0f, k_SequenceDuration - m_entranceSequence.Duration()));
             m_entranceSequence.timeScale = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
@@ -148,17 +204,67 @@ namespace GW_Devpirot.UI
         private void PrepareEntranceState()
         {
             StopAnimation();
-            if (m_visualCanvasGroup != null)
+            CacheEntranceTargets();
+            if (!HasEntranceReferences())
             {
-                m_visualCanvasGroup.alpha = 0f;
-                m_visualCanvasGroup.interactable = false;
-                m_visualCanvasGroup.blocksRaycasts = true;
+                return;
             }
+
+            m_visualCanvasGroup.alpha = 0f;
+            m_visualCanvasGroup.interactable = false;
+            m_visualCanvasGroup.blocksRaycasts = true;
+            m_mockupBackground.anchoredPosition = m_backgroundTargetPosition;
+            m_mockupBackground.localScale = Vector3.one;
+            m_titleRect.anchoredPosition =
+                m_titleTargetPosition + Vector2.right * k_TitleStartOffsetX;
+            m_descriptionRect.anchoredPosition =
+                m_descriptionTargetPosition + Vector2.right * k_DescriptionStartOffsetX;
+            m_descriptionCanvasGroup.alpha = 0f;
+            m_loadingIndicator.anchoredPosition =
+                m_loadingTargetPosition + Vector2.right * k_LoadingStartOffsetX;
 
             if (m_loadingIcon != null)
             {
                 m_loadingIcon.localRotation = Quaternion.identity;
             }
+        }
+
+        /// <summary>
+        /// [기능]: 진입 연출 대상의 정위치를 최초 한 번 저장합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void CacheEntranceTargets()
+        {
+            if (m_hasCachedEntranceTargets ||
+                m_mockupBackground == null ||
+                m_titleRect == null ||
+                m_descriptionRect == null ||
+                m_descriptionCanvasGroup == null ||
+                m_loadingIndicator == null)
+            {
+                return;
+            }
+
+            m_backgroundTargetPosition = m_mockupBackground.anchoredPosition;
+            m_titleTargetPosition = m_titleRect.anchoredPosition;
+            m_descriptionTargetPosition = m_descriptionRect.anchoredPosition;
+            m_loadingTargetPosition = m_loadingIndicator.anchoredPosition;
+            m_hasCachedEntranceTargets = true;
+        }
+
+        /// <summary>
+        /// [기능]: DOTween 진입 연출에 필요한 참조가 연결되었는지 확인합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <returns>필수 참조가 모두 있으면 true입니다.</returns>
+        private bool HasEntranceReferences()
+        {
+            return m_visualCanvasGroup != null &&
+                m_mockupBackground != null &&
+                m_titleRect != null &&
+                m_descriptionRect != null &&
+                m_descriptionCanvasGroup != null &&
+                m_loadingIndicator != null;
         }
 
         /// <summary>
@@ -245,7 +351,9 @@ namespace GW_Devpirot.UI
         /// </summary>
         /// <param name="baseText">기준 텍스트</param>
         /// <param name="token">취소 토큰</param>
-        private async UniTaskVoid AnimateTextAsync(string baseText, System.Threading.CancellationToken token)
+        private async UniTaskVoid AnimateTextAsync(
+            string baseText,
+            System.Threading.CancellationToken token)
         {
             int dotCount = 0;
             float speed = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);

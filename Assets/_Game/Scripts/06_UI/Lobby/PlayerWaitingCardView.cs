@@ -44,14 +44,15 @@ namespace GW_Devpirot.UI
             {
                 string localSuffix = isLocal ? " (나)" : string.Empty;
                 m_nicknameText.text = $"{displayName}{localSuffix}";
+                m_nicknameText.enableAutoSizing = false;
+                m_nicknameText.fontSize = 13f;
+                m_nicknameText.color = new Color(0.97f, 0.95f, 1f, 1f);
             }
 
             if (m_statusText != null)
             {
-                m_statusText.text = isReady ? "준비" : "대기 중";
-                m_statusText.color = isReady
-                    ? new Color(0.93f, 0.28f, 0.42f, 1f)
-                    : new Color(0.12f, 0.11f, 0.30f, 1f);
+                m_statusText.text = "WANTED";
+                m_statusText.color = new Color(0.48f, 0.46f, 0.65f, 1f);
             }
         }
 
