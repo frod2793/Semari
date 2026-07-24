@@ -142,6 +142,11 @@ namespace GW_Devpirot.UI
                 case LobbyPanelType.Title:
                     if (m_titlePanel != null)
                     {
+                        if (m_titleView != null)
+                        {
+                            m_titleView.PrepareEntranceState();
+                        }
+
                         m_titlePanel.SetActive(true);
                         RequestTitleEntrance();
                     }
