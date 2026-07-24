@@ -175,8 +175,13 @@ namespace GW_Devpirot.UI
                 case LobbyPanelType.RoomWaiting:
                     if (m_roomWaitingPanel != null)
                     {
+                        if (m_roomWaitingView != null)
+                        {
+                            m_roomWaitingView.PrepareEntranceState();
+                        }
+
                         m_roomWaitingPanel.SetActive(true);
-                        PlayPanelBounceAnimation(m_roomWaitingPanel);
+                        m_roomWaitingView?.PlayEntrance();
                     }
                     break;
                 
