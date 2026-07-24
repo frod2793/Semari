@@ -769,6 +769,7 @@ namespace GW_Devpirot.UI
                 return;
             }
 
+            RegisterSceneCardSlots();
             int requiredSlotCount = Mathf.Clamp(maxPlayers, 0, 8);
             while (m_playerCardSlots.Count < requiredSlotCount)
             {
@@ -777,6 +778,32 @@ namespace GW_Devpirot.UI
                 card.SetEmpty();
                 card.SetAccentColor(s_PlayerAccentColors[m_playerCardSlots.Count % s_PlayerAccentColors.Length]);
                 m_playerCardSlots.Add(card);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 씬에 미리 배치된 플레이어 카드 슬롯을 런타임 재사용 목록에 등록합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void RegisterSceneCardSlots()
+        {
+            if (m_playerCardSlots.Count > 0 || m_playerListContent == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < m_playerListContent.childCount; index++)
+            {
+                PlayerWaitingCardView card =
+                    m_playerListContent.GetChild(index).GetComponent<PlayerWaitingCardView>();
+                if (card != null)
+                {
+                    card.gameObject.SetActive(true);
+                    card.SetEmpty();
+                    card.SetAccentColor(
+                        s_PlayerAccentColors[m_playerCardSlots.Count % s_PlayerAccentColors.Length]);
+                    m_playerCardSlots.Add(card);
+                }
             }
         }
 
