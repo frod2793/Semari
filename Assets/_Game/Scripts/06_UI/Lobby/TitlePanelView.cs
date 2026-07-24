@@ -111,7 +111,7 @@ namespace GW_Devpirot.UI
                     1f,
                     k_LogoDuration));
             m_entranceSequence.AppendInterval(k_HoldDuration);
-            m_entranceSequence.timeScale = Mathf.Max(0.1f, m_entranceSpeed);
+            m_entranceSequence.timeScale = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
             m_entranceSequence.OnComplete(HandleEntranceCompleted);
         }
 
