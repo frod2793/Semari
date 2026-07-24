@@ -33,6 +33,9 @@ namespace GW_Devpirot.UI
         [SerializeField] private Button m_guideCloseButton;
         [SerializeField] private RectTransform m_logoRect;
         [SerializeField] private CanvasGroup m_logoCanvasGroup;
+
+        [Header("진입 연출")]
+        [SerializeField, Range(0.1f, 3f)] private float m_entranceSpeed = 1f;
         #endregion
 
         #region 내부 상태 (Private State)
@@ -72,28 +75,11 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void PlayEntrance()
         {
-            StopEntrance();
-            CacheFinalState();
-
+            PrepareEntranceState();
             if (!HasEntranceReferences())
             {
-                Debug.LogError("[TitlePanelView] 메인 진입 연출의 필수 UI 참조가 누락되었습니다.");
-                RestoreFinalState();
                 return;
             }
-
-            SetInteractionEnabled(false);
-            for (int i = 0; i < m_buttonRects.Length; i++)
-            {
-                m_buttonRects[i].anchoredPosition =
-                    m_buttonTargetPositions[i] + Vector2.right * k_ButtonStartOffsetX;
-                m_buttonRects[i].localScale = Vector3.one;
-            }
-
-            m_logoRect.anchoredPosition =
-                m_logoTargetPosition + Vector2.up * k_LogoStartOffsetY;
-            m_logoRect.localScale = Vector3.one * 0.9f;
-            m_logoCanvasGroup.alpha = 0f;
 
             m_entranceSequence = DOTween.Sequence()
                 .SetId(this)
@@ -125,9 +111,39 @@ namespace GW_Devpirot.UI
                     1f,
                     k_LogoDuration));
             m_entranceSequence.AppendInterval(k_HoldDuration);
+            m_entranceSequence.timeScale = Mathf.Max(0.1f, m_entranceSpeed);
             m_entranceSequence.OnComplete(HandleEntranceCompleted);
         }
 
+        /// <summary>
+        /// [기능]: 타이틀 패널이 보이기 전에 버튼, 로고와 입력을 진입 시작 상태로 준비합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void PrepareEntranceState()
+        {
+            StopEntrance();
+            CacheFinalState();
+
+            if (!HasEntranceReferences())
+            {
+                Debug.LogError("[TitlePanelView] 메인 진입 연출의 필수 UI 참조가 누락되었습니다.");
+                RestoreFinalState();
+                return;
+            }
+
+            SetInteractionEnabled(false);
+            for (int i = 0; i < m_buttonRects.Length; i++)
+            {
+                m_buttonRects[i].anchoredPosition =
+                    m_buttonTargetPositions[i] + Vector2.right * k_ButtonStartOffsetX;
+                m_buttonRects[i].localScale = Vector3.one;
+            }
+
+            m_logoRect.anchoredPosition =
+                m_logoTargetPosition + Vector2.up * k_LogoStartOffsetY;
+            m_logoRect.localScale = Vector3.one * 0.9f;
+            m_logoCanvasGroup.alpha = 0f;
+        }
 
         /// <summary>
         /// [기능]: 타이틀 화면의 가이드 패널을 표시합니다.
