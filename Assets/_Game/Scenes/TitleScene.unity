@@ -3845,6 +3845,7 @@ MonoBehaviour:
   m_createRoomPanel: {fileID: 2066037808}
   m_roomWaitingPanel: {fileID: 1265048069}
   m_titleView: {fileID: 664366721}
+  m_splashView: {fileID: 282672218}
   m_mainView: {fileID: 532813142}
   m_roomListView: {fileID: 840208454}
   m_createRoomView: {fileID: 2066037812}
@@ -4754,6 +4755,8 @@ MonoBehaviour:
   m_settingsUI: {fileID: 2107399649}
   m_guidePanel: {fileID: 1246244691}
   m_guideCloseButton: {fileID: 1510158976}
+  m_logoRect: {fileID: 2118524460}
+  m_logoCanvasGroup: {fileID: 2118524463}
 --- !u!1 &667477180
 GameObject:
   m_ObjectHideFlags: 0
@@ -11616,6 +11619,7 @@ GameObject:
   - component: {fileID: 2118524460}
   - component: {fileID: 2118524462}
   - component: {fileID: 2118524461}
+  - component: {fileID: 2118524463}
   m_Layer: 0
   m_Name: Logo
   m_TagString: Untagged
@@ -11680,6 +11684,18 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2118524459}
   m_CullTransparentMesh: 1
+--- !u!225 &2118524463
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2118524459}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
 --- !u!1 &2142128186
 GameObject:
   m_ObjectHideFlags: 0
