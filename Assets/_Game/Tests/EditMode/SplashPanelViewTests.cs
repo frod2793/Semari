@@ -16,6 +16,7 @@ namespace GW_Devpirot.Tests
     {
         private GameObject m_root;
         private SplashPanelView m_view;
+        private int m_completedCount;
 
         /// <summary>
         /// [기능]: 각 테스트에서 실제 uGUI 계층과 직렬화 참조를 구성합니다.
@@ -24,6 +25,7 @@ namespace GW_Devpirot.Tests
         [SetUp]
         public void SetUp()
         {
+            m_completedCount = 0;
             m_root = new GameObject(
                 "SplashPanel",
                 typeof(RectTransform),
@@ -46,6 +48,7 @@ namespace GW_Devpirot.Tests
             title.transform.SetParent(m_root.transform, false);
 
             m_view = m_root.AddComponent<SplashPanelView>();
+            m_view.Completed += () => m_completedCount++;
             SerializedObject serializedView = new(m_view);
             serializedView.FindProperty("m_panelRoot").objectReferenceValue = m_root;
             serializedView.FindProperty("m_panelCanvasGroup").objectReferenceValue =
@@ -75,7 +78,7 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void Start_FirstRequest_PlaysTwoSecondSequenceAndHidesPanel()
+        public void Start_FirstRequest_RaisesCompletedOnceAfterSequence()
         {
             m_view.Initialize(new SplashSessionState());
             m_root.SetActive(true);
@@ -86,6 +89,8 @@ namespace GW_Devpirot.Tests
             Assert.That(sequence.Duration(), Is.EqualTo(2.03f).Within(0.01f));
 
             sequence.Complete(true);
+            Assert.IsTrue(m_view.IsCompleted);
+            Assert.AreEqual(1, m_completedCount);
             Assert.IsFalse(m_root.activeSelf);
             Assert.IsFalse(m_root.GetComponent<CanvasGroup>().blocksRaycasts);
             Assert.IsNull(GetSequence());
@@ -96,7 +101,7 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void Start_ConsumedSession_HidesWithoutSequence()
+        public void Start_ConsumedSession_RaisesCompletedOnceImmediately()
         {
             SplashSessionState state = new();
             Assert.IsTrue(state.TryBeginSplash());
@@ -104,7 +109,10 @@ namespace GW_Devpirot.Tests
             m_root.SetActive(true);
 
             InvokeStart();
+            InvokeStart();
 
+            Assert.IsTrue(m_view.IsCompleted);
+            Assert.AreEqual(1, m_completedCount);
             Assert.IsFalse(m_root.activeSelf);
             Assert.IsNull(GetSequence());
         }
