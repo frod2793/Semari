@@ -1,3 +1,4 @@
+using System;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
@@ -29,6 +30,15 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
         private SplashSessionState m_sessionState;
         private Sequence m_sequence;
+        private bool m_isCompleted;
+        #endregion
+
+        #region 이벤트 (Events)
+        public event Action Completed;
+        #endregion
+
+        #region 공개 프로퍼티 (Public Properties)
+        public bool IsCompleted => m_isCompleted;
         #endregion
 
         #region 초기화 (Initialization)
@@ -63,7 +73,7 @@ namespace GW_Devpirot.UI
 
             if (m_sessionState != null && !m_sessionState.TryBeginSplash())
             {
-                HideImmediate();
+                CompletePresentation();
                 return;
             }
 
@@ -75,7 +85,7 @@ namespace GW_Devpirot.UI
             if (!HasRequiredReferences())
             {
                 Debug.LogError("[SplashPanelView] 필수 UI 참조가 누락되어 스플래시를 종료합니다.");
-                HideImmediate();
+                CompletePresentation();
                 return;
             }
 
@@ -151,13 +161,29 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 완료된 Sequence 참조를 정리하고 입력 차단을 해제합니다.
+        /// [기능]: 완료된 Sequence 참조를 정리하고 스플래시 표시를 완료합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void HandleSequenceCompleted()
         {
             m_sequence = null;
+            CompletePresentation();
+        }
+
+        /// <summary>
+        /// [기능]: 스플래시 표시를 한 번만 완료하고 완료 신호를 발행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void CompletePresentation()
+        {
+            if (m_isCompleted)
+            {
+                return;
+            }
+
+            m_isCompleted = true;
             HideImmediate();
+            Completed?.Invoke();
         }
 
         /// <summary>
