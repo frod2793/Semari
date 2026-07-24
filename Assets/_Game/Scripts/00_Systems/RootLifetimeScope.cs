@@ -1,6 +1,7 @@
 using VContainer;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
+using GW_Devpirot.UI;
 using UnityEngine;
 using VContainer.Unity;
 
@@ -32,6 +33,7 @@ namespace GW_Devpirot
             builder.Register<SessionContextService>(Lifetime.Singleton);
             builder.Register<NetworkConnectionStateModel>(Lifetime.Singleton);
             builder.Register<RoomAccessValidator>(Lifetime.Singleton).As<IRoomAccessValidator>();
+            builder.Register<SplashSessionState>(Lifetime.Singleton);
 
             // [Network]: 전역에서 공유되는 NetworkManager를 등록합니다.
             if (m_networkManager != null)
