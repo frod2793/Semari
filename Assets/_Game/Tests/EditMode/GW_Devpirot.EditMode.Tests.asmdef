@@ -20,6 +20,7 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
+        "DOTween.dll",
         "Fusion.Common.dll",
         "Fusion.Realtime.dll",
         "Fusion.Runtime.dll",

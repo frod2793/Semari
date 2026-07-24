@@ -165,6 +165,45 @@ namespace GW_Devpirot.Tests
             view.func_CloseGuide();
             Assert.IsFalse(guidePanel.activeSelf);
         }
+
+        /// <summary>
+        /// [기능]: 타이틀 씬의 최상단 스플래시 오버레이와 승인된 리소스 연결을 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void TitleScene_HasTopmostSplashOverlayWithApprovedSprites()
+        {
+            GameObject splashPanel = FindByRelativePath("SplashPanel");
+            CanvasGroup panelCanvasGroup = splashPanel.GetComponent<CanvasGroup>();
+            SplashPanelView view = splashPanel.GetComponent<SplashPanelView>();
+            Image background = FindByRelativePath("SplashPanel/Background").GetComponent<Image>();
+            Image title = FindByRelativePath("SplashPanel/SplashTitle").GetComponent<Image>();
+            AspectRatioFitter fitter = background.GetComponent<AspectRatioFitter>();
+
+            Assert.IsTrue(splashPanel.activeSelf);
+            Assert.AreEqual(
+                splashPanel.transform.parent.childCount - 1,
+                splashPanel.transform.GetSiblingIndex(),
+                "SplashPanel은 [GameUI]의 최상단 렌더 순서여야 합니다.");
+            Assert.IsNotNull(panelCanvasGroup);
+            Assert.IsTrue(panelCanvasGroup.blocksRaycasts);
+            Assert.IsNotNull(view);
+            Assert.AreEqual(
+                "Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Resources/Splash.png",
+                AssetDatabase.GetAssetPath(background.sprite));
+            Assert.AreEqual(
+                "Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Resources/Splash_Title.png",
+                AssetDatabase.GetAssetPath(title.sprite));
+            Assert.IsNotNull(fitter);
+            Assert.AreEqual(AspectRatioFitter.AspectMode.EnvelopeParent, fitter.aspectMode);
+            Assert.That(fitter.aspectRatio, Is.EqualTo(16f / 9f).Within(0.001f));
+
+            AssertSerializedReference(view, "m_panelRoot", "SplashPanel");
+            AssertSerializedReference(view, "m_panelCanvasGroup", "SplashPanel");
+            AssertSerializedReference(view, "m_backgroundImage", "Background");
+            AssertSerializedReference(view, "m_splashTitleImage", "SplashTitle");
+            AssertSerializedReference(view, "m_titleCanvasGroup", "SplashTitle");
+        }
         #endregion
 
         #region 내부 검증 (Private Assertions)
@@ -202,15 +241,15 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: TitlePanelView의 직렬화 필드가 기대한 씬 오브젝트를 참조하는지 검증합니다.
+        /// [기능]: UI View의 직렬화 필드가 기대한 씬 오브젝트를 참조하는지 검증합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private static void AssertSerializedReference(
-            TitlePanelView view,
+            Object view,
             string fieldName,
             string expectedObjectName)
         {
-            FieldInfo field = typeof(TitlePanelView).GetField(
+            FieldInfo field = view.GetType().GetField(
                 fieldName,
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field);

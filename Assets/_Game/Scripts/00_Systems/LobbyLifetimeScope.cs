@@ -41,6 +41,7 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<LoadingPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<RoomPasswordPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<LobbyUIView>().AsSelf();
+            builder.RegisterComponentInHierarchy<SplashPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
         }
         #endregion
