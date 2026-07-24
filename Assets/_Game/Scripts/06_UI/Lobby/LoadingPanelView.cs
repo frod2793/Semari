@@ -14,14 +14,27 @@ namespace GW_Devpirot.UI
     {
         #region UI 참조 (Inspector)
         [SerializeField] private GameObject m_rootPanel;
+        [SerializeField] private CanvasGroup m_visualCanvasGroup;
         [SerializeField] private TextMeshProUGUI m_loadingText;
         [SerializeField] private RectTransform m_loadingIcon;
+
+        [Header("진입 연출")]
+        [SerializeField, Range(0.1f, 3f)] private float m_entranceSpeed = 1f;
         #endregion
 
         #region 내부 필드 (Private Fields)
+        private const float k_SequenceDuration = 5.03f;
+        private const float k_FadeStartTime = 0.40f;
+        private const float k_FadeDuration = 0.60f;
+        private const float k_IconRotationDuration = 1.00f;
+        private const int k_DotIntervalMilliseconds = 500;
+        private const string k_DefaultLoadingMessage = "LOADING";
+
         private LoadingPanelViewModel m_viewModel;
         private System.Threading.CancellationTokenSource m_animationCts;
         private Tween m_iconRotationTween;
+        private Sequence m_entranceSequence;
+        private string m_currentBaseText = k_DefaultLoadingMessage;
         #endregion
 
         #region 초기화 (Initialization)
@@ -77,23 +90,77 @@ namespace GW_Devpirot.UI
         /// <param name="isActive">패널 활성화 상태 여부</param>
         private void HandleLoadingStateChanged(string message, bool isActive)
         {
-            if (m_rootPanel != null)
-            {
-                m_rootPanel.SetActive(isActive);
-            }
-
-            if (isActive)
-            {
-                StartAnimation(message);
-            }
-            else
+            if (!isActive)
             {
                 StopAnimation();
+                if (m_rootPanel != null)
+                {
+                    m_rootPanel.SetActive(false);
+                }
+                return;
             }
+
+            StartAnimation(message);
         }
         #endregion
 
         #region 내부 로직 (Private Methods)
+        /// <summary>
+        /// [기능]: Loading.mp4의 페이드 타이밍과 반복 로딩 연출을 처음부터 재생합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void PlayEntrance()
+        {
+            PrepareEntranceState();
+            if (m_visualCanvasGroup == null)
+            {
+                Debug.LogError("[LoadingPanelView] 로딩 연출 CanvasGroup 참조가 누락되었습니다.");
+                return;
+            }
+
+            if (m_rootPanel != null && !m_rootPanel.activeSelf)
+            {
+                m_rootPanel.SetActive(true);
+            }
+
+            m_entranceSequence = DOTween.Sequence()
+                .SetId(this)
+                .SetUpdate(true);
+            m_entranceSequence.Insert(
+                k_FadeStartTime,
+                DOTween.To(
+                    () => m_visualCanvasGroup.alpha,
+                    value => m_visualCanvasGroup.alpha = value,
+                    1f,
+                    k_FadeDuration).SetEase(Ease.InOutSine));
+            m_entranceSequence.AppendInterval(
+                Mathf.Max(0f, k_SequenceDuration - m_entranceSequence.Duration()));
+            m_entranceSequence.timeScale = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
+
+            StartIconRotation();
+            StartTextAnimation(m_currentBaseText);
+        }
+
+        /// <summary>
+        /// [기능]: 패널 활성화 전에 영상의 암전 시작 상태를 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void PrepareEntranceState()
+        {
+            StopAnimation();
+            if (m_visualCanvasGroup != null)
+            {
+                m_visualCanvasGroup.alpha = 0f;
+                m_visualCanvasGroup.interactable = false;
+                m_visualCanvasGroup.blocksRaycasts = true;
+            }
+
+            if (m_loadingIcon != null)
+            {
+                m_loadingIcon.localRotation = Quaternion.identity;
+            }
+        }
+
         /// <summary>
         /// [기능]: 텍스트 연출 애니메이션 태스크를 가동합니다.
         /// [작성자]: 윤승종
@@ -103,9 +170,20 @@ namespace GW_Devpirot.UI
         /// <param name="baseText">기초 메시지 문자열</param>
         private void StartAnimation(string baseText)
         {
-            StopAnimation();
+            m_currentBaseText = string.IsNullOrWhiteSpace(baseText)
+                ? k_DefaultLoadingMessage
+                : baseText;
+            PlayEntrance();
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 기준 문구로 로딩 점 애니메이션을 시작합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="baseText">기준 로딩 문구입니다.</param>
+        private void StartTextAnimation(string baseText)
+        {
             m_animationCts = new System.Threading.CancellationTokenSource();
-            StartIconRotation();
             AnimateTextAsync(baseText, m_animationCts.Token).Forget();
         }
 
@@ -129,6 +207,12 @@ namespace GW_Devpirot.UI
                 m_iconRotationTween.Kill();
                 m_iconRotationTween = null;
             }
+
+            if (!ReferenceEquals(m_entranceSequence, null))
+            {
+                m_entranceSequence.Kill(false);
+                m_entranceSequence = null;
+            }
         }
 
         /// <summary>
@@ -142,8 +226,12 @@ namespace GW_Devpirot.UI
                 return;
             }
 
+            float speed = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
             m_iconRotationTween = m_loadingIcon
-                .DOLocalRotate(new Vector3(0f, 0f, -360f), 1f, RotateMode.FastBeyond360)
+                .DOLocalRotate(
+                    new Vector3(0f, 0f, -360f),
+                    k_IconRotationDuration / speed,
+                    RotateMode.FastBeyond360)
                 .SetEase(Ease.Linear)
                 .SetLoops(-1, LoopType.Restart)
                 .SetUpdate(true);
@@ -160,6 +248,9 @@ namespace GW_Devpirot.UI
         private async UniTaskVoid AnimateTextAsync(string baseText, System.Threading.CancellationToken token)
         {
             int dotCount = 0;
+            float speed = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
+            int delayMilliseconds =
+                Mathf.RoundToInt(k_DotIntervalMilliseconds / speed);
             try
             {
                 while (!token.IsCancellationRequested)
@@ -169,7 +260,10 @@ namespace GW_Devpirot.UI
                         m_loadingText.text = baseText + new string('.', dotCount);
                     }
                     dotCount = (dotCount + 1) % 4;
-                    await UniTask.Delay(500, cancellationToken: token);
+                    await UniTask.Delay(
+                        delayMilliseconds,
+                        ignoreTimeScale: true,
+                        cancellationToken: token);
                 }
             }
             catch (System.OperationCanceledException) { }
