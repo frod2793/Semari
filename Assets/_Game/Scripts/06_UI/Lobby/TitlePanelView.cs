@@ -97,6 +97,7 @@ namespace GW_Devpirot.UI
 
             m_entranceSequence = DOTween.Sequence()
                 .SetId(this)
+                .SetRecyclable(false)
                 .SetUpdate(true);
 
             InsertButtonTween(0f, 0);
