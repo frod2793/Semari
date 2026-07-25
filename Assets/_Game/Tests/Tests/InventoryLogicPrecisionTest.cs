@@ -113,6 +113,7 @@ namespace GW_Devpirot.Tests
             }
 
             m_createdScriptableObjects.Clear();
+
         });
 
         [UnityTest]
@@ -278,6 +279,9 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
         {
+            bool gameSceneLoaded = false;
+            try
+            {
             Object.DontDestroyOnLoad(m_env);
             m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
             SetPrivateField(m_networkManager, "m_runner", m_runner);
@@ -287,6 +291,9 @@ namespace GW_Devpirot.Tests
                 LocalPhysicsMode.None,
                 true);
             await gameSceneLoad;
+            gameSceneLoaded = true;
+
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
 
             GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
             Assert.IsNotNull(gameManager, "GameScene의 baked GameManager를 찾지 못했습니다.");
@@ -363,6 +370,14 @@ namespace GW_Devpirot.Tests
                 if (m_networkManager != null)
                 {
                     m_networkManager.OnSceneLoadDoneEvent -= captureLobbyCompletion;
+                }
+            }
+            }
+            finally
+            {
+                if (gameSceneLoaded)
+                {
+                    await UnloadAdditiveGameSceneAsync();
                 }
             }
         });
@@ -493,6 +508,7 @@ namespace GW_Devpirot.Tests
                     typeof(DevelopmentBootstrap),
                     "<UseScenePlayer>k__BackingField",
                     previousUseScenePlayer);
+                await UnloadAdditiveGameSceneAsync();
             }
         });
 
@@ -1071,7 +1087,11 @@ namespace GW_Devpirot.Tests
             ItemData itemA = CreateBagItem(9919, 10, 10);
             ItemData itemB = CreateBagItem(9920, 10, 10);
             InstallItemDatabase(itemA, itemB);
+            try
+            {
+            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
+            interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 origin = InvokeGetInteractionOrigin(interaction);
 
@@ -1103,8 +1123,8 @@ namespace GW_Devpirot.Tests
 
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "타겟 전환 직후에는 새로운 1.5초 타이머가 초기화되어 즉시 저장되면 안 됩니다.");
 
-            // Item B 1.5초 만료까지 계속 차징 (추가 55프레임, B 기준 총 95프레임)
-            for (int frame = 0; frame < 55; frame++)
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (m_inventory.BagItems[0].ItemID != itemB.ID && Time.realtimeSinceStartup < timeoutAt)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputB);
                 await WaitForFixedFramesAsync(1);
@@ -1112,6 +1132,11 @@ namespace GW_Devpirot.Tests
 
             Assert.AreEqual(itemB.ID, m_inventory.BagItems[0].ItemID, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다.");
             Assert.IsTrue(pickupObjectA != null && pickupObjectA.IsValid, "Item A는 저장되지 않고 월드에 보존되어야 합니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
         });
 
         [UnityTest]
@@ -1152,7 +1177,11 @@ namespace GW_Devpirot.Tests
         {
             ItemData item = CreateBagItem(9922, 10, 10);
             InstallItemDatabase(item);
+            try
+            {
+            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
+            interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 origin = InvokeGetInteractionOrigin(interaction);
             NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
@@ -1161,8 +1190,8 @@ namespace GW_Devpirot.Tests
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
 
-            // 1.5초 만료 (95프레임)
-            for (int frame = 0; frame < 95; frame++)
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (m_inventory.BagItems[0].ItemID != item.ID && Time.realtimeSinceStartup < timeoutAt)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
                 await WaitForFixedFramesAsync(1);
@@ -1179,6 +1208,11 @@ namespace GW_Devpirot.Tests
             }
 
             Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "만료 후 추가 홀드 입력으로 중복 저장되면 안 됩니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
         });
 
         [UnityTest]
@@ -1223,6 +1257,88 @@ namespace GW_Devpirot.Tests
             SetPrivateField(database, "m_allItemData", new List<ItemData>(items));
             SetPrivateField(m_networkManager, "m_itemDatabase", database);
             m_createdScriptableObjects.Add(database);
+        }
+
+        private EmojiCardData LoadEmojiCardForHandInventory()
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            NUnit.Framework.Assert.IsNotNull(emojiCard, "핫바 계약 테스트에는 Emoji_04_Good 이모지 카드가 필요합니다.");
+            return emojiCard;
+        }
+
+        private async UniTask<GameManager> LoadGameSceneForAuthoritativeBagStoreAsync()
+        {
+            Object.DontDestroyOnLoad(m_env);
+            NetworkObject fixturePlayer = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+
+            bool previousUseScenePlayer = DevelopmentBootstrap.UseScenePlayer;
+            UnityEngine.Events.UnityAction<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
+            {
+                if (loadedScene.buildIndex != m_networkManager.GameSceneIndex)
+                {
+                    return;
+                }
+
+                PlayerSpawner playerSpawner = Object.FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
+                NUnit.Framework.Assert.IsNotNull(playerSpawner, "GameScene의 baked PlayerSpawner가 필요합니다.");
+                SetPrivateField(playerSpawner, "m_playerPrefab", default(NetworkPrefabRef));
+                SetStaticPrivateField(typeof(DevelopmentBootstrap), "<UseScenePlayer>k__BackingField", false);
+            };
+
+            SceneManager.sceneLoaded += suppressAutomaticPlayerSpawn;
+            try
+            {
+                NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                    SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                    LoadSceneMode.Additive,
+                    LocalPhysicsMode.None,
+                    true);
+                await gameSceneLoad;
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= suppressAutomaticPlayerSpawn;
+                SetStaticPrivateField(typeof(DevelopmentBootstrap), "<UseScenePlayer>k__BackingField", previousUseScenePlayer);
+            }
+
+            GameManager gameManager = null;
+            await UniTask.WaitUntil(() =>
+            {
+                gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+                return gameManager != null && gameManager.Object != null && gameManager.Object.IsValid;
+            }).Timeout(System.TimeSpan.FromSeconds(k_NetworkConditionTimeoutSeconds));
+
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
+            gameManager.NetworkManagerInjected = m_networkManager;
+            return gameManager;
+        }
+
+        private async UniTask UnloadAdditiveGameSceneAsync()
+        {
+            int gameSceneIndex = m_networkManager != null ? m_networkManager.GameSceneIndex : 1;
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(gameSceneIndex);
+            if (!gameScene.isLoaded)
+            {
+                return;
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.buildIndex == gameSceneIndex)
+            {
+                Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+                if (!titleScene.isLoaded)
+                {
+                    await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                    titleScene = SceneManager.GetSceneByBuildIndex(0);
+                }
+
+                SceneManager.SetActiveScene(titleScene);
+            }
+
+            await SceneManager.UnloadSceneAsync(gameScene);
         }
 
         private PlayerInteractionController GetInteractionController()
@@ -1447,19 +1563,23 @@ namespace GW_Devpirot.Tests
         /// [시나리오]: 인벤토리가 비어있을 때, 현재 선택된 슬롯에 아이템이 우선적으로 들어가는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_01_Priority_Slot_Assignment() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_01_LowestEmptySlot_AssignmentPreservesSelection() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            int selectedSlot = 3;
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int selectedSlot = Mathf.Min(3, m_inventory.HandSlotCount - 1);
             m_inventory.SelectedSlotIndex = selectedSlot;
             await UniTask.DelayFrame(1); // 동기화 대기
 
             // [Act]
-            m_inventory.Internal_AddItem(200, 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(200, m_inventory.Items[selectedSlot].ItemID, 
-                $"슬롯 {selectedSlot}에 아이템이 우선적으로 추가되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "새 이모지 카드는 현재 정책에 따라 가장 낮은 빈 슬롯에 추가되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(selectedSlot, m_inventory.SelectedSlotIndex,
+                "아이템 추가는 현재 선택 슬롯을 변경하면 안 됩니다.");
         });
 
         /// <summary>
@@ -1470,42 +1590,47 @@ namespace GW_Devpirot.Tests
         {
             await UniTask.CompletedTask;
             // [Arrange]
-            int itemId = 200;
-            m_inventory.Internal_AddItem(itemId, 5);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int maxStack = HotbarItemPolicy.ResolveMaxStack(emojiCard);
+            NUnit.Framework.Assert.GreaterOrEqual(maxStack, 2);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, maxStack - 1));
             
             // [Act]
-            m_inventory.Internal_AddItem(itemId, 10);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(15, m_inventory.Items[0].Amount, 
-                "동일 아이템은 새 슬롯을 차지하지 않고 기존 슬롯에 합산되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(maxStack, m_inventory.Items[0].Amount,
+                "동일 이모지 카드는 현재 핫바 최대 스택까지 기존 슬롯에 합산되어야 합니다.");
             NUnit.Framework.Assert.IsTrue(m_inventory.Items[1].IsEmpty, "두 번째 슬롯은 비어있어야 합니다.");
         });
 
         /// <summary>
-        /// [시나리오]: 선택된 슬롯 이후에 빈자리가 없을 경우, 인덱스 0부터 다시 탐색(순환)하여 빈자리를 찾는지 검증합니다.
+        /// [시나리오]: 현재 핫바 슬롯 수 안에서 가장 낮은 빈 슬롯을 찾아 추가하는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_03_WrapAround_Search() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_03_LowestEmptySlot_UsesCurrentHandSlotCount() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            // 슬롯 1번만 비우고 나머지 0, 2~19번 슬롯을 모두 채움
-            for (int i = 0; i < 20; i++)
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            NUnit.Framework.Assert.Greater(m_inventory.HandSlotCount, 2);
+            // 슬롯 1번만 비우고 나머지 현재 핫바 슬롯을 모두 채움
+            for (int i = 0; i < m_inventory.HandSlotCount; i++)
             {
                 if (i == 1) continue;
                 m_inventory.Items.Set(i, new InventoryItem { ItemID = 999, Amount = 1 });
             }
             
-            // 15번 슬롯 선택 (이후 16~19번은 이미 가득 찬 상태)
-            m_inventory.SelectedSlotIndex = 15;
+            m_inventory.SelectedSlotIndex = m_inventory.HandSlotCount - 1;
             await UniTask.DelayFrame(1);
 
             // [Act]
-            m_inventory.Internal_AddItem(200, 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(200, m_inventory.Items[1].ItemID, 
-                "15~19번 슬롯이 가득 찼으므로 다시 앞쪽의 1번 슬롯을 찾아야 합니다.");
+            NUnit.Framework.Assert.AreEqual(emojiCard.ID, m_inventory.Items[1].ItemID,
+                "마지막 슬롯 이후가 가득 차면 현재 핫바 범위의 앞쪽 빈 슬롯을 찾아야 합니다.");
         });
 
         /// <summary>
@@ -1516,11 +1641,12 @@ namespace GW_Devpirot.Tests
         {
             await UniTask.CompletedTask;
             // [Arrange]
-            int itemId = 200;
-            m_inventory.Internal_AddItem(itemId, 1, recoveryCount: 0);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, recoveryCount: 0));
             
             // [Act]
-            m_inventory.Internal_AddItem(itemId, 1, recoveryCount: 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, recoveryCount: 1));
 
             // [Assert]
             NUnit.Framework.Assert.AreEqual(0, m_inventory.Items[0].RecoveryCount);
@@ -1566,28 +1692,14 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 할당되지 않았습니다.");
             NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 할당되지 않았습니다.");
 
-            var dbField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
-            NUnit.Framework.Assert.IsNotNull(db, "ItemDatabase 에셋을 로드하지 못했습니다.");
-
-            if (dbField != null)
-            {
-                dbField.SetValue(m_networkManager, db);
-            }
+            EmojiCardData itemData = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(itemData);
 
             // 플레이어 인스턴스를 러너의 LocalPlayer 오브젝트로 등록하여 GetPlayerObject 탐색이 가능하도록 보완
             var playerObj = m_inventory.GetComponentInParent<NetworkObject>();
             NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
 
-            // ItemDatabase에서 첫 번째 실물 아이템 데이터를 동적으로 획득
-            var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
-            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
-            NUnit.Framework.Assert.IsTrue(allItems.Count > 0, "ItemDatabase에 등록된 아이템이 없습니다.");
-
-            var itemData = allItems[0];
-            NUnit.Framework.Assert.IsNotNull(itemData, "첫 번째 아이템 데이터가 null입니다.");
             int targetItemId = itemData.ID;
             NUnit.Framework.Assert.IsNotNull(itemData.WorldPrefab, "아이템 WorldPrefab이 누락되었습니다.");
 
@@ -1768,8 +1880,10 @@ namespace GW_Devpirot.Tests
         public IEnumerator Test_07_02_DecalItem_Hotbar_Selection() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            int targetItemId = 200; // 가상 이모지 카드 ID
-            m_inventory.Internal_AddItem(targetItemId, 1);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int targetItemId = emojiCard.ID;
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(targetItemId, 1));
             int assignedSlot = -1;
             for (int i = 0; i < m_inventory.Items.Length; i++)
             {
@@ -2125,10 +2239,19 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_07_07_StuckEmojiRecovery_PreservesAttachmentCount() => UniTask.ToCoroutine(async () =>
         {
-            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
-            int attachedCount = emojiCard.MaxRecoveryCount - 1;
-            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, attachedCount);
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+            int attachedCount = 2;
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            NetworkObject pickupObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                attachedCount,
+                playerObject.transform.position + Vector3.right,
+                out EmojiProjectile projectile);
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+            SetProjectileStuckForAutoPickup(projectile);
 
             pickup.RPC_Collect(m_runner.LocalPlayer);
             await UniTask.DelayFrame(2);
