@@ -1103,6 +1103,7 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputA = default;
             inputA.Buttons.Set(MyButtons.StoreInBag, true);
             inputA.Yaw = 0;
+            PlayerInputHandler networkInput = ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, inputA, itemA.ID);
 
             for (int frame = 0; frame < 80; frame++)
@@ -1115,6 +1116,7 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputB = default;
             inputB.Buttons.Set(MyButtons.StoreInBag, true);
             inputB.Yaw = 90;
+            SetPrivateField(networkInput, "<ViewYaw>k__BackingField", 90f);
             AssertBagStoreTarget(interaction, inputB, itemB.ID);
 
             for (int frame = 0; frame < 40; frame++)
@@ -1154,6 +1156,7 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, input, item.ID);
 
             for (int frame = 0; frame < 60; frame++)
@@ -1192,6 +1195,7 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, input, item.ID);
 
             float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
@@ -1506,6 +1510,22 @@ namespace GW_Devpirot.Tests
             ItemData itemData = arguments[2] as ItemData;
             Assert.IsNotNull(itemData);
             Assert.AreEqual(expectedItemId, itemData.ID);
+        }
+
+        private PlayerInputHandler ConfigureBagStoreNetworkInput(float yaw)
+        {
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            PlayerInputHandler inputHandler = playerObject.GetComponentInChildren<PlayerInputHandler>(true);
+            if (inputHandler == null)
+            {
+                inputHandler = m_env.AddComponent<PlayerInputHandler>();
+            }
+
+            SetPrivateField(inputHandler, "<StoreInBagInput>k__BackingField", true);
+            SetPrivateField(inputHandler, "<ViewYaw>k__BackingField", yaw);
+            SetPrivateField(inputHandler, "<ViewPitch>k__BackingField", 0f);
+            m_networkManager.LocalInput = inputHandler;
+            return inputHandler;
         }
 
         private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
