@@ -706,7 +706,10 @@ namespace GW_Devpirot.UI
             if (m_startGameButton != null)
             {
                 m_startGameButton.gameObject.SetActive(isHost);
-                m_startGameButton.interactable = canStart;
+                m_startButtonWasInteractable = isHost;
+                SetButtonInteraction(
+                    m_startGameButton,
+                    !m_isEntrancePrepared && m_startButtonWasInteractable);
             }
         }
 

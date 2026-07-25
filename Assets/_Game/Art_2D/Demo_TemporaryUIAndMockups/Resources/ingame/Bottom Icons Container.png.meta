@@ -123,7 +123,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Bottom Icons Container_0
+      name: Bottom Icons Container_select
       rect:
         serializedVersion: 2
         x: 0
@@ -145,7 +145,7 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: Bottom Icons Container_1
+      name: Bottom Icons Container_normal
       rect:
         serializedVersion: 2
         x: 146
@@ -270,12 +270,12 @@ TextureImporter:
       - key: SpriteEditor.SliceSettings
         value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":64.0,"y":64.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.5},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":0,"pivotUnitMode":0,"slicingType":0,"keepEmptyRects":false,"isAlternate":false}'
     nameFileIdTable:
-      Bottom Icons Container_0: -325210576
-      Bottom Icons Container_1: 891665794
       Bottom Icons Container_2: -610424487
       Bottom Icons Container_3: -1763398956
       Bottom Icons Container_4: -278860109
       Bottom Icons Container_5: -707569803
+      Bottom Icons Container_normal: 891665794
+      Bottom Icons Container_select: -325210576
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

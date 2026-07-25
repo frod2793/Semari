@@ -40,20 +40,82 @@ namespace GW_Devpirot.UI
         [FormerlySerializedAs("m_bagWeightText")]
         [SerializeField] private TMP_Text m_legacyBagWeightText;
         [SerializeField] private BagCapacityIndicatorView m_bagCapacityIndicator;
+
+        [Header("HUD 진입 연출")]
+        [SerializeField] private RectTransform m_clueRect;
+        [SerializeField] private CanvasGroup m_clueCanvasGroup;
+        [SerializeField] private RectTransform m_clockRect;
+        [SerializeField] private CanvasGroup m_clockCanvasGroup;
+        [SerializeField] private RectTransform m_minimapRect;
+        [SerializeField] private CanvasGroup m_minimapCanvasGroup;
+        [SerializeField] private RectTransform m_inventoryRect;
+        [SerializeField] private CanvasGroup m_inventoryCanvasGroup;
+        [SerializeField] private RectTransform m_walletRect;
+        [SerializeField] private CanvasGroup m_walletCanvasGroup;
+        [SerializeField] private RectTransform m_infoRect;
+        [SerializeField] private CanvasGroup m_infoCanvasGroup;
+        [SerializeField] private RectTransform m_emojiRect;
+        [SerializeField] private CanvasGroup m_emojiCanvasGroup;
+        [SerializeField, Range(0.1f, 3f)] private float m_entranceSpeed = 1f;
         #endregion
 
         #region 내부 필드 (Private Fields)
         private InGameHUDViewModel m_viewModel;
         private Sequence m_clockWarningSequence;
+        private Sequence m_entranceSequence;
         private Tween m_emojiTween;
         private Color m_clockDefaultColor;
+        private Vector2 m_clueTargetPosition;
+        private Vector2 m_clockTargetPosition;
+        private Vector2 m_minimapTargetPosition;
+        private Vector2 m_inventoryTargetPosition;
+        private Vector2 m_walletTargetPosition;
+        private Vector2 m_infoTargetPosition;
+        private Vector2 m_emojiTargetPosition;
+        private bool m_clueInteractable;
+        private bool m_clueBlocksRaycasts;
+        private bool m_clockInteractable;
+        private bool m_clockBlocksRaycasts;
+        private bool m_minimapInteractable;
+        private bool m_minimapBlocksRaycasts;
+        private bool m_inventoryInteractable;
+        private bool m_inventoryBlocksRaycasts;
+        private bool m_walletInteractable;
+        private bool m_walletBlocksRaycasts;
+        private bool m_infoInteractable;
+        private bool m_infoBlocksRaycasts;
+        private bool m_emojiInteractable;
+        private bool m_emojiBlocksRaycasts;
         private bool m_areEventsBound;
+        private bool m_hasCachedEntranceTargets;
         private MinimapFrameDTO m_lastMinimapFrame;
         private Vector2 m_emojiMapWorldPosition;
         private float m_emojiMapExpiryTime;
         private bool m_hasMinimapFrame;
         private bool m_hasEmojiMapMarker;
         private bool m_isMinimapFallbackActive;
+
+        private const float k_ClueEntranceStartTime = 0.60f;
+        private const float k_InfoEntranceStartTime = 0.63f;
+        private const float k_WalletEntranceStartTime = 0.63f;
+        private const float k_MinimapEntranceStartTime = 0.67f;
+        private const float k_InventoryEntranceStartTime = 0.70f;
+        private const float k_ClockEntranceStartTime = 0.77f;
+        private const float k_EmojiEntranceStartTime = 1.30f;
+        private const float k_ClueEntranceMoveDuration = 0.30f;
+        private const float k_LeftStatusEntranceMoveDuration = 0.27f;
+        private const float k_MinimapEntranceMoveDuration = 0.23f;
+        private const float k_InventoryEntranceMoveDuration = 0.20f;
+        private const float k_ClockEntranceMoveDuration = 0.13f;
+        private const float k_EmojiEntranceMoveDuration = 0.20f;
+
+        private static readonly Vector2 s_clueEntranceStartOffset = Vector2.left * 593f;
+        private static readonly Vector2 s_clockEntranceStartOffset = Vector2.up * 180f;
+        private static readonly Vector2 s_minimapEntranceStartOffset = Vector2.zero;
+        private static readonly Vector2 s_inventoryEntranceStartOffset = Vector2.down * 181f;
+        private static readonly Vector2 s_walletEntranceStartOffset = Vector2.left * 213f;
+        private static readonly Vector2 s_infoEntranceStartOffset = Vector2.left * 134f;
+        private static readonly Vector2 s_emojiEntranceStartOffset = Vector2.left * 423f;
         #endregion
 
         #region 초기화 (Initialization)
@@ -87,6 +149,34 @@ namespace GW_Devpirot.UI
 
         #region 유니티 생명주기 (Unity Lifecycle)
         /// <summary>
+        /// [기능]: 첫 렌더 이전에 HUD 진입 연출의 최종 위치를 저장하고 숨김 상태를 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void Awake()
+        {
+            PrepareEntranceState();
+        }
+
+        /// <summary>
+        /// [기능]: HUD가 활성화될 때 지정된 순서로 진입 연출을 재생합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnEnable()
+        {
+            PlayEntrance();
+        }
+
+        /// <summary>
+        /// [기능]: HUD가 비활성화될 때 진입 연출을 중지하고 입력 상태를 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDisable()
+        {
+            StopEntranceSequence();
+            RestoreEntranceFinalState();
+        }
+
+        /// <summary>
         /// [기능]: View 파괴 시 이벤트와 DOTween 연출을 안전하게 해제합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
@@ -95,6 +185,8 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void OnDestroy()
         {
+            StopEntranceSequence();
+            RestoreEntranceFinalState();
             UnbindEvents();
             StopClockWarning();
 
@@ -121,6 +213,263 @@ namespace GW_Devpirot.UI
             {
                 m_emojiMapMarker.gameObject.SetActive(false);
             }
+        }
+        #endregion
+
+        #region HUD 진입 연출 (HUD Entrance Animation)
+        /// <summary>
+        /// [기능]: HUD 요소를 진입 시작 상태로 되돌립니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void PrepareEntranceState()
+        {
+            StopEntranceSequence();
+            if (!CacheEntranceTargets())
+            {
+                return;
+            }
+
+            PrepareEntranceElement(m_clueRect, m_clueCanvasGroup, m_clueTargetPosition, s_clueEntranceStartOffset);
+            PrepareEntranceElement(m_clockRect, m_clockCanvasGroup, m_clockTargetPosition, s_clockEntranceStartOffset);
+            PrepareEntranceElement(m_minimapRect, m_minimapCanvasGroup, m_minimapTargetPosition, s_minimapEntranceStartOffset);
+            PrepareEntranceElement(m_inventoryRect, m_inventoryCanvasGroup, m_inventoryTargetPosition, s_inventoryEntranceStartOffset);
+            PrepareEntranceElement(m_walletRect, m_walletCanvasGroup, m_walletTargetPosition, s_walletEntranceStartOffset);
+            PrepareEntranceElement(m_infoRect, m_infoCanvasGroup, m_infoTargetPosition, s_infoEntranceStartOffset);
+            PrepareEntranceElement(m_emojiRect, m_emojiCanvasGroup, m_emojiTargetPosition, s_emojiEntranceStartOffset);
+            m_minimapRect.localScale = Vector3.zero;
+        }
+
+        /// <summary>
+        /// [기능]: HUD 요소의 순차 진입 DOTween Sequence를 시작합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void PlayEntrance()
+        {
+            PrepareEntranceState();
+            if (!m_hasCachedEntranceTargets)
+            {
+                return;
+            }
+
+            m_entranceSequence = DOTween.Sequence()
+                .SetId(this)
+                .SetUpdate(true);
+
+            InsertEntrance(
+                k_ClueEntranceStartTime,
+                m_clueRect,
+                m_clueCanvasGroup,
+                m_clueTargetPosition,
+                k_ClueEntranceMoveDuration);
+            InsertEntrance(
+                k_InfoEntranceStartTime,
+                m_infoRect,
+                m_infoCanvasGroup,
+                m_infoTargetPosition,
+                k_LeftStatusEntranceMoveDuration);
+            InsertEntrance(
+                k_WalletEntranceStartTime,
+                m_walletRect,
+                m_walletCanvasGroup,
+                m_walletTargetPosition,
+                k_LeftStatusEntranceMoveDuration);
+            InsertEntrance(
+                k_MinimapEntranceStartTime,
+                m_minimapRect,
+                m_minimapCanvasGroup,
+                m_minimapTargetPosition,
+                k_MinimapEntranceMoveDuration);
+            InsertEntrance(
+                k_InventoryEntranceStartTime,
+                m_inventoryRect,
+                m_inventoryCanvasGroup,
+                m_inventoryTargetPosition,
+                k_InventoryEntranceMoveDuration);
+            InsertEntrance(
+                k_ClockEntranceStartTime,
+                m_clockRect,
+                m_clockCanvasGroup,
+                m_clockTargetPosition,
+                k_ClockEntranceMoveDuration);
+            m_entranceSequence.Insert(
+                k_MinimapEntranceStartTime,
+                m_minimapRect.DOScale(Vector3.one, k_MinimapEntranceMoveDuration)
+                    .SetEase(Ease.OutBack, 1.03f));
+            InsertEntrance(
+                k_EmojiEntranceStartTime,
+                m_emojiRect,
+                m_emojiCanvasGroup,
+                m_emojiTargetPosition,
+                k_EmojiEntranceMoveDuration);
+
+            m_entranceSequence.OnComplete(HandleEntranceCompleted);
+            m_entranceSequence.timeScale = Mathf.Clamp(m_entranceSpeed, 0.1f, 3f);
+        }
+
+        /// <summary>
+        /// [기능]: Inspector HUD 참조의 최종 위치와 입력 상태를 최초 한 번 저장합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <returns>필수 HUD 참조가 모두 연결되었으면 true입니다.</returns>
+        private bool CacheEntranceTargets()
+        {
+            if (m_hasCachedEntranceTargets)
+            {
+                return true;
+            }
+
+            if (!HasRequiredEntranceReferences())
+            {
+                return false;
+            }
+
+            m_clueTargetPosition = m_clueRect.anchoredPosition;
+            m_clockTargetPosition = m_clockRect.anchoredPosition;
+            m_minimapTargetPosition = m_minimapRect.anchoredPosition;
+            m_inventoryTargetPosition = m_inventoryRect.anchoredPosition;
+            m_walletTargetPosition = m_walletRect.anchoredPosition;
+            m_infoTargetPosition = m_infoRect.anchoredPosition;
+            m_emojiTargetPosition = m_emojiRect.anchoredPosition;
+
+            m_clueInteractable = m_clueCanvasGroup.interactable;
+            m_clueBlocksRaycasts = m_clueCanvasGroup.blocksRaycasts;
+            m_clockInteractable = m_clockCanvasGroup.interactable;
+            m_clockBlocksRaycasts = m_clockCanvasGroup.blocksRaycasts;
+            m_minimapInteractable = m_minimapCanvasGroup.interactable;
+            m_minimapBlocksRaycasts = m_minimapCanvasGroup.blocksRaycasts;
+            m_inventoryInteractable = m_inventoryCanvasGroup.interactable;
+            m_inventoryBlocksRaycasts = m_inventoryCanvasGroup.blocksRaycasts;
+            m_walletInteractable = m_walletCanvasGroup.interactable;
+            m_walletBlocksRaycasts = m_walletCanvasGroup.blocksRaycasts;
+            m_infoInteractable = m_infoCanvasGroup.interactable;
+            m_infoBlocksRaycasts = m_infoCanvasGroup.blocksRaycasts;
+            m_emojiInteractable = m_emojiCanvasGroup.interactable;
+            m_emojiBlocksRaycasts = m_emojiCanvasGroup.blocksRaycasts;
+
+            m_hasCachedEntranceTargets = true;
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 화면 가장자리 밖 위치와 투명 상태를 한 HUD 요소에 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void PrepareEntranceElement(
+            RectTransform targetRect,
+            CanvasGroup canvasGroup,
+            Vector2 targetPosition,
+            Vector2 startOffset)
+        {
+            targetRect.anchoredPosition = targetPosition + startOffset;
+            canvasGroup.alpha = 0f;
+            canvasGroup.interactable = false;
+            canvasGroup.blocksRaycasts = false;
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 시작 시점에 이동과 페이드를 진입 Sequence에 삽입합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void InsertEntrance(
+            float startTime,
+            RectTransform targetRect,
+            CanvasGroup canvasGroup,
+            Vector2 targetPosition,
+            float moveDuration)
+        {
+            m_entranceSequence.Insert(
+                startTime,
+                DOTween.To(
+                        () => targetRect.anchoredPosition,
+                        value => targetRect.anchoredPosition = value,
+                        targetPosition,
+                        moveDuration)
+                    .SetEase(Ease.OutCubic));
+            m_entranceSequence.Insert(
+                startTime,
+                DOTween.To(
+                    () => canvasGroup.alpha,
+                    value => canvasGroup.alpha = value,
+                    1f,
+                    moveDuration));
+        }
+
+        /// <summary>
+        /// [기능]: HUD 진입 연출을 마친 뒤 최종 표시 및 입력 수신 상태를 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HandleEntranceCompleted()
+        {
+            m_entranceSequence = null;
+            RestoreEntranceFinalState();
+        }
+
+        /// <summary>
+        /// [기능]: HUD 진입에 필요한 Inspector 참조가 모두 설정되었는지 확인합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private bool HasRequiredEntranceReferences()
+        {
+            return m_clueRect != null && m_clueCanvasGroup != null
+                && m_clockRect != null && m_clockCanvasGroup != null
+                && m_minimapRect != null && m_minimapCanvasGroup != null
+                && m_inventoryRect != null && m_inventoryCanvasGroup != null
+                && m_walletRect != null && m_walletCanvasGroup != null
+                && m_infoRect != null && m_infoCanvasGroup != null
+                && m_emojiRect != null && m_emojiCanvasGroup != null;
+        }
+
+        /// <summary>
+        /// [기능]: 진행 중인 HUD 진입 Sequence만 종료합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void StopEntranceSequence()
+        {
+            if (m_entranceSequence == null)
+            {
+                return;
+            }
+
+            m_entranceSequence.Kill(false);
+            m_entranceSequence = null;
+        }
+
+        /// <summary>
+        /// [기능]: HUD 요소를 저장된 최종 위치와 원래 입력 상태로 복구합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void RestoreEntranceFinalState()
+        {
+            if (!m_hasCachedEntranceTargets)
+            {
+                return;
+            }
+
+            RestoreEntranceElement(m_clueRect, m_clueCanvasGroup, m_clueTargetPosition, m_clueInteractable, m_clueBlocksRaycasts);
+            RestoreEntranceElement(m_clockRect, m_clockCanvasGroup, m_clockTargetPosition, m_clockInteractable, m_clockBlocksRaycasts);
+            RestoreEntranceElement(m_minimapRect, m_minimapCanvasGroup, m_minimapTargetPosition, m_minimapInteractable, m_minimapBlocksRaycasts);
+            RestoreEntranceElement(m_inventoryRect, m_inventoryCanvasGroup, m_inventoryTargetPosition, m_inventoryInteractable, m_inventoryBlocksRaycasts);
+            RestoreEntranceElement(m_walletRect, m_walletCanvasGroup, m_walletTargetPosition, m_walletInteractable, m_walletBlocksRaycasts);
+            RestoreEntranceElement(m_infoRect, m_infoCanvasGroup, m_infoTargetPosition, m_infoInteractable, m_infoBlocksRaycasts);
+            RestoreEntranceElement(m_emojiRect, m_emojiCanvasGroup, m_emojiTargetPosition, m_emojiInteractable, m_emojiBlocksRaycasts);
+            m_minimapRect.localScale = Vector3.one;
+        }
+
+        /// <summary>
+        /// [기능]: 한 HUD 요소의 최종 위치, 표시 및 입력 수신 상태를 복구합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void RestoreEntranceElement(
+            RectTransform targetRect,
+            CanvasGroup canvasGroup,
+            Vector2 targetPosition,
+            bool interactable,
+            bool blocksRaycasts)
+        {
+            targetRect.anchoredPosition = targetPosition;
+            canvasGroup.alpha = 1f;
+            canvasGroup.interactable = interactable;
+            canvasGroup.blocksRaycasts = blocksRaycasts;
         }
         #endregion
 

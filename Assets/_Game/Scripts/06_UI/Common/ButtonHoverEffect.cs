@@ -148,7 +148,7 @@ namespace GW_Devpirot.UI
 
             if (m_background != null && m_background != sourceImage)
             {
-                m_background.raycastTarget = false;
+                ConfigureOverlayInteraction(m_background);
                 return;
             }
 
@@ -156,7 +156,7 @@ namespace GW_Devpirot.UI
             if (existingOverlay != null && existingOverlay.TryGetComponent(out Image existingImage))
             {
                 m_background = existingImage;
-                m_background.raycastTarget = false;
+                ConfigureOverlayInteraction(m_background);
                 return;
             }
 
@@ -188,11 +188,35 @@ namespace GW_Devpirot.UI
             Image overlayImage = overlayObject.GetComponent<Image>();
             overlayImage.sprite = null;
             overlayImage.type = Image.Type.Simple;
-            overlayImage.raycastTarget = false;
             overlayImage.color = new Color(1f, 1f, 1f, 0f);
+            ConfigureOverlayInteraction(overlayImage);
             m_background = overlayImage;
 
             button.transition = Selectable.Transition.None;
+        }
+
+        /// <summary>
+        /// [기능]: 호버 색상 오버레이가 부모 Button의 포인터 입력을 가로채지 않도록 설정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="overlayImage">입력을 통과시킬 오버레이 이미지입니다.</param>
+        private static void ConfigureOverlayInteraction(Image overlayImage)
+        {
+            if (overlayImage == null)
+            {
+                return;
+            }
+
+            overlayImage.raycastTarget = false;
+
+            CanvasGroup overlayCanvasGroup = overlayImage.GetComponent<CanvasGroup>();
+            if (overlayCanvasGroup == null)
+            {
+                overlayCanvasGroup = overlayImage.gameObject.AddComponent<CanvasGroup>();
+            }
+
+            overlayCanvasGroup.interactable = false;
+            overlayCanvasGroup.blocksRaycasts = false;
         }
 
         /// <summary>

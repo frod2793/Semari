@@ -51,6 +51,7 @@ namespace GW_Devpirot.UI
 
             if (m_statusText != null)
             {
+                m_statusText.gameObject.SetActive(isReady);
                 m_statusText.text = "WANTED";
                 m_statusText.color = new Color(0.48f, 0.46f, 0.65f, 1f);
             }
@@ -79,6 +80,7 @@ namespace GW_Devpirot.UI
 
             if (m_statusText != null)
             {
+                m_statusText.gameObject.SetActive(false);
                 m_statusText.text = string.Empty;
             }
         }

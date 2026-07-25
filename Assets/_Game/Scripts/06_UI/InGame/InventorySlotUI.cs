@@ -11,6 +11,11 @@ namespace GW_Devpirot.UI
     /// </summary>
     public class InventorySlotUI : MonoBehaviour
     {
+        private const string k_MockupSlotResourcePath = "ingame/Bottom Icons Container";
+        private const string k_SelectedSlotSpriteName = "Bottom Icons Container_select";
+        private const string k_DefaultSlotSpriteName = "Bottom Icons Container_normal";
+        private static Sprite[] s_mockupSlotSprites;
+
         #region 에디터 설정
         [SerializeField, Tooltip("[설명]: 아이템의 이미지를 표시할 아이콘 Image 컴포넌트입니다.")]
         private Image m_iconImage;
@@ -55,6 +60,7 @@ namespace GW_Devpirot.UI
         {
             m_slotIndex = index;
             m_owner = owner;
+            ApplyMockupSlotSprites();
             
             if (m_slotButton != null)
             {
@@ -63,6 +69,75 @@ namespace GW_Devpirot.UI
             }
             
             ClearSlot();
+        }
+
+        /// <summary>
+        /// [기능]: 영상 목업에서 분리된 일반 및 선택 슬롯 리소스를 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ApplyMockupSlotSprites()
+        {
+            if (s_mockupSlotSprites == null)
+            {
+                s_mockupSlotSprites = Resources.LoadAll<Sprite>(k_MockupSlotResourcePath);
+            }
+
+            string defaultSpriteName = GetDefaultSlotSpriteName(m_slotIndex);
+            for (int index = 0; index < s_mockupSlotSprites.Length; index++)
+            {
+                Sprite sprite = s_mockupSlotSprites[index];
+                if (sprite.name == defaultSpriteName)
+                {
+                    m_defaultSlotSprite = sprite;
+                }
+
+                if (sprite.name == k_SelectedSlotSpriteName)
+                {
+                    m_selectedSlotSprite = sprite;
+                }
+            }
+
+            ApplyMockupSlotSize();
+        }
+
+        /// <summary>
+        /// [기능]: 영상 리소스에서 현재 슬롯 위치에 대응하는 일반 Sprite 이름을 반환합니다.
+        /// </summary>
+        private static string GetDefaultSlotSpriteName(int slotIndex)
+        {
+            if (slotIndex <= 1)
+            {
+                return k_DefaultSlotSpriteName;
+            }
+
+            return $"Bottom Icons Container_{Mathf.Clamp(slotIndex, 2, 5)}";
+        }
+
+        /// <summary>
+        /// [기능]: 잘린 Sprite의 원본 픽셀 크기를 슬롯과 선택 배경에 적용합니다.
+        /// </summary>
+        private void ApplyMockupSlotSize()
+        {
+            if (m_defaultSlotSprite == null)
+            {
+                return;
+            }
+
+            Vector2 nativeSize = m_defaultSlotSprite.rect.size;
+            if (transform is RectTransform slotRect)
+            {
+                slotRect.sizeDelta = nativeSize;
+            }
+
+            if (m_Selectable != null)
+            {
+                RectTransform selectableRect = m_Selectable.rectTransform;
+                selectableRect.anchorMin = new Vector2(0.5f, 0.5f);
+                selectableRect.anchorMax = new Vector2(0.5f, 0.5f);
+                selectableRect.pivot = new Vector2(0.5f, 0.5f);
+                selectableRect.anchoredPosition = Vector2.zero;
+                selectableRect.sizeDelta = nativeSize;
+            }
         }
         #endregion
 
