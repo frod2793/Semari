@@ -386,7 +386,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            Vector3 pickupCenter = transform.position;
+            Vector3 pickupCenter = GetPlayerBodyPosition();
             int hitCount = Runner.GetPhysicsScene().OverlapSphere(
                 pickupCenter,
                 m_emojiAutoPickupRadius,
@@ -429,7 +429,7 @@ namespace GW_Devpirot.Player
                 var projectile = pickup.GetComponentInParent<EmojiProjectile>();
                 if (projectile != null)
                 {
-                    attachmentCount = projectile.RecoveryCount;
+                    continue;
                 }
 
                 bool success = m_inventory.Internal_TryAddItem(finalID, pickup.Amount, attachmentCount);
@@ -453,6 +453,21 @@ namespace GW_Devpirot.Player
         private bool IsServerAuthorityRunner()
         {
             return Runner.IsServer || Runner.GameMode == GameMode.Single;
+        }
+
+        /// <summary>
+        /// [기능]: Interaction 자식이 아닌 CharacterController를 소유한 플레이어 몸체의 네트워크 위치를 반환합니다.
+        /// </summary>
+        private Vector3 GetPlayerBodyPosition()
+        {
+            if (m_playerController == null)
+            {
+                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
+            }
+
+            return m_playerController != null
+                ? m_playerController.transform.position
+                : transform.position;
         }
 
         private void UpdateHeldObjectPosition()

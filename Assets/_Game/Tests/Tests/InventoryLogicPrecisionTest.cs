@@ -739,11 +739,11 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
-        /// [기능]: 자동 이모지 획득은 로컬 카메라나 프록시 눈높이가 아닌 네트워크 플레이어 몸체를 중심으로 판정하는지 검증합니다.
+        /// [기능]: 자동 이모지 획득은 로컬 카메라와 Interaction 자식 위치가 아닌 네트워크 플레이어 몸체를 중심으로 판정하는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-26
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 동일한 몸체 기준 반경의 카드를 로컬 및 원격 권한 경로가 FixedUpdateNetwork에서 동일하게 수집하는 회귀를 방지합니다.
+        /// [수정 내용]: 몸체와 다른 위치의 Interaction 자식에서도 동일한 몸체 기준 반경 카드를 로컬 및 원격 권한 경로가 FixedUpdateNetwork에서 수집하는 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
         public IEnumerator Test_09_08C_EmojiCardAutoPickup_FixedUpdateUsesBodyCenterForLocalAndRemoteAuthority() => UniTask.ToCoroutine(async () =>
@@ -774,21 +774,30 @@ namespace GW_Devpirot.Tests
 
             PlayerInteractionController localInteraction = localPlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
             PlayerInteractionController remoteInteraction = remotePlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            CharacterController localBody = localPlayerObject.GetComponent<CharacterController>();
+            CharacterController remoteBody = remotePlayerObject.GetComponent<CharacterController>();
             Assert.IsTrue(localInteraction.Object.HasInputAuthority, "로컬 경로는 입력 권한을 가져야 합니다.");
             Assert.IsFalse(remoteInteraction.Object.HasInputAuthority, "원격/프록시 경로는 입력 권한이 없어야 합니다.");
+            Assert.IsNotNull(localBody, "Player 루트는 자동 획득 몸체 CharacterController를 가져야 합니다.");
+            Assert.IsNotNull(remoteBody, "원격 Player 루트는 자동 획득 몸체 CharacterController를 가져야 합니다.");
+
+            Vector3 localBodyPosition = localBody.transform.position;
+            Vector3 remoteBodyPosition = remoteBody.transform.position;
+            localInteraction.transform.position = localBodyPosition + Vector3.up * 5.0f;
+            remoteInteraction.transform.position = remoteBodyPosition + Vector3.up * 5.0f;
 
             GameObject localCamera = new GameObject("AutoPickupLocalCamera");
             localCamera.transform.SetParent(m_env.transform);
-            localCamera.transform.position = localInteraction.transform.position + Vector3.up * 1.2f;
+            localCamera.transform.position = localBodyPosition + Vector3.up * 1.2f;
             SetPrivateField(localInteraction, "m_cameraTransform", localCamera.transform);
 
             Vector3 bodyRelativeCardOffset = Vector3.right * 1.4f;
             NetworkObject localCardObject = SpawnBagPickup(
                 emojiCard,
-                localInteraction.transform.position + bodyRelativeCardOffset);
+                localBodyPosition + bodyRelativeCardOffset);
             NetworkObject remoteCardObject = SpawnBagPickup(
                 emojiCard,
-                remoteInteraction.transform.position + bodyRelativeCardOffset);
+                remoteBodyPosition + bodyRelativeCardOffset);
             Physics.SyncTransforms();
 
             localInteraction.FixedUpdateNetwork();
