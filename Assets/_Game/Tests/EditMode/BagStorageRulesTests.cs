@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GW_Devpirot.Player;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests.EditMode
 {
@@ -11,6 +12,27 @@ namespace GW_Devpirot.Tests.EditMode
     [TestFixture]
     public class BagStorageRulesTests
     {
+        /// <summary>
+        /// [기능]: 기본 플레이어 가방의 중량·부피 상한이 1000 용량 계약 전체를 수용하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void PlayerInventory_DefaultPhysicalLimitsCoverBagCapacityContract()
+        {
+            GameObject gameObject = new GameObject("PlayerInventory_DefaultPhysicalLimits");
+            try
+            {
+                PlayerInventory inventory = gameObject.AddComponent<PlayerInventory>();
+
+                Assert.GreaterOrEqual(inventory.MaxBagWeight, inventory.MaxBagCapacity);
+                Assert.GreaterOrEqual(inventory.MaxBagVolume, inventory.MaxBagCapacity);
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
         [Test]
         public void Test_TryCreate_EmptySlot_CreatesValidPlan()
         {
