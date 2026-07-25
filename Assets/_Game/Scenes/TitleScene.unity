@@ -1795,6 +1795,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 1
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -2908,6 +2909,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 1
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -9414,6 +9416,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 1
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}

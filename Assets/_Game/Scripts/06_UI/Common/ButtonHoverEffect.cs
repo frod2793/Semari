@@ -7,6 +7,16 @@ using UnityEngine.UI;
 namespace GW_Devpirot.UI
 {
     /// <summary>
+    /// [기능]: 버튼 호버 시 적용할 시각 효과 범위를 정의합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public enum ButtonHoverEffectMode
+    {
+        ScaleAndColor = 0,
+        ScaleOnly = 1
+    }
+
+    /// <summary>
     /// [기능]: 버튼의 포인터 호버 및 선택 상태를 공통 시각 효과로 표현합니다.
     /// [작성자]: 윤승종
     /// </summary>
@@ -29,6 +39,7 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_Text m_label;
 
         [Header("호버 연출")]
+        [SerializeField] private ButtonHoverEffectMode m_effectMode = ButtonHoverEffectMode.ScaleAndColor;
         [SerializeField, Min(1f)] private float m_hoverScale = 1.06f;
         [SerializeField, Min(0f)] private float m_duration = 0.12f;
         [SerializeField] private Color m_normalTextColor = Color.white;
@@ -52,14 +63,19 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void Awake()
         {
-            EnsureInteractionOverlay();
+            GetComponent<Button>().transition = Selectable.Transition.None;
+
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor)
+            {
+                EnsureInteractionOverlay();
+            }
 
             if (m_scaleTarget == null)
             {
                 m_scaleTarget = transform as RectTransform;
             }
 
-            if (m_label == null)
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor && m_label == null)
             {
                 m_label = GetComponentInChildren<TMP_Text>(true);
             }
@@ -213,7 +229,7 @@ namespace GW_Devpirot.UI
                     .SetUpdate(true);
             }
 
-            if (m_background != null)
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor && m_background != null)
             {
                 Color targetColor = m_hoverBackgroundColor;
                 targetColor.a = isHighlighted ? m_hoverBackgroundColor.a : 0f;
@@ -222,7 +238,7 @@ namespace GW_Devpirot.UI
                     .SetUpdate(true);
             }
 
-            if (m_label != null)
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor && m_label != null)
             {
                 Color targetColor = isHighlighted ? m_hoverTextColor : m_normalTextColor;
                 m_labelTween = DOTween
@@ -242,14 +258,14 @@ namespace GW_Devpirot.UI
                 m_scaleTarget.localScale = isHighlighted ? m_normalScale * m_hoverScale : m_normalScale;
             }
 
-            if (m_background != null)
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor && m_background != null)
             {
                 Color backgroundColor = m_hoverBackgroundColor;
                 backgroundColor.a = isHighlighted ? m_hoverBackgroundColor.a : 0f;
                 m_background.color = backgroundColor;
             }
 
-            if (m_label != null)
+            if (m_effectMode == ButtonHoverEffectMode.ScaleAndColor && m_label != null)
             {
                 m_label.color = isHighlighted ? m_hoverTextColor : m_normalTextColor;
             }
