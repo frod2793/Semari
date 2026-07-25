@@ -84,7 +84,11 @@ namespace GW_Devpirot.Tests
                 NUnit.Framework.Assert.Fail("Player 프리팹을 로드할 수 없습니다. 경로를 확인하세요: Assets/_Game/Prefabs/Player.prefab");
             }
 
-            var obj = m_runner.Spawn(playerPrefab);
+            var obj = m_runner.Spawn(
+                playerPrefab,
+                Vector3.zero,
+                Quaternion.identity,
+                m_runner.LocalPlayer);
             m_inventory = obj.GetComponentInChildren<PlayerInventory>();
             
             // 의존성 주입 (NetworkManager 등)
