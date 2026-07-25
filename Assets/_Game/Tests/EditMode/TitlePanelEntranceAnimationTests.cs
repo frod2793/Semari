@@ -113,15 +113,14 @@ namespace GW_Devpirot.Tests
             first.Restart();
             Assert.IsTrue(first.IsActive());
             Assert.IsTrue(first.IsPlaying());
-            bool wasFirstKilled = false;
-            first.OnKill(() => wasFirstKilled = true);
 
             m_view.PlayEntrance();
             Sequence second = GetSequence();
+            DOTween.ManualUpdate(0f, 0f);
 
             Assert.IsNotNull(second);
             Assert.AreNotSame(first, second);
-            Assert.IsTrue(wasFirstKilled, "재호출 시 기존 Sequence가 Kill되어야 합니다.");
+            Assert.IsFalse(first.IsActive(), "재호출 시 기존 Sequence가 Kill되어야 합니다.");
             Assert.IsFalse(first.IsPlaying());
             Assert.IsTrue(second.IsPlaying());
         }
