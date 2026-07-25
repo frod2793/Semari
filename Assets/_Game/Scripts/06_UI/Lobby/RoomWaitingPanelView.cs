@@ -357,7 +357,7 @@ namespace GW_Devpirot.UI
         {
             m_entranceSequence.Insert(
                 0f,
-                target.DOAnchorPos(finalPosition, k_ControlDuration)
+                CreateAnchoredPositionTween(target, finalPosition, k_ControlDuration)
                     .SetEase(Ease.OutBack));
         }
 
@@ -369,18 +369,18 @@ namespace GW_Devpirot.UI
         {
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_titleRect.DOAnchorPos(m_titleTargetPosition, k_InfoDuration)
+                CreateAnchoredPositionTween(m_titleRect, m_titleTargetPosition, k_InfoDuration)
                     .SetEase(Ease.OutCubic));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_titleCanvasGroup.DOFade(1f, k_InfoDuration));
+                CreateCanvasGroupAlphaTween(m_titleCanvasGroup, 1f, k_InfoDuration));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_roomCodeRect.DOAnchorPos(m_roomCodeTargetPosition, k_InfoDuration)
+                CreateAnchoredPositionTween(m_roomCodeRect, m_roomCodeTargetPosition, k_InfoDuration)
                     .SetEase(Ease.OutCubic));
             m_entranceSequence.Insert(
                 k_InfoStartTime,
-                m_roomCodeCanvasGroup.DOFade(1f, k_InfoDuration));
+                CreateCanvasGroupAlphaTween(m_roomCodeCanvasGroup, 1f, k_InfoDuration));
         }
 
         /// <summary>
@@ -400,7 +400,8 @@ namespace GW_Devpirot.UI
                 float startTime = k_CardStartTime + k_CardStagger * index;
                 m_entranceSequence.Insert(
                     startTime,
-                    cardRect.DOAnchorPos(
+                    CreateAnchoredPositionTween(
+                        cardRect,
                         m_cardTargetPositions[index],
                         k_CardDuration).SetEase(Ease.OutBack));
                 m_entranceSequence.Insert(
@@ -408,6 +409,38 @@ namespace GW_Devpirot.UI
                     cardRect.DOScale(Vector3.one, k_CardDuration)
                         .SetEase(Ease.OutBack));
             }
+        }
+
+        /// <summary>
+        /// [기능]: UI 모듈 어셈블리 참조 없이 RectTransform 위치 Tween을 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static Tween CreateAnchoredPositionTween(
+            RectTransform target,
+            Vector2 finalPosition,
+            float duration)
+        {
+            return DOTween.To(
+                () => target.anchoredPosition,
+                value => target.anchoredPosition = value,
+                finalPosition,
+                duration);
+        }
+
+        /// <summary>
+        /// [기능]: UI 모듈 어셈블리 참조 없이 CanvasGroup 알파 Tween을 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static Tween CreateCanvasGroupAlphaTween(
+            CanvasGroup target,
+            float finalAlpha,
+            float duration)
+        {
+            return DOTween.To(
+                () => target.alpha,
+                value => target.alpha = value,
+                finalAlpha,
+                duration);
         }
 
         /// <summary>
