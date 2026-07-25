@@ -109,6 +109,10 @@ namespace GW_Devpirot.Tests
         {
             m_view.PlayEntrance();
             Sequence first = GetSequence();
+            first.SetAutoKill(false);
+            first.Restart();
+            Assert.IsTrue(first.IsActive());
+            Assert.IsTrue(first.IsPlaying());
             bool wasFirstKilled = false;
             first.OnKill(() => wasFirstKilled = true);
 
