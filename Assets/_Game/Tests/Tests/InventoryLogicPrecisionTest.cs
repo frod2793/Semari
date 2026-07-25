@@ -1134,7 +1134,10 @@ namespace GW_Devpirot.Tests
                 await WaitForFixedFramesAsync(1);
             }
 
-            Assert.AreEqual(itemB.ID, m_inventory.BagItems[0].ItemID, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다.");
+            Assert.AreEqual(
+                itemB.ID,
+                m_inventory.BagItems[0].ItemID,
+                BuildBagStoreDiagnostic(interaction, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다."));
             Assert.IsTrue(pickupObjectA != null && pickupObjectA.IsValid, "Item A는 저장되지 않고 월드에 보존되어야 합니다.");
             }
             finally
@@ -1205,7 +1208,10 @@ namespace GW_Devpirot.Tests
                 await WaitForFixedFramesAsync(1);
             }
 
-            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "1.5초 홀드 완료 시 아이템이 가방에 저장되어야 합니다.");
+            Assert.AreEqual(
+                item.ID,
+                m_inventory.BagItems[0].ItemID,
+                BuildBagStoreDiagnostic(interaction, "1.5초 홀드 완료 시 아이템이 가방에 저장되어야 합니다."));
             Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "아이템은 단 1회만 저장되어야 합니다.");
 
             // 계속 홀드 입력
@@ -1527,6 +1533,28 @@ namespace GW_Devpirot.Tests
             m_networkManager.LocalInput = inputHandler;
             m_runner.AddCallbacks(m_networkManager);
             return inputHandler;
+        }
+
+        private string BuildBagStoreDiagnostic(
+            PlayerInteractionController interaction,
+            string message)
+        {
+            System.Reflection.PropertyInfo targetProperty = typeof(PlayerInteractionController).GetProperty(
+                "m_pendingBagTargetId",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.PropertyInfo timerProperty = typeof(PlayerInteractionController).GetProperty(
+                "m_pendingBagStoreTimer",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            NetworkId targetId = targetProperty != null
+                ? (NetworkId)targetProperty.GetValue(interaction)
+                : default;
+            TickTimer timer = timerProperty != null
+                ? (TickTimer)timerProperty.GetValue(interaction)
+                : TickTimer.None;
+            bool storeInput = m_networkManager != null
+                && m_networkManager.LocalInput != null
+                && m_networkManager.LocalInput.StoreInBagInput;
+            return $"{message} Pending={targetId}, Expired={timer.Expired(m_runner)}, StoreInput={storeInput}, Tick={m_runner.Tick}";
         }
 
         private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
