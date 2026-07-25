@@ -248,10 +248,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (value.isPressed)
-            {
-                StoreInBagInput = true;
-            }
+            StoreInBagInput = value.isPressed;
         }
 
         /// <summary>

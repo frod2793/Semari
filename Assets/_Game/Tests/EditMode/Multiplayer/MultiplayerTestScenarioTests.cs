@@ -186,6 +186,37 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("!(items[index] is EmojiCardData)", source);
         }
 
+        /// <summary>
+        /// [기능]: 가방 홀드 입력이 press와 release 상태를 모두 추적하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void PlayerInputHandler_StoreInBagTracksPressAndRelease()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/03_Player/PlayerInputHandler.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("StoreInBagInput = value.isPressed;", source);
+        }
+
+        /// <summary>
+        /// [기능]: 멀티플레이 자동화가 가방 홀드 관찰 후 상태형 입력을 반드시 해제하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_ReleasesStoreInBagInputAfterObservation()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("ReleaseLocalStatefulAction(phaseDescriptor);", source);
+            StringAssert.Contains("s_storeInBagInputProperty.SetValue(inputHandler, false);", source);
+        }
+
         [Test]
         public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
         {

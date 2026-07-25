@@ -320,7 +320,15 @@ namespace GW_Devpirot.Automation.Multiplayer
                     cancellationToken);
                 ApplyPhaseContract(expected, phaseDescriptor);
                 await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
-                MultiplayerInteractionObservationDTO observed = await ObserveExpectedAsync(expected, cancellationToken);
+                MultiplayerInteractionObservationDTO observed;
+                try
+                {
+                    observed = await ObserveExpectedAsync(expected, cancellationToken);
+                }
+                finally
+                {
+                    ReleaseLocalStatefulAction(phaseDescriptor);
+                }
                 observed.Write(GetPath("client-observation", phase));
                 MultiplayerInteractionObservationDTO verdict = await WaitForObservationFileAsync(
                     GetPath("verdict", phase),
@@ -345,7 +353,15 @@ namespace GW_Devpirot.Automation.Multiplayer
             ApplyPhaseContract(expected, phaseDescriptor);
             expected.Write(GetPath("command", phase));
             await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
-            MultiplayerInteractionObservationDTO hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
+            MultiplayerInteractionObservationDTO hostObservation;
+            try
+            {
+                hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
+            }
+            finally
+            {
+                ReleaseLocalStatefulAction(phaseDescriptor);
+            }
             hostObservation.Write(GetPath("host-observation", phase));
             MultiplayerInteractionObservationDTO clientObservation = await WaitForObservationFileAsync(
                 GetPath("client-observation", phase),
@@ -594,6 +610,28 @@ namespace GW_Devpirot.Automation.Multiplayer
             }
 
             await UniTask.Delay(k_InputSettleMilliseconds, cancellationToken: cancellationToken);
+        }
+
+        /// <summary>
+        /// [기능]: 관찰 종료 후 로컬 상태형 입력을 해제하여 다음 단계로 입력이 누수되지 않게 합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ReleaseLocalStatefulAction(MultiplayerInteractionPhase phase)
+        {
+            if (phase.Action != MultiplayerInteractionAction.StoreInBag
+                || !IsLocalActor(phase.Actor))
+            {
+                return;
+            }
+
+            NetworkManager networkManager = FindNetworkManager();
+            PlayerInputHandler inputHandler = networkManager != null
+                ? networkManager.LocalInput
+                : null;
+            if (inputHandler != null)
+            {
+                s_storeInBagInputProperty.SetValue(inputHandler, false);
+            }
         }
 
         private void CaptureBagState(
