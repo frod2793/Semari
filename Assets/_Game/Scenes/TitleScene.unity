@@ -820,6 +820,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -2083,6 +2084,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -2384,6 +2386,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -2823,6 +2826,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -3957,6 +3961,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -4115,6 +4120,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 476580802}
   m_background: {fileID: 0}
   m_label: {fileID: 655697613}
+  m_effectMode: 0
   m_hoverScale: 1.04
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -5708,6 +5714,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 667477181}
   m_background: {fileID: 0}
   m_label: {fileID: 1258574480}
+  m_effectMode: 0
   m_hoverScale: 1.04
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -5850,6 +5857,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -6217,6 +6225,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 786526433}
   m_background: {fileID: 0}
   m_label: {fileID: 1921556726}
+  m_effectMode: 0
   m_hoverScale: 1.04
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -6726,6 +6735,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -9804,6 +9814,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -10158,6 +10169,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -11310,6 +11322,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -13311,6 +13324,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
@@ -13706,6 +13720,7 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_background: {fileID: 0}
   m_label: {fileID: 0}
+  m_effectMode: 0
   m_hoverScale: 1.06
   m_duration: 0.12
   m_normalTextColor: {r: 1, g: 1, b: 1, a: 1}
