@@ -81,7 +81,8 @@ namespace GW_Devpirot.Tests
             applyMethod.Invoke(cardView, new object[] { "Guest_597b", true, true, accentColor });
 
             Assert.AreEqual("Guest_597b (나)", GetText(nicknameText));
-            Assert.AreEqual("준비", GetText(statusText));
+            Assert.AreEqual("WANTED", GetText(statusText));
+            Assert.IsTrue(statusObject.activeSelf);
             Assert.AreEqual(accentColor, pinObject.GetComponent<Image>().color);
 
             UnityEngine.Object.DestroyImmediate(root);

@@ -21,25 +21,18 @@ namespace GW_Devpirot.Tests
         private const string k_TitleScenePath =
             "Assets/_Game/Scenes/TitleScene.unity";
 
-        private static readonly HashSet<string> s_TitleButtonNames = new()
-        {
-            "Play_Btn",
-            "Setting_Btn",
-            "Guide_Btn"
-        };
-
         #endregion
 
         #region 테스트 메서드 (Test Methods)
         /// <summary>
-        /// [기능]: 타이틀 메뉴 3개를 제외한 모든 버튼에 공통 호버 효과가 연결되어 있는지 검증합니다.
+        /// [기능]: TitleScene의 모든 버튼에 공통 호버 효과가 연결되어 있는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-17
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 타이틀 버튼 호버 효과 직렬화 계약을 추가했습니다.
+        /// [수정 내용]: 타이틀 버튼을 포함한 현재 호버 효과 직렬화 계약을 반영했습니다.
         /// </summary>
         [Test]
-        public void TitleScene_ConnectsHoverEffectOnlyToNonTitleButtons()
+        public void TitleScene_ConnectsHoverEffectToEveryButton()
         {
             EditorSceneManager.OpenScene(k_TitleScenePath, OpenSceneMode.Single);
             Button[] buttons = Object.FindObjectsByType<Button>(
@@ -48,17 +41,8 @@ namespace GW_Devpirot.Tests
 
             foreach (Button button in buttons)
             {
-                bool isTitleButton = s_TitleButtonNames.Contains(button.name);
                 ButtonHoverEffect hoverEffect = button.GetComponent<ButtonHoverEffect>();
-
-                if (isTitleButton)
-                {
-                    Assert.IsNull(hoverEffect, $"{button.name}은 기존 타이틀 버튼 연출을 유지해야 합니다.");
-                }
-                else
-                {
-                    Assert.IsNotNull(hoverEffect, $"{button.name}에 비타이틀 버튼 호버 효과가 필요합니다.");
-                }
+                Assert.IsNotNull(hoverEffect, $"{button.name}에 공통 버튼 호버 효과가 필요합니다.");
             }
         }
 
