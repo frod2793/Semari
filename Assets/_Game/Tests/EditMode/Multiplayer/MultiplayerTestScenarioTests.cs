@@ -217,6 +217,22 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("s_storeInBagInputProperty.SetValue(inputHandler, false);", source);
         }
 
+        /// <summary>
+        /// [기능]: 멀티플레이 자동화가 실제 1.5초 가방 홀드 판정 이후에 관찰하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_HoldsStoreInBagPastProductionThreshold()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_BagStoreHoldMilliseconds = 1650;", source);
+            StringAssert.Contains("? k_BagStoreHoldMilliseconds", source);
+        }
+
         [Test]
         public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
         {
