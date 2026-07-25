@@ -1044,6 +1044,8 @@ namespace GW_Devpirot.Automation.Multiplayer
                 GameObject prefab = items[index] != null ? items[index].WorldPrefab : null;
                 if (items[index] != null
                     && items[index].ID != 0
+                    && items[index].CanStoreInBag
+                    && !(items[index] is EmojiCardData)
                     && prefab != null
                     && prefab.GetComponent<NetworkObject>() != null
                     && prefab.GetComponentInChildren<ItemPickup>(true) != null)
