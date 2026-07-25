@@ -1525,6 +1525,7 @@ namespace GW_Devpirot.Tests
             SetPrivateField(inputHandler, "<ViewYaw>k__BackingField", yaw);
             SetPrivateField(inputHandler, "<ViewPitch>k__BackingField", 0f);
             m_networkManager.LocalInput = inputHandler;
+            m_runner.AddCallbacks(m_networkManager);
             return inputHandler;
         }
 
