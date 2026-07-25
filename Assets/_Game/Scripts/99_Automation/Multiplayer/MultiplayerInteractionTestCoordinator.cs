@@ -173,11 +173,25 @@ namespace GW_Devpirot.Automation.Multiplayer
             PlayerInventory clientInventory = GetInventory(m_players[1]);
             int fillAmount = (clientInventory.MaxBagCapacity - clientInventory.UsedBagCapacity)
                 / bagItemData.BagCapacityCost;
-            if (fillAmount <= 0
-                || !clientInventory.Internal_TryCreateBagStoragePlan(bagItemData, fillAmount, gameManager != null ? gameManager.StageCurrency : 0, out BagStoragePlan fillPlan)
-                || !clientInventory.Internal_TryCommitBagStorage(fillPlan))
+            BagStoragePlan fillPlan = default;
+            bool createdFillPlan = fillAmount > 0
+                && clientInventory.Internal_TryCreateBagStoragePlan(
+                    bagItemData,
+                    fillAmount,
+                    gameManager != null ? gameManager.StageCurrency : 0,
+                    out fillPlan);
+            bool committedFillPlan = createdFillPlan
+                && clientInventory.Internal_TryCommitBagStorage(fillPlan);
+            if (!committedFillPlan)
             {
-                throw new InvalidOperationException("Could not prepare the client bag warning/over-capacity state through the production transaction.");
+                throw new InvalidOperationException(
+                    "Could not prepare the client bag warning/over-capacity state through the production transaction. "
+                    + $"Amount={fillAmount}, Created={createdFillPlan}, Committed={committedFillPlan}, "
+                    + $"Authority={clientInventory.HasStateAuthority}, Slots={clientInventory.BagItems.Length}, "
+                    + $"Capacity={clientInventory.UsedBagCapacity}/{clientInventory.MaxBagCapacity}, "
+                    + $"Weight={clientInventory.CurrentBagWeight}/{clientInventory.MaxBagWeight}, "
+                    + $"Volume={clientInventory.CurrentBagVolume}/{clientInventory.MaxBagVolume}, "
+                    + $"UnitCost={bagItemData.BagCapacityCost}.");
             }
 
             int clientFilledCapacity = clientInventory.UsedBagCapacity;
