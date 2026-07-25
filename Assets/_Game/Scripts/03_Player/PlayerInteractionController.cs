@@ -298,7 +298,7 @@ namespace GW_Devpirot.Player
         #region 물리 시뮬레이션 및 갱신 (Fusion)
         public override void FixedUpdateNetwork()
         {
-            if (HasStateAuthority && Runner.IsServer && m_emojiAutoPickupTimer.ExpiredOrNotRunning(Runner))
+            if (HasStateAuthority && IsServerAuthorityRunner() && m_emojiAutoPickupTimer.ExpiredOrNotRunning(Runner))
             {
                 TryCollectNearbyEmojiCards();
                 m_emojiAutoPickupTimer = TickTimer.CreateFromSeconds(Runner, k_AutoPickupInterval);
@@ -352,7 +352,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void TryCollectNearbyEmojiCards()
         {
-            if (!Runner.IsServer)
+            if (!IsServerAuthorityRunner())
             {
                 return;
             }
@@ -386,8 +386,9 @@ namespace GW_Devpirot.Player
                 return;
             }
 
+            Vector3 pickupCenter = GetInteractionOrigin();
             int hitCount = Runner.GetPhysicsScene().OverlapSphere(
-                transform.position,
+                pickupCenter,
                 m_emojiAutoPickupRadius,
                 s_autoPickupBuffer,
                 m_interactionLayer,
@@ -444,6 +445,14 @@ namespace GW_Devpirot.Player
                     Debug.LogWarning($"[PlayerInteractionController] 이모지 카드 자동 수집 불변성 위반 (인벤토리 보관 실패): Item={emojiCard.ItemName}, ID={finalID}, Amount={pickup.Amount}, WorldObject={pickup.gameObject.name}");
                 }
             }
+        }
+
+        /// <summary>
+        /// [기능]: Host/Server 및 개발·테스트용 Single 실행을 서버 권한 경로로 판정합니다.
+        /// </summary>
+        private bool IsServerAuthorityRunner()
+        {
+            return Runner.IsServer || Runner.GameMode == GameMode.Single;
         }
 
         private void UpdateHeldObjectPosition()
