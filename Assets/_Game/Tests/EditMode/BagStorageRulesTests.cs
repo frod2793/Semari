@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GW_Devpirot.Player;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace GW_Devpirot.Tests.EditMode
@@ -31,6 +32,26 @@ namespace GW_Devpirot.Tests.EditMode
             {
                 Object.DestroyImmediate(gameObject);
             }
+        }
+
+        /// <summary>
+        /// [기능]: 모든 실제 플레이어 프리팹이 가방 물리 상한 1000을 명시적으로 직렬화하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [TestCase("Assets/_Game/Prefabs/Player.prefab")]
+        [TestCase("Assets/_Game/Prefabs/Players/Player_Cat.prefab")]
+        [TestCase("Assets/_Game/Prefabs/Players/Player_Dog.prefab")]
+        public void PlayerPrefab_SerializesPhysicalLimitsForFullBagCapacity(string prefabPath)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            Assert.IsNotNull(prefab, $"플레이어 프리팹을 로드하지 못했습니다: {prefabPath}");
+
+            PlayerInventory inventory = prefab.GetComponentInChildren<PlayerInventory>(true);
+            Assert.IsNotNull(inventory, $"PlayerInventory가 없습니다: {prefabPath}");
+
+            SerializedObject serializedInventory = new SerializedObject(inventory);
+            Assert.AreEqual(1000f, serializedInventory.FindProperty("m_maxBagWeight").floatValue);
+            Assert.AreEqual(1000f, serializedInventory.FindProperty("m_maxBagVolume").floatValue);
         }
 
         [Test]
