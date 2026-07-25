@@ -422,7 +422,6 @@ namespace GW_Devpirot.Player
             KickInput = false;
             StrongKickInput = false;
             CrouchInput = false;
-            StoreInBagInput = false;
             HotbarDirectionInput = 0;
         }
         #endregion
