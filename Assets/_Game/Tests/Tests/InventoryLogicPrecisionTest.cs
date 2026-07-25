@@ -1103,6 +1103,7 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputA = default;
             inputA.Buttons.Set(MyButtons.StoreInBag, true);
             inputA.Yaw = 0;
+            AssertBagStoreTarget(interaction, inputA, itemA.ID);
 
             for (int frame = 0; frame < 80; frame++)
             {
@@ -1114,6 +1115,7 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputB = default;
             inputB.Buttons.Set(MyButtons.StoreInBag, true);
             inputB.Yaw = 90;
+            AssertBagStoreTarget(interaction, inputB, itemB.ID);
 
             for (int frame = 0; frame < 40; frame++)
             {
@@ -1152,6 +1154,7 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            AssertBagStoreTarget(interaction, input, item.ID);
 
             for (int frame = 0; frame < 60; frame++)
             {
@@ -1189,6 +1192,7 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            AssertBagStoreTarget(interaction, input, item.ID);
 
             float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
             while (m_inventory.BagItems[0].ItemID != item.ID && Time.realtimeSinceStartup < timeoutAt)
@@ -1485,6 +1489,23 @@ namespace GW_Devpirot.Tests
             {
                 method.Invoke(interaction, new object[] { input });
             }
+        }
+
+        private static void AssertBagStoreTarget(
+            PlayerInteractionController interaction,
+            NetworkInputData input,
+            int expectedItemId)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "TryGetBagStoreTargetServer",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+            object[] arguments = { input, null, null, false };
+            bool found = (bool)method.Invoke(interaction, arguments);
+            Assert.IsTrue(found, $"가방 홀드 전제인 조준 타겟 ID {expectedItemId}를 찾지 못했습니다.");
+            ItemData itemData = arguments[2] as ItemData;
+            Assert.IsNotNull(itemData);
+            Assert.AreEqual(expectedItemId, itemData.ID);
         }
 
         private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
