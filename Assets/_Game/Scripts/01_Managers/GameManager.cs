@@ -252,7 +252,6 @@ namespace GW_Devpirot.Managers
         private LobbyReturnRequestState m_lobbyReturnRequestState;
         private TickTimer m_lobbyReturnRetryTimer;
         private bool m_hasDistributedRoundClues;
-        private bool m_hasGrantedStartingLoadout;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
         #endregion
@@ -317,7 +316,6 @@ namespace GW_Devpirot.Managers
             {
                 SynchronizePlayerSpawnerState();
                 TryDistributeRoundClues();
-                TryGrantStartingEmojiLoadout();
                 UpdateGameState();
                 UpdateGameClock();
             }
@@ -355,7 +353,6 @@ namespace GW_Devpirot.Managers
             m_lobbyReturnRequestState.Reset();
             m_lobbyReturnRetryTimer = TickTimer.None;
             m_hasDistributedRoundClues = false;
-            m_hasGrantedStartingLoadout = false;
             m_clockEventGate = new RoundClockEventGate();
             CaptureInitialRoundPlayers();
             Debug.Log("[GameManager] 게임 시작!");
@@ -796,91 +793,6 @@ namespace GW_Devpirot.Managers
             }
 
             m_hasDistributedRoundClues = true;
-        }
-
-        /// <summary>
-        /// [기능]: 서버 권한으로 초기 참가 플레이어 전원에게 시작 이모지 카드를 5개씩 지급합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
-        private void TryGrantStartingEmojiLoadout()
-        {
-            if (m_hasGrantedStartingLoadout || CurrentState != GameState.Playing)
-            {
-                return;
-            }
-
-            if (m_startingEmojiLoadout == null)
-            {
-                Debug.LogWarning("[GameManager] m_startingEmojiLoadout 이 설정되지 않았습니다. 기본 이모지 카드를 지급하지 않습니다.");
-                m_hasGrantedStartingLoadout = true;
-                return;
-            }
-
-            if (!m_startingEmojiLoadout.ValidateLoadout(out string errorMessage))
-            {
-                Debug.LogWarning($"[GameManager] 이모지 시작 로드아웃 데이터가 유효하지 않습니다: {errorMessage}");
-                m_hasGrantedStartingLoadout = true;
-                return;
-            }
-
-            var readyPlayerIds = new List<int>(m_initialRoundPlayers.Count);
-            var inventories = new List<PlayerInventory>(m_initialRoundPlayers.Count);
-            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
-            {
-                PlayerRef player = m_initialRoundPlayers[index];
-                NetworkObject playerObject = Runner.GetPlayerObject(player);
-                if (playerObject == null)
-                {
-                    return;
-                }
-
-                PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
-                if (inventory == null)
-                {
-                    return;
-                }
-
-                readyPlayerIds.Add(player.RawEncoded);
-                inventories.Add(inventory);
-            }
-
-            var playerIds = new List<int>(m_initialRoundPlayers.Count);
-            for (int index = 0; index < m_initialRoundPlayers.Count; index++)
-            {
-                playerIds.Add(m_initialRoundPlayers[index].RawEncoded);
-            }
-
-            if (!InitialRoundParticipants.AreAllReady(playerIds, readyPlayerIds))
-            {
-                return;
-            }
-
-            for (int p = 0; p < inventories.Count; p++)
-            {
-                if (!inventories[p].Internal_CanGrantStartingLoadout(m_startingEmojiLoadout))
-                {
-                    Debug.LogWarning($"[GameManager] 플레이어 인벤토리 용량이 부족하여 시작 로드아웃을 지급할 수 없습니다. (PlayerIndex: {p})");
-                    return;
-                }
-            }
-
-            EmojiCardData[] cards = { m_startingEmojiLoadout.Card1, m_startingEmojiLoadout.Card2, m_startingEmojiLoadout.Card3 };
-            int[] counts = { m_startingEmojiLoadout.Card1Count, m_startingEmojiLoadout.Card2Count, m_startingEmojiLoadout.Card3Count };
-
-            for (int p = 0; p < inventories.Count; p++)
-            {
-                PlayerInventory inventory = inventories[p];
-                for (int c = 0; c < cards.Length; c++)
-                {
-                    if (cards[c] != null)
-                    {
-                        inventory.Internal_TryAddItem(cards[c].ID, counts[c], recoveryCount: 0);
-                    }
-                }
-            }
-
-            m_hasGrantedStartingLoadout = true;
-            Debug.Log($"[GameManager] 모든 초기 플레이어({inventories.Count}명)에게 시작 이모지 카드가 지급되었습니다.");
         }
 
         private void CaptureInitialRoundPlayers()

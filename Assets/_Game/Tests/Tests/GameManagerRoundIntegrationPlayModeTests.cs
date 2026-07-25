@@ -83,8 +83,8 @@ namespace GW_Devpirot.Tests
                     }
                 }
             }
-            Assert.That(emojiTypeCount, Is.EqualTo(3), "시작 이모지 카드는 3종류가 지급되어야 합니다.");
-            Assert.That(totalEmojiCards, Is.EqualTo(15), "시작 이모지 카드는 총 15장(3종류 x 5개)이 지급되어야 합니다.");
+            Assert.That(emojiTypeCount, Is.EqualTo(0), "게임 시작 시 이모지 카드는 자동 지급되지 않아야 합니다.");
+            Assert.That(totalEmojiCards, Is.EqualTo(0), "게임 시작 시 핫바의 이모지 카드 총 수량은 0이어야 합니다.");
 
             Assert.That(clueHandler.Clues.Count, Is.GreaterThan(0));
             await UniTask.DelayFrame(5);
@@ -258,42 +258,31 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator TryGrantStartingEmojiLoadout_IsIdempotent() => UniTask.ToCoroutine(async () =>
+        public IEnumerator StartingEmojiLoadout_RemainsEmptyAcrossNetworkTicks() => UniTask.ToCoroutine(async () =>
         {
-            GameManager gameManager = await StartGameSceneAsync(false);
+            await StartGameSceneAsync(false);
             PlayerRef localPlayer = m_runner.LocalPlayer;
             NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
             PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
-            await UniTask.WaitUntil(() => inventory.Items[0].Amount > 0).Timeout(System.TimeSpan.FromSeconds(10));
-
-            int totalCardsBefore = 0;
-            for (int i = 0; i < inventory.Items.Length; i++)
-            {
-                if (!inventory.Items[i].IsEmpty)
-                {
-                    totalCardsBefore += inventory.Items[i].Amount;
-                }
-            }
-            Assert.That(totalCardsBefore, Is.EqualTo(15));
 
             for (int i = 0; i < 10; i++)
             {
                 await UniTask.DelayFrame(1);
             }
 
-            int totalCardsAfter = 0;
+            int totalCards = 0;
             for (int i = 0; i < inventory.Items.Length; i++)
             {
                 if (!inventory.Items[i].IsEmpty)
                 {
-                    totalCardsAfter += inventory.Items[i].Amount;
+                    totalCards += inventory.Items[i].Amount;
                 }
             }
-            Assert.That(totalCardsAfter, Is.EqualTo(15), "수차례 틱이 경과해도 시작 이모지 카드 총 수량은 15개로 유지되어야 합니다 (멱등성).");
+            Assert.That(totalCards, Is.EqualTo(0), "여러 네트워크 틱 이후에도 시작 아이템이 자동 지급되면 안 됩니다.");
         });
 
         [UnityTest]
-        public IEnumerator TryGrantStartingEmojiLoadout_WithFullInventory_FailsCleanly() => UniTask.ToCoroutine(async () =>
+        public IEnumerator StartingLoadoutCapacityCheck_WithFullInventory_ReturnsFalse() => UniTask.ToCoroutine(async () =>
         {
             var dummyLoadout = ScriptableObject.CreateInstance<EmojiStartingLoadoutData>();
             var card1 = ScriptableObject.CreateInstance<EmojiCardData>();
