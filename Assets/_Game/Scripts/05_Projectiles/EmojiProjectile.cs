@@ -53,6 +53,15 @@ namespace GW_Devpirot.Projectiles
         [Networked] public NetworkBool IsTargetLocalSnapped { get; set; }
         #endregion
 
+        /// <summary>
+        /// [기능]: 자동 근접 수집으로 회수할 수 있는 표면 부착 이모지 카드인지 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행 또는 폭발 중 투사체는 수집하지 않고, 안정화된 부착 카드만 회수하도록 상태 계약을 노출합니다.
+        /// </summary>
+        public bool IsRecoverableByAutoPickup => Object != null && Object.IsValid && IsStuck && !IsExploding;
+
         private Rigidbody m_rb;
         private bool m_isDecalGenerated = false;
         private bool m_hasPlayedExplosionVisuals;

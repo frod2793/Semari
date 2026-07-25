@@ -392,7 +392,7 @@ namespace GW_Devpirot.Player
                 m_emojiAutoPickupRadius,
                 s_autoPickupBuffer,
                 m_interactionLayer,
-                QueryTriggerInteraction.Ignore);
+                QueryTriggerInteraction.Collide);
 
             for (int index = 0; index < hitCount; index++)
             {
@@ -429,7 +429,12 @@ namespace GW_Devpirot.Player
                 var projectile = pickup.GetComponentInParent<EmojiProjectile>();
                 if (projectile != null)
                 {
-                    continue;
+                    if (!projectile.IsRecoverableByAutoPickup)
+                    {
+                        continue;
+                    }
+
+                    attachmentCount = projectile.RecoveryCount;
                 }
 
                 bool success = m_inventory.Internal_TryAddItem(finalID, pickup.Amount, attachmentCount);

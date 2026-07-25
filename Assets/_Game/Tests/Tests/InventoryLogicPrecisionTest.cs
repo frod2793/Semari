@@ -815,6 +815,87 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
+        /// [기능]: 표면에 부착되어 회수 가능한 이모지 투사체는 자동 근접 수집으로 회수되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 수동 상호작용이 차단된 부착 카드의 자동 회수와 RecoveryCount 보존 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08D_EmojiProjectileAutoPickup_StuckCardIsCollectedAndPreservesRecoveryCount() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            PlayerInteractionController interaction = GetInteractionController();
+            int attachedRecoveryCount = 2;
+            NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                attachedRecoveryCount,
+                playerObject.transform.position + Vector3.right * 1.0f,
+                out EmojiProjectile projectile);
+            ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+
+            SetProjectileStuckForAutoPickup(projectile);
+            Physics.SyncTransforms();
+            Assert.IsFalse(pickup.CanInteract(), "EmojiCard는 수동 상호작용 대신 자동 근접 수집만 허용해야 합니다.");
+            Assert.IsTrue(projectile.IsRecoverableByAutoPickup,
+                "부착 후 폭발하지 않은 이모지 투사체는 자동 회수 가능 상태여야 합니다.");
+            Assert.AreEqual(LayerMask.NameToLayer("Interaction"), projectile.gameObject.layer,
+                "부착 투사체는 Interaction 레이어에서 자동 수집 대상이 되어야 합니다.");
+            Assert.IsTrue(projectile.GetComponent<Collider>().isTrigger,
+                "부착 계약은 비행 Collider를 Trigger로 전환해 안정화된 카드를 나타내야 합니다.");
+
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "부착된 이모지 카드는 자동 수집으로 핫바에 회수되어야 합니다.");
+            Assert.AreEqual(attachedRecoveryCount, m_inventory.Items[0].RecoveryCount,
+                "자동 회수는 부착된 카드의 RecoveryCount를 보존해야 합니다.");
+            Assert.IsFalse(projectileObject.IsValid, "보관 성공한 부착 투사체는 월드에서 제거되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 비행 중인 이모지 투사체는 자동 근접 수집으로 제거되지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Interaction 레이어에 노출돼도 비행 상태 투사체가 회수되지 않도록 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08E_EmojiProjectileAutoPickup_FlyingCardIsNotCollected() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                0,
+                playerObject.transform.position + Vector3.right * 1.0f,
+                out EmojiProjectile projectile);
+            ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+            projectile.gameObject.layer = LayerMask.NameToLayer("Interaction");
+            Physics.SyncTransforms();
+
+            Assert.IsFalse(IsProjectileStuck(projectile), "새로 발사된 투사체는 부착 상태가 아니어야 합니다.");
+            Assert.IsFalse(pickup.CanInteract(), "EmojiCard는 수동 상호작용으로 비행 중 투사체를 회수할 수 없어야 합니다.");
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(projectileObject.IsValid, "비행 중 이모지 투사체는 자동 수집으로 제거되면 안 됩니다.");
+            Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "비행 중 이모지 투사체는 핫바에 보관되면 안 됩니다.");
+        });
+
+        /// <summary>
         /// [기능]: SelectedSlotIndex = 4이고 슬롯 0과 2가 비어있을 때 새 이모지 카드를 추가하면 슬롯 0에 배치되고 SelectedSlotIndex는 4로 유지되는지 검증합니다.
         /// </summary>
         [UnityTest]
@@ -1164,6 +1245,94 @@ namespace GW_Devpirot.Tests
             pickup.NetworkManagerInjected = m_networkManager;
             pickup.SetItemData(item);
             return pickupObject;
+        }
+
+        /// <summary>
+        /// [기능]: 자동 획득 투사체 테스트에 사용할 실제 이모지 카드와 투사체 프리팹을 조회합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 자동 회수 테스트가 월드 카드 프리팹 대신 실제 EmojiProjectile 계약을 사용하도록 추가했습니다.
+        /// </summary>
+        private EmojiCardData LoadEmojiCardWithProjectile()
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard, "자동 획득 투사체 테스트에는 Emoji_04_Good 카드가 필요합니다.");
+            Assert.IsNotNull(emojiCard.ProjectilePrefab, "이모지 카드에는 EmojiProjectile 프리팹이 필요합니다.");
+            return emojiCard;
+        }
+
+        /// <summary>
+        /// [기능]: 실제 이모지 투사체와 포함된 ItemPickup을 자동 획득 테스트 위치에 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행과 부착 상태가 동일한 실제 프리팹 계약에서 검증되도록 추가했습니다.
+        /// </summary>
+        private NetworkObject SpawnEmojiProjectileForAutoPickup(
+            EmojiCardData emojiCard,
+            int recoveryCount,
+            Vector3 position,
+            out EmojiProjectile projectile)
+        {
+            EmojiProjectile spawnedProjectile = null;
+            NetworkObject projectileObject = m_runner.Spawn(
+                emojiCard.ProjectilePrefab,
+                position,
+                Quaternion.identity,
+                m_runner.LocalPlayer,
+                (runner, spawnedObject) =>
+                {
+                    spawnedProjectile = spawnedObject.GetComponent<EmojiProjectile>();
+                    if (spawnedProjectile != null)
+                    {
+                        spawnedProjectile.NetworkManagerInjected = m_networkManager;
+                        spawnedProjectile.Initialize(emojiCard.ID, Vector3.forward, recoveryCount, 25.0f, 2.0f);
+                    }
+                });
+
+            projectile = spawnedProjectile;
+            Assert.IsNotNull(projectile, "이모지 카드 투사체 생성에 실패했습니다.");
+            return projectileObject;
+        }
+
+        /// <summary>
+        /// [기능]: 실제 EmojiProjectile의 부착 계약을 호출하여 자동 회수 가능한 상태로 전환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 테스트에서 비행 상태와 표면 부착 상태를 명시적으로 분리하도록 추가했습니다.
+        /// </summary>
+        private static void SetProjectileStuckForAutoPickup(EmojiProjectile projectile)
+        {
+            System.Reflection.PropertyInfo stuckProperty = typeof(EmojiProjectile).GetProperty(
+                "IsStuck",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.MethodInfo setStuckState = typeof(EmojiProjectile).GetMethod(
+                "SetStuckState",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(stuckProperty, "EmojiProjectile에는 부착 상태 네트워크 속성이 필요합니다.");
+            Assert.IsNotNull(setStuckState, "EmojiProjectile에는 부착 상태 적용 메서드가 필요합니다.");
+
+            stuckProperty.SetValue(projectile, (NetworkBool)true);
+            setStuckState.Invoke(projectile, new object[] { true });
+        }
+
+        /// <summary>
+        /// [기능]: 실제 EmojiProjectile의 비행/부착 상태를 조회합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행 중 투사체 보호 테스트의 상태 전제를 검증하도록 추가했습니다.
+        /// </summary>
+        private static bool IsProjectileStuck(EmojiProjectile projectile)
+        {
+            System.Reflection.PropertyInfo stuckProperty = typeof(EmojiProjectile).GetProperty(
+                "IsStuck",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(stuckProperty, "EmojiProjectile에는 부착 상태 네트워크 속성이 필요합니다.");
+            return (NetworkBool)stuckProperty.GetValue(projectile);
         }
 
 
@@ -1790,7 +1959,8 @@ namespace GW_Devpirot.Tests
             // 물리 벽 오브젝트 배치
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "TestWall_Environment";
-            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 2.5f + Vector3.up * 1.5f;
+            // 자동 회수 반경(1.5m)과 물리 부착 검증을 분리하기 위해 벽의 앞면을 반경 밖에 둔다.
+            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 5.0f + Vector3.up * 1.5f;
             wall.transform.localScale = new Vector3(4f, 4f, 4f);
             wall.layer = 0; // Default
             Physics.SyncTransforms();
