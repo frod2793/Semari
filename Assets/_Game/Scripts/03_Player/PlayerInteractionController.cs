@@ -386,7 +386,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            Vector3 pickupCenter = GetInteractionOrigin();
+            Vector3 pickupCenter = transform.position;
             int hitCount = Runner.GetPhysicsScene().OverlapSphere(
                 pickupCenter,
                 m_emojiAutoPickupRadius,

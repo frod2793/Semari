@@ -739,6 +739,73 @@ namespace GW_Devpirot.Tests
         });
 
         /// <summary>
+        /// [기능]: 자동 이모지 획득은 로컬 카메라나 프록시 눈높이가 아닌 네트워크 플레이어 몸체를 중심으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 동일한 몸체 기준 반경의 카드를 로컬 및 원격 권한 경로가 FixedUpdateNetwork에서 동일하게 수집하는 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08C_EmojiCardAutoPickup_FixedUpdateUsesBodyCenterForLocalAndRemoteAuthority() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            Assert.IsNotNull(playerPrefab);
+
+            NetworkObject localPlayerObject = m_runner.Spawn(
+                playerPrefab,
+                Vector3.zero,
+                Quaternion.identity,
+                m_runner.LocalPlayer);
+            NetworkObject remotePlayerObject = m_runner.Spawn(
+                playerPrefab,
+                Vector3.right * 10.0f,
+                Quaternion.identity,
+                PlayerRef.None);
+            PlayerInventory localInventory = localPlayerObject.GetComponentInChildren<PlayerInventory>();
+            PlayerInventory remoteInventory = remotePlayerObject.GetComponentInChildren<PlayerInventory>();
+            m_container.Inject(localInventory);
+            m_container.Inject(remoteInventory);
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, localPlayerObject);
+
+            PlayerInteractionController localInteraction = localPlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            PlayerInteractionController remoteInteraction = remotePlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            Assert.IsTrue(localInteraction.Object.HasInputAuthority, "로컬 경로는 입력 권한을 가져야 합니다.");
+            Assert.IsFalse(remoteInteraction.Object.HasInputAuthority, "원격/프록시 경로는 입력 권한이 없어야 합니다.");
+
+            GameObject localCamera = new GameObject("AutoPickupLocalCamera");
+            localCamera.transform.SetParent(m_env.transform);
+            localCamera.transform.position = localInteraction.transform.position + Vector3.up * 1.2f;
+            SetPrivateField(localInteraction, "m_cameraTransform", localCamera.transform);
+
+            Vector3 bodyRelativeCardOffset = Vector3.right * 1.4f;
+            NetworkObject localCardObject = SpawnBagPickup(
+                emojiCard,
+                localInteraction.transform.position + bodyRelativeCardOffset);
+            NetworkObject remoteCardObject = SpawnBagPickup(
+                emojiCard,
+                remoteInteraction.transform.position + bodyRelativeCardOffset);
+            Physics.SyncTransforms();
+
+            localInteraction.FixedUpdateNetwork();
+            remoteInteraction.FixedUpdateNetwork();
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(emojiCard.ID, localInventory.Items[0].ItemID,
+                "로컬 플레이어는 몸체 기준 반경 안의 카드를 카메라 위치와 무관하게 수집해야 합니다.");
+            Assert.AreEqual(emojiCard.ID, remoteInventory.Items[0].ItemID,
+                "원격 플레이어는 동일한 몸체 기준 반경의 카드를 프록시 눈높이와 무관하게 수집해야 합니다.");
+            Assert.IsTrue(localCardObject == null || !localCardObject.IsValid,
+                "로컬 플레이어가 수집한 카드는 월드에서 제거되어야 합니다.");
+            Assert.IsTrue(remoteCardObject == null || !remoteCardObject.IsValid,
+                "원격 플레이어가 수집한 카드는 월드에서 제거되어야 합니다.");
+        });
+
+        /// <summary>
         /// [기능]: SelectedSlotIndex = 4이고 슬롯 0과 2가 비어있을 때 새 이모지 카드를 추가하면 슬롯 0에 배치되고 SelectedSlotIndex는 4로 유지되는지 검증합니다.
         /// </summary>
         [UnityTest]
