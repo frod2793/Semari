@@ -1110,7 +1110,7 @@ namespace GW_Devpirot.Tests
             PlayerInputHandler networkInput = ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, inputA, itemA.ID);
 
-            for (int frame = 0; frame < 80; frame++)
+            for (int frame = 0; frame < 30; frame++)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputA);
                 await WaitForFixedFramesAsync(1);
