@@ -292,28 +292,18 @@ namespace GW_Devpirot.Items
 
                     if (finalID != 0)
                     {
-                        // 3. 회수 가능 횟수 체크 (이모지 카드인 경우)
-                        if (targetData is EmojiCardData emojiCard && emojiCard.MaxRecoveryCount > 0)
+                        // 3. 이모지 카드는 표면 부착 시 누적된 횟수를 그대로 보존합니다.
+                        if (targetData is EmojiCardData)
                         {
-                            // [Fix]: RecoveryCount 폴백 적용 (자신의 값이 0이고 투사체 부모가 있다면 참조)
-                            int currentRecovery = RecoveryCount;
-                            if (currentRecovery == 0)
+                            int attachmentCount = RecoveryCount;
+                            var projectile = GetComponentInParent<EmojiProjectile>();
+                            if (projectile != null)
                             {
-                                var projectile = GetComponentInParent<EmojiProjectile>();
-                                if (projectile != null) currentRecovery = projectile.RecoveryCount;
+                                attachmentCount = projectile.RecoveryCount;
                             }
 
-                            int nextRecoveryCount = currentRecovery + 1;
-                            if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
-                            {
-                                Debug.Log($"[ItemPickup] 회수 횟수 초과로 아이템 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
-                                shouldDespawn = true;
-                            }
-                            else
-                            {
-                                wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, nextRecoveryCount);
-                                shouldDespawn = wasAddedToHotbar;
-                            }
+                            wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, attachmentCount);
+                            shouldDespawn = wasAddedToHotbar;
                         }
                         else
                         {

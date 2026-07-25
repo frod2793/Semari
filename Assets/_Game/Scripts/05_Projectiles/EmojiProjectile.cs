@@ -30,10 +30,18 @@ namespace GW_Devpirot.Projectiles
         [SerializeField] private SpriteRenderer m_decalSpriteRenderer;
         [SerializeField] private MeshRenderer m_cardMeshRenderer;
         [SerializeField] private Collider m_flyingCollider;
+
+        [Header("수명 종료 연출")]
+        [SerializeField, Min(0.0f)] private float m_explosionDuration = 0.35f;
+        [SerializeField] private GameObject m_explosionEffect;
+        [SerializeField] private AudioSource m_explosionAudioSource;
+        [SerializeField] private AudioClip m_explosionAudioClip;
         #endregion
 
         #region 네트워크 속성
         [Networked] private NetworkBool IsStuck { get; set; }
+        [Networked] private NetworkBool IsExploding { get; set; }
+        [Networked] private TickTimer m_explosionDespawnTimer { get; set; }
         [Networked] public int CardItemID { get; set; }
         [Networked] public Vector3 InitialForward { get; set; }
         [Networked] public float ThrowForce { get; set; }
@@ -47,6 +55,9 @@ namespace GW_Devpirot.Projectiles
 
         private Rigidbody m_rb;
         private bool m_isDecalGenerated = false;
+        private bool m_hasPlayedExplosionVisuals;
+        private float m_localExplosionStartedAt;
+        private Vector3 m_flyingGraphicInitialScale = Vector3.one;
         private int m_lastSyncedItemID = -1;
         private bool m_lastSyncedStuckState = false;
 
@@ -131,6 +142,15 @@ namespace GW_Devpirot.Projectiles
 
             m_rb = GetComponent<Rigidbody>(); 
             m_isDecalGenerated = false;
+            m_hasPlayedExplosionVisuals = false;
+            if (m_flyingGraphic != null)
+            {
+                m_flyingGraphicInitialScale = m_flyingGraphic.transform.localScale;
+            }
+            if (m_explosionEffect != null)
+            {
+                m_explosionEffect.SetActive(false);
+            }
 
             Debug.Log($"[EmojiProjectile] 스폰 완료 - Id: {Object.Id}, ItemID: {CardItemID}, Authority: {Object.InputAuthority}, Stuck: {IsStuck}");
 
@@ -168,6 +188,8 @@ namespace GW_Devpirot.Projectiles
                 SetStuckState(true);
             }
 
+            UpdateExplosionVisuals();
+
             if (CardItemID != 0) 
             {
                 UpdateVisuals();
@@ -176,6 +198,15 @@ namespace GW_Devpirot.Projectiles
 
         public override void FixedUpdateNetwork()
         {
+            if (IsExploding)
+            {
+                if (HasStateAuthority && m_explosionDespawnTimer.ExpiredOrNotRunning(Runner))
+                {
+                    Runner.Despawn(Object);
+                }
+                return;
+            }
+
             if (IsStuck) 
             {
                 if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
@@ -219,6 +250,8 @@ namespace GW_Devpirot.Projectiles
 
         public override void Render()
         {
+            UpdateExplosionVisuals();
+            AnimateExplosionFallback();
             UpdateVisuals();
         }
 
@@ -232,7 +265,7 @@ namespace GW_Devpirot.Projectiles
             {
                 return;
             }
-            if (IsStuck)
+            if (IsStuck || IsExploding)
             {
                 return;
             }
@@ -246,6 +279,22 @@ namespace GW_Devpirot.Projectiles
             if (CheckExceedsLimit())
             {
                 Runner.Despawn(Object);
+                return;
+            }
+
+            if (!TryResolveEmojiData(out EmojiCardData emojiData))
+            {
+                Debug.LogWarning($"[EmojiProjectile] 카드 데이터를 찾지 못해 투사체를 제거합니다: ItemID={CardItemID}");
+                Runner.Despawn(Object);
+                return;
+            }
+
+            EmojiAttachmentLifetimeResult lifetime =
+                EmojiAttachmentLifetimeRules.ResolveNextAttachment(RecoveryCount, emojiData.MaxRecoveryCount);
+            RecoveryCount = lifetime.NextAttachmentCount;
+            if (lifetime.ShouldExplode)
+            {
+                BeginExplosion();
                 return;
             }
 
@@ -289,6 +338,121 @@ namespace GW_Devpirot.Projectiles
         #endregion
 
         /// <summary>
+        /// [기능]: 현재 투사체의 이모지 카드 데이터를 안전하게 조회합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="emojiData">조회된 이모지 카드 데이터</param>
+        /// <returns>카드 데이터 조회 성공 여부</returns>
+        private bool TryResolveEmojiData(out EmojiCardData emojiData)
+        {
+            TryRecoverDependency();
+            emojiData = null;
+            if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
+            {
+                return false;
+            }
+
+            emojiData = NetworkManagerInjected.ItemDatabase.GetItem(CardItemID) as EmojiCardData;
+            return emojiData != null;
+        }
+
+        /// <summary>
+        /// [기능]: 피해 없는 폭발 표현 상태로 전환하고 지연 Despawn을 예약합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void BeginExplosion()
+        {
+            if (!HasStateAuthority || IsExploding)
+            {
+                return;
+            }
+
+            IsExploding = true;
+            IsStuck = false;
+            IsTargetLocalSnapped = false;
+            transform.SetParent(null, true);
+
+            if (m_rb == null)
+            {
+                m_rb = GetComponent<Rigidbody>();
+            }
+
+            if (m_rb != null)
+            {
+                m_rb.linearVelocity = Vector3.zero;
+                m_rb.angularVelocity = Vector3.zero;
+                m_rb.isKinematic = true;
+            }
+
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            for (int index = 0; index < colliders.Length; index++)
+            {
+                Collider targetCollider = colliders[index];
+                if (targetCollider != null)
+                {
+                    targetCollider.enabled = false;
+                }
+            }
+
+            float duration = Mathf.Max(0.0f, m_explosionDuration);
+            m_explosionDespawnTimer = TickTimer.CreateFromSeconds(Runner, duration);
+            UpdateExplosionVisuals();
+        }
+
+        /// <summary>
+        /// [기능]: 동기화된 폭발 상태를 로컬 시각·사운드 표현으로 한 번 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UpdateExplosionVisuals()
+        {
+            if (!IsExploding || m_hasPlayedExplosionVisuals)
+            {
+                return;
+            }
+
+            m_hasPlayedExplosionVisuals = true;
+            if (m_decalGraphic != null)
+            {
+                m_decalGraphic.SetActive(false);
+            }
+            if (m_explosionEffect != null)
+            {
+                if (m_flyingGraphic != null)
+                {
+                    m_flyingGraphic.SetActive(false);
+                }
+                m_explosionEffect.SetActive(true);
+            }
+            else if (m_flyingGraphic != null)
+            {
+                m_localExplosionStartedAt = Time.unscaledTime;
+                m_flyingGraphic.transform.localScale = m_flyingGraphicInitialScale;
+                m_flyingGraphic.SetActive(true);
+            }
+            if (m_explosionAudioSource != null && m_explosionAudioClip != null)
+            {
+                m_explosionAudioSource.PlayOneShot(m_explosionAudioClip);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 별도 VFX가 없을 때 비행 카드를 빠르게 확대하여 폭발 대체 표현을 제공합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void AnimateExplosionFallback()
+        {
+            if (!IsExploding || m_explosionEffect != null || m_flyingGraphic == null)
+            {
+                return;
+            }
+
+            float duration = Mathf.Max(0.01f, m_explosionDuration);
+            float progress = Mathf.Clamp01((Time.unscaledTime - m_localExplosionStartedAt) / duration);
+            m_flyingGraphic.transform.localScale =
+                Vector3.LerpUnclamped(m_flyingGraphicInitialScale, m_flyingGraphicInitialScale * 1.8f, progress);
+        }
+
+        /// <summary>
         /// [설명]: 카드 아이템 ID 및 고정 상태에 따른 비주얼 업데이트
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-06-20
@@ -297,6 +461,11 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void UpdateVisuals()
         {
+            if (IsExploding)
+            {
+                return;
+            }
+
             bool stateChanged = (m_lastSyncedItemID != CardItemID) || (m_lastSyncedStuckState != IsStuck);
             if (!stateChanged && m_isDecalGenerated == IsStuck) return;
             m_lastSyncedItemID = CardItemID; m_lastSyncedStuckState = IsStuck;
