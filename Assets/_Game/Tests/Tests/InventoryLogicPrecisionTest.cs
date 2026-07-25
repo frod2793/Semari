@@ -1358,6 +1358,12 @@ namespace GW_Devpirot.Tests
             NetworkObject pickupObject = m_runner.Spawn(prefab, position, Quaternion.identity);
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
             Assert.IsNotNull(pickup);
+            Rigidbody rigidbody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            if (rigidbody != null)
+            {
+                rigidbody.isKinematic = true;
+                rigidbody.useGravity = false;
+            }
             pickup.NetworkManagerInjected = m_networkManager;
             pickup.SetItemData(item);
             return pickupObject;
