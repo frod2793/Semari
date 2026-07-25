@@ -670,7 +670,7 @@ namespace GW_Devpirot.Tests
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
             m_inventory.Items.Set(1, new InventoryItem { ItemID = 999999, Amount = 1 });
-            m_inventory.Items.Set(4, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 1 });
+            m_inventory.Items.Set(4, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 0 });
             m_inventory.SelectedSlotIndex = 1;
 
             PlayerInteractionController interaction = GetInteractionController();
@@ -1086,7 +1086,7 @@ namespace GW_Devpirot.Tests
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
             Assert.IsNotNull(pickup);
             pickup.NetworkManagerInjected = m_networkManager;
-            pickup.SetItemID(item.ID);
+            pickup.SetItemData(item);
             return pickupObject;
         }
 
