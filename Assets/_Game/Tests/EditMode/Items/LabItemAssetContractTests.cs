@@ -402,6 +402,7 @@ namespace GW_Devpirot.Tests.Items
         [Test]
         public void LabIcons_AreTwentyOneSpritesWithTransparentPaddedPixels()
         {
+            List<float> longAxisFills = new List<float>(s_expected.Length);
             foreach (ExpectedItem expected in s_expected)
             {
                 Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(expected.IconPath);
@@ -413,13 +414,21 @@ namespace GW_Devpirot.Tests.Items
                 {
                     Assert.That(decoded.LoadImage(File.ReadAllBytes(expected.IconPath)), Is.True, expected.Name);
                     Color32[] pixels = decoded.GetPixels32();
-                    ValidateIconContentBounds(pixels, decoded.width, decoded.height, expected.Name);
+                    longAxisFills.Add(
+                        ValidateIconContentBounds(pixels, decoded.width, decoded.height, expected.Name));
                 }
                 finally
                 {
                     UnityEngine.Object.DestroyImmediate(decoded);
                 }
             }
+
+            float[] sortedFills = longAxisFills.OrderBy(fill => fill).ToArray();
+            float medianFill = sortedFills[sortedFills.Length / 2];
+            // 승인 아이콘 실측은 min=0.434, max=0.664, median=0.535입니다.
+            // ±0.15와 spread 0.25는 현재 외형 차이는 허용하되 20%/88% 혼재는 거부합니다.
+            Assert.That(sortedFills[^1] - sortedFills[0], Is.LessThanOrEqualTo(0.25f));
+            Assert.That(sortedFills, Has.All.InRange(medianFill - 0.15f, medianFill + 0.15f));
         }
 
         [Test]
@@ -478,7 +487,7 @@ namespace GW_Devpirot.Tests.Items
         private static ExpectedSource S(int id, string path, string guid)
             => new ExpectedSource(id, path, guid);
 
-        private static void ValidateIconContentBounds(Color32[] pixels, int width, int height, string name)
+        private static float ValidateIconContentBounds(Color32[] pixels, int width, int height, string name)
         {
             int minX = width;
             int minY = height;
@@ -515,6 +524,7 @@ namespace GW_Devpirot.Tests.Items
             Assert.That(contentHeight, Is.GreaterThanOrEqualTo(height * 0.20f), name);
             Assert.That(contentWidth, Is.LessThanOrEqualTo(width * 0.88f), name);
             Assert.That(contentHeight, Is.LessThanOrEqualTo(height * 0.88f), name);
+            return Mathf.Max((float)contentWidth / width, (float)contentHeight / height);
         }
 
         private static void AssertApprovedVisualSource(ExpectedItem expected, ExpectedSource source)
