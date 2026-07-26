@@ -26,6 +26,7 @@ namespace GW_Devpirot.Tests.Items
         private const string DropTablePath = DataRoot + "/LabEmojiDropTable.asset";
         private const string GraphicsRoot = "Assets/_Game/Art_3D/Items/Lab/GraphicsCard";
         private const string GraphicsFbxPath = GraphicsRoot + "/LabGraphicsCard.fbx";
+        private const float ApprovedMedianLongAxisFill = 0.535156f;
 
         private readonly struct ExpectedItem
         {
@@ -427,6 +428,7 @@ namespace GW_Devpirot.Tests.Items
             float medianFill = sortedFills[sortedFills.Length / 2];
             // 승인 아이콘 실측은 min=0.434, max=0.664, median=0.535입니다.
             // ±0.15와 spread 0.25는 현재 외형 차이는 허용하되 20%/88% 혼재는 거부합니다.
+            Assert.That(medianFill, Is.EqualTo(ApprovedMedianLongAxisFill).Within(0.05f));
             Assert.That(sortedFills[^1] - sortedFills[0], Is.LessThanOrEqualTo(0.25f));
             Assert.That(sortedFills, Has.All.InRange(medianFill - 0.15f, medianFill + 0.15f));
         }
