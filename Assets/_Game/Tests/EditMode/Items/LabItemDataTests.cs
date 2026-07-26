@@ -7,7 +7,7 @@ using GW_Devpirot.Items.Lab;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace GW_Devpirot.Tests
+namespace GW_Devpirot.Tests.Items
 {
     /// <summary>
     /// [기능]: 연구소 아이템 데이터의 잘못된 설정을 순수 검증 결과로 확인합니다.
@@ -15,6 +15,22 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public sealed class LabItemDataTests
     {
+        private readonly List<UnityEngine.Object> m_createdObjects = new List<UnityEngine.Object>();
+
+        /// <summary>
+        /// [기능]: 테스트가 생성한 모든 ScriptableObject를 즉시 정리합니다.
+        /// </summary>
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (UnityEngine.Object createdObject in m_createdObjects)
+            {
+                UnityEngine.Object.DestroyImmediate(createdObject);
+            }
+
+            m_createdObjects.Clear();
+        }
+
         /// <summary>
         /// [기능]: 음수 중력 배율이 설정 오류인지 검증합니다.
         /// </summary>
@@ -51,6 +67,19 @@ namespace GW_Devpirot.Tests
             SetField<WeightedEmojiDropTable>(item, "m_dropTable", null);
 
             AssertHasSingleError(item.ValidateConfiguration(), "드롭");
+        }
+
+        /// <summary>
+        /// [기능]: 음수 드롭 개수가 드롭 설정 오류로 반환되고 원본 값이 유지되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void Validate_NegativeDropCount_ReturnsError()
+        {
+            LabItemData item = CreateItem();
+            SetField(item, "m_dropCount", -1);
+
+            AssertHasSingleError(item.ValidateConfiguration(), "드롭");
+            Assert.AreEqual(-1, item.DropCount);
         }
 
         /// <summary>
@@ -184,12 +213,19 @@ namespace GW_Devpirot.Tests
             }
         }
 
-        private static LabItemData CreateItem()
+        private LabItemData CreateItem()
         {
-            LabItemData item = ScriptableObject.CreateInstance<LabItemData>();
+            LabItemData item = Track(ScriptableObject.CreateInstance<LabItemData>());
             SetBaseField(item, "m_canStoreInBag", true);
             SetBaseField(item, "m_sellPrice", 0);
             return item;
+        }
+
+        private T Track<T>(T createdObject)
+            where T : UnityEngine.Object
+        {
+            m_createdObjects.Add(createdObject);
+            return createdObject;
         }
 
         private static void AssertHasSingleError(IReadOnlyList<string> errors, string expectedText)

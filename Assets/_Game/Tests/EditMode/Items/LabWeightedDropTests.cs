@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace GW_Devpirot.Tests
+namespace GW_Devpirot.Tests.Items
 {
     /// <summary>
     /// [기능]: 연구소 이모지 가중치 드롭의 경계와 복원 추출 계약을 검증합니다.
@@ -13,14 +14,30 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public sealed class LabWeightedDropTests
     {
+        private readonly List<UnityEngine.Object> m_createdObjects = new List<UnityEngine.Object>();
+
+        /// <summary>
+        /// [기능]: 테스트가 생성한 모든 ScriptableObject를 즉시 정리합니다.
+        /// </summary>
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (UnityEngine.Object createdObject in m_createdObjects)
+            {
+                UnityEngine.Object.DestroyImmediate(createdObject);
+            }
+
+            m_createdObjects.Clear();
+        }
+
         /// <summary>
         /// [기능]: 1:3 가중치에서 난수 0과 3이 각각 첫 항목과 둘째 항목을 선택하는지 검증합니다.
         /// </summary>
         [Test]
         public void TryDraw_OneToThreeWeights_UsesZeroAndThreeBoundaries()
         {
-            EmojiCardData first = ScriptableObject.CreateInstance<EmojiCardData>();
-            EmojiCardData second = ScriptableObject.CreateInstance<EmojiCardData>();
+            EmojiCardData first = Track(ScriptableObject.CreateInstance<EmojiCardData>());
+            EmojiCardData second = Track(ScriptableObject.CreateInstance<EmojiCardData>());
             WeightedEmojiDropTable table = CreateTable(
                 new WeightedEmojiDropTable.Entry(first, 1),
                 new WeightedEmojiDropTable.Entry(second, 3));
@@ -37,7 +54,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void DrawMany_WithReplacement_ReturnsExactFour()
         {
-            EmojiCardData card = ScriptableObject.CreateInstance<EmojiCardData>();
+            EmojiCardData card = Track(ScriptableObject.CreateInstance<EmojiCardData>());
             WeightedEmojiDropTable table = CreateTable(new WeightedEmojiDropTable.Entry(card, 1));
 
             EmojiCardData[] drawn = table.DrawMany(4, (min, max) => 0);
@@ -55,7 +72,7 @@ namespace GW_Devpirot.Tests
             WeightedEmojiDropTable empty = CreateTable();
             WeightedEmojiDropTable invalid = CreateTable(
                 new WeightedEmojiDropTable.Entry(null, 10),
-                new WeightedEmojiDropTable.Entry(ScriptableObject.CreateInstance<EmojiCardData>(), 0));
+                new WeightedEmojiDropTable.Entry(Track(ScriptableObject.CreateInstance<EmojiCardData>()), 0));
 
             Assert.IsFalse(empty.TryDraw((min, max) => 0, out EmojiCardData emptyResult));
             Assert.IsNull(emptyResult);
@@ -70,7 +87,7 @@ namespace GW_Devpirot.Tests
         public void DrawMany_InvalidArguments_ReturnsEmpty()
         {
             WeightedEmojiDropTable table = CreateTable(
-                new WeightedEmojiDropTable.Entry(ScriptableObject.CreateInstance<EmojiCardData>(), 1));
+                new WeightedEmojiDropTable.Entry(Track(ScriptableObject.CreateInstance<EmojiCardData>()), 1));
 
             Assert.AreEqual(0, table.DrawMany(1, null).Length);
             Assert.AreEqual(0, table.DrawMany(-1, (min, max) => 0).Length);
@@ -82,8 +99,8 @@ namespace GW_Devpirot.Tests
         [Test]
         public void TryDraw_TotalAboveIntMaxValue_ReturnsFalseWithoutCallingRange()
         {
-            EmojiCardData first = ScriptableObject.CreateInstance<EmojiCardData>();
-            EmojiCardData second = ScriptableObject.CreateInstance<EmojiCardData>();
+            EmojiCardData first = Track(ScriptableObject.CreateInstance<EmojiCardData>());
+            EmojiCardData second = Track(ScriptableObject.CreateInstance<EmojiCardData>());
             WeightedEmojiDropTable table = CreateTable(
                 new WeightedEmojiDropTable.Entry(first, int.MaxValue),
                 new WeightedEmojiDropTable.Entry(second, int.MaxValue));
@@ -102,15 +119,22 @@ namespace GW_Devpirot.Tests
             Assert.IsNull(card);
         }
 
-        private static WeightedEmojiDropTable CreateTable(params WeightedEmojiDropTable.Entry[] entries)
+        private WeightedEmojiDropTable CreateTable(params WeightedEmojiDropTable.Entry[] entries)
         {
-            WeightedEmojiDropTable table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();
+            WeightedEmojiDropTable table = Track(ScriptableObject.CreateInstance<WeightedEmojiDropTable>());
             FieldInfo field = typeof(WeightedEmojiDropTable).GetField(
                 "m_entries",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field);
             field.SetValue(table, entries);
             return table;
+        }
+
+        private T Track<T>(T createdObject)
+            where T : UnityEngine.Object
+        {
+            m_createdObjects.Add(createdObject);
+            return createdObject;
         }
     }
 }

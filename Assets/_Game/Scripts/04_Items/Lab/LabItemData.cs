@@ -61,7 +61,7 @@ namespace GW_Devpirot.Items.Lab
                 errors.Add("파괴 가능 아이템의 최대 체력은 양수여야 합니다.");
             }
 
-            if ((m_dropCount > 0) != (m_dropTable != null))
+            if (m_dropCount < 0 || (m_dropCount > 0) != (m_dropTable != null))
             {
                 errors.Add("드롭 개수와 드롭 테이블 설정이 일치해야 합니다.");
             }
