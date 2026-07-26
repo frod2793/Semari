@@ -422,6 +422,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
   m_inventorySize: 6
   m_maxBagCapacity: 1000
+  m_maxBagWeight: 1000
+  m_maxBagVolume: 1000
   _UsedBagCapacity: 0
   _Wallet: 0
   _SelectedSlotIndex: 0

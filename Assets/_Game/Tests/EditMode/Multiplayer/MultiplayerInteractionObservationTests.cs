@@ -92,6 +92,13 @@ namespace GW_Devpirot.Tests
                 Rotation = Quaternion.Euler(10.0f, 20.0f, 30.0f),
                 CheckPose = true,
                 CheckActorHoldPoint = true,
+                CheckEmojiPresentation = true,
+                EmojiRecoverable = true,
+                EmojiInteractionLayer = true,
+                EmojiColliderEnabled = true,
+                EmojiColliderIsTrigger = true,
+                EmojiFlyingGraphicActive = false,
+                EmojiDecalGraphicActive = true,
                 State = "Held",
                 ItemId = 42,
                 ItemCount = 3,
@@ -136,6 +143,13 @@ namespace GW_Devpirot.Tests
             Assert.LessOrEqual(Quaternion.Angle(source.Rotation, observed.Rotation), 0.001f);
             Assert.AreEqual(source.CheckPose, observed.CheckPose);
             Assert.AreEqual(source.CheckActorHoldPoint, observed.CheckActorHoldPoint);
+            Assert.AreEqual(source.CheckEmojiPresentation, observed.CheckEmojiPresentation);
+            Assert.AreEqual(source.EmojiRecoverable, observed.EmojiRecoverable);
+            Assert.AreEqual(source.EmojiInteractionLayer, observed.EmojiInteractionLayer);
+            Assert.AreEqual(source.EmojiColliderEnabled, observed.EmojiColliderEnabled);
+            Assert.AreEqual(source.EmojiColliderIsTrigger, observed.EmojiColliderIsTrigger);
+            Assert.AreEqual(source.EmojiFlyingGraphicActive, observed.EmojiFlyingGraphicActive);
+            Assert.AreEqual(source.EmojiDecalGraphicActive, observed.EmojiDecalGraphicActive);
             Assert.AreEqual(source.State, observed.State);
             Assert.AreEqual(source.ItemId, observed.ItemId);
             Assert.AreEqual(source.ItemCount, observed.ItemCount);

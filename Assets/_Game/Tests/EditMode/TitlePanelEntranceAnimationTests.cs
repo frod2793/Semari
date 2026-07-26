@@ -105,17 +105,20 @@ namespace GW_Devpirot.Tests
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void PlayEntrance_CalledAgain_ReplacesRunningSequence()
+        public void PlayEntrance_CalledAgain_ReplacesSequenceAndStopsPreviousPlayback()
         {
             m_view.PlayEntrance();
             Sequence first = GetSequence();
+            Assert.AreSame(first, GetSequence());
+            Assert.IsTrue(first.IsActive());
 
             m_view.PlayEntrance();
             Sequence second = GetSequence();
 
-            Assert.IsFalse(first.IsActive());
             Assert.IsNotNull(second);
             Assert.AreNotSame(first, second);
+            Assert.IsFalse(first.IsPlaying());
+            Assert.IsTrue(second.IsPlaying());
         }
 
         /// <summary>

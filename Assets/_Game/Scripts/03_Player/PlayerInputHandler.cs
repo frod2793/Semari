@@ -248,10 +248,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (value.isPressed)
-            {
-                StoreInBagInput = true;
-            }
+            StoreInBagInput = value.isPressed;
         }
 
         /// <summary>
@@ -422,7 +419,6 @@ namespace GW_Devpirot.Player
             KickInput = false;
             StrongKickInput = false;
             CrouchInput = false;
-            StoreInBagInput = false;
             HotbarDirectionInput = 0;
         }
         #endregion

@@ -40,6 +40,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private const int k_PollMilliseconds = 50;
         private const int k_ExpectedChecks = 10;
         private const int k_InputSettleMilliseconds = 250;
+        private const int k_BagStoreHoldMilliseconds = 1650;
         private const int k_InteractionCooldownSettleMilliseconds = 600;
         private static readonly Color k_HudWarningColor = new Color32(0xEE, 0x48, 0x6A, 0xFF);
         private static readonly Color k_HudNormalColor = new Color(0.431f, 0.776f, 0.792f, 1.0f);
@@ -173,11 +174,25 @@ namespace GW_Devpirot.Automation.Multiplayer
             PlayerInventory clientInventory = GetInventory(m_players[1]);
             int fillAmount = (clientInventory.MaxBagCapacity - clientInventory.UsedBagCapacity)
                 / bagItemData.BagCapacityCost;
-            if (fillAmount <= 0
-                || !clientInventory.Internal_TryCreateBagStoragePlan(bagItemData, fillAmount, gameManager != null ? gameManager.StageCurrency : 0, out BagStoragePlan fillPlan)
-                || !clientInventory.Internal_TryCommitBagStorage(fillPlan))
+            BagStoragePlan fillPlan = default;
+            bool createdFillPlan = fillAmount > 0
+                && clientInventory.Internal_TryCreateBagStoragePlan(
+                    bagItemData,
+                    fillAmount,
+                    gameManager != null ? gameManager.StageCurrency : 0,
+                    out fillPlan);
+            bool committedFillPlan = createdFillPlan
+                && clientInventory.Internal_TryCommitBagStorage(fillPlan);
+            if (!committedFillPlan)
             {
-                throw new InvalidOperationException("Could not prepare the client bag warning/over-capacity state through the production transaction.");
+                throw new InvalidOperationException(
+                    "Could not prepare the client bag warning/over-capacity state through the production transaction. "
+                    + $"Amount={fillAmount}, Created={createdFillPlan}, Committed={committedFillPlan}, "
+                    + $"Authority={clientInventory.HasStateAuthority}, Slots={clientInventory.BagItems.Length}, "
+                    + $"Capacity={clientInventory.UsedBagCapacity}/{clientInventory.MaxBagCapacity}, "
+                    + $"Weight={clientInventory.CurrentBagWeight}/{clientInventory.MaxBagWeight}, "
+                    + $"Volume={clientInventory.CurrentBagVolume}/{clientInventory.MaxBagVolume}, "
+                    + $"UnitCost={bagItemData.BagCapacityCost}.");
             }
 
             int clientFilledCapacity = clientInventory.UsedBagCapacity;
@@ -306,7 +321,15 @@ namespace GW_Devpirot.Automation.Multiplayer
                     cancellationToken);
                 ApplyPhaseContract(expected, phaseDescriptor);
                 await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
-                MultiplayerInteractionObservationDTO observed = await ObserveExpectedAsync(expected, cancellationToken);
+                MultiplayerInteractionObservationDTO observed;
+                try
+                {
+                    observed = await ObserveExpectedAsync(expected, cancellationToken);
+                }
+                finally
+                {
+                    ReleaseLocalStatefulAction(phaseDescriptor);
+                }
                 observed.Write(GetPath("client-observation", phase));
                 MultiplayerInteractionObservationDTO verdict = await WaitForObservationFileAsync(
                     GetPath("verdict", phase),
@@ -331,7 +354,15 @@ namespace GW_Devpirot.Automation.Multiplayer
             ApplyPhaseContract(expected, phaseDescriptor);
             expected.Write(GetPath("command", phase));
             await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
-            MultiplayerInteractionObservationDTO hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
+            MultiplayerInteractionObservationDTO hostObservation;
+            try
+            {
+                hostObservation = await ObserveExpectedAsync(expected, cancellationToken);
+            }
+            finally
+            {
+                ReleaseLocalStatefulAction(phaseDescriptor);
+            }
             hostObservation.Write(GetPath("host-observation", phase));
             MultiplayerInteractionObservationDTO clientObservation = await WaitForObservationFileAsync(
                 GetPath("client-observation", phase),
@@ -428,6 +459,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 InputPitch = expected.InputPitch,
                 CheckPose = expected.CheckPose,
                 CheckActorHoldPoint = expected.CheckActorHoldPoint,
+                CheckEmojiPresentation = expected.CheckEmojiPresentation,
                 CheckInventory = expected.CheckInventory,
                 CheckHeldObject = expected.CheckHeldObject,
                 CheckHud = expected.CheckHud,
@@ -525,12 +557,36 @@ namespace GW_Devpirot.Automation.Multiplayer
             if (expected.ObjectKind == "EmojiProjectile")
             {
                 EmojiProjectile projectile = networkObject.GetComponent<EmojiProjectile>();
-                stateMatches = projectile != null && projectile.IsTargetLocalSnapped;
+                if (projectile != null)
+                {
+                    observed.EmojiRecoverable = projectile.IsRecoverableByAutoPickup;
+                    observed.EmojiInteractionLayer = projectile.IsOnInteractionLayer;
+                    observed.EmojiColliderEnabled = projectile.IsPickupColliderEnabled;
+                    observed.EmojiColliderIsTrigger = projectile.IsPickupColliderTrigger;
+                    observed.EmojiFlyingGraphicActive = projectile.IsFlyingGraphicActive;
+                    observed.EmojiDecalGraphicActive = projectile.IsDecalGraphicActive;
+                }
+
+                stateMatches = projectile != null
+                    && projectile.IsTargetLocalSnapped
+                    && (!expected.CheckEmojiPresentation
+                        || (observed.EmojiRecoverable == expected.EmojiRecoverable
+                            && observed.EmojiInteractionLayer == expected.EmojiInteractionLayer
+                            && observed.EmojiColliderEnabled == expected.EmojiColliderEnabled
+                            && observed.EmojiColliderIsTrigger == expected.EmojiColliderIsTrigger
+                            && observed.EmojiFlyingGraphicActive == expected.EmojiFlyingGraphicActive
+                            && observed.EmojiDecalGraphicActive == expected.EmojiDecalGraphicActive));
             }
 
             if (!poseMatches || !stateMatches)
             {
-                observed.Error = $"{expected.ObjectKind} synchronization mismatch. State={stateMatches}, PositionError={positionError:0.000}, RotationError={rotationError:0.000}, ExpectedPosition={expected.Position}, ActualPosition={observed.Position}.";
+                observed.Error =
+                    $"{expected.ObjectKind} synchronization mismatch. State={stateMatches}, "
+                    + $"PositionError={positionError:0.000}, RotationError={rotationError:0.000}, "
+                    + $"ExpectedPosition={expected.Position}, ActualPosition={observed.Position}, "
+                    + $"Recoverable={observed.EmojiRecoverable}, InteractionLayer={observed.EmojiInteractionLayer}, "
+                    + $"Collider={observed.EmojiColliderEnabled}/{observed.EmojiColliderIsTrigger}, "
+                    + $"Graphics={observed.EmojiFlyingGraphicActive}/{observed.EmojiDecalGraphicActive}.";
             }
 
             return observed;
@@ -579,7 +635,35 @@ namespace GW_Devpirot.Automation.Multiplayer
                 inputProperty.SetValue(inputHandler, true);
             }
 
-            await UniTask.Delay(k_InputSettleMilliseconds, cancellationToken: cancellationToken);
+            bool requiresBagStoreTransaction =
+                phase.Action == MultiplayerInteractionAction.StoreInBag
+                && (expected.State == "Stored" || expected.State == "OverCapacityHeld");
+            int settleMilliseconds = requiresBagStoreTransaction
+                ? k_BagStoreHoldMilliseconds
+                : k_InputSettleMilliseconds;
+            await UniTask.Delay(settleMilliseconds, cancellationToken: cancellationToken);
+        }
+
+        /// <summary>
+        /// [기능]: 관찰 종료 후 로컬 상태형 입력을 해제하여 다음 단계로 입력이 누수되지 않게 합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ReleaseLocalStatefulAction(MultiplayerInteractionPhase phase)
+        {
+            if (phase.Action != MultiplayerInteractionAction.StoreInBag
+                || !IsLocalActor(phase.Actor))
+            {
+                return;
+            }
+
+            NetworkManager networkManager = FindNetworkManager();
+            PlayerInputHandler inputHandler = networkManager != null
+                ? networkManager.LocalInput
+                : null;
+            if (inputHandler != null)
+            {
+                s_storeInBagInputProperty.SetValue(inputHandler, false);
+            }
         }
 
         private void CaptureBagState(
@@ -1044,6 +1128,8 @@ namespace GW_Devpirot.Automation.Multiplayer
                 GameObject prefab = items[index] != null ? items[index].WorldPrefab : null;
                 if (items[index] != null
                     && items[index].ID != 0
+                    && items[index].CanStoreInBag
+                    && !(items[index] is EmojiCardData)
                     && prefab != null
                     && prefab.GetComponent<NetworkObject>() != null
                     && prefab.GetComponentInChildren<ItemPickup>(true) != null)
@@ -1147,6 +1233,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             Quaternion rotation,
             string state)
         {
+            bool isEmojiProjectile = objectKind == "EmojiProjectile";
             return new MultiplayerInteractionObservationDTO
             {
                 NetworkObjectId = unchecked((int)networkObject.Id.Raw),
@@ -1155,6 +1242,13 @@ namespace GW_Devpirot.Automation.Multiplayer
                 Position = position,
                 Rotation = rotation,
                 CheckPose = true,
+                CheckEmojiPresentation = isEmojiProjectile,
+                EmojiRecoverable = isEmojiProjectile,
+                EmojiInteractionLayer = isEmojiProjectile,
+                EmojiColliderEnabled = isEmojiProjectile,
+                EmojiColliderIsTrigger = isEmojiProjectile,
+                EmojiFlyingGraphicActive = false,
+                EmojiDecalGraphicActive = isEmojiProjectile,
                 State = state,
                 Error = string.Empty
             };

@@ -45,7 +45,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             new[]
             {
                 new MultiplayerInteractionPhase(
-                    "bag-host-unheld-store-rejected",
+                    "bag-host-unheld-before-hold-threshold",
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionAction.StoreInBag),
                 new MultiplayerInteractionPhase(

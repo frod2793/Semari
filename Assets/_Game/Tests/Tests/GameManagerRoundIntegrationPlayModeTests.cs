@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Data;
@@ -160,6 +161,7 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() => pickupNetObj.IsValid);
             ItemPickup pickup = pickupNetObj.GetComponentInChildren<ItemPickup>();
             Assert.That(pickup, Is.Not.Null);
+            pickup.SetItemData(storableItem);
 
             int initialCurrency = gameManager.StageCurrency;
             float initialWeight = inventory.CurrentBagWeight;
@@ -227,6 +229,9 @@ namespace GW_Devpirot.Tests
             serializedObj.ApplyModifiedProperties();
 
             gameManager.CurrentState = GameState.Waiting;
+            LogAssert.Expect(
+                UnityEngine.LogType.Error,
+                "[GameManager] 아이템 획득 설정 검증 실패로 게임 시작 중단: 시작 로드아웃(EmojiStartingLoadoutData)이 설정되지 않았습니다.");
             gameManager.StartGame();
 
             Assert.That(gameManager.CurrentState, Is.EqualTo(GameState.Waiting), "유효하지 않은 로드아웃으로 StartGame 실행 시 CurrentState는 Waiting을 유지해야 합니다.");
@@ -249,9 +254,15 @@ namespace GW_Devpirot.Tests
             {
                 NetworkObject pickupObj = m_runner.Spawn(startingCard.WorldPrefab, Vector3.zero, Quaternion.identity);
                 await UniTask.WaitUntil(() => pickupObj.IsValid);
+                ItemPickup pickup = pickupObj.GetComponentInChildren<ItemPickup>();
+                Assert.That(pickup, Is.Not.Null);
+                pickup.SetItemData(startingCard);
             }
 
             gameManager.CurrentState = GameState.Waiting;
+            LogAssert.Expect(
+                UnityEngine.LogType.Error,
+                new Regex(@"\[GameManager\] 아이템 획득 설정 검증 실패로 게임 시작 중단: .*정적 필드 배치 수량\(5개\).*"));
             gameManager.StartGame();
 
             Assert.That(gameManager.CurrentState, Is.EqualTo(GameState.Waiting), "시작 카드 정적 배치가 4개를 초과하면 StartGame 실행 시 CurrentState는 Waiting을 유지해야 합니다.");
