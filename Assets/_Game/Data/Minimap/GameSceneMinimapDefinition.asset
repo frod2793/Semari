@@ -16,4 +16,4 @@ MonoBehaviour:
   m_worldCenter: {x: -5.099636, y: 1.7237968}
   m_worldSize: {x: 80.152405, y: 80.152405}
   m_northRotation: 0
-  m_defaultZoom: 10
+  m_defaultZoom: 3

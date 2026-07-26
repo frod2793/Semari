@@ -329,7 +329,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(IsFinite(definition.WorldCenter.x) && IsFinite(definition.WorldCenter.y),
                 "미니맵 월드 중심은 유한값이어야 합니다.");
             Assert.That(definition.NorthRotation, Is.EqualTo(0.0f).Within(0.001f));
-            Assert.That(definition.DefaultZoom, Is.EqualTo(10.0f).Within(0.001f));
+            Assert.That(definition.DefaultZoom, Is.EqualTo(3.0f).Within(0.001f));
             Assert.AreEqual(imagePath, AssetDatabase.GetAssetPath(definition.MapSprite),
                 "미니맵 정의의 스프라이트가 베이크된 PNG를 참조해야 합니다.");
 
@@ -417,6 +417,10 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("m_minimapViewport: {fileID: 594475458}", sceneYaml);
             StringAssert.Contains("m_minimapContent: {fileID: 2040000011}", sceneYaml);
             StringAssert.Contains("m_localPlayerMarker: {fileID: 2040000031}", sceneYaml);
+            StringAssert.Contains(
+                "m_Sprite: {fileID: 21300000, guid: 911e2d59cb40942b3837cdea238fd106, type: 3}",
+                sceneYaml,
+                "로컬 플레이어 마커는 전용 방향 스프라이트를 사용해야 합니다.");
             StringAssert.Contains("m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D", sceneYaml);
             StringAssert.Contains("m_Children:\n  - {fileID: 2040000021}\n  m_Father: {fileID: 594475458}", sceneYaml,
                 "지도 Image는 viewport 아래 MinimapContent의 첫 자식이어야 합니다.");
@@ -431,6 +435,48 @@ namespace GW_Devpirot.Tests
                 + CountOccurrences(sceneYaml, "  - {fileID: 1362182639}")
                 + CountOccurrences(sceneYaml, "  - {fileID: 1141399276}"),
                 "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
+            Assert.AreEqual(
+                8,
+                CountOccurrences(
+                    sceneYaml,
+                    "m_Sprite: {fileID: 21300000, guid: 2e23e6b030f534eea9d498c524a97e45, type: 3}"),
+                "8개 원격 플레이어 마커가 모두 전용 원형 스프라이트를 사용해야 합니다.");
+#endif
+        }
+
+        /// <summary>
+        /// [기능]: 게임 씬에 탈출 구역이 하나만 존재하고 미니맵 월드 상태 원본이 컨테이너에 등록되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 탈출 지점의 씬 계약과 월드 상태 원본 DI 등록 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void GameSceneMinimap_HasSingleEscapeZoneAndWorldStateSourceRegistration()
+        {
+#if UNITY_EDITOR
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            const string escapeZoneScriptGuid = "guid: 3dd54d1c7a694cc98726d2e684619dd7";
+            string lifetimeScopeSource = File.ReadAllText(
+                "Assets/_Game/Scripts/00_Systems/GameLifetimeScope.cs");
+            StringAssert.Contains(
+                "builder.RegisterComponentInHierarchy<EscapeZone>().AsSelf();",
+                lifetimeScopeSource);
+            StringAssert.Contains(
+                "builder.Register<FusionMinimapWorldStateSource>(Lifetime.Scoped).As<IMinimapWorldStateSource>();",
+                lifetimeScopeSource);
+
+            string sceneYaml = File.ReadAllText(gameScenePath);
+            Assert.AreEqual(
+                1,
+                CountOccurrences(sceneYaml, escapeZoneScriptGuid),
+                "GameScene에는 EscapeZone 스크립트가 정확히 하나 직렬화되어야 합니다.");
+            Assert.AreEqual(
+                1,
+                CountOccurrences(
+                    sceneYaml,
+                    "m_Sprite: {fileID: 21300000, guid: 3f418ed7c7f6b404d8d9b326b469cb8e, type: 3}"),
+                "남은 탈출 지점 마커는 전용 출구 스프라이트를 사용해야 합니다.");
 #endif
         }
 

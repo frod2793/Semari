@@ -24,4 +24,16 @@ namespace GW_Devpirot.Data
         public float LocalHeadingDegrees;
     }
 
+    /// <summary>
+    /// [기능]: 탈출 마커의 표시 여부와 월드 좌표를 전달합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public struct MinimapExitMarkerDTO
+    {
+        public bool IsVisible;
+        public bool HasWorldPosition;
+        public float WorldX;
+        public float WorldZ;
+    }
+
 }

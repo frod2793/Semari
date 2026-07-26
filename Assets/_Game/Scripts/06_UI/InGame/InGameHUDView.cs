@@ -89,6 +89,7 @@ namespace GW_Devpirot.UI
         private bool m_areEventsBound;
         private bool m_hasCachedEntranceTargets;
         private MinimapFrameDTO m_lastMinimapFrame;
+        private MinimapExitMarkerDTO m_lastExitMarker;
         private Vector2 m_emojiMapWorldPosition;
         private float m_emojiMapExpiryTime;
         private bool m_hasMinimapFrame;
@@ -492,7 +493,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged += HandleWalletChanged;
             m_viewModel.OnBagChanged += HandleBagChanged;
             m_viewModel.OnClockChanged += HandleClockChanged;
-            m_viewModel.OnExitMarkerVisibilityChanged += HandleExitMarkerVisibilityChanged;
+            m_viewModel.OnExitMarkerChanged += HandleExitMarkerChanged;
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
@@ -517,7 +518,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged -= HandleWalletChanged;
             m_viewModel.OnBagChanged -= HandleBagChanged;
             m_viewModel.OnClockChanged -= HandleClockChanged;
-            m_viewModel.OnExitMarkerVisibilityChanged -= HandleExitMarkerVisibilityChanged;
+            m_viewModel.OnExitMarkerChanged -= HandleExitMarkerChanged;
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged -= HandleMinimapFrameChanged;
@@ -623,18 +624,16 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 라운드 목표 단계에 따라 미니맵 탈출 마커를 표시하거나 숨깁니다.
+        /// [기능]: 탈출 마커 상태를 저장하고 마지막 로컬 프레임 기준으로 갱신합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
+        /// [수정 날짜]: 2026-07-26
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 금고 개방 전 탈출 위치를 노출하지 않도록 단계 바인딩을 추가했습니다.
+        /// [수정 내용]: 표시 여부와 월드 좌표를 함께 반영하도록 변경했습니다.
         /// </summary>
-        private void HandleExitMarkerVisibilityChanged(bool isVisible)
+        private void HandleExitMarkerChanged(MinimapExitMarkerDTO exitMarker)
         {
-            if (m_exitMarker != null)
-            {
-                m_exitMarker.SetActive(isVisible);
-            }
+            m_lastExitMarker = exitMarker;
+            UpdateExitMarker();
         }
 
         /// <summary>
@@ -797,6 +796,7 @@ namespace GW_Devpirot.UI
             }
 
             UpdateEmojiMapMarker();
+            UpdateExitMarker();
         }
 
         /// <summary>
@@ -898,6 +898,38 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
+        /// [기능]: 탈출 월드 위치를 마지막 로컬 프레임의 단일 미니맵 좌표계로 투영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UpdateExitMarker()
+        {
+            if (m_exitMarker == null)
+            {
+                return;
+            }
+
+            RectTransform exitMarkerRect = m_exitMarker.transform as RectTransform;
+            if (!m_lastExitMarker.IsVisible || !m_lastExitMarker.HasWorldPosition ||
+                !m_hasMinimapFrame || m_minimapDefinition == null || !m_minimapDefinition.IsValid ||
+                m_minimapViewport == null || exitMarkerRect == null)
+            {
+                m_exitMarker.SetActive(false);
+                return;
+            }
+
+            MinimapProjectionResult projection = MinimapProjection.Project(
+                new Vector2(m_lastExitMarker.WorldX, m_lastExitMarker.WorldZ),
+                new Vector2(m_lastMinimapFrame.LocalWorldX, m_lastMinimapFrame.LocalWorldZ),
+                m_lastMinimapFrame.LocalHeadingDegrees,
+                m_minimapDefinition.NorthRotation,
+                m_minimapDefinition.WorldBounds,
+                m_minimapDefinition.DefaultZoom,
+                m_minimapViewport.rect.size);
+            exitMarkerRect.anchoredPosition = projection.AnchoredPosition;
+            m_exitMarker.SetActive(projection.IsVisible);
+        }
+
+        /// <summary>
         /// [기능]: 미니맵 폴백 상태에서 로컬 외 표시 마커를 숨깁니다.
         /// [작성자]: 윤승종
         /// </summary>
@@ -917,6 +949,11 @@ namespace GW_Devpirot.UI
             if (m_emojiMapMarker != null)
             {
                 m_emojiMapMarker.gameObject.SetActive(false);
+            }
+
+            if (m_exitMarker != null)
+            {
+                m_exitMarker.SetActive(false);
             }
         }
         #endregion

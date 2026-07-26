@@ -7,6 +7,7 @@ using GW_Devpirot.Data;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
@@ -24,10 +25,14 @@ namespace GW_Devpirot.Editor
         private const string k_GameScenePath = "Assets/_Game/Scenes/GameScene.unity";
         private const string k_ImagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
         private const string k_DefinitionPath = "Assets/_Game/Data/Minimap/GameSceneMinimapDefinition.asset";
+        private const string k_LocalPlayerIconPath = "Assets/_Game/Art_2D/Minimap/MinimapLocalPlayer.png";
+        private const string k_RemotePlayerIconPath = "Assets/_Game/Art_2D/Minimap/MinimapRemotePlayer.png";
+        private const string k_ExitIconPath = "Assets/_Game/Art_2D/Minimap/MinimapExit.png";
         private const int k_TextureSize = 1024;
+        private const int k_MarkerTextureSize = 32;
         private const float k_BoundsPadding = 2.0f;
         private const float k_CameraSafetyMargin = 10.0f;
-        private const float k_DefaultZoom = 10.0f;
+        private const float k_DefaultZoom = 3.0f;
         #endregion
 
         /// <summary>
@@ -62,7 +67,11 @@ namespace GW_Devpirot.Editor
                     gameScene = EditorSceneManager.OpenScene(k_GameScenePath, openMode);
                 }
 
-                BakeScene(gameScene);
+                OutputTransaction outputTransaction = new OutputTransaction(k_ImagePath, k_DefinitionPath);
+                ExecuteBakeOutputsAtomically(
+                    outputTransaction,
+                    () => BakeScene(gameScene),
+                    GenerateMarkerAssets);
                 Debug.Log($"[MinimapMapBaker] GameScene 미니맵 베이크를 완료했습니다: {k_ImagePath}");
             }
             catch (Exception exception)
@@ -370,6 +379,8 @@ namespace GW_Devpirot.Editor
             GameObject cameraObject = null;
             Camera bakeCamera = null;
             GameObject mapClone = null;
+            Material floorMaterial = null;
+            Material boundaryMaterial = null;
 
             try
             {
@@ -390,6 +401,7 @@ namespace GW_Devpirot.Editor
                 mapClone.transform.localScale = mapRoot.transform.lossyScale;
                 SceneManager.MoveGameObjectToScene(mapClone, temporaryScene);
 
+                SanitizeCaptureClone(mapClone);
                 MinimapBakeExclude[] exclusionMarkers = mapClone.GetComponentsInChildren<MinimapBakeExclude>(true);
                 for (int index = 0; index < exclusionMarkers.Length; index++)
                 {
@@ -401,6 +413,16 @@ namespace GW_Devpirot.Editor
                 {
                     cloneTransforms[index].gameObject.layer = bakeLayer;
                 }
+
+                Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (unlitShader == null)
+                {
+                    throw new InvalidOperationException("미니맵 단색 캡처에 필요한 URP Unlit shader를 찾을 수 없습니다.");
+                }
+
+                floorMaterial = CreateBakeMaterial(unlitShader, new Color(0.82f, 0.86f, 0.88f, 1.0f));
+                boundaryMaterial = CreateBakeMaterial(unlitShader, new Color(0.08f, 0.48f, 0.52f, 1.0f));
+                ApplySimplifiedMaterials(mapClone, floorMaterial, boundaryMaterial);
 
                 Bounds cloneBounds = CalculateBounds(CollectIncludedRenderers(mapClone));
                 if (!Approximately(bounds.center, cloneBounds.center, 0.01f)
@@ -434,6 +456,10 @@ namespace GW_Devpirot.Editor
                 renderTexture.Create();
                 bakeCamera.targetTexture = renderTexture;
                 bakeCamera.Render();
+                GraphicsFence captureFence = Graphics.CreateGraphicsFence(
+                    GraphicsFenceType.AsyncQueueSynchronisation,
+                    SynchronisationStageFlags.PixelProcessing);
+                Graphics.WaitOnAsyncGraphicsFence(captureFence);
 
                 RenderTexture.active = renderTexture;
                 texture = new Texture2D(k_TextureSize, k_TextureSize, TextureFormat.RGBA32, false, false)
@@ -442,6 +468,7 @@ namespace GW_Devpirot.Editor
                 };
                 texture.ReadPixels(new Rect(0, 0, k_TextureSize, k_TextureSize), 0, 0, false);
                 texture.Apply(false, false);
+                ValidateCapturedTexture(texture);
                 return texture.EncodeToPNG();
             }
             finally
@@ -478,10 +505,421 @@ namespace GW_Devpirot.Editor
                     Object.DestroyImmediate(mapClone);
                 }
 
+                if (floorMaterial != null)
+                {
+                    Object.DestroyImmediate(floorMaterial);
+                }
+
+                if (boundaryMaterial != null)
+                {
+                    Object.DestroyImmediate(boundaryMaterial);
+                }
+
                 if (temporaryScene.IsValid() && temporaryScene.isLoaded)
                 {
                     EditorSceneManager.CloseScene(temporaryScene, true);
                 }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 캡처에 필요 없는 clone의 probe와 light 등록을 비활성화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: URP 전역 probe/light 상태와 비동기 렌더 작업의 파기 경쟁을 방지합니다.
+        /// </summary>
+        private static void SanitizeCaptureClone(GameObject mapClone)
+        {
+            ReflectionProbe[] probes = mapClone.GetComponentsInChildren<ReflectionProbe>(true);
+            for (int index = 0; index < probes.Length; index++)
+            {
+                probes[index].enabled = false;
+            }
+
+            Light[] lights = mapClone.GetComponentsInChildren<Light>(true);
+            for (int index = 0; index < lights.Length; index++)
+            {
+                lights[index].enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 임시 캡처용 불투명 단색 재질을 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 원본 자산을 변경하지 않는 미니맵 전용 임시 재질을 추가했습니다.
+        /// </summary>
+        private static Material CreateBakeMaterial(Shader shader, Color color)
+        {
+            Material material = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                color = color
+            };
+            material.SetColor("_BaseColor", color);
+            return material;
+        }
+
+        /// <summary>
+        /// [기능]: 임시 복제본의 바닥과 세로 경계를 서로 다른 단색 재질로 단순화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 낮고 넓은 Renderer는 밝은 바닥색, 나머지는 청록 경계색으로 교체합니다.
+        /// </summary>
+        private static void ApplySimplifiedMaterials(
+            GameObject mapClone,
+            Material floorMaterial,
+            Material boundaryMaterial)
+        {
+            Renderer[] renderers = CollectIncludedRenderers(mapClone);
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                Vector3 size = renderer.bounds.size;
+                float horizontalExtent = Mathf.Max(size.x, size.z);
+                Material material = size.y <= horizontalExtent * 0.25f
+                    ? floorMaterial
+                    : boundaryMaterial;
+                Material[] materials = renderer.sharedMaterials;
+                for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+                {
+                    materials[materialIndex] = material;
+                }
+
+                renderer.sharedMaterials = materials;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 로컬, 원격, 출구 마커 PNG를 프로젝트 자산으로 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 32×32 RGBA 마커를 베이크와 함께 재생성하도록 추가했습니다.
+        /// </summary>
+        private static void GenerateMarkerAssets()
+        {
+            string[] paths = { k_LocalPlayerIconPath, k_RemotePlayerIconPath, k_ExitIconPath };
+            GenerateMarkerAssetsAtomically(paths, path =>
+            {
+                MarkerIconKind markerKind = path == k_LocalPlayerIconPath
+                    ? MarkerIconKind.LocalPlayer
+                    : path == k_RemotePlayerIconPath
+                        ? MarkerIconKind.RemotePlayer
+                        : MarkerIconKind.Exit;
+                WriteMarkerAsset(path, markerKind);
+            });
+        }
+
+        /// <summary>
+        /// [기능]: 지도/Definition 갱신과 마커 생성을 하나의 최상위 원자적 출력으로 실행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 마커 단계 실패 시 앞서 갱신한 지도와 Definition까지 복원합니다.
+        /// </summary>
+        private static void ExecuteBakeOutputsAtomically(
+            OutputTransaction outputTransaction,
+            Action writeMap,
+            Action writeMarkers)
+        {
+            OutputTransaction.Snapshot snapshot = outputTransaction.Capture();
+            try
+            {
+                writeMap();
+                writeMarkers();
+            }
+            catch (Exception writeException)
+            {
+                try
+                {
+                    outputTransaction.Restore(snapshot);
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "미니맵 전체 출력과 지도 원복이 실패했습니다.",
+                        writeException,
+                        rollbackException);
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 모든 마커를 기록하고 중간 실패 시 PNG, meta와 importer를 전체 복원합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 세 마커의 부분 갱신을 막는 최소 출력 트랜잭션을 추가했습니다.
+        /// </summary>
+        private static void GenerateMarkerAssetsAtomically(string[] paths, Action<string> writeAsset)
+        {
+            bool[] existed = new bool[paths.Length];
+            byte[][] bytes = new byte[paths.Length][];
+            bool[] metaExisted = new bool[paths.Length];
+            byte[][] metaBytes = new byte[paths.Length][];
+            string[] importerJson = new string[paths.Length];
+            for (int index = 0; index < paths.Length; index++)
+            {
+                string path = paths[index];
+                existed[index] = File.Exists(path);
+                bytes[index] = existed[index] ? File.ReadAllBytes(path) : null;
+                metaExisted[index] = File.Exists($"{path}.meta");
+                metaBytes[index] = metaExisted[index] ? File.ReadAllBytes($"{path}.meta") : null;
+                TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                importerJson[index] = importer != null ? EditorJsonUtility.ToJson(importer) : null;
+            }
+
+            try
+            {
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    writeAsset(paths[index]);
+                }
+            }
+            catch (Exception writeException)
+            {
+                List<Exception> rollbackExceptions = new List<Exception>();
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    try
+                    {
+                        RestoreMarkerImage(
+                            paths[index],
+                            existed[index],
+                            bytes[index],
+                            metaExisted[index],
+                            metaBytes[index],
+                            importerJson[index]);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        rollbackExceptions.Add(rollbackException);
+                    }
+                }
+
+                if (rollbackExceptions.Count == 0)
+                {
+                    throw;
+                }
+
+                rollbackExceptions.Insert(0, writeException);
+                throw new AggregateException("마커 출력과 원복 일부가 실패했습니다.", rollbackExceptions);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 지정 마커를 PNG로 저장하고 단일 Sprite로 가져옵니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 Unity importer와 meta가 생성되는 공통 출력 경로를 추가했습니다.
+        /// </summary>
+        private static void WriteMarkerAsset(string path, MarkerIconKind markerKind)
+        {
+            Texture2D texture = CreateMarkerTexture(markerKind);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null)
+                {
+                    throw new InvalidOperationException($"마커 PNG의 TextureImporter를 가져올 수 없습니다: {path}");
+                }
+
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaSource = TextureImporterAlphaSource.FromInput;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.SaveAndReimport();
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 투명 배경에 종류별 32×32 미니맵 마커를 그립니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 노란 화살표, 흰 원형, 녹색 출구 문양을 코드로 재생성합니다.
+        /// </summary>
+        private static Texture2D CreateMarkerTexture(MarkerIconKind markerKind)
+        {
+            Texture2D texture = new Texture2D(
+                k_MarkerTextureSize,
+                k_MarkerTextureSize,
+                TextureFormat.RGBA32,
+                false,
+                false);
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            Color32[] pixels = new Color32[k_MarkerTextureSize * k_MarkerTextureSize];
+
+            for (int y = 0; y < k_MarkerTextureSize; y++)
+            {
+                for (int x = 0; x < k_MarkerTextureSize; x++)
+                {
+                    pixels[y * k_MarkerTextureSize + x] = GetMarkerPixel(markerKind, x, y);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        /// <summary>
+        /// [기능]: 캡처가 1024×1024 RGBA이며 투명 배경과 보이는 구조를 모두 포함하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 완전 투명하거나 완전 불투명한 잘못된 베이크 출력을 거부합니다.
+        /// </summary>
+        private static void ValidateCapturedTexture(Texture2D texture)
+        {
+            if (texture == null
+                || texture.width != k_TextureSize
+                || texture.height != k_TextureSize
+                || texture.format != TextureFormat.RGBA32)
+            {
+                throw new InvalidOperationException("미니맵 캡처는 1024×1024 RGBA32여야 합니다.");
+            }
+
+            bool hasTransparentPixel = false;
+            bool hasVisiblePixel = false;
+            Color32[] pixels = texture.GetPixels32();
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                hasTransparentPixel |= pixels[index].a == 0;
+                hasVisiblePixel |= pixels[index].a > 0;
+                if (hasTransparentPixel && hasVisiblePixel)
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException("미니맵 캡처에는 투명 배경과 보이는 구조 픽셀이 모두 필요합니다.");
+        }
+
+        /// <summary>
+        /// [기능]: 마커 종류와 픽셀 좌표에 대응하는 RGBA 색상을 계산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 각 마커의 단순 기하 도형과 투명 외곽을 정의합니다.
+        /// </summary>
+        private static Color32 GetMarkerPixel(MarkerIconKind markerKind, int x, int y)
+        {
+            Color32 transparent = new Color32(0, 0, 0, 0);
+            switch (markerKind)
+            {
+                case MarkerIconKind.LocalPlayer:
+                    bool arrowHead = y >= 14 && y <= 27 && Mathf.Abs(x - 15) <= (27 - y);
+                    bool arrowShaft = x >= 12 && x <= 18 && y >= 5 && y < 17;
+                    return arrowHead || arrowShaft ? new Color32(255, 205, 48, 255) : transparent;
+
+                case MarkerIconKind.RemotePlayer:
+                    int dx = x - 15;
+                    int dy = y - 15;
+                    int radiusSquared = dx * dx + dy * dy;
+                    if (radiusSquared <= 100)
+                    {
+                        return radiusSquared >= 72
+                            ? new Color32(30, 42, 48, 255)
+                            : new Color32(245, 248, 250, 255);
+                    }
+
+                    return transparent;
+
+                case MarkerIconKind.Exit:
+                    bool doorFrame = x >= 5 && x <= 20 && y >= 5 && y <= 26
+                        && (x <= 8 || y >= 23 || x >= 17 && y >= 16);
+                    bool exitArrow = x >= 11 && x <= 27
+                        && (y >= 10 && y <= 14 || x >= 20 && Mathf.Abs(y - 12) <= 27 - x);
+                    return doorFrame || exitArrow ? new Color32(70, 220, 110, 255) : transparent;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(markerKind), markerKind, null);
+            }
+        }
+
+        private enum MarkerIconKind
+        {
+            LocalPlayer,
+            RemotePlayer,
+            Exit
+        }
+
+        /// <summary>
+        /// [기능]: 마커 PNG, meta와 importer를 저장된 상태로 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void RestoreMarkerImage(
+            string path,
+            bool existed,
+            byte[] bytes,
+            bool metaExisted,
+            byte[] metaBytes,
+            string importerJson)
+        {
+            if (!existed)
+            {
+                AssetDatabase.DeleteAsset(path);
+                DeleteMarkerFile(path);
+                DeleteMarkerFile($"{path}.meta");
+                return;
+            }
+
+            File.WriteAllBytes(path, bytes);
+            if (metaExisted)
+            {
+                File.WriteAllBytes($"{path}.meta", metaBytes);
+            }
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException($"마커 PNG importer를 복원할 수 없습니다: {path}");
+            }
+
+            if (!string.IsNullOrEmpty(importerJson))
+            {
+                EditorJsonUtility.FromJsonOverwrite(importerJson, importer);
+                importer.SaveAndReimport();
+            }
+
+            if (metaExisted)
+            {
+                File.WriteAllBytes($"{path}.meta", metaBytes);
+            }
+            else
+            {
+                DeleteMarkerFile($"{path}.meta");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 존재하는 마커 출력 파일만 삭제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void DeleteMarkerFile(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
             }
         }
 
