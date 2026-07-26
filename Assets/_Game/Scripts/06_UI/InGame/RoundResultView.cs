@@ -202,8 +202,21 @@ namespace GW_Devpirot.UI
 
             m_sequence = DOTween.Sequence().SetUpdate(true);
             m_sequence
-                .Append(m_dimmedBackground.DOFade(settings.OverlayAlpha, settings.OverlayFadeDuration))
-                .Join(m_introCanvasGroup.DOFade(1f, settings.TextEnterDuration))
+                .Append(DOTween.To(
+                    () => m_dimmedBackground.color.a,
+                    alpha =>
+                    {
+                        Color color = m_dimmedBackground.color;
+                        color.a = alpha;
+                        m_dimmedBackground.color = color;
+                    },
+                    settings.OverlayAlpha,
+                    settings.OverlayFadeDuration).SetUpdate(true))
+                .Join(DOTween.To(
+                    () => m_introCanvasGroup.alpha,
+                    alpha => m_introCanvasGroup.alpha = alpha,
+                    1f,
+                    settings.TextEnterDuration).SetUpdate(true))
                 .Join(m_outcomeTextRect.DOScale(1f, settings.TextEnterDuration).SetEase(settings.TextEnterEase))
                 .AppendInterval(settings.HoldDuration)
                 .AppendCallback(ShowResultPanel);
@@ -360,7 +373,11 @@ namespace GW_Devpirot.UI
                 if (m_panelFadeDuration > 0f)
                 {
                     m_resultCanvasGroup.alpha = 0f;
-                    m_resultCanvasGroup.DOFade(1f, m_panelFadeDuration).SetUpdate(true);
+                    DOTween.To(
+                        () => m_resultCanvasGroup.alpha,
+                        alpha => m_resultCanvasGroup.alpha = alpha,
+                        1f,
+                        m_panelFadeDuration).SetUpdate(true);
                 }
                 else
                 {
