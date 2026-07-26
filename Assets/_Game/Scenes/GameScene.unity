@@ -3231,7 +3231,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Confirm_01
+      value: EmojiCard_Check_01
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -3240,7 +3240,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 3a8256f8ef6249c4b2dda7c8e59ba54f, type: 2}
+      objectReference: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4455,7 +4455,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Confirm_03
+      value: EmojiCard_Check_03
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -4464,7 +4464,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 3a8256f8ef6249c4b2dda7c8e59ba54f, type: 2}
+      objectReference: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7388,7 +7388,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: world_card (2)
+      value: EmojiCard_Hmm_01
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -7397,7 +7397,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 2826df93252704dcfa3e0218c3c3df07, type: 2}
+      objectReference: {fileID: 11400000, guid: 0296097612b334d1e812bacc9ceb9270, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8324,7 +8324,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Left_02
+      value: EmojiCard_Right_02
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -8333,7 +8333,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: e7d2b84c3cb644a1d88e0da2fa5f37d0, type: 2}
+      objectReference: {fileID: 11400000, guid: ddf82be169c57400a968ffea0f0aa97f, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -15807,7 +15807,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Left_03
+      value: EmojiCard_Right_03
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -15816,7 +15816,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: e7d2b84c3cb644a1d88e0da2fa5f37d0, type: 2}
+      objectReference: {fileID: 11400000, guid: ddf82be169c57400a968ffea0f0aa97f, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -16232,7 +16232,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Confirm_02
+      value: EmojiCard_Check_02
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -16241,7 +16241,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 3a8256f8ef6249c4b2dda7c8e59ba54f, type: 2}
+      objectReference: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -20870,7 +20870,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Left_01
+      value: EmojiCard_Right_01
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -20879,7 +20879,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: e7d2b84c3cb644a1d88e0da2fa5f37d0, type: 2}
+      objectReference: {fileID: 11400000, guid: ddf82be169c57400a968ffea0f0aa97f, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -24148,7 +24148,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Question_03
+      value: EmojiCard_Num3_01
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -24157,7 +24157,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 19dbe892b944c442faa143ad06f38b2a, type: 2}
+      objectReference: {fileID: 11400000, guid: 8107c7484190f47f2a47c2c9bd0867f9, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -24334,7 +24334,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Question_01
+      value: EmojiCard_Num1_01
       objectReference: {fileID: 0}
     - target: {fileID: 3810860590528098887, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -24347,7 +24347,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 19dbe892b944c442faa143ad06f38b2a, type: 2}
+      objectReference: {fileID: 11400000, guid: a2d50f5c7b63a4f9bb301397f507e64c, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -24629,7 +24629,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Exclamation_02
+      value: EmojiCard_Bell_02
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -24638,7 +24638,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 2}
+      objectReference: {fileID: 11400000, guid: b7b872dfc76cd40698e93a0f4f272416, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -25114,6 +25114,10 @@ PrefabInstance:
     - target: {fileID: 6229870757067734796, guid: 68655f557de5d41eb865f617838428cc, type: 3}
       propertyPath: SortKey
       value: 5584699
+      objectReference: {fileID: 0}
+    - target: {fileID: 7888264151825551653, guid: 68655f557de5d41eb865f617838428cc, type: 3}
+      propertyPath: m_itemData
+      value:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -27208,7 +27212,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Question_02
+      value: EmojiCard_Num2_01
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -27217,7 +27221,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: 19dbe892b944c442faa143ad06f38b2a, type: 2}
+      objectReference: {fileID: 11400000, guid: 1e67d399092854875b84a3ebe94c804f, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -33414,7 +33418,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Exclamation_01
+      value: EmojiCard_Bell_01
       objectReference: {fileID: 0}
     - target: {fileID: 3810860590528098887, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -33427,7 +33431,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 2}
+      objectReference: {fileID: 11400000, guid: b7b872dfc76cd40698e93a0f4f272416, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -34041,7 +34045,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_Name
-      value: EmojiCard_Exclamation_03
+      value: EmojiCard_Bell_03
       objectReference: {fileID: 0}
     - target: {fileID: 6871948912236705233, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: SortKey
@@ -34050,7 +34054,7 @@ PrefabInstance:
     - target: {fileID: 6989894314404711730, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
       propertyPath: m_itemData
       value: 
-      objectReference: {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 2}
+      objectReference: {fileID: 11400000, guid: b7b872dfc76cd40698e93a0f4f272416, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
