@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Editor;
 using NUnit.Framework;
@@ -153,6 +154,124 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 커밋된 미니맵 PNG가 1024×1024 RGBA이며 투명/비투명 픽셀을 모두 갖는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 빈 캡처와 완전 불투명 캡처를 거부하는 실제 출력 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void GameSceneMinimapPng_Is1024RgbaWithTransparentAndVisiblePixels()
+        {
+            const string imagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
+            MethodInfo validateMethod = typeof(MinimapMapBaker).GetMethod(
+                "ValidateCapturedTexture",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(validateMethod, "베이커가 캡처 픽셀 유효성 검사를 제공해야 합니다.");
+
+            byte[] committedPngBytes = File.ReadAllBytes(imagePath);
+            Texture2D committedTexture = LoadPng(imagePath);
+            Texture2D committedRgbaTexture = CreateTextureFromPixels(
+                committedTexture.width,
+                committedTexture.GetPixels32());
+            Texture2D transparentTexture = CreateSolidTexture(1024, new Color32(0, 0, 0, 0));
+            Texture2D opaqueTexture = CreateSolidTexture(1024, new Color32(255, 255, 255, 255));
+            try
+            {
+                Assert.AreEqual(1024, committedTexture.width);
+                Assert.AreEqual(1024, committedTexture.height);
+                Assert.That(committedPngBytes.Length, Is.GreaterThan(25));
+                Assert.AreEqual(6, committedPngBytes[25], "PNG IHDR color type이 RGBA(6)여야 합니다.");
+                Assert.DoesNotThrow(() => validateMethod.Invoke(null, new object[] { committedRgbaTexture }));
+                Assert.That(
+                    Assert.Throws<TargetInvocationException>(
+                        () => validateMethod.Invoke(null, new object[] { transparentTexture })).InnerException,
+                    Is.TypeOf<InvalidOperationException>());
+                Assert.That(
+                    Assert.Throws<TargetInvocationException>(
+                        () => validateMethod.Invoke(null, new object[] { opaqueTexture })).InnerException,
+                    Is.TypeOf<InvalidOperationException>());
+            }
+            finally
+            {
+                Object.DestroyImmediate(committedTexture);
+                Object.DestroyImmediate(committedRgbaTexture);
+                Object.DestroyImmediate(transparentTexture);
+                Object.DestroyImmediate(opaqueTexture);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 두 번째 또는 세 번째 마커 기록 실패 시 세 PNG의 bytes, GUID, importer가 모두 복원되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 마커 묶음 출력의 중간 실패 원자성 계약을 추가했습니다.
+        /// </summary>
+        [TestCase(2)]
+        [TestCase(3)]
+        public void MarkerOutputTransaction_WhenWriterFails_RestoresAllMarkers(int failureIndex)
+        {
+            MethodInfo executeMethod = typeof(MinimapMapBaker).GetMethod(
+                "GenerateMarkerAssetsAtomically",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(executeMethod, "마커 출력 전용 원자적 생성 메서드가 필요합니다.");
+
+            string folderPath = CreateTemporaryFolder();
+            string[] paths =
+            {
+                $"{folderPath}/Local.png",
+                $"{folderPath}/Remote.png",
+                $"{folderPath}/Exit.png"
+            };
+
+            try
+            {
+                byte[][] originalBytes = new byte[paths.Length][];
+                byte[][] originalMetaBytes = new byte[paths.Length][];
+                string[] originalGuids = new string[paths.Length];
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    WritePng(paths[index], 4, new Color(index * 0.2f, 0.3f, 0.4f, 1.0f));
+                    ConfigureSpriteImporter(paths[index], false);
+                    originalBytes[index] = File.ReadAllBytes(paths[index]);
+                    originalMetaBytes[index] = File.ReadAllBytes($"{paths[index]}.meta");
+                    originalGuids[index] = AssetDatabase.AssetPathToGUID(paths[index]);
+                }
+
+                int writeCount = 0;
+                Action<string> writer = path =>
+                {
+                    writeCount++;
+                    WritePng(path, 8, Color.magenta);
+                    ConfigureSpriteImporter(path, true);
+                    if (writeCount == failureIndex)
+                    {
+                        throw new InvalidOperationException("주입된 마커 기록 실패");
+                    }
+                };
+
+                TargetInvocationException invocationException = Assert.Throws<TargetInvocationException>(
+                    () => executeMethod.Invoke(null, new object[] { paths, writer }));
+                Assert.That(invocationException.InnerException, Is.TypeOf<InvalidOperationException>());
+
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    CollectionAssert.AreEqual(originalBytes[index], File.ReadAllBytes(paths[index]));
+                    CollectionAssert.AreEqual(originalMetaBytes[index], File.ReadAllBytes($"{paths[index]}.meta"));
+                    Assert.AreEqual(originalGuids[index], AssetDatabase.AssetPathToGUID(paths[index]));
+                    TextureImporter importer = AssetImporter.GetAtPath(paths[index]) as TextureImporter;
+                    Assert.IsNotNull(importer);
+                    Assert.IsFalse(importer.mipmapEnabled);
+                }
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folderPath);
+            }
+        }
+
+        /// <summary>
         /// [기능]: AssetDatabase 아래에 테스트 전용 폴더를 생성합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
@@ -193,6 +312,56 @@ namespace GW_Devpirot.Tests
             {
                 Object.DestroyImmediate(texture);
             }
+        }
+
+        /// <summary>
+        /// [기능]: PNG 원본 bytes를 RGBA32 Texture2D로 읽습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: importer readable 설정과 무관한 실제 출력 픽셀 검사를 지원합니다.
+        /// </summary>
+        private static Texture2D LoadPng(string path)
+        {
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            Assert.IsTrue(texture.LoadImage(File.ReadAllBytes(path), false), $"{path} PNG를 읽을 수 없습니다.");
+            return texture;
+        }
+
+        /// <summary>
+        /// [기능]: 픽셀 유효성 회귀 입력용 단색 RGBA32 텍스처를 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 완전 투명/불투명 캡처 실패 입력을 생성합니다.
+        /// </summary>
+        private static Texture2D CreateSolidTexture(int size, Color32 color)
+        {
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color32[] pixels = new Color32[size * size];
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                pixels[index] = color;
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        /// <summary>
+        /// [기능]: 지정 RGBA 픽셀로 검증용 Texture2D를 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 플랫폼별 PNG 디코더 포맷과 무관한 RGBA32 검증 입력을 만듭니다.
+        /// </summary>
+        private static Texture2D CreateTextureFromPixels(int size, Color32[] pixels)
+        {
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
         }
 
         /// <summary>

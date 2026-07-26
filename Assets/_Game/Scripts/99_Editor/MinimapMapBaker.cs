@@ -459,6 +459,7 @@ namespace GW_Devpirot.Editor
                 };
                 texture.ReadPixels(new Rect(0, 0, k_TextureSize, k_TextureSize), 0, 0, false);
                 texture.Apply(false, false);
+                ValidateCapturedTexture(texture);
                 return texture.EncodeToPNG();
             }
             finally
@@ -570,9 +571,79 @@ namespace GW_Devpirot.Editor
         /// </summary>
         private static void GenerateMarkerAssets()
         {
-            WriteMarkerAsset(k_LocalPlayerIconPath, MarkerIconKind.LocalPlayer);
-            WriteMarkerAsset(k_RemotePlayerIconPath, MarkerIconKind.RemotePlayer);
-            WriteMarkerAsset(k_ExitIconPath, MarkerIconKind.Exit);
+            string[] paths = { k_LocalPlayerIconPath, k_RemotePlayerIconPath, k_ExitIconPath };
+            GenerateMarkerAssetsAtomically(paths, path =>
+            {
+                MarkerIconKind markerKind = path == k_LocalPlayerIconPath
+                    ? MarkerIconKind.LocalPlayer
+                    : path == k_RemotePlayerIconPath
+                        ? MarkerIconKind.RemotePlayer
+                        : MarkerIconKind.Exit;
+                WriteMarkerAsset(path, markerKind);
+            });
+        }
+
+        /// <summary>
+        /// [기능]: 모든 마커를 기록하고 중간 실패 시 PNG, meta와 importer를 전체 복원합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 세 마커의 부분 갱신을 막는 최소 출력 트랜잭션을 추가했습니다.
+        /// </summary>
+        private static void GenerateMarkerAssetsAtomically(string[] paths, Action<string> writeAsset)
+        {
+            bool[] existed = new bool[paths.Length];
+            byte[][] bytes = new byte[paths.Length][];
+            bool[] metaExisted = new bool[paths.Length];
+            byte[][] metaBytes = new byte[paths.Length][];
+            string[] importerJson = new string[paths.Length];
+            for (int index = 0; index < paths.Length; index++)
+            {
+                string path = paths[index];
+                existed[index] = File.Exists(path);
+                bytes[index] = existed[index] ? File.ReadAllBytes(path) : null;
+                metaExisted[index] = File.Exists($"{path}.meta");
+                metaBytes[index] = metaExisted[index] ? File.ReadAllBytes($"{path}.meta") : null;
+                TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                importerJson[index] = importer != null ? EditorJsonUtility.ToJson(importer) : null;
+            }
+
+            try
+            {
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    writeAsset(paths[index]);
+                }
+            }
+            catch (Exception writeException)
+            {
+                List<Exception> rollbackExceptions = new List<Exception>();
+                for (int index = 0; index < paths.Length; index++)
+                {
+                    try
+                    {
+                        RestoreMarkerImage(
+                            paths[index],
+                            existed[index],
+                            bytes[index],
+                            metaExisted[index],
+                            metaBytes[index],
+                            importerJson[index]);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        rollbackExceptions.Add(rollbackException);
+                    }
+                }
+
+                if (rollbackExceptions.Count == 0)
+                {
+                    throw;
+                }
+
+                rollbackExceptions.Insert(0, writeException);
+                throw new AggregateException("마커 출력과 원복 일부가 실패했습니다.", rollbackExceptions);
+            }
         }
 
         /// <summary>
@@ -643,6 +714,39 @@ namespace GW_Devpirot.Editor
         }
 
         /// <summary>
+        /// [기능]: 캡처가 1024×1024 RGBA이며 투명 배경과 보이는 구조를 모두 포함하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 완전 투명하거나 완전 불투명한 잘못된 베이크 출력을 거부합니다.
+        /// </summary>
+        private static void ValidateCapturedTexture(Texture2D texture)
+        {
+            if (texture == null
+                || texture.width != k_TextureSize
+                || texture.height != k_TextureSize
+                || texture.format != TextureFormat.RGBA32)
+            {
+                throw new InvalidOperationException("미니맵 캡처는 1024×1024 RGBA32여야 합니다.");
+            }
+
+            bool hasTransparentPixel = false;
+            bool hasVisiblePixel = false;
+            Color32[] pixels = texture.GetPixels32();
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                hasTransparentPixel |= pixels[index].a == 0;
+                hasVisiblePixel |= pixels[index].a > 0;
+                if (hasTransparentPixel && hasVisiblePixel)
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException("미니맵 캡처에는 투명 배경과 보이는 구조 픽셀이 모두 필요합니다.");
+        }
+
+        /// <summary>
         /// [기능]: 마커 종류와 픽셀 좌표에 대응하는 RGBA 색상을 계산합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-26
@@ -689,6 +793,67 @@ namespace GW_Devpirot.Editor
             LocalPlayer,
             RemotePlayer,
             Exit
+        }
+
+        /// <summary>
+        /// [기능]: 마커 PNG, meta와 importer를 저장된 상태로 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void RestoreMarkerImage(
+            string path,
+            bool existed,
+            byte[] bytes,
+            bool metaExisted,
+            byte[] metaBytes,
+            string importerJson)
+        {
+            if (!existed)
+            {
+                AssetDatabase.DeleteAsset(path);
+                DeleteMarkerFile(path);
+                DeleteMarkerFile($"{path}.meta");
+                return;
+            }
+
+            File.WriteAllBytes(path, bytes);
+            if (metaExisted)
+            {
+                File.WriteAllBytes($"{path}.meta", metaBytes);
+            }
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException($"마커 PNG importer를 복원할 수 없습니다: {path}");
+            }
+
+            if (!string.IsNullOrEmpty(importerJson))
+            {
+                EditorJsonUtility.FromJsonOverwrite(importerJson, importer);
+                importer.SaveAndReimport();
+            }
+
+            if (metaExisted)
+            {
+                File.WriteAllBytes($"{path}.meta", metaBytes);
+            }
+            else
+            {
+                DeleteMarkerFile($"{path}.meta");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 존재하는 마커 출력 파일만 삭제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void DeleteMarkerFile(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
         }
 
         /// <summary>
