@@ -424,32 +424,14 @@ namespace GW_Devpirot.Player
                     continue;
                 }
 
-                int currentRecovery = pickup.RecoveryCount;
-                if (currentRecovery == 0)
+                int attachmentCount = pickup.RecoveryCount;
+                var projectile = pickup.GetComponentInParent<EmojiProjectile>();
+                if (projectile != null)
                 {
-                    var projectile = pickup.GetComponentInParent<EmojiProjectile>();
-                    if (projectile != null)
-                    {
-                        currentRecovery = projectile.RecoveryCount;
-                    }
+                    attachmentCount = projectile.RecoveryCount;
                 }
 
-                int nextRecoveryCount = currentRecovery;
-                if (emojiCard.MaxRecoveryCount > 0)
-                {
-                    nextRecoveryCount = currentRecovery + 1;
-                    if (nextRecoveryCount > emojiCard.MaxRecoveryCount)
-                    {
-                        Debug.Log($"[PlayerInteractionController] 회수 횟수 초과로 이모지 카드 파괴: Item={emojiCard.ItemName}, Count={nextRecoveryCount}/{emojiCard.MaxRecoveryCount}");
-                        if (pickup.Object != null && pickup.Object.IsValid)
-                        {
-                            Runner.Despawn(pickup.Object);
-                        }
-                        continue;
-                    }
-                }
-
-                bool success = m_inventory.Internal_TryAddItem(finalID, pickup.Amount, nextRecoveryCount);
+                bool success = m_inventory.Internal_TryAddItem(finalID, pickup.Amount, attachmentCount);
                 if (success)
                 {
                     if (pickup.Object != null && pickup.Object.IsValid)
@@ -1228,8 +1210,17 @@ namespace GW_Devpirot.Player
                 if (Runner.IsServer)
                 {
                     Debug.Log($"[PlayerInteractionController] 서버 권한으로 투사체 스폰을 기동합니다. Item={emojiCard.ItemName}");
-                    SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
-                    m_inventory.Internal_ConsumeItem(selectedIndex, 1);
+                    bool spawned = SpawnEmojiProjectile(input, emojiCard, item.RecoveryCount);
+                    if (!spawned)
+                    {
+                        Debug.LogWarning($"[PlayerInteractionController] 투사체 스폰 실패로 핫바를 소비하지 않습니다: Item={emojiCard.ItemName}");
+                        return;
+                    }
+
+                    if (!m_inventory.Internal_ConsumeItem(selectedIndex, 1))
+                    {
+                        Debug.LogError($"[PlayerInteractionController] 투사체 스폰 후 핫바 소비에 실패했습니다: Slot={selectedIndex}, Item={emojiCard.ItemName}");
+                    }
                 }
                 else
                 {
@@ -1250,7 +1241,11 @@ namespace GW_Devpirot.Player
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 플레이어 수평 회전이 아닌 카메라 각도(Pitch/Yaw) 및 눈높이(GetInteractionOrigin)를 기준으로 스폰 위치 연산을 수정하여 조준선 편차 버그 해결
         /// </summary>
-        private void SpawnEmojiProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
+        /// <param name="input">투척 방향을 포함한 네트워크 입력</param>
+        /// <param name="card">투척할 이모지 카드 데이터</param>
+        /// <param name="recoveryCount">현재까지 누적된 표면 부착 횟수</param>
+        /// <returns>투사체 스폰 및 초기화 성공 여부</returns>
+        private bool SpawnEmojiProjectile(NetworkInputData input, EmojiCardData card, int recoveryCount)
         {
             // 카메라 회전값 복원 (Pitch, Yaw)
             Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
@@ -1261,7 +1256,8 @@ namespace GW_Devpirot.Player
 
             Debug.Log($"[PlayerInteractionController] Runner.Spawn 스폰 호출 기동 - Pos: {spawnPos}, Dir: {throwDir}, Owner: {Object.InputAuthority}");
 
-            Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) =>
+            bool initialized = false;
+            NetworkObject spawnedObject = Runner.Spawn(card.ProjectilePrefab, spawnPos, lookRotation, Object.InputAuthority, (runner, obj) =>
             {
                 if (Resolver != null)
                 {
@@ -1287,6 +1283,7 @@ namespace GW_Devpirot.Player
                 {
                     projectile.Initialize(card.ID, throwDir, recoveryCount, m_throwForce, m_throwUpwardForce);
                     projectile.IgnoreOwnerCollisions(transform.root);
+                    initialized = true;
                     Debug.Log($"[PlayerInteractionController] 스폰된 투사체({obj.Id}) 초기화 처리 완료.");
                 }
                 else
@@ -1294,6 +1291,17 @@ namespace GW_Devpirot.Player
                     Debug.LogWarning($"[PlayerInteractionController] 스폰된 프리팹에서 EmojiProjectile 컴포넌트를 찾지 못해 초기화에 실패했습니다.");
                 }
             });
+
+            if (spawnedObject == null || !spawnedObject.IsValid || !initialized)
+            {
+                if (spawnedObject != null && spawnedObject.IsValid)
+                {
+                    Runner.Despawn(spawnedObject);
+                }
+                return false;
+            }
+
+            return true;
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
