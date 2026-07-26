@@ -27,18 +27,19 @@ namespace GW_Devpirot.Items.Lab
     /// </summary>
     public static class LabKeyRules
     {
-        private static readonly LabKeyIdentity[] s_all =
-        {
-            LabKeyIdentity.CardRed,
-            LabKeyIdentity.CardBlue,
-            LabKeyIdentity.CardYellow,
-            LabKeyIdentity.FloppyRed,
-            LabKeyIdentity.FloppyBlue,
-            LabKeyIdentity.FloppyYellow,
-            LabKeyIdentity.SmallKeyRed,
-            LabKeyIdentity.SmallKeyBlue,
-            LabKeyIdentity.SmallKeyYellow
-        };
+        private static readonly IReadOnlyList<LabKeyIdentity> s_all = Array.AsReadOnly(
+            new[]
+            {
+                LabKeyIdentity.CardRed,
+                LabKeyIdentity.CardBlue,
+                LabKeyIdentity.CardYellow,
+                LabKeyIdentity.FloppyRed,
+                LabKeyIdentity.FloppyBlue,
+                LabKeyIdentity.FloppyYellow,
+                LabKeyIdentity.SmallKeyRed,
+                LabKeyIdentity.SmallKeyBlue,
+                LabKeyIdentity.SmallKeyYellow
+            });
 
         /// <summary>
         /// [기능]: None을 제외한 아홉 가지 연구소 열쇠를 고정 순서로 반환합니다.
@@ -59,8 +60,8 @@ namespace GW_Devpirot.Items.Lab
                 throw new ArgumentNullException(nameof(range));
             }
 
-            int index = range(0, s_all.Length);
-            if (index < 0 || index >= s_all.Length)
+            int index = range(0, s_all.Count);
+            if (index < 0 || index >= s_all.Count)
             {
                 throw new ArgumentOutOfRangeException(nameof(range), index, "범위 공급자는 [0, 9) 인덱스를 반환해야 합니다.");
             }

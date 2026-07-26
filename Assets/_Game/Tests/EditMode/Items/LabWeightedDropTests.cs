@@ -76,6 +76,32 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0, table.DrawMany(-1, (min, max) => 0).Length);
         }
 
+        /// <summary>
+        /// [기능]: int 범위를 초과하는 양수 가중치 합계를 오버플로 없이 거부하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryDraw_TotalAboveIntMaxValue_ReturnsFalseWithoutCallingRange()
+        {
+            EmojiCardData first = ScriptableObject.CreateInstance<EmojiCardData>();
+            EmojiCardData second = ScriptableObject.CreateInstance<EmojiCardData>();
+            WeightedEmojiDropTable table = CreateTable(
+                new WeightedEmojiDropTable.Entry(first, int.MaxValue),
+                new WeightedEmojiDropTable.Entry(second, int.MaxValue));
+            bool rangeCalled = false;
+
+            bool succeeded = table.TryDraw(
+                (min, max) =>
+                {
+                    rangeCalled = true;
+                    return 0;
+                },
+                out EmojiCardData card);
+
+            Assert.IsFalse(succeeded);
+            Assert.IsFalse(rangeCalled);
+            Assert.IsNull(card);
+        }
+
         private static WeightedEmojiDropTable CreateTable(params WeightedEmojiDropTable.Entry[] entries)
         {
             WeightedEmojiDropTable table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();

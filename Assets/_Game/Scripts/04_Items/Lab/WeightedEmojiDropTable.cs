@@ -45,7 +45,7 @@ namespace GW_Devpirot.Items.Lab
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-26
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: null 및 비양수 가중치 항목과 잘못된 범위 결과를 안전하게 제외합니다.
+        /// [수정 내용]: null 및 비양수 항목, 잘못된 범위 결과와 int 범위를 초과한 합계를 안전하게 제외합니다.
         /// </summary>
         public bool TryDraw(Func<int, int, int> range, out EmojiCardData card)
         {
@@ -55,24 +55,25 @@ namespace GW_Devpirot.Items.Lab
                 return false;
             }
 
-            int totalWeight = 0;
+            long totalWeight = 0;
             foreach (Entry entry in ValidEntries())
             {
-                totalWeight += entry.Weight;
+                totalWeight = checked(totalWeight + entry.Weight);
             }
 
-            if (totalWeight <= 0)
+            if (totalWeight <= 0 || totalWeight > int.MaxValue)
             {
                 return false;
             }
 
-            int value = range(0, totalWeight);
+            int totalRange = (int)totalWeight;
+            int value = range(0, totalRange);
             if (value < 0 || value >= totalWeight)
             {
                 return false;
             }
 
-            int cumulative = 0;
+            long cumulative = 0;
             foreach (Entry entry in ValidEntries())
             {
                 cumulative += entry.Weight;

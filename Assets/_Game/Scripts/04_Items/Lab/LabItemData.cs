@@ -29,7 +29,7 @@ namespace GW_Devpirot.Items.Lab
         [SerializeField, Tooltip("그래픽카드 또는 RAM 보상 아이템인지 여부입니다.")]
         private bool m_isVaultReward;
 
-        public float GravityScale => Mathf.Max(0f, m_gravityScale);
+        public float GravityScale => m_gravityScale;
         public bool UsesCollision => m_usesCollision;
         public bool IsPickable => m_isPickable;
         public bool IsDestructible => m_isDestructible;
@@ -38,6 +38,7 @@ namespace GW_Devpirot.Items.Lab
         public int DropCount => m_dropCount;
         public LabKeyIdentity LabKeyIdentity => m_labKeyIdentity;
         public LabItemAvailability Availability => m_availability;
+        public bool IsVaultReward => m_isVaultReward;
 
         /// <summary>
         /// [기능]: 연구소 아이템 설정의 여섯 가지 설계 규칙을 순수 오류 목록으로 검증합니다.

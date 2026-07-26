@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using GW_Devpirot.Items;
@@ -91,6 +93,95 @@ namespace GW_Devpirot.Tests
             SetField(item, "m_isVaultReward", false);
 
             AssertHasSingleError(item.ValidateConfiguration(), "금고");
+        }
+
+        /// <summary>
+        /// [기능]: 음수 중력 원본 값과 금고 보상 표식이 공개 읽기 계약으로 노출되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void PublicProperties_ExposeRawGravityAndVaultRewardFlag()
+        {
+            LabItemData item = CreateItem();
+            SetField(item, "m_gravityScale", -0.1f);
+            SetField(item, "m_isVaultReward", true);
+
+            Assert.AreEqual(-0.1f, item.GravityScale);
+            Assert.IsTrue(item.IsVaultReward);
+        }
+
+        /// <summary>
+        /// [기능]: 연구소 열쇠 목록이 정확한 아홉 식별자를 순서대로 포함하며 수정 불가능한지 검증합니다.
+        /// </summary>
+        [Test]
+        public void LabKeyRules_All_ContainsExactNineAndIsReadOnly()
+        {
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    LabKeyIdentity.CardRed,
+                    LabKeyIdentity.CardBlue,
+                    LabKeyIdentity.CardYellow,
+                    LabKeyIdentity.FloppyRed,
+                    LabKeyIdentity.FloppyBlue,
+                    LabKeyIdentity.FloppyYellow,
+                    LabKeyIdentity.SmallKeyRed,
+                    LabKeyIdentity.SmallKeyBlue,
+                    LabKeyIdentity.SmallKeyYellow
+                },
+                LabKeyRules.All);
+
+            IList list = (IList)LabKeyRules.All;
+            Assert.IsTrue(list.IsReadOnly);
+            Assert.Throws<NotSupportedException>(() => list[0] = LabKeyIdentity.None);
+
+            Assert.AreEqual(0, (int)LabKeyIdentity.None);
+            for (int index = 0; index < LabKeyRules.All.Count; index++)
+            {
+                Assert.AreEqual(index + 1, (int)LabKeyRules.All[index]);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 연구소 열쇠 선택기가 정확한 인덱스 범위를 받고 범위를 벗어난 결과를 거부하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void LabKeyRules_Draw_UsesIndexBoundsAndRejectsOutOfRange()
+        {
+            Assert.AreEqual(
+                LabKeyIdentity.SmallKeyYellow,
+                LabKeyRules.Draw((min, max) =>
+                {
+                    Assert.AreEqual(0, min);
+                    Assert.AreEqual(9, max);
+                    return 8;
+                }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LabKeyRules.Draw((min, max) => 9));
+            Assert.Throws<ArgumentNullException>(() => LabKeyRules.Draw(null));
+        }
+
+        /// <summary>
+        /// [기능]: 아홉 가지 연구소 열쇠가 각각 구체적인 한국어 이름으로 표시되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void LabKeyRules_Format_ReturnsNineKoreanNames()
+        {
+            string[] expected =
+            {
+                "빨간 카드키",
+                "파란 카드키",
+                "노란 카드키",
+                "빨간 플로피 디스크",
+                "파란 플로피 디스크",
+                "노란 플로피 디스크",
+                "빨간 소형 열쇠",
+                "파란 소형 열쇠",
+                "노란 소형 열쇠"
+            };
+
+            for (int index = 0; index < LabKeyRules.All.Count; index++)
+            {
+                Assert.AreEqual(expected[index], LabKeyRules.Format(LabKeyRules.All[index]));
+            }
         }
 
         private static LabItemData CreateItem()
