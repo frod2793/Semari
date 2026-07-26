@@ -2,6 +2,7 @@ using Fusion;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
@@ -591,7 +592,13 @@ namespace GW_Devpirot.Managers
             dict[m_startingEmojiLoadout.Card2.ID] = (m_startingEmojiLoadout.Card2Count, 0);
             dict[m_startingEmojiLoadout.Card3.ID] = (m_startingEmojiLoadout.Card3Count, 0);
 
-            ItemPickup[] staticPickups = UnityEngine.Object.FindObjectsByType<ItemPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            ItemPickup[] staticPickups = CollectSceneItemPickups(gameObject.scene, out string sceneError);
+            if (!string.IsNullOrEmpty(sceneError))
+            {
+                error = sceneError;
+                return false;
+            }
+
             for (int i = 0; i < staticPickups.Length; i++)
             {
                 ItemPickup pickup = staticPickups[i];
@@ -622,6 +629,32 @@ namespace GW_Devpirot.Managers
             }
 
             return EmojiStageCapacityRules.Validate(entries, out error);
+        }
+
+        /// <summary>
+        /// [기능]: 지정한 씬의 활성·비활성 루트 아래에 있는 ItemPickup을 수집합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="scene">검증 대상 씬</param>
+        /// <param name="error">씬이 유효하지 않을 때의 오류 메시지</param>
+        /// <returns>지정한 씬에 속한 ItemPickup 배열</returns>
+        private static ItemPickup[] CollectSceneItemPickups(Scene scene, out string error)
+        {
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                error = "검증 대상 씬이 유효하지 않거나 로드되지 않았습니다.";
+                return Array.Empty<ItemPickup>();
+            }
+
+            List<ItemPickup> pickups = new List<ItemPickup>();
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                pickups.AddRange(roots[i].GetComponentsInChildren<ItemPickup>(true));
+            }
+
+            error = string.Empty;
+            return pickups.ToArray();
         }
         #endregion
 
