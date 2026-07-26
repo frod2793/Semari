@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GW_Devpirot.Editor.Items;
 using GW_Devpirot.Editor.Items.Lab;
+using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests.Items
 {
@@ -49,6 +52,7 @@ namespace GW_Devpirot.Tests.Items
 
         [TestCase(LabItemAssetBuilder.BuildPaths.FailurePoint.AfterFirstAsset)]
         [TestCase(LabItemAssetBuilder.BuildPaths.FailurePoint.BeforeDatabaseSave)]
+        [TestCase(LabItemAssetBuilder.BuildPaths.FailurePoint.AfterDatabaseSynchronization)]
         public void Build_FailureRestoresExistingBytesMetaAndGuids(
             LabItemAssetBuilder.BuildPaths.FailurePoint failurePoint)
         {
@@ -74,6 +78,40 @@ namespace GW_Devpirot.Tests.Items
                 }
                 CollectionAssert.AreEquivalent(beforeGuids, CaptureGuids(root));
                 Assert.That(AssetDatabase.IsValidFolder($"{root}/Data"), Is.False);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(root);
+            }
+        }
+
+        [Test]
+        public void Build_AfterDatabaseSynchronizationFailureRestoresTempDatabaseBytesMetaGuid()
+        {
+            string root = $"Assets/__LabItemBuilderTests_{Guid.NewGuid():N}";
+            LabItemAssetBuilder.BuildPaths paths = LabItemAssetBuilder.BuildPaths.ForTests(
+                root,
+                injectFailureAt: LabItemAssetBuilder.BuildPaths.FailurePoint.AfterDatabaseSynchronization);
+            Directory.CreateDirectory(Path.GetDirectoryName(paths.DatabasePath));
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            ItemDatabase database = ScriptableObject.CreateInstance<ItemDatabase>();
+            AssetDatabase.CreateAsset(database, paths.DatabasePath);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            byte[] beforeBytes = File.ReadAllBytes(paths.DatabasePath);
+            byte[] beforeMeta = File.ReadAllBytes(paths.DatabasePath + ".meta");
+            string beforeGuid = AssetDatabase.AssetPathToGUID(paths.DatabasePath);
+            try
+            {
+                LabItemAssetBuilder.BuildResult result = LabItemAssetBuilder.Build(paths);
+                Assert.That(result.Success, Is.False);
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                Assert.That(File.ReadAllBytes(paths.DatabasePath), Is.EqualTo(beforeBytes));
+                Assert.That(File.ReadAllBytes(paths.DatabasePath + ".meta"), Is.EqualTo(beforeMeta));
+                Assert.That(AssetDatabase.AssetPathToGUID(paths.DatabasePath), Is.EqualTo(beforeGuid));
+                Assert.That(
+                    LabItemAssetBuilder.BuildPaths.Project.DatabasePath,
+                    Is.EqualTo(ItemDatabaseEditorSynchronizer.DatabasePath));
             }
             finally
             {

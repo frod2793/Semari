@@ -44,6 +44,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 AfterFolders,
                 AfterFirstAsset,
                 BeforeDatabaseSave,
+                AfterDatabaseSynchronization,
             }
 
             public static BuildPaths Project { get; } = new BuildPaths(
@@ -53,6 +54,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 GraphicsRoot,
                 KeyMaterialRoot,
                 NotebookMaterialRoot,
+                ItemDatabaseEditorSynchronizer.DatabasePath,
                 null,
                 FailurePoint.None);
 
@@ -62,6 +64,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             public string GraphicsRootPath { get; }
             public string KeyMaterialRootPath { get; }
             public string NotebookMaterialRootPath { get; }
+            public string DatabasePath { get; }
             public string SourceOverride { get; }
             public FailurePoint InjectFailureAt { get; }
             public string DropTablePath => DataRoot + "/LabEmojiDropTable.asset";
@@ -69,7 +72,6 @@ namespace GW_Devpirot.Editor.Items.Lab
             public string GraphicsBasePath => GraphicsRootPath + "/LabGraphicsCard_BaseColor.png";
             public string GraphicsDetailPath => GraphicsRootPath + "/LabGraphicsCard_Detail.png";
             public string GraphicsMaterialPath => GraphicsRootPath + "/LabGraphicsCard.mat";
-            public string DatabasePath => DataRoot + "/ItemDatabase.asset";
             public string[] WritableRoots => new[]
                 { DataRoot, PrefabRoot, IconRoot, GraphicsRootPath, KeyMaterialRootPath, NotebookMaterialRootPath };
 
@@ -80,6 +82,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 string graphicsRoot,
                 string keyMaterialRoot,
                 string notebookMaterialRoot,
+                string databasePath,
                 string sourceOverride,
                 FailurePoint injectFailureAt)
             {
@@ -89,6 +92,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 GraphicsRootPath = graphicsRoot;
                 KeyMaterialRootPath = keyMaterialRoot;
                 NotebookMaterialRootPath = notebookMaterialRoot;
+                DatabasePath = databasePath;
                 SourceOverride = sourceOverride;
                 InjectFailureAt = injectFailureAt;
             }
@@ -104,6 +108,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                     root + "/Graphics",
                     root + "/Keys",
                     root + "/Notebooks",
+                    root + "/Data/ItemDatabase.asset",
                     sourceOverride,
                     injectFailureAt);
         }
@@ -192,6 +197,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 {
                     throw new InvalidOperationException(databaseResult.Error);
                 }
+                ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterDatabaseSynchronization);
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -392,23 +398,41 @@ namespace GW_Devpirot.Editor.Items.Lab
             }
 
             Material[] materials = new Material[9];
+            for (int index = 1; index < materials.Length; index++)
+            {
+                string stalePath = $"{s_activePaths.GraphicsRootPath}/LabGraphicsCard_Slot{index:00}.mat";
+                if (AssetDatabase.LoadMainAssetAtPath(stalePath) != null)
+                {
+                    AssetDatabase.DeleteAsset(stalePath);
+                }
+            }
+            Material[] existingMaterials = AssetDatabase.LoadAllAssetsAtPath(s_activePaths.GraphicsMaterialPath)
+                .OfType<Material>()
+                .ToArray();
             for (int index = 0; index < materials.Length; index++)
             {
-                string path = index == 0
-                    ? s_activePaths.GraphicsMaterialPath
-                    : $"{s_activePaths.GraphicsRootPath}/LabGraphicsCard_Slot{index:00}.mat";
-                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                string materialName =
+                    $"LabGraphicsCard_{LabItemAssetManifest.GraphicsCardMaterialSlots[index]}";
+                Material material = existingMaterials.FirstOrDefault(item => item.name == materialName);
                 if (material == null)
                 {
                     material = new Material(shader);
-                    AssetDatabase.CreateAsset(material, path);
+                    material.name = materialName;
+                    if (index == 0 && AssetDatabase.LoadMainAssetAtPath(s_activePaths.GraphicsMaterialPath) == null)
+                    {
+                        AssetDatabase.CreateAsset(material, s_activePaths.GraphicsMaterialPath);
+                    }
+                    else
+                    {
+                        AssetDatabase.AddObjectToAsset(material, s_activePaths.GraphicsMaterialPath);
+                    }
                 }
                 material.shader = shader;
                 if (!material.HasProperty("_BaseMap") || !material.HasProperty("_DetailAlbedoMap"))
                 {
                     throw new InvalidOperationException($"GPU slot {index} 두 텍스처 입력을 찾을 수 없습니다.");
                 }
-                material.name = $"LabGraphicsCard_{LabItemAssetManifest.GraphicsCardMaterialSlots[index]}";
+                material.name = materialName;
                 string sourceMaterialName = LabItemAssetManifest.GraphicsCardMaterialSlots[index];
                 bool usesContactAtlas =
                     LabItemAssetManifest.GraphicsCardUsesContactAtlas[sourceMaterialName];
@@ -780,6 +804,9 @@ namespace GW_Devpirot.Editor.Items.Lab
                         + $"multiplier={scaleMultiplier:F4})");
                 }
                 visual.transform.localScale *= scaleMultiplier;
+                bounds = CalculateBounds(visual);
+                Vector3 localBoundsCenter = root.transform.InverseTransformPoint(bounds.center);
+                visual.transform.localPosition -= localBoundsCenter;
                 bounds = CalculateBounds(visual);
                 BoxCollider collider = root.AddComponent<BoxCollider>();
                 collider.center = root.transform.InverseTransformPoint(bounds.center);
@@ -1155,6 +1182,33 @@ namespace GW_Devpirot.Editor.Items.Lab
                         $"프리팹 목표 크기 계약 실패: {entry.AssetName} "
                         + $"(actual={maxDimension:F4}, target={entry.TargetMaxDimension:F4})");
                 }
+                BoxCollider boxCollider = prefab.GetComponent<BoxCollider>();
+                float centerTolerance = Mathf.Max(0.01f, entry.TargetMaxDimension * 0.05f);
+                Vector3 localBoundsCenter = prefab.transform.InverseTransformPoint(bounds.center);
+                if (localBoundsCenter.magnitude > centerTolerance
+                    || boxCollider.center.magnitude > centerTolerance)
+                {
+                    throw new InvalidOperationException(
+                        $"프리팹 원점 중심 계약 실패: {entry.AssetName} "
+                        + $"(bounds={localBoundsCenter.magnitude:F4}, "
+                        + $"collider={boxCollider.center.magnitude:F4}, tolerance={centerTolerance:F4})");
+                }
+            }
+
+            Material[] graphicsMaterials = AssetDatabase.LoadAllAssetsAtPath(s_activePaths.GraphicsMaterialPath)
+                .OfType<Material>()
+                .ToArray();
+            string[] expectedMaterialNames = LabItemAssetManifest.GraphicsCardMaterialSlots
+                .Select(name => $"LabGraphicsCard_{name}")
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            if (graphicsMaterials.Length != 9
+                || !graphicsMaterials.Select(material => material.name)
+                    .OrderBy(name => name, StringComparer.Ordinal)
+                    .SequenceEqual(expectedMaterialNames))
+            {
+                throw new InvalidOperationException(
+                    $"GPU 단일 material asset/subasset 계약 실패: {graphicsMaterials.Length}");
             }
         }
 
@@ -1176,9 +1230,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                         $"{KeyMaterialRoot}/LabSmallKeyYellow.mat",
                         $"{NotebookMaterialRoot}/LabNotebookBlack.mat",
                         $"{NotebookMaterialRoot}/LabNotebookBlue.mat",
-                    })
-                    .Concat(Enumerable.Range(1, 8)
-                        .Select(index => $"{GraphicsRoot}/LabGraphicsCard_Slot{index:00}.mat")),
+                    }),
                 StringComparer.Ordinal);
             string[] actual = BuildPaths.Project.WritableRoots
                 .Where(Directory.Exists)
