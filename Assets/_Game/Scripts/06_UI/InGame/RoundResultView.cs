@@ -87,10 +87,14 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_Text m_outcomeText;
         [SerializeField] private CanvasGroup m_resultCanvasGroup;
         [SerializeField] private Image m_resultBackground;
+        [Tooltip("최종 결과 패널 전용 제목 텍스트 (TMPro)")]
+        [SerializeField] private TMP_Text m_resultTitle;
         [SerializeField] private GameObject m_letterboxBackground;
 
         [Header("스프라이트 설정")]
+        [Tooltip("탈출 성공 결과 배경 스프라이트 (Background_2.png 전용)")]
         [SerializeField] private Sprite m_successSprite;
+        [Tooltip("체포 실패 결과 배경 스프라이트 (Background_3.png 전용)")]
         [SerializeField] private Sprite m_arrestSprite;
 
         [Header("버튼 설정")]
@@ -289,14 +293,23 @@ namespace GW_Devpirot.UI
             }
 
             m_hasRequestedLobby = true;
-
-            if (m_lobbyButton != null)
-            {
-                m_lobbyButton.interactable = false;
-            }
+            SetResultButtonsInteractable(false);
 
             Debug.Log("[RoundResultView] 로비 돌아가기 요청 버튼이 클릭되었습니다.");
             OnLobbyRequested?.Invoke();
+        }
+
+        private void SetResultButtonsInteractable(bool interactable)
+        {
+            if (m_lobbyButton != null)
+            {
+                m_lobbyButton.interactable = interactable;
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.interactable = interactable;
+            }
         }
         #endregion
 
@@ -340,22 +353,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void BindButtonEvents()
         {
-            if (m_lobbyButton != null)
-            {
-                m_lobbyButton.onClick.AddListener(func_OnLobbyClicked);
-            }
+            m_lobbyButton?.onClick.AddListener(func_OnLobbyClicked);
+            m_nextStageButton?.onClick.AddListener(func_OnLobbyClicked);
         }
 
-        /// <summary>
-        /// [기능]: 로비 버튼의 클릭 이벤트를 해제합니다.
-        /// [작성자]: 윤승종
-        /// </summary>
         private void UnbindButtonEvents()
         {
-            if (m_lobbyButton != null)
-            {
-                m_lobbyButton.onClick.RemoveListener(func_OnLobbyClicked);
-            }
+            m_lobbyButton?.onClick.RemoveListener(func_OnLobbyClicked);
+            m_nextStageButton?.onClick.RemoveListener(func_OnLobbyClicked);
         }
 
         /// <summary>
@@ -378,10 +383,17 @@ namespace GW_Devpirot.UI
         /// <param name="isSuccess">탈출 성공(Cleared) 여부</param>
         private void ApplyVisualPreset(bool isSuccess)
         {
+            string title = isSuccess ? m_successText : m_arrestText;
+
             if (m_outcomeText != null)
             {
-                m_outcomeText.text = isSuccess ? m_successText : m_arrestText;
+                m_outcomeText.text = title;
                 m_outcomeText.color = isSuccess ? m_successTextColor : m_arrestTextColor;
+            }
+
+            if (m_resultTitle != null)
+            {
+                m_resultTitle.text = title;
             }
 
             if (m_resultBackground != null)
@@ -389,27 +401,23 @@ namespace GW_Devpirot.UI
                 m_resultBackground.sprite = isSuccess ? m_successSprite : m_arrestSprite;
             }
 
-            if (m_nextStageButton != null)
-            {
-                if (isSuccess)
-                {
-                    m_nextStageButton.gameObject.SetActive(true);
-                    m_nextStageButton.interactable = false;
-                }
-                else
-                {
-                    m_nextStageButton.gameObject.SetActive(false);
-                }
-            }
+            bool showGoButton = isSuccess;
 
             if (m_lobbyButton != null)
             {
+                m_lobbyButton.gameObject.SetActive(true);
                 m_lobbyButton.interactable = true;
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.gameObject.SetActive(showGoButton);
+                m_nextStageButton.interactable = showGoButton;
             }
         }
 
         /// <summary>
-        /// [기능]: 인트로 연출 종료 후 결과 목업 패널을 표시합니다.
+        /// [기능]: 인트로 연출 종료 후 결과 패널을 표시합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void ShowResultPanel()
@@ -476,6 +484,11 @@ namespace GW_Devpirot.UI
             if (m_resultCanvasGroup == null)
             {
                 Debug.LogError("[RoundResultView] m_resultCanvasGroup 이(가) 할당되지 않았습니다.");
+                isValid = false;
+            }
+            if (m_resultTitle == null)
+            {
+                Debug.LogError("[RoundResultView] m_resultTitle 이(가) 할당되지 않았습니다.");
                 isValid = false;
             }
             if (m_letterboxBackground == null)
