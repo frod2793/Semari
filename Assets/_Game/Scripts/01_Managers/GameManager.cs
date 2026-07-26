@@ -370,6 +370,12 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
+            if (!ValidateRoundObjectiveConfiguration(out string roundObjectiveError))
+            {
+                Debug.LogError($"[GameManager] 라운드 목표 설정 검증 실패로 게임 시작 중단: {roundObjectiveError}");
+                return;
+            }
+
             CurrentState = GameState.Playing;
             StageCurrency = 0;
             StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
@@ -785,6 +791,19 @@ namespace GW_Devpirot.Managers
             }
 
             ObjectivePhase = RoundObjectivePhase.Locked;
+        }
+
+        private bool ValidateRoundObjectiveConfiguration(out string validationError)
+        {
+            if (!m_isTestMode || LabKeyRules.IsConcrete(m_testCorrectLabKeyIdentity))
+            {
+                validationError = null;
+                return true;
+            }
+
+            validationError =
+                $"테스트 모드 연구소 정답 열쇠가 유효하지 않습니다: {m_testCorrectLabKeyIdentity}";
+            return false;
         }
 
         private RoundObjectiveState CreateObjectiveState()

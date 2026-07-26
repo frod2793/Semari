@@ -47,6 +47,16 @@ namespace GW_Devpirot.Items.Lab
         public static IReadOnlyList<LabKeyIdentity> All => s_all;
 
         /// <summary>
+        /// [기능]: 직렬화된 값이 실제 아홉 가지 연구소 열쇠 중 하나인지 반환합니다.
+        /// </summary>
+        public static bool IsConcrete(LabKeyIdentity identity)
+        {
+            int value = (int)identity;
+            return value >= (int)LabKeyIdentity.CardRed
+                && value <= (int)LabKeyIdentity.SmallKeyYellow;
+        }
+
+        /// <summary>
         /// [기능]: [0, 9) 범위 공급자를 사용해 연구소 열쇠 하나를 선택합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-26

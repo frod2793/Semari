@@ -233,6 +233,11 @@ namespace GW_Devpirot.Props
         /// </summary>
         private void HandleObjectivePhaseChanged(RoundObjectivePhase phase)
         {
+            if (phase == RoundObjectivePhase.Locked)
+            {
+                m_handledKeyIds.Clear();
+            }
+
             OpenVisuals();
         }
     }

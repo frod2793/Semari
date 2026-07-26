@@ -250,6 +250,28 @@ namespace GW_Devpirot.Tests
             Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(selectedIdentity));
         });
 
+        [Test]
+        public void NewLockedRound_ClearsHandledKeyIds()
+        {
+            GameObject vaultObject = new GameObject("VaultRoundReset", typeof(BoxCollider));
+            try
+            {
+                VaultController vault = vaultObject.AddComponent<VaultController>();
+                HashSet<NetworkId> handledIds = GetPrivateField<HashSet<NetworkId>>(
+                    vault,
+                    "m_handledKeyIds");
+                handledIds.Add(default);
+
+                InvokePrivate(vault, "HandleObjectivePhaseChanged", RoundObjectivePhase.Locked);
+
+                Assert.That(handledIds, Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(vaultObject);
+            }
+        }
+
         private async UniTask StartRunnerAsync()
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
@@ -309,18 +331,14 @@ namespace GW_Devpirot.Tests
 
         private NetworkObject SpawnKeyObject(ItemData itemData)
         {
-            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(
-                "Assets/_Game/Prefabs/Player.prefab");
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(k_ItemFixturePath);
             Assert.That(prefab, Is.Not.Null);
-            NetworkObject keyObject = m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
-            ItemPickup pickup = keyObject.gameObject.AddComponent<ItemPickup>();
-            pickup.SetItemData(itemData);
-            if (keyObject.GetComponent<Collider>() == null)
-            {
-                keyObject.gameObject.AddComponent<BoxCollider>();
-            }
-
-            return keyObject;
+            return m_runner.Spawn(
+                prefab,
+                Vector3.zero,
+                Quaternion.identity,
+                null,
+                (runner, networkObject) => networkObject.GetComponent<ItemPickup>().SetItemData(itemData));
         }
 
         private static void InvokeVaultTrigger(VaultController vault, Collider other)
@@ -330,6 +348,24 @@ namespace GW_Devpirot.Tests
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(trigger, Is.Not.Null);
             trigger.Invoke(vault, new object[] { other });
+        }
+
+        private static T GetPrivateField<T>(object target, string fieldName)
+        {
+            FieldInfo field = target.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            return (T)field.GetValue(target);
+        }
+
+        private static object InvokePrivate(object target, string methodName, params object[] arguments)
+        {
+            MethodInfo method = target.GetType().GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            return method.Invoke(target, arguments);
         }
 
         private LabItemDestructible CreateDestructible(
