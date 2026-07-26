@@ -87,6 +87,7 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_Text m_outcomeText;
         [SerializeField] private CanvasGroup m_resultCanvasGroup;
         [SerializeField] private Image m_resultBackground;
+        [SerializeField] private GameObject m_letterboxBackground;
 
         [Header("스프라이트 설정")]
         [SerializeField] private Sprite m_successSprite;
@@ -125,6 +126,29 @@ namespace GW_Devpirot.UI
         {
             InitializeInitialState();
             BindButtonEvents();
+        }
+
+        /// <summary>
+        /// [기능]: 컴포넌트 비활성화 시 실행 중인 시퀀스를 정지하고 입력/레이캐스트 상태를 안전하게 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDisable()
+        {
+            KillActiveSequence();
+            if (m_layerCanvasGroup != null)
+            {
+                m_layerCanvasGroup.interactable = false;
+                m_layerCanvasGroup.blocksRaycasts = false;
+            }
+            if (m_resultCanvasGroup != null)
+            {
+                m_resultCanvasGroup.interactable = false;
+                m_resultCanvasGroup.blocksRaycasts = false;
+            }
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
+            }
         }
 
         /// <summary>
@@ -195,7 +219,14 @@ namespace GW_Devpirot.UI
             m_outcomeTextRect.localScale = Vector3.one * settings.StartScale;
 
             m_resultCanvasGroup.alpha = 0f;
+            m_resultCanvasGroup.interactable = false;
+            m_resultCanvasGroup.blocksRaycasts = false;
             m_resultCanvasGroup.gameObject.SetActive(false);
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
+            }
 
             // DOTween Sequence 작성 (unscaled time 사용)
             KillActiveSequence();
@@ -292,7 +323,14 @@ namespace GW_Devpirot.UI
             if (m_resultCanvasGroup != null)
             {
                 m_resultCanvasGroup.alpha = 0f;
+                m_resultCanvasGroup.interactable = false;
+                m_resultCanvasGroup.blocksRaycasts = false;
                 m_resultCanvasGroup.gameObject.SetActive(false);
+            }
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
             }
         }
 
@@ -390,6 +428,13 @@ namespace GW_Devpirot.UI
             {
                 m_resultCanvasGroup.gameObject.SetActive(true);
                 m_resultCanvasGroup.alpha = 0f;
+                m_resultCanvasGroup.interactable = true;
+                m_resultCanvasGroup.blocksRaycasts = true;
+            }
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(true);
             }
         }
 
@@ -431,6 +476,11 @@ namespace GW_Devpirot.UI
             if (m_resultCanvasGroup == null)
             {
                 Debug.LogError("[RoundResultView] m_resultCanvasGroup 이(가) 할당되지 않았습니다.");
+                isValid = false;
+            }
+            if (m_letterboxBackground == null)
+            {
+                Debug.LogError("[RoundResultView] m_letterboxBackground 이(가) 할당되지 않았습니다.");
                 isValid = false;
             }
             if (m_resultBackground == null)

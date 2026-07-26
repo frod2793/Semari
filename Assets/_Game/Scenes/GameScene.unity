@@ -31382,6 +31382,7 @@ MonoBehaviour:
   m_outcomeText: {fileID: 713294176}
   m_resultCanvasGroup: {fileID: 1632288211}
   m_resultBackground: {fileID: 167474119}
+  m_letterboxBackground: {fileID: 1800324702}
   m_successSprite: {fileID: 21300000, guid: b223c9e1506d94755829566ec3d21ec0, type: 3}
   m_arrestSprite: {fileID: 21300000, guid: f6a5cf5a369564f1a869cc996e6c08ad, type: 3}
   m_lobbyButton: {fileID: 1253071237}
