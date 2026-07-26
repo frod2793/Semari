@@ -24,7 +24,11 @@ namespace GW_Devpirot.Editor
         private const string k_GameScenePath = "Assets/_Game/Scenes/GameScene.unity";
         private const string k_ImagePath = "Assets/_Game/Art_2D/Minimap/GameSceneMinimap.png";
         private const string k_DefinitionPath = "Assets/_Game/Data/Minimap/GameSceneMinimapDefinition.asset";
+        private const string k_LocalPlayerIconPath = "Assets/_Game/Art_2D/Minimap/MinimapLocalPlayer.png";
+        private const string k_RemotePlayerIconPath = "Assets/_Game/Art_2D/Minimap/MinimapRemotePlayer.png";
+        private const string k_ExitIconPath = "Assets/_Game/Art_2D/Minimap/MinimapExit.png";
         private const int k_TextureSize = 1024;
+        private const int k_MarkerTextureSize = 32;
         private const float k_BoundsPadding = 2.0f;
         private const float k_CameraSafetyMargin = 10.0f;
         private const float k_DefaultZoom = 3.0f;
@@ -63,6 +67,7 @@ namespace GW_Devpirot.Editor
                 }
 
                 BakeScene(gameScene);
+                GenerateMarkerAssets();
                 Debug.Log($"[MinimapMapBaker] GameScene 미니맵 베이크를 완료했습니다: {k_ImagePath}");
             }
             catch (Exception exception)
@@ -370,6 +375,8 @@ namespace GW_Devpirot.Editor
             GameObject cameraObject = null;
             Camera bakeCamera = null;
             GameObject mapClone = null;
+            Material floorMaterial = null;
+            Material boundaryMaterial = null;
 
             try
             {
@@ -401,6 +408,16 @@ namespace GW_Devpirot.Editor
                 {
                     cloneTransforms[index].gameObject.layer = bakeLayer;
                 }
+
+                Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (unlitShader == null)
+                {
+                    throw new InvalidOperationException("미니맵 단색 캡처에 필요한 URP Unlit shader를 찾을 수 없습니다.");
+                }
+
+                floorMaterial = CreateBakeMaterial(unlitShader, new Color(0.82f, 0.86f, 0.88f, 1.0f));
+                boundaryMaterial = CreateBakeMaterial(unlitShader, new Color(0.08f, 0.48f, 0.52f, 1.0f));
+                ApplySimplifiedMaterials(mapClone, floorMaterial, boundaryMaterial);
 
                 Bounds cloneBounds = CalculateBounds(CollectIncludedRenderers(mapClone));
                 if (!Approximately(bounds.center, cloneBounds.center, 0.01f)
@@ -478,11 +495,200 @@ namespace GW_Devpirot.Editor
                     Object.DestroyImmediate(mapClone);
                 }
 
+                if (floorMaterial != null)
+                {
+                    Object.DestroyImmediate(floorMaterial);
+                }
+
+                if (boundaryMaterial != null)
+                {
+                    Object.DestroyImmediate(boundaryMaterial);
+                }
+
                 if (temporaryScene.IsValid() && temporaryScene.isLoaded)
                 {
                     EditorSceneManager.CloseScene(temporaryScene, true);
                 }
             }
+        }
+
+        /// <summary>
+        /// [기능]: 임시 캡처용 불투명 단색 재질을 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 원본 자산을 변경하지 않는 미니맵 전용 임시 재질을 추가했습니다.
+        /// </summary>
+        private static Material CreateBakeMaterial(Shader shader, Color color)
+        {
+            Material material = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                color = color
+            };
+            material.SetColor("_BaseColor", color);
+            return material;
+        }
+
+        /// <summary>
+        /// [기능]: 임시 복제본의 바닥과 세로 경계를 서로 다른 단색 재질로 단순화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 낮고 넓은 Renderer는 밝은 바닥색, 나머지는 청록 경계색으로 교체합니다.
+        /// </summary>
+        private static void ApplySimplifiedMaterials(
+            GameObject mapClone,
+            Material floorMaterial,
+            Material boundaryMaterial)
+        {
+            Renderer[] renderers = CollectIncludedRenderers(mapClone);
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                Vector3 size = renderer.bounds.size;
+                float horizontalExtent = Mathf.Max(size.x, size.z);
+                Material material = size.y <= horizontalExtent * 0.25f
+                    ? floorMaterial
+                    : boundaryMaterial;
+                Material[] materials = renderer.sharedMaterials;
+                for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+                {
+                    materials[materialIndex] = material;
+                }
+
+                renderer.sharedMaterials = materials;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 로컬, 원격, 출구 마커 PNG를 프로젝트 자산으로 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 32×32 RGBA 마커를 베이크와 함께 재생성하도록 추가했습니다.
+        /// </summary>
+        private static void GenerateMarkerAssets()
+        {
+            WriteMarkerAsset(k_LocalPlayerIconPath, MarkerIconKind.LocalPlayer);
+            WriteMarkerAsset(k_RemotePlayerIconPath, MarkerIconKind.RemotePlayer);
+            WriteMarkerAsset(k_ExitIconPath, MarkerIconKind.Exit);
+        }
+
+        /// <summary>
+        /// [기능]: 지정 마커를 PNG로 저장하고 단일 Sprite로 가져옵니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 실제 Unity importer와 meta가 생성되는 공통 출력 경로를 추가했습니다.
+        /// </summary>
+        private static void WriteMarkerAsset(string path, MarkerIconKind markerKind)
+        {
+            Texture2D texture = CreateMarkerTexture(markerKind);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null)
+                {
+                    throw new InvalidOperationException($"마커 PNG의 TextureImporter를 가져올 수 없습니다: {path}");
+                }
+
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaSource = TextureImporterAlphaSource.FromInput;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.SaveAndReimport();
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 투명 배경에 종류별 32×32 미니맵 마커를 그립니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 노란 화살표, 흰 원형, 녹색 출구 문양을 코드로 재생성합니다.
+        /// </summary>
+        private static Texture2D CreateMarkerTexture(MarkerIconKind markerKind)
+        {
+            Texture2D texture = new Texture2D(
+                k_MarkerTextureSize,
+                k_MarkerTextureSize,
+                TextureFormat.RGBA32,
+                false,
+                false);
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            Color32[] pixels = new Color32[k_MarkerTextureSize * k_MarkerTextureSize];
+
+            for (int y = 0; y < k_MarkerTextureSize; y++)
+            {
+                for (int x = 0; x < k_MarkerTextureSize; x++)
+                {
+                    pixels[y * k_MarkerTextureSize + x] = GetMarkerPixel(markerKind, x, y);
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        /// <summary>
+        /// [기능]: 마커 종류와 픽셀 좌표에 대응하는 RGBA 색상을 계산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 각 마커의 단순 기하 도형과 투명 외곽을 정의합니다.
+        /// </summary>
+        private static Color32 GetMarkerPixel(MarkerIconKind markerKind, int x, int y)
+        {
+            Color32 transparent = new Color32(0, 0, 0, 0);
+            switch (markerKind)
+            {
+                case MarkerIconKind.LocalPlayer:
+                    bool arrowHead = y >= 14 && y <= 27 && Mathf.Abs(x - 15) <= (27 - y);
+                    bool arrowShaft = x >= 12 && x <= 18 && y >= 5 && y < 17;
+                    return arrowHead || arrowShaft ? new Color32(255, 205, 48, 255) : transparent;
+
+                case MarkerIconKind.RemotePlayer:
+                    int dx = x - 15;
+                    int dy = y - 15;
+                    int radiusSquared = dx * dx + dy * dy;
+                    if (radiusSquared <= 100)
+                    {
+                        return radiusSquared >= 72
+                            ? new Color32(30, 42, 48, 255)
+                            : new Color32(245, 248, 250, 255);
+                    }
+
+                    return transparent;
+
+                case MarkerIconKind.Exit:
+                    bool doorFrame = x >= 5 && x <= 20 && y >= 5 && y <= 26
+                        && (x <= 8 || y >= 23 || x >= 17 && y >= 16);
+                    bool exitArrow = x >= 11 && x <= 27
+                        && (y >= 10 && y <= 14 || x >= 20 && Mathf.Abs(y - 12) <= 27 - x);
+                    return doorFrame || exitArrow ? new Color32(70, 220, 110, 255) : transparent;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(markerKind), markerKind, null);
+            }
+        }
+
+        private enum MarkerIconKind
+        {
+            LocalPlayer,
+            RemotePlayer,
+            Exit
         }
 
         /// <summary>

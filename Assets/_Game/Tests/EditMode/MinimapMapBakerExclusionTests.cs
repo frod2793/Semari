@@ -58,6 +58,113 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 임시 캡처 복제본만 단색 재질을 사용하고 원본 Renderer 재질은 보존하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 바닥과 경계 단색화가 원본 씬 재질을 변경하지 않는 RED 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void ApplySimplifiedMaterials_ChangesCloneOnlyAndSeparatesFloorFromBoundary()
+        {
+            MethodInfo applyMethod = typeof(MinimapMapBaker).GetMethod(
+                "ApplySimplifiedMaterials",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(applyMethod, "베이커가 임시 복제본 단색화 메서드를 제공해야 합니다.");
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            Assert.IsNotNull(shader, "URP Unlit shader가 필요합니다.");
+
+            Material originalMaterial = new Material(shader);
+            Material floorMaterial = new Material(shader);
+            Material boundaryMaterial = new Material(shader);
+            GameObject original = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            GameObject clone = null;
+            try
+            {
+                original.name = "Floor";
+                original.transform.localScale = new Vector3(8.0f, 0.1f, 8.0f);
+                Renderer originalRenderer = original.GetComponent<Renderer>();
+                originalRenderer.sharedMaterial = originalMaterial;
+
+                clone = Object.Instantiate(original);
+                GameObject boundary = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                boundary.name = "Wall";
+                boundary.transform.SetParent(clone.transform);
+                boundary.transform.localScale = new Vector3(0.1f, 30.0f, 1.0f);
+
+                applyMethod.Invoke(null, new object[] { clone, floorMaterial, boundaryMaterial });
+
+                Assert.AreSame(originalMaterial, originalRenderer.sharedMaterial,
+                    "원본 Renderer 재질은 변경되면 안 됩니다.");
+                Assert.AreSame(floorMaterial, clone.GetComponent<Renderer>().sharedMaterial,
+                    "낮고 넓은 바닥 Renderer에는 밝은 바닥 재질이 필요합니다.");
+                Assert.AreSame(boundaryMaterial, boundary.GetComponent<Renderer>().sharedMaterial,
+                    "세로 경계 Renderer에는 대비되는 경계 재질이 필요합니다.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(original);
+                if (clone != null)
+                {
+                    Object.DestroyImmediate(clone);
+                }
+
+                Object.DestroyImmediate(originalMaterial);
+                Object.DestroyImmediate(floorMaterial);
+                Object.DestroyImmediate(boundaryMaterial);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로컬, 원격, 출구 마커 텍스처가 32×32 RGBA와 투명 배경을 사용하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 재생성 가능한 마커 텍스처 생성기의 RED 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void CreateMarkerTexture_AllKindsProduce32PixelRgbaWithTransparentBackground()
+        {
+            Type markerKindType = typeof(MinimapMapBaker).GetNestedType(
+                "MarkerIconKind",
+                BindingFlags.NonPublic);
+            MethodInfo createMethod = typeof(MinimapMapBaker).GetMethod(
+                "CreateMarkerTexture",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(markerKindType, "마커 종류 계약이 필요합니다.");
+            Assert.IsNotNull(createMethod, "마커 텍스처 생성기가 필요합니다.");
+
+            string[] markerKinds = { "LocalPlayer", "RemotePlayer", "Exit" };
+            for (int kindIndex = 0; kindIndex < markerKinds.Length; kindIndex++)
+            {
+                Texture2D texture = null;
+                try
+                {
+                    object markerKind = Enum.Parse(markerKindType, markerKinds[kindIndex]);
+                    texture = createMethod.Invoke(null, new[] { markerKind }) as Texture2D;
+                    Assert.IsNotNull(texture);
+                    Assert.AreEqual(32, texture.width);
+                    Assert.AreEqual(32, texture.height);
+                    Assert.AreEqual(TextureFormat.RGBA32, texture.format);
+
+                    Color32[] pixels = texture.GetPixels32();
+                    Assert.That(Array.Exists(pixels, pixel => pixel.a == 0), Is.True,
+                        $"{markerKinds[kindIndex]} 마커에는 투명 배경이 필요합니다.");
+                    Assert.That(Array.Exists(pixels, pixel => pixel.a > 0), Is.True,
+                        $"{markerKinds[kindIndex]} 마커에는 보이는 픽셀이 필요합니다.");
+                }
+                finally
+                {
+                    if (texture != null)
+                    {
+                        Object.DestroyImmediate(texture);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// [기능]: GameScene의 측정용 계층 두 곳에 명시적 미니맵 제외 marker가 있는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19
