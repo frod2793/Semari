@@ -153,6 +153,20 @@ namespace GW_Devpirot.Tests.Items
             S(1158, "Assets/_Game/_DesignSource/stuff/RAM by iPoly3D - obBMPOGYvy/RAM.fbx", "f3029ca4bcf4549cea2e83cd6bf2f6ab"),
         };
 
+        private static readonly IReadOnlyDictionary<string, string> s_graphicsMaterialTextureGuids =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["LabGraphicsCard_Material"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.001"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.002"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.003"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.004"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.005"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.006"] = "15fd1e720aa824506a97b0a6794f3380",
+                ["LabGraphicsCard_Material.007"] = "e1d3876ea75244760965e02449ffa090",
+                ["LabGraphicsCard_Material.008"] = "e1d3876ea75244760965e02449ffa090",
+            };
+
         [Test]
         public void LabData_HasTwentyOneApprovedUniqueEntries()
         {
@@ -361,11 +375,21 @@ namespace GW_Devpirot.Tests.Items
                 Assert.That(baseMap, Is.Not.Null);
                 Assert.That(detailMap, Is.Not.Null);
                 Assert.That(materials, Has.Length.EqualTo(9));
-                Assert.That(materials, Has.All.Matches<Material>(material =>
-                    material.shader != null
-                    && material.shader.name == "Universal Render Pipeline/Lit"
-                    && (material.GetTexture("_BaseMap") == baseMap
-                        || material.GetTexture("_BaseMap") == detailMap)));
+                CollectionAssert.AreEquivalent(s_graphicsMaterialTextureGuids.Keys, materials.Select(material => material.name));
+                foreach (Material material in materials)
+                {
+                    string expectedTextureGuid = s_graphicsMaterialTextureGuids[material.name];
+                    Texture expectedTexture = AssetDatabase.LoadAssetAtPath<Texture>(
+                        AssetDatabase.GUIDToAssetPath(expectedTextureGuid));
+                    Assert.That(material.shader, Is.Not.Null, material.name);
+                    Assert.That(material.shader.name, Is.EqualTo("Universal Render Pipeline/Lit"), material.name);
+                    Assert.That(material.GetTexture("_BaseMap"), Is.SameAs(expectedTexture), material.name);
+                    Assert.That(material.GetTexture("_DetailAlbedoMap"), Is.Null, material.name);
+                    Assert.That(
+                        AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(material.GetTexture("_BaseMap"))),
+                        Is.EqualTo(expectedTextureGuid),
+                        material.name);
+                }
                 CollectionAssert.AreEquivalent(materials, usedMaterials);
                 Assert.That(usedMaterials, Has.All.Matches<Material>(
                     material => AssetDatabase.GetAssetPath(material) == materialPath));
@@ -389,9 +413,7 @@ namespace GW_Devpirot.Tests.Items
                 {
                     Assert.That(decoded.LoadImage(File.ReadAllBytes(expected.IconPath)), Is.True, expected.Name);
                     Color32[] pixels = decoded.GetPixels32();
-                    Assert.That(pixels.Any(pixel => pixel.a > 16), Is.True, expected.Name);
-                    Assert.That(pixels.Any(pixel => pixel.a <= 16), Is.True, expected.Name);
-                    Assert.That(HasOpaqueBorder(pixels, decoded.width, decoded.height), Is.False, expected.Name);
+                    ValidateIconContentBounds(pixels, decoded.width, decoded.height, expected.Name);
                 }
                 finally
                 {
@@ -409,10 +431,9 @@ namespace GW_Devpirot.Tests.Items
             {
                 ExpectedItem expected = s_expected.Single(item => item.Id == source.Id);
                 Assert.That(AssetDatabase.AssetPathToGUID(source.Path), Is.EqualTo(source.Guid), source.Path);
-                StringAssert.Contains(
-                    $"guid: {source.Guid}",
-                    File.ReadAllText(expected.PrefabPath),
-                    $"{expected.Name} prefab이 승인 source를 참조하지 않습니다.");
+                string[] dependencies = AssetDatabase.GetDependencies(expected.PrefabPath, true);
+                Assert.That(dependencies, Does.Contain(source.Path), expected.Name);
+                AssertApprovedVisualSource(expected, source);
             }
         }
 
@@ -457,23 +478,97 @@ namespace GW_Devpirot.Tests.Items
         private static ExpectedSource S(int id, string path, string guid)
             => new ExpectedSource(id, path, guid);
 
-        private static bool HasOpaqueBorder(Color32[] pixels, int width, int height)
+        private static void ValidateIconContentBounds(Color32[] pixels, int width, int height, string name)
         {
-            for (int x = 0; x < width; x++)
-            {
-                if (pixels[x].a > 16 || pixels[(height - 1) * width + x].a > 16)
-                {
-                    return true;
-                }
-            }
+            int minX = width;
+            int minY = height;
+            int maxX = -1;
+            int maxY = -1;
+            int opaqueCount = 0;
             for (int y = 0; y < height; y++)
             {
-                if (pixels[y * width].a > 16 || pixels[y * width + width - 1].a > 16)
+                for (int x = 0; x < width; x++)
                 {
-                    return true;
+                    if (pixels[y * width + x].a <= 16)
+                    {
+                        continue;
+                    }
+                    opaqueCount++;
+                    minX = Math.Min(minX, x);
+                    minY = Math.Min(minY, y);
+                    maxX = Math.Max(maxX, x);
+                    maxY = Math.Max(maxY, y);
                 }
             }
-            return false;
+
+            Assert.That(opaqueCount, Is.GreaterThanOrEqualTo(width * height * 0.02f), name);
+            Assert.That(maxX, Is.GreaterThanOrEqualTo(minX), name);
+            Assert.That(maxY, Is.GreaterThanOrEqualTo(minY), name);
+            int contentWidth = maxX - minX + 1;
+            int contentHeight = maxY - minY + 1;
+            int minimumMargin = Mathf.CeilToInt(Mathf.Min(width, height) * 0.06f);
+            Assert.That(minX, Is.GreaterThanOrEqualTo(minimumMargin), name);
+            Assert.That(minY, Is.GreaterThanOrEqualTo(minimumMargin), name);
+            Assert.That(width - 1 - maxX, Is.GreaterThanOrEqualTo(minimumMargin), name);
+            Assert.That(height - 1 - maxY, Is.GreaterThanOrEqualTo(minimumMargin), name);
+            Assert.That(contentWidth, Is.GreaterThanOrEqualTo(width * 0.20f), name);
+            Assert.That(contentHeight, Is.GreaterThanOrEqualTo(height * 0.20f), name);
+            Assert.That(contentWidth, Is.LessThanOrEqualTo(width * 0.88f), name);
+            Assert.That(contentHeight, Is.LessThanOrEqualTo(height * 0.88f), name);
+        }
+
+        private static void AssertApprovedVisualSource(ExpectedItem expected, ExpectedSource source)
+        {
+            GameObject prefab = RequirePrefab(expected);
+            Transform visual = prefab.transform.Find("Visual");
+            Assert.That(visual, Is.Not.Null, expected.Name);
+            Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+            Assert.That(renderers, Is.Not.Empty, expected.Name);
+
+            HashSet<string> allowedMeshPaths = new HashSet<string>(
+                AssetDatabase.GetDependencies(source.Path, true),
+                StringComparer.Ordinal)
+            {
+                source.Path,
+            };
+            Mesh[] meshes = renderers.Select(GetRendererMesh).Where(mesh => mesh != null).ToArray();
+            Assert.That(meshes, Has.Length.EqualTo(renderers.Length), expected.Name);
+            Assert.That(
+                meshes,
+                Has.All.Matches<Mesh>(mesh =>
+                    allowedMeshPaths.Contains(AssetDatabase.GetAssetPath(mesh))),
+                expected.Name);
+
+            if (source.Path.EndsWith(".prefab", StringComparison.Ordinal))
+            {
+                GameObject nearestRoot = PrefabUtility.GetNearestPrefabInstanceRoot(visual.gameObject);
+                GameObject corresponding = nearestRoot == null
+                    ? null
+                    : PrefabUtility.GetCorrespondingObjectFromSource(nearestRoot);
+                Assert.That(corresponding, Is.Not.Null, expected.Name);
+                Assert.That(AssetDatabase.GetAssetPath(corresponding), Is.EqualTo(source.Path), expected.Name);
+            }
+
+            if (expected.Id == 1153)
+            {
+                Assert.That(renderers, Has.Length.EqualTo(1), expected.Name);
+                Assert.That(meshes[0].name, Is.EqualTo("mesh1357075594"), expected.Name);
+                Assert.That(AssetDatabase.GetAssetPath(meshes[0]), Is.EqualTo(source.Path), expected.Name);
+            }
+            else if (expected.Id == 1157)
+            {
+                Assert.That(meshes, Has.All.Matches<Mesh>(
+                    mesh => AssetDatabase.GetAssetPath(mesh) == GraphicsFbxPath), expected.Name);
+            }
+        }
+
+        private static Mesh GetRendererMesh(Renderer renderer)
+        {
+            if (renderer is SkinnedMeshRenderer skinned)
+            {
+                return skinned.sharedMesh;
+            }
+            return renderer.GetComponent<MeshFilter>()?.sharedMesh;
         }
 
         private static Bounds CalculateRendererBounds(GameObject prefab)
