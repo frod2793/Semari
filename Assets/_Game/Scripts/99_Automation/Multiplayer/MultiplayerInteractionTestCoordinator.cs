@@ -459,6 +459,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 InputPitch = expected.InputPitch,
                 CheckPose = expected.CheckPose,
                 CheckActorHoldPoint = expected.CheckActorHoldPoint,
+                CheckEmojiPresentation = expected.CheckEmojiPresentation,
                 CheckInventory = expected.CheckInventory,
                 CheckHeldObject = expected.CheckHeldObject,
                 CheckHud = expected.CheckHud,
@@ -556,12 +557,36 @@ namespace GW_Devpirot.Automation.Multiplayer
             if (expected.ObjectKind == "EmojiProjectile")
             {
                 EmojiProjectile projectile = networkObject.GetComponent<EmojiProjectile>();
-                stateMatches = projectile != null && projectile.IsTargetLocalSnapped;
+                if (projectile != null)
+                {
+                    observed.EmojiRecoverable = projectile.IsRecoverableByAutoPickup;
+                    observed.EmojiInteractionLayer = projectile.IsOnInteractionLayer;
+                    observed.EmojiColliderEnabled = projectile.IsPickupColliderEnabled;
+                    observed.EmojiColliderIsTrigger = projectile.IsPickupColliderTrigger;
+                    observed.EmojiFlyingGraphicActive = projectile.IsFlyingGraphicActive;
+                    observed.EmojiDecalGraphicActive = projectile.IsDecalGraphicActive;
+                }
+
+                stateMatches = projectile != null
+                    && projectile.IsTargetLocalSnapped
+                    && (!expected.CheckEmojiPresentation
+                        || (observed.EmojiRecoverable == expected.EmojiRecoverable
+                            && observed.EmojiInteractionLayer == expected.EmojiInteractionLayer
+                            && observed.EmojiColliderEnabled == expected.EmojiColliderEnabled
+                            && observed.EmojiColliderIsTrigger == expected.EmojiColliderIsTrigger
+                            && observed.EmojiFlyingGraphicActive == expected.EmojiFlyingGraphicActive
+                            && observed.EmojiDecalGraphicActive == expected.EmojiDecalGraphicActive));
             }
 
             if (!poseMatches || !stateMatches)
             {
-                observed.Error = $"{expected.ObjectKind} synchronization mismatch. State={stateMatches}, PositionError={positionError:0.000}, RotationError={rotationError:0.000}, ExpectedPosition={expected.Position}, ActualPosition={observed.Position}.";
+                observed.Error =
+                    $"{expected.ObjectKind} synchronization mismatch. State={stateMatches}, "
+                    + $"PositionError={positionError:0.000}, RotationError={rotationError:0.000}, "
+                    + $"ExpectedPosition={expected.Position}, ActualPosition={observed.Position}, "
+                    + $"Recoverable={observed.EmojiRecoverable}, InteractionLayer={observed.EmojiInteractionLayer}, "
+                    + $"Collider={observed.EmojiColliderEnabled}/{observed.EmojiColliderIsTrigger}, "
+                    + $"Graphics={observed.EmojiFlyingGraphicActive}/{observed.EmojiDecalGraphicActive}.";
             }
 
             return observed;
@@ -1208,6 +1233,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             Quaternion rotation,
             string state)
         {
+            bool isEmojiProjectile = objectKind == "EmojiProjectile";
             return new MultiplayerInteractionObservationDTO
             {
                 NetworkObjectId = unchecked((int)networkObject.Id.Raw),
@@ -1216,6 +1242,13 @@ namespace GW_Devpirot.Automation.Multiplayer
                 Position = position,
                 Rotation = rotation,
                 CheckPose = true,
+                CheckEmojiPresentation = isEmojiProjectile,
+                EmojiRecoverable = isEmojiProjectile,
+                EmojiInteractionLayer = isEmojiProjectile,
+                EmojiColliderEnabled = isEmojiProjectile,
+                EmojiColliderIsTrigger = isEmojiProjectile,
+                EmojiFlyingGraphicActive = false,
+                EmojiDecalGraphicActive = isEmojiProjectile,
                 State = state,
                 Error = string.Empty
             };

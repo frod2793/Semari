@@ -64,6 +64,31 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         public bool IsRecoverableByAutoPickup => Object != null && Object.IsValid && IsStuck && !IsExploding;
 
+        /// <summary>
+        /// [기능]: 자동 획득 가능한 상호작용 레이어로 전환됐는지 반환합니다.
+        /// </summary>
+        public bool IsOnInteractionLayer => gameObject.layer == LayerMask.NameToLayer("Interaction");
+
+        /// <summary>
+        /// [기능]: 획득 충돌체가 활성화됐는지 반환합니다.
+        /// </summary>
+        public bool IsPickupColliderEnabled => m_flyingCollider != null && m_flyingCollider.enabled;
+
+        /// <summary>
+        /// [기능]: 획득 충돌체가 트리거 상태인지 반환합니다.
+        /// </summary>
+        public bool IsPickupColliderTrigger => m_flyingCollider != null && m_flyingCollider.isTrigger;
+
+        /// <summary>
+        /// [기능]: 비행 그래픽의 활성 상태를 반환합니다.
+        /// </summary>
+        public bool IsFlyingGraphicActive => m_flyingGraphic != null && m_flyingGraphic.activeSelf;
+
+        /// <summary>
+        /// [기능]: 부착 데칼 그래픽의 활성 상태를 반환합니다.
+        /// </summary>
+        public bool IsDecalGraphicActive => m_decalGraphic != null && m_decalGraphic.activeSelf;
+
         private Rigidbody m_rb;
         private bool m_isDecalGenerated = false;
         private bool m_hasPlayedExplosionVisuals;

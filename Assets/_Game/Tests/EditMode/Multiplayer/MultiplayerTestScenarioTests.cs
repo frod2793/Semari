@@ -235,6 +235,27 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("int settleMilliseconds = requiresBagStoreTransaction", source);
         }
 
+        /// <summary>
+        /// [기능]: 이모지 단계가 양쪽 플레이어에서 자동 획득 및 복제 표현 상태를 관찰하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_ValidatesReplicatedEmojiPresentationOnBothPeers()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("CheckEmojiPresentation = isEmojiProjectile", source);
+            StringAssert.Contains("projectile.IsRecoverableByAutoPickup", source);
+            StringAssert.Contains("projectile.IsOnInteractionLayer", source);
+            StringAssert.Contains("projectile.IsPickupColliderEnabled", source);
+            StringAssert.Contains("projectile.IsPickupColliderTrigger", source);
+            StringAssert.Contains("projectile.IsFlyingGraphicActive", source);
+            StringAssert.Contains("projectile.IsDecalGraphicActive", source);
+        }
+
         [Test]
         public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
         {
