@@ -58,7 +58,9 @@ namespace GW_Devpirot.Minimap
             {
                 NetworkPlayerInfo playerInfo =
                     NetworkPlayerInfo.SpawnedInstances[index];
-                if (playerInfo == null || playerInfo.Object == null)
+                if (playerInfo == null
+                    || playerInfo.Runner != runner
+                    || playerInfo.Object == null)
                 {
                     continue;
                 }

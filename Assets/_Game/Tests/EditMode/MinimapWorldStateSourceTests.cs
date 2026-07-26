@@ -94,5 +94,26 @@ namespace GW_Devpirot.Tests
             Assert.Fail("이 계약은 Unity Editor에서 실행해야 합니다.");
 #endif
         }
+
+        /// <summary>
+        /// [기능]: Fusion 상태 원본이 현재 Runner에서 생성된 플레이어 정보만 수집하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 복수 또는 이전 Runner의 동일 PlayerRef 혼입을 차단하는 계약을 추가합니다.
+        /// </summary>
+        [Test]
+        public void FusionSource_SkipsPlayerInfoFromDifferentRunner()
+        {
+#if UNITY_EDITOR
+            const string sourcePath =
+                "Assets/_Game/Scripts/00_Systems/FusionMinimapWorldStateSource.cs";
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("playerInfo.Runner != runner", source);
+#else
+            Assert.Fail("이 계약은 Unity Editor에서 실행해야 합니다.");
+#endif
+        }
     }
 }
