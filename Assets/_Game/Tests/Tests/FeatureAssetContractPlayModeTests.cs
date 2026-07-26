@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,10 +13,12 @@ using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
 
 #if UNITY_EDITOR
 using UnityEditor;
+using UnityEditor.SceneManagement;
 #endif
 
 namespace GW_Devpirot.Tests
@@ -431,6 +434,47 @@ namespace GW_Devpirot.Tests
                 + CountOccurrences(sceneYaml, "  - {fileID: 1362182639}")
                 + CountOccurrences(sceneYaml, "  - {fileID: 1141399276}"),
                 "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
+#endif
+        }
+
+        /// <summary>
+        /// [기능]: 게임 씬에 탈출 구역이 하나만 존재하고 미니맵 월드 상태 원본이 컨테이너에 등록되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미니맵 탈출 지점의 씬 계약과 월드 상태 원본 DI 등록 계약을 추가했습니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator GameSceneMinimap_HasSingleEscapeZoneAndWorldStateSourceRegistration()
+        {
+#if UNITY_EDITOR
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            string lifetimeScopeSource = File.ReadAllText(
+                "Assets/_Game/Scripts/00_Systems/GameLifetimeScope.cs");
+            StringAssert.Contains("RegisterComponentInHierarchy<EscapeZone>()", lifetimeScopeSource);
+            StringAssert.Contains("FusionMinimapWorldStateSource", lifetimeScopeSource);
+            StringAssert.Contains("IMinimapWorldStateSource", lifetimeScopeSource);
+
+            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                    gameScenePath,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return null;
+                EscapeZone[] escapeZones = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<EscapeZone>(true))
+                    .ToArray();
+
+                Assert.That(escapeZones, Has.Length.EqualTo(1), "GameScene에는 EscapeZone이 정확히 하나 필요합니다.");
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
+            }
+#else
+            yield break;
 #endif
         }
 

@@ -5,6 +5,7 @@ using GW_Devpirot.Network;
 using GW_Devpirot.UI;
 using GW_Devpirot.Player;
 using GW_Devpirot.Props;
+using GW_Devpirot.Minimap;
 using UnityEngine;
 using GW_Devpirot.Managers;
 
@@ -76,6 +77,7 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<GameManager>().AsSelf();
             builder.RegisterComponentInHierarchy<MissionManager>().AsSelf();
             builder.RegisterComponentInHierarchy<StageManager>().AsSelf();
+            builder.RegisterComponentInHierarchy<EscapeZone>().AsSelf();
 
             // UI 비즈니스 로직 (ViewModels & Logics)
             builder.Register<InventoryViewModel>(Lifetime.Scoped);
@@ -85,6 +87,7 @@ namespace GW_Devpirot.Systems
             builder.Register<MissionViewModel>(Lifetime.Scoped);
             builder.Register<InGameClockLogic>(Lifetime.Scoped);
             builder.Register<LinearBagCapacityPolicy>(Lifetime.Scoped).As<IBagCapacityPolicy>();
+            builder.Register<FusionMinimapWorldStateSource>(Lifetime.Scoped).As<IMinimapWorldStateSource>();
             builder.RegisterEntryPoint<InGameHUDViewModel>().AsSelf();
 
             // [Common UI]: 설정 매니저
