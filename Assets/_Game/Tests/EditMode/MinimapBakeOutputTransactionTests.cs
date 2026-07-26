@@ -272,6 +272,124 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 지도 갱신 뒤 마커 생성이 실패하면 지도, Definition과 세 마커가 모두 이전 상태로 복원되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 베이크 최상위 전체 출력 원자성의 실패 주입 계약을 추가했습니다.
+        /// </summary>
+        [TestCase(2)]
+        [TestCase(3)]
+        public void ExecuteBakeOutputsAtomically_WhenMarkerWriterFails_RestoresMapDefinitionAndMarkers(
+            int failureIndex)
+        {
+            MethodInfo executeBakeMethod = typeof(MinimapMapBaker).GetMethod(
+                "ExecuteBakeOutputsAtomically",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            MethodInfo executeMarkersMethod = typeof(MinimapMapBaker).GetMethod(
+                "GenerateMarkerAssetsAtomically",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(executeBakeMethod, "지도와 마커 전체를 묶는 최상위 출력 트랜잭션이 필요합니다.");
+            Assert.IsNotNull(executeMarkersMethod);
+
+            string folderPath = CreateTemporaryFolder();
+            string mapPath = $"{folderPath}/Map.png";
+            string definitionPath = $"{folderPath}/Definition.asset";
+            string[] markerPaths =
+            {
+                $"{folderPath}/Local.png",
+                $"{folderPath}/Remote.png",
+                $"{folderPath}/Exit.png"
+            };
+
+            try
+            {
+                WritePng(mapPath, 4, Color.red);
+                ConfigureSpriteImporter(mapPath, false);
+                Sprite originalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(mapPath);
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    originalSprite,
+                    out string originalSpriteGuid,
+                    out long originalSpriteLocalId);
+                MinimapMapDefinition definition = ScriptableObject.CreateInstance<MinimapMapDefinition>();
+                AssetDatabase.CreateAsset(definition, definitionPath);
+                SetDefinition(definition, originalSprite, Vector2.one, new Vector2(20.0f, 20.0f), 0.0f, 3.0f);
+
+                byte[] originalMapBytes = File.ReadAllBytes(mapPath);
+                byte[] originalDefinitionBytes = File.ReadAllBytes(definitionPath);
+                string originalMapGuid = AssetDatabase.AssetPathToGUID(mapPath);
+                string originalDefinitionGuid = AssetDatabase.AssetPathToGUID(definitionPath);
+                byte[][] originalMarkerBytes = new byte[markerPaths.Length][];
+                string[] originalMarkerGuids = new string[markerPaths.Length];
+                for (int index = 0; index < markerPaths.Length; index++)
+                {
+                    WritePng(markerPaths[index], 4, Color.white);
+                    ConfigureSpriteImporter(markerPaths[index], false);
+                    originalMarkerBytes[index] = File.ReadAllBytes(markerPaths[index]);
+                    originalMarkerGuids[index] = AssetDatabase.AssetPathToGUID(markerPaths[index]);
+                }
+
+                MinimapMapBaker.OutputTransaction transaction =
+                    new MinimapMapBaker.OutputTransaction(mapPath, definitionPath);
+                Action writeMap = () =>
+                {
+                    WritePng(mapPath, 8, Color.blue);
+                    ConfigureSpriteImporter(mapPath, true);
+                    SetDefinition(definition, null, Vector2.zero, Vector2.one, 90.0f, 9.0f);
+                };
+                Action writeMarkers = () =>
+                {
+                    int writeCount = 0;
+                    Action<string> writer = path =>
+                    {
+                        writeCount++;
+                        WritePng(path, 8, Color.green);
+                        ConfigureSpriteImporter(path, true);
+                        if (writeCount == failureIndex)
+                        {
+                            throw new InvalidOperationException("주입된 통합 마커 기록 실패");
+                        }
+                    };
+                    executeMarkersMethod.Invoke(null, new object[] { markerPaths, writer });
+                };
+
+                Assert.Throws<TargetInvocationException>(
+                    () => executeBakeMethod.Invoke(null, new object[] { transaction, writeMap, writeMarkers }));
+
+                CollectionAssert.AreEqual(originalMapBytes, File.ReadAllBytes(mapPath));
+                CollectionAssert.AreEqual(originalDefinitionBytes, File.ReadAllBytes(definitionPath));
+                Assert.AreEqual(originalMapGuid, AssetDatabase.AssetPathToGUID(mapPath));
+                Assert.AreEqual(originalDefinitionGuid, AssetDatabase.AssetPathToGUID(definitionPath));
+                TextureImporter mapImporter = AssetImporter.GetAtPath(mapPath) as TextureImporter;
+                Assert.IsNotNull(mapImporter);
+                Assert.IsFalse(mapImporter.mipmapEnabled);
+                MinimapMapDefinition restoredDefinition =
+                    AssetDatabase.LoadAssetAtPath<MinimapMapDefinition>(definitionPath);
+                Assert.IsNotNull(restoredDefinition.MapSprite);
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                    restoredDefinition.MapSprite,
+                    out string restoredSpriteGuid,
+                    out long restoredSpriteLocalId);
+                Assert.AreEqual(originalSpriteGuid, restoredSpriteGuid);
+                Assert.AreEqual(originalSpriteLocalId, restoredSpriteLocalId);
+
+                for (int index = 0; index < markerPaths.Length; index++)
+                {
+                    CollectionAssert.AreEqual(originalMarkerBytes[index], File.ReadAllBytes(markerPaths[index]));
+                    Assert.AreEqual(originalMarkerGuids[index], AssetDatabase.AssetPathToGUID(markerPaths[index]));
+                    TextureImporter markerImporter =
+                        AssetImporter.GetAtPath(markerPaths[index]) as TextureImporter;
+                    Assert.IsNotNull(markerImporter);
+                    Assert.IsFalse(markerImporter.mipmapEnabled);
+                }
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folderPath);
+            }
+        }
+
+        /// <summary>
         /// [기능]: AssetDatabase 아래에 테스트 전용 폴더를 생성합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19

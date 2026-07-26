@@ -66,8 +66,11 @@ namespace GW_Devpirot.Editor
                     gameScene = EditorSceneManager.OpenScene(k_GameScenePath, openMode);
                 }
 
-                BakeScene(gameScene);
-                GenerateMarkerAssets();
+                OutputTransaction outputTransaction = new OutputTransaction(k_ImagePath, k_DefinitionPath);
+                ExecuteBakeOutputsAtomically(
+                    outputTransaction,
+                    () => BakeScene(gameScene),
+                    GenerateMarkerAssets);
                 Debug.Log($"[MinimapMapBaker] GameScene 미니맵 베이크를 완료했습니다: {k_ImagePath}");
             }
             catch (Exception exception)
@@ -581,6 +584,42 @@ namespace GW_Devpirot.Editor
                         : MarkerIconKind.Exit;
                 WriteMarkerAsset(path, markerKind);
             });
+        }
+
+        /// <summary>
+        /// [기능]: 지도/Definition 갱신과 마커 생성을 하나의 최상위 원자적 출력으로 실행합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 마커 단계 실패 시 앞서 갱신한 지도와 Definition까지 복원합니다.
+        /// </summary>
+        private static void ExecuteBakeOutputsAtomically(
+            OutputTransaction outputTransaction,
+            Action writeMap,
+            Action writeMarkers)
+        {
+            OutputTransaction.Snapshot snapshot = outputTransaction.Capture();
+            try
+            {
+                writeMap();
+                writeMarkers();
+            }
+            catch (Exception writeException)
+            {
+                try
+                {
+                    outputTransaction.Restore(snapshot);
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "미니맵 전체 출력과 지도 원복이 실패했습니다.",
+                        writeException,
+                        rollbackException);
+                }
+
+                throw;
+            }
         }
 
         /// <summary>
