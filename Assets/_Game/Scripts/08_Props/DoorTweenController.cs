@@ -37,6 +37,7 @@ namespace GW_Devpirot.Props
         private Vector3 m_leftOpenPosition;
         private Vector3 m_rightClosedPosition;
         private Vector3 m_rightOpenPosition;
+        private Vector3 m_closedWorldCenter;
         private Tween m_leftTween;
         private Tween m_rightTween;
         private bool m_isOpen;
@@ -44,6 +45,22 @@ namespace GW_Devpirot.Props
 
         /// <summary>현재 요청된 문 열림 상태를 반환합니다.</summary>
         public bool IsOpen => m_isOpen;
+
+        /// <summary>
+        /// [기능]: 초기화 완료된 경우 닫힘 상태의 월드 중심 좌표를 반환합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool TryGetClosedWorldCenter(out Vector3 center)
+        {
+            if (!m_isInitialized && !TryInitialize())
+            {
+                center = Vector3.zero;
+                return false;
+            }
+
+            center = m_closedWorldCenter;
+            return true;
+        }
 
         /// <summary>
         /// [기능]: 직렬화 참조를 검증하고 닫힘·열림 위치를 한 번 계산합니다.
@@ -189,6 +206,7 @@ namespace GW_Devpirot.Props
                 m_rightOpenPosition = m_rightClosedPosition + rightDirection * m_openDistance;
             }
 
+            m_closedWorldCenter = m_doorType == DoorType.Single ? m_leftDoor.position : (m_leftDoor.position + m_rightDoor.position) * 0.5f;
             m_isInitialized = true;
             return true;
         }

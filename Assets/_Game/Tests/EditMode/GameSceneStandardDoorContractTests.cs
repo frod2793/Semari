@@ -30,7 +30,7 @@ namespace GW_Devpirot.Tests
         [TearDown]
         public void TearDown()
         {
-            if (m_previousSceneSetup != null)
+            if (m_previousSceneSetup != null && m_previousSceneSetup.Length > 0)
             {
                 EditorSceneManager.RestoreSceneManagerSetup(m_previousSceneSetup);
             }
@@ -62,7 +62,10 @@ namespace GW_Devpirot.Tests
                     EditorSceneManager.CloseScene(gameScene, true);
                 }
 
-                EditorSceneManager.RestoreSceneManagerSetup(m_previousSceneSetup);
+                if (m_previousSceneSetup != null && m_previousSceneSetup.Length > 0)
+                {
+                    EditorSceneManager.RestoreSceneManagerSetup(m_previousSceneSetup);
+                }
             }
 
             SceneSetup[] afterSetup = EditorSceneManager.GetSceneManagerSetup();

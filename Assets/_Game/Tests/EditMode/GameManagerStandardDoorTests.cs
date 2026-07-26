@@ -4,6 +4,7 @@ using GW_Devpirot.Managers;
 using GW_Devpirot.Props;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace GW_Devpirot.Tests
 {
@@ -23,6 +24,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void ValidateStandardDoorEntries_InvalidCenter_LogsOnceAndCachesInvalidEntry()
         {
+            LogAssert.Expect(LogType.Error, "[DoorTweenController] 왼쪽 또는 단일 문 Transform이 필요합니다.");
             GameObject root = new GameObject("TestDoorRoot");
             root.SetActive(false);
             try
