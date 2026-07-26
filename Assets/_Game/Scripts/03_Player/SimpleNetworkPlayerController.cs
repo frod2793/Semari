@@ -284,7 +284,9 @@ namespace GW_Devpirot.Player
             float currentGravity = m_baseGravity;
             float speedMultiplier = 1.0f;
 
-            if (m_physicsManager != null)
+            if (m_physicsManager != null
+                && m_physicsManager.Object != null
+                && m_physicsManager.Object.IsValid)
             {
                 currentGravity = m_physicsManager.CurrentGravity;
                 speedMultiplier = m_physicsManager.GlobalSpeedMultiplier;
