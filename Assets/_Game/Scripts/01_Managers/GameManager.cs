@@ -408,6 +408,10 @@ namespace GW_Devpirot.Managers
             RpcRequestReturnToLobby();
         }
 
+        /// <summary>
+        /// [기능]: 클라이언트 피어가 State Authority(서버)에게 로비 복귀 씬 전환을 요청하는 RPC 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         private void RpcRequestReturnToLobby()
         {
