@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Fusion;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
@@ -131,6 +134,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 EnsureFolders(paths.WritableRoots);
                 ExtractGraphicsCard();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                ValidateGraphicsCardSource();
 
                 Material[] graphicsMaterials = BuildGraphicsMaterials();
                 Dictionary<LabKeyIdentity, Material> keyMaterials = BuildKeyMaterials();
@@ -268,6 +272,90 @@ namespace GW_Devpirot.Editor.Items.Lab
                 materials[index] = material;
             }
             return materials;
+        }
+
+        private static void ValidateGraphicsCardSource()
+        {
+            string absolutePath = Path.GetFullPath(GraphicsFbxPath);
+            byte[] bytes = File.ReadAllBytes(absolutePath);
+            string hash;
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                hash = BitConverter.ToString(sha256.ComputeHash(bytes))
+                    .Replace("-", string.Empty)
+                    .ToLowerInvariant();
+            }
+            if (!string.Equals(
+                    hash,
+                    LabItemAssetManifest.GraphicsCardNormalizedFbxSha256,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"승인되지 않은 GPU FBX SHA-256입니다: {hash}");
+            }
+
+            MatchCollection rawMatches = Regex.Matches(
+                Encoding.ASCII.GetString(bytes),
+                @"(?<![A-Za-z0-9_.])Material(?:\.\d{3})?(?![A-Za-z0-9_.])");
+            string[] rawMaterialNames = rawMatches.Cast<Match>().Select(match => match.Value).ToArray();
+            string[] approvedNames = LabItemAssetManifest.GraphicsCardMaterialSlots.ToArray();
+            if (rawMaterialNames.Length != approvedNames.Length
+                || rawMaterialNames.Distinct(StringComparer.Ordinal).Count() != approvedNames.Length
+                || !rawMaterialNames.OrderBy(name => name, StringComparer.Ordinal)
+                    .SequenceEqual(approvedNames.OrderBy(name => name, StringComparer.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"GPU raw material 9종 계약 실패: [{string.Join(", ", rawMaterialNames)}]");
+            }
+
+            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(GraphicsFbxPath);
+            Renderer[] renderers = source == null
+                ? Array.Empty<Renderer>()
+                : source.GetComponentsInChildren<Renderer>(true);
+            IReadOnlyList<LabItemAssetManifest.GraphicsCardSlotMapping> mappings =
+                LabItemAssetManifest.GraphicsCardSlotMappings;
+            if (renderers.Length != 85 || mappings.Count != 85)
+            {
+                throw new InvalidOperationException(
+                    $"GPU renderer/mapping count 계약 실패: renderers={renderers.Length}, mappings={mappings.Count}");
+            }
+
+            int mappingIndex = 0;
+            foreach (Renderer renderer in renderers)
+            {
+                string rendererPath = GetRelativePath(source.transform, renderer.transform);
+                for (int slot = 0; slot < renderer.sharedMaterials.Length; slot++)
+                {
+                    if (mappingIndex >= mappings.Count)
+                    {
+                        throw new InvalidOperationException("GPU imported slot 수가 승인된 85개를 초과했습니다.");
+                    }
+                    LabItemAssetManifest.GraphicsCardSlotMapping mapping = mappings[mappingIndex];
+                    if (!string.Equals(rendererPath, mapping.RendererPath, StringComparison.Ordinal)
+                        || slot != mapping.RendererSlot
+                        || mapping.MaterialGroup < 0
+                        || mapping.MaterialGroup >= approvedNames.Length)
+                    {
+                        throw new InvalidOperationException(
+                            $"GPU import signature 불일치 #{mappingIndex}: {rendererPath}|{slot}");
+                    }
+                    mappingIndex++;
+                }
+            }
+            if (mappingIndex != mappings.Count)
+            {
+                throw new InvalidOperationException(
+                    $"GPU imported slot 수 계약 실패: slots={mappingIndex}, mappings={mappings.Count}");
+            }
+        }
+
+        private static string GetRelativePath(Transform root, Transform target)
+        {
+            List<string> names = new List<string>();
+            for (Transform current = target; current != null && current != root; current = current.parent)
+            {
+                names.Insert(0, current.name);
+            }
+            return string.Join("/", names);
         }
 
         private static Dictionary<int, Material> BuildNotebookMaterials()
@@ -534,36 +622,39 @@ namespace GW_Devpirot.Editor.Items.Lab
             if (entry.Id == 1157)
             {
                 Renderer[] gpuRenderers = visual.GetComponentsInChildren<Renderer>(true);
-                Dictionary<string, Material> materialBySlot =
-                    LabItemAssetManifest.GraphicsCardMaterialSlots
-                        .Select((name, index) => new { name, index })
-                        .ToDictionary(pair => pair.name, pair => graphicsMaterials[pair.index]);
-                HashSet<string> observedSlots = new HashSet<string>();
-                int stableSlotOrdinal = 0;
+                IReadOnlyList<LabItemAssetManifest.GraphicsCardSlotMapping> mappings =
+                    LabItemAssetManifest.GraphicsCardSlotMappings;
+                HashSet<int> observedGroups = new HashSet<int>();
+                int mappingIndex = 0;
                 foreach (Renderer renderer in gpuRenderers)
                 {
+                    string rendererPath = GetRelativePath(visual.transform, renderer.transform);
                     Material[] sourceSlots = renderer.sharedMaterials;
                     Material[] mappedSlots = new Material[sourceSlots.Length];
                     for (int index = 0; index < sourceSlots.Length; index++)
                     {
-                        string sourceName = sourceSlots[index] == null ? string.Empty : sourceSlots[index].name;
-                        if (!materialBySlot.TryGetValue(sourceName, out mappedSlots[index]))
+                        if (mappingIndex >= mappings.Count)
                         {
-                            // Unity의 Local material search가 FBX의 9개 이름을 하나의 Lit 재질로
-                            // 해석한 경우, hierarchy/slot 순서로 9개 승인 그룹을 안정적으로 투영합니다.
-                            int groupIndex = stableSlotOrdinal % graphicsMaterials.Length;
-                            mappedSlots[index] = graphicsMaterials[groupIndex];
-                            sourceName = LabItemAssetManifest.GraphicsCardMaterialSlots[groupIndex];
+                            throw new InvalidOperationException("GPU prefab slot 수가 승인된 mapping을 초과했습니다.");
                         }
-                        observedSlots.Add(sourceName);
-                        stableSlotOrdinal++;
+                        LabItemAssetManifest.GraphicsCardSlotMapping mapping = mappings[mappingIndex];
+                        if (!string.Equals(rendererPath, mapping.RendererPath, StringComparison.Ordinal)
+                            || index != mapping.RendererSlot)
+                        {
+                            throw new InvalidOperationException(
+                                $"GPU prefab signature 불일치 #{mappingIndex}: {rendererPath}|{index}");
+                        }
+                        mappedSlots[index] = graphicsMaterials[mapping.MaterialGroup];
+                        observedGroups.Add(mapping.MaterialGroup);
+                        mappingIndex++;
                     }
                     renderer.sharedMaterials = mappedSlots;
                 }
-                if (gpuRenderers.Length == 0 || observedSlots.Count != 9)
+                if (gpuRenderers.Length != 85 || mappingIndex != mappings.Count || observedGroups.Count != 9)
                 {
                     throw new InvalidOperationException(
-                        $"GPU 9 material group 계약 실패: renderers={gpuRenderers.Length}, groups={observedSlots.Count}");
+                        $"GPU explicit mapping 계약 실패: renderers={gpuRenderers.Length}, " +
+                        $"slots={mappingIndex}, groups={observedGroups.Count}");
                 }
                 return;
             }
