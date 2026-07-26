@@ -5,7 +5,6 @@ using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
-using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -18,6 +17,10 @@ namespace GW_Devpirot.Tests
 {
     public sealed class LabItemRuntimePlayModeTests
     {
+        private const string k_ItemFixturePath = "Assets/_Game/Tests/Fixtures/LabItemRuntimeFixture.prefab";
+        private const string k_ItemWithGravityFixturePath =
+            "Assets/_Game/Tests/Fixtures/LabItemRuntimeWithGravityFixture.prefab";
+
         private NetworkRunner m_runner;
         private readonly List<ScriptableObject> m_runtimeAssets = new List<ScriptableObject>();
 
@@ -60,11 +63,9 @@ namespace GW_Devpirot.Tests
         public IEnumerator OnDropped_WithNetworkObjectGravity_KeepsBuiltInGravityDisabled() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            NetworkObject itemObject = SpawnItemObject();
+            NetworkObject itemObject = SpawnItemObject(withGravity: true);
             Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
-            itemObject.gameObject.AddComponent<NetworkObjectGravity>();
-            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
-            pickup.Spawned();
+            ItemPickup pickup = itemObject.GetComponent<ItemPickup>();
 
             pickup.OnDropped(Vector3.zero);
 
@@ -77,8 +78,7 @@ namespace GW_Devpirot.Tests
             await StartRunnerAsync();
             NetworkObject itemObject = SpawnItemObject();
             Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
-            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
-            pickup.Spawned();
+            ItemPickup pickup = itemObject.GetComponent<ItemPickup>();
 
             pickup.OnDropped(Vector3.zero);
 
@@ -113,6 +113,19 @@ namespace GW_Devpirot.Tests
             Assert.That(destructible.ApplyDamage(10f), Is.False);
 
             Assert.That(CountSpawnedObjects() - before, Is.EqualTo(2));
+        });
+
+        [UnityTest]
+        public IEnumerator ApplyDamage_NonFiniteDamage_DoesNotChangeHealth() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+
+            Assert.That(destructible.ApplyDamage(float.NaN), Is.False);
+            Assert.That(destructible.ApplyDamage(float.PositiveInfinity), Is.False);
+            Assert.That(destructible.ApplyDamage(float.NegativeInfinity), Is.False);
+            Assert.That(destructible.CurrentHealth, Is.EqualTo(10f));
+            Assert.That((bool)destructible.IsDestroyed, Is.False);
         });
 
         [UnityTest]
@@ -160,11 +173,17 @@ namespace GW_Devpirot.Tests
             LogAssert.Expect(
                 LogType.Error,
                 $"[LabItemDestructible] {destructible.name}의 카드 월드 프리팹이 누락되었습니다.");
-            Random.InitState(3);
-
-            Assert.That(destructible.ApplyDamage(10f), Is.True);
-
-            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
+            Random.State originalState = Random.state;
+            try
+            {
+                Random.InitState(3);
+                Assert.That(destructible.ApplyDamage(10f), Is.True);
+                Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
+            }
+            finally
+            {
+                Random.state = originalState;
+            }
         });
 
         private async UniTask StartRunnerAsync()
@@ -193,15 +212,9 @@ namespace GW_Devpirot.Tests
             out NetworkObject itemObject,
             bool includeMissingWorldPrefab = false)
         {
-            itemObject = SpawnItemObject();
-            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
             LabItemData itemData = CreateLabItemData(dropCount, includeMissingWorldPrefab);
-            SetPrivateField(pickup, "m_itemData", itemData);
-            pickup.Spawned();
-
-            LabItemDestructible destructible = AddOwnedBehaviour<LabItemDestructible>(itemObject);
-            destructible.Spawned();
-            return destructible;
+            itemObject = SpawnItemObject(itemData);
+            return itemObject.GetComponent<LabItemDestructible>();
         }
 
         private LabItemData CreateLabItemData(int dropCount, bool includeMissingWorldPrefab)
@@ -248,21 +261,19 @@ namespace GW_Devpirot.Tests
             return itemData;
         }
 
-        private NetworkObject SpawnItemObject()
+        private NetworkObject SpawnItemObject(ItemData itemData = null, bool withGravity = false)
         {
-            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
-            return m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
-        }
-
-        private T AddOwnedBehaviour<T>(NetworkObject networkObject) where T : SimulationBehaviour
-        {
-            T behaviour = networkObject.gameObject.AddComponent<T>();
-            MethodInfo makeOwned = typeof(SimulationBehaviour).GetMethod(
-                "MakeOwned",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(makeOwned, Is.Not.Null);
-            makeOwned.Invoke(behaviour, new object[] { m_runner, networkObject });
-            return behaviour;
+            string fixturePath = withGravity ? k_ItemWithGravityFixturePath : k_ItemFixturePath;
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(fixturePath);
+            Assert.That(prefab, Is.Not.Null, fixturePath);
+            return m_runner.Spawn(
+                prefab,
+                Vector3.zero,
+                Quaternion.identity,
+                null,
+                itemData == null
+                    ? null
+                    : (runner, networkObject) => networkObject.GetComponent<ItemPickup>().SetItemData(itemData));
         }
 
         private int CountSpawnedObjects()

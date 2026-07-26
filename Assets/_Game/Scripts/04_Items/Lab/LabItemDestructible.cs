@@ -50,7 +50,7 @@ namespace GW_Devpirot.Items
         /// </summary>
         public bool ApplyDamage(float damage)
         {
-            if (damage <= 0f || !HasStateAuthority || IsDestroyed)
+            if (damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage) || !HasStateAuthority || IsDestroyed)
             {
                 return false;
             }
