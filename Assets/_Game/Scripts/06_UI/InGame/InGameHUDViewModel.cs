@@ -4,6 +4,7 @@ using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Managers;
+using GW_Devpirot.Minimap;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
@@ -45,7 +46,7 @@ namespace GW_Devpirot.UI
         public event Action<string> OnWalletChanged;
         public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
-        public event Action<bool> OnExitMarkerVisibilityChanged;
+        public event Action<MinimapExitMarkerDTO> OnExitMarkerChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapWorldChanged;
         public event Action<MinimapMarkerDTO[], int, MinimapFrameDTO> OnMinimapFrameChanged;
@@ -57,7 +58,10 @@ namespace GW_Devpirot.UI
         private readonly MissionViewModel m_missionViewModel;
         private readonly InGameClockLogic m_clockLogic;
         private readonly IBagCapacityPolicy m_bagCapacityPolicy;
+        private readonly IMinimapWorldStateSource m_minimapWorldStateSource;
         private readonly MinimapMarkerDTO[] m_markerBuffer = new MinimapMarkerDTO[k_MaxMinimapMarkers];
+        private readonly MinimapWorldPlayerState[] m_worldPlayerBuffer =
+            new MinimapWorldPlayerState[k_MaxMinimapMarkers];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
         private PlayerInventory m_inventory;
@@ -72,6 +76,7 @@ namespace GW_Devpirot.UI
         private float m_nextEmojiAggregationTime;
         private bool m_isEmojiFeedDirty;
         private bool m_hasObservedTrapPenalty;
+        private bool m_isExitMarkerVisible;
         private int m_lastArrestDeadline = -1;
         private RoundObjectivePhase? m_lastObjectivePhase;
         #endregion
@@ -89,13 +94,15 @@ namespace GW_Devpirot.UI
             GameManager gameManager,
             MissionViewModel missionViewModel,
             InGameClockLogic clockLogic,
-            IBagCapacityPolicy bagCapacityPolicy)
+            IBagCapacityPolicy bagCapacityPolicy,
+            IMinimapWorldStateSource minimapWorldStateSource)
         {
             m_networkManager = networkManager;
             m_gameManager = gameManager;
             m_missionViewModel = missionViewModel;
             m_clockLogic = clockLogic;
             m_bagCapacityPolicy = bagCapacityPolicy;
+            m_minimapWorldStateSource = minimapWorldStateSource;
             EmojiProjectile.OnEmojiUsed += HandleEmojiUsed;
             if (m_gameManager != null)
             {
@@ -250,7 +257,8 @@ namespace GW_Devpirot.UI
             }
 
             m_lastObjectivePhase = phase;
-            OnExitMarkerVisibilityChanged?.Invoke(RoundClueFormatter.ShouldShowExitMarker(phase));
+            m_isExitMarkerVisible =
+                RoundClueFormatter.ShouldShowExitMarker(phase);
             m_lastClockMinutes = -1;
         }
 
@@ -334,57 +342,57 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateMinimap()
         {
-            int markerCount = 0;
+            MinimapWorldPlayerState localPlayer = default;
+            int capturedCount = m_minimapWorldStateSource != null
+                ? m_minimapWorldStateSource.CapturePlayers(
+                    m_worldPlayerBuffer,
+                    out localPlayer)
+                : 0;
+            int markerCount = Mathf.Clamp(
+                capturedCount,
+                0,
+                k_MaxMinimapMarkers);
             MinimapFrameDTO frame = default;
-            for (int i = 0; i < NetworkPlayerInfo.SpawnedInstances.Count; i++)
+
+            for (int index = 0; index < markerCount; index++)
             {
-                NetworkPlayerInfo playerInfo = NetworkPlayerInfo.SpawnedInstances[i];
-                if (playerInfo == null)
+                MinimapWorldPlayerState player =
+                    m_worldPlayerBuffer[index];
+                m_markerBuffer[index] = new MinimapMarkerDTO
                 {
-                    continue;
-                }
-
-                Vector3 position = playerInfo.transform.position;
-                bool isLocalPlayer = playerInfo.Object != null && playerInfo.Object.HasInputAuthority;
-                CaptureLocalMinimapFrame(
-                    position,
-                    playerInfo.transform.eulerAngles.y,
-                    isLocalPlayer,
-                    ref frame);
-                if (markerCount >= k_MaxMinimapMarkers)
-                {
-                    continue;
-                }
-
-                m_markerBuffer[markerCount] = new MinimapMarkerDTO
-                {
-                    WorldX = position.x,
-                    WorldZ = position.z,
-                    IsLocalPlayer = isLocalPlayer,
-                    IsActive = true
+                    WorldX = player.WorldX,
+                    WorldZ = player.WorldZ,
+                    IsLocalPlayer = player.IsLocalPlayer,
+                    IsActive = player.IsActive
                 };
-
-                markerCount++;
             }
 
-            OnMinimapFrameChanged?.Invoke(m_markerBuffer, markerCount, frame);
-        }
-
-        private static void CaptureLocalMinimapFrame(
-            Vector3 position,
-            float headingDegrees,
-            bool isLocalPlayer,
-            ref MinimapFrameDTO frame)
-        {
-            if (!isLocalPlayer)
+            if (localPlayer.IsLocalPlayer && localPlayer.IsActive)
             {
-                return;
+                frame.LocalWorldX = localPlayer.WorldX;
+                frame.LocalWorldZ = localPlayer.WorldZ;
+                frame.LocalHeadingDegrees = localPlayer.HeadingDegrees;
+                frame.HasLocalPlayer = true;
             }
 
-            frame.LocalWorldX = position.x;
-            frame.LocalWorldZ = position.z;
-            frame.LocalHeadingDegrees = headingDegrees;
-            frame.HasLocalPlayer = true;
+            OnMinimapFrameChanged?.Invoke(
+                m_markerBuffer,
+                markerCount,
+                frame);
+
+            float exitX = 0.0f;
+            float exitZ = 0.0f;
+            bool hasExit = m_minimapWorldStateSource != null
+                && m_minimapWorldStateSource.TryGetExitWorldPosition(
+                    out exitX,
+                    out exitZ);
+            OnExitMarkerChanged?.Invoke(new MinimapExitMarkerDTO
+            {
+                IsVisible = m_isExitMarkerVisible,
+                HasWorldPosition = hasExit,
+                WorldX = exitX,
+                WorldZ = exitZ
+            });
         }
 
         /// <summary>

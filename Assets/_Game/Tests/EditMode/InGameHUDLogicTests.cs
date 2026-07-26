@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Minimap;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using GW_Devpirot.Props;
@@ -18,6 +19,131 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        private sealed class FakeMinimapWorldStateSource : IMinimapWorldStateSource
+        {
+            public MinimapWorldPlayerState[] Players =
+                System.Array.Empty<MinimapWorldPlayerState>();
+            public bool HasExit;
+            public float ExitX;
+            public float ExitZ;
+
+            public int CapturePlayers(
+                MinimapWorldPlayerState[] destination,
+                out MinimapWorldPlayerState localPlayer)
+            {
+                localPlayer = default;
+                int count = Mathf.Min(Players.Length, destination.Length);
+                System.Array.Copy(Players, destination, count);
+                for (int index = 0; index < Players.Length; index++)
+                {
+                    if (Players[index].IsLocalPlayer)
+                    {
+                        localPlayer = Players[index];
+                        break;
+                    }
+                }
+
+                return count;
+            }
+
+            public bool TryGetExitWorldPosition(out float worldX, out float worldZ)
+            {
+                worldX = ExitX;
+                worldZ = ExitZ;
+                return HasExit;
+            }
+        }
+
+        [Test]
+        public void MinimapUpdate_UsesActualCharacterStatesAndExitWorldPosition()
+        {
+            var source = new FakeMinimapWorldStateSource
+            {
+                Players = new[]
+                {
+                    new MinimapWorldPlayerState(14.0f, -9.0f, 90.0f, true, true),
+                    new MinimapWorldPlayerState(-3.0f, 6.0f, 180.0f, false, true)
+                },
+                HasExit = true,
+                ExitX = 22.0f,
+                ExitZ = -11.0f
+            };
+            MinimapMarkerDTO[] received = null;
+            int receivedCount = -1;
+            MinimapFrameDTO frame = default;
+            MinimapExitMarkerDTO exit = default;
+            InGameHUDViewModel viewModel = CreateViewModel(source);
+            viewModel.OnMinimapFrameChanged += (markers, count, receivedFrame) =>
+            {
+                received = markers;
+                receivedCount = count;
+                frame = receivedFrame;
+            };
+            viewModel.OnExitMarkerChanged += value => exit = value;
+
+            try
+            {
+                InvokePrivate(viewModel, "UpdateMinimap");
+
+                Assert.AreEqual(2, receivedCount);
+                Assert.AreEqual(14.0f, received[0].WorldX);
+                Assert.AreEqual(-9.0f, received[0].WorldZ);
+                Assert.IsTrue(frame.HasLocalPlayer);
+                Assert.AreEqual(90.0f, frame.LocalHeadingDegrees);
+                Assert.IsTrue(exit.HasWorldPosition);
+                Assert.AreEqual(22.0f, exit.WorldX);
+                Assert.AreEqual(-11.0f, exit.WorldZ);
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
+        }
+
+        [Test]
+        public void MinimapUpdate_LocalPlayerBeyondMarkerCapacity_StillUpdatesFrame()
+        {
+            var players = new MinimapWorldPlayerState[9];
+            for (int index = 0; index < 8; index++)
+            {
+                players[index] = new MinimapWorldPlayerState(
+                    index,
+                    index,
+                    0.0f,
+                    false,
+                    true);
+            }
+
+            players[8] = new MinimapWorldPlayerState(
+                33.0f,
+                -17.0f,
+                270.0f,
+                true,
+                true);
+            var source = new FakeMinimapWorldStateSource
+            {
+                Players = players
+            };
+            InGameHUDViewModel viewModel = CreateViewModel(source);
+            MinimapFrameDTO frame = default;
+            viewModel.OnMinimapFrameChanged +=
+                (_, _, receivedFrame) => frame = receivedFrame;
+
+            try
+            {
+                InvokePrivate(viewModel, "UpdateMinimap");
+
+                Assert.IsTrue(frame.HasLocalPlayer);
+                Assert.AreEqual(33.0f, frame.LocalWorldX);
+                Assert.AreEqual(-17.0f, frame.LocalWorldZ);
+                Assert.AreEqual(270.0f, frame.LocalHeadingDegrees);
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
+        }
+
         [Test]
         public void MinimapFrame_WorldStateContract_PreservesMarkerAndLocalPlayerPose()
         {
@@ -52,7 +178,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void EmojiMap_UsedAtWorldPosition_EmitsUnclampedWorldCoordinates()
         {
-            var viewModel = new InGameHUDViewModel(null, null, null, new InGameClockLogic(), null);
+            InGameHUDViewModel viewModel = CreateViewModel(null);
             int emittedItemId = 0;
             float emittedWorldX = 0.0f;
             float emittedWorldZ = 0.0f;
@@ -80,25 +206,6 @@ namespace GW_Devpirot.Tests
             {
                 viewModel.Dispose();
             }
-        }
-
-        [Test]
-        public void MinimapFrame_LocalPlayerBeyondMarkerCapacity_StillUpdatesFrame()
-        {
-            MethodInfo collector = typeof(InGameHUDViewModel).GetMethod(
-                "CaptureLocalMinimapFrame",
-                BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.IsNotNull(collector);
-            MinimapFrameDTO frame = default;
-            object[] arguments = { new Vector3(81.0f, 2.0f, -63.0f), 147.5f, true, frame };
-
-            collector.Invoke(null, arguments);
-            frame = (MinimapFrameDTO)arguments[3];
-
-            Assert.AreEqual(81.0f, frame.LocalWorldX);
-            Assert.AreEqual(-63.0f, frame.LocalWorldZ);
-            Assert.AreEqual(147.5f, frame.LocalHeadingDegrees, 0.01f);
-            Assert.IsTrue(frame.HasLocalPlayer);
         }
 
         [TestCase(17 * 60 + 30, "경찰은 17:30에 도착함")]
@@ -579,6 +686,27 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(300, history.GetItemId(0, 0));
             Assert.AreEqual(100, history.GetItemId(0, 1));
             Assert.AreEqual(2, history.GetPlayerRawId(1));
+        }
+
+        private static InGameHUDViewModel CreateViewModel(
+            IMinimapWorldStateSource source)
+        {
+            return new InGameHUDViewModel(
+                null,
+                null,
+                null,
+                new InGameClockLogic(),
+                null,
+                source);
+        }
+
+        private static void InvokePrivate(object target, string methodName)
+        {
+            MethodInfo method = target.GetType().GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+            method.Invoke(target, null);
         }
     }
 }
