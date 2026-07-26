@@ -72,7 +72,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7e747e3afe49e0e4ca9b8bf75c41f0d4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.ItemPickup
-  m_itemData: {fileID: 11400000, guid: b7eaea0483f494d63a229d7748734cb4, type: 2}
+  m_itemData: {fileID: 11400000, guid: 47ed46c8421714682a9cf3167bb7b127, type: 2}
   m_amount: 1
   _ItemID: 0
   _RecoveryCount: 0

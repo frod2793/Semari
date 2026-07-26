@@ -29,9 +29,12 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(loadout.Card2);
             Assert.IsNotNull(loadout.Card3);
 
-            Assert.AreEqual(200, loadout.Card1.ID);
-            Assert.AreEqual(212, loadout.Card2.ID);
-            Assert.AreEqual(204, loadout.Card3.ID);
+            Assert.AreEqual(207, loadout.Card1.ID);
+            Assert.AreEqual("Good", loadout.Card1.ItemName);
+            Assert.AreEqual(202, loadout.Card2.ID);
+            Assert.AreEqual("Check", loadout.Card2.ItemName);
+            Assert.AreEqual(214, loadout.Card3.ID);
+            Assert.AreEqual("Right", loadout.Card3.ItemName);
 
             Assert.AreEqual(5, loadout.Card1Count);
             Assert.AreEqual(5, loadout.Card2Count);

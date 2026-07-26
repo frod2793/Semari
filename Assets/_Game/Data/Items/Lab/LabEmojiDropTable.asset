@@ -13,31 +13,31 @@ MonoBehaviour:
   m_Name: LabEmojiDropTable
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Items.Lab.WeightedEmojiDropTable
   m_entries:
-  - m_card: {fileID: 11400000, guid: cd04193a242dd493aadde6c3d185c148, type: 2}
+  - m_card: {fileID: 11400000, guid: 47ed46c8421714682a9cf3167bb7b127, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 19dbe892b944c442faa143ad06f38b2a, type: 2}
+  - m_card: {fileID: 11400000, guid: b7b872dfc76cd40698e93a0f4f272416, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 9c9788373b0df46268cab35daf33806d, type: 2}
+  - m_card: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: b9b55ceb420a3460986c7165122b7f65, type: 2}
+  - m_card: {fileID: 11400000, guid: 085c73546be45452c82490c28db4563b, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 512eb4cfbf23849d5a43de886477c2c5, type: 2}
+  - m_card: {fileID: 11400000, guid: b7b3a405dfdcd46ac8fdb8b4ba640785, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: b7eaea0483f494d63a229d7748734cb4, type: 2}
+  - m_card: {fileID: 11400000, guid: 72fd6605698de4a269e393bb5f652450, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 2826df93252704dcfa3e0218c3c3df07, type: 2}
+  - m_card: {fileID: 11400000, guid: 4528bdfbc0d8c4f548c7fcd562e68d89, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 0105a6e203a7945408ea98e49ae94250, type: 2}
+  - m_card: {fileID: 11400000, guid: bd08c9f8a40014345bac46dc04e0a4d0, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: c79fc5d02e5194e8ba7cdde729e4ea4d, type: 2}
+  - m_card: {fileID: 11400000, guid: 0296097612b334d1e812bacc9ceb9270, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 3fe36f785124c4b8380873f4aee1e830, type: 2}
+  - m_card: {fileID: 11400000, guid: a2d50f5c7b63a4f9bb301397f507e64c, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 5616392fff9f5444fa9baff925b0a249, type: 2}
+  - m_card: {fileID: 11400000, guid: 1e67d399092854875b84a3ebe94c804f, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: e7d2b84c3cb644a1d88e0da2fa5f37d0, type: 2}
+  - m_card: {fileID: 11400000, guid: 8107c7484190f47f2a47c2c9bd0867f9, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 17046006801294b83a2aeca7981f7fe5, type: 2}
+  - m_card: {fileID: 11400000, guid: 0f237fb61476449e390c63a72a3b8cc0, type: 2}
     m_weight: 1
-  - m_card: {fileID: 11400000, guid: 3a8256f8ef6249c4b2dda7c8e59ba54f, type: 2}
+  - m_card: {fileID: 11400000, guid: 3d7e827ace2dd47d28d7993ea3009510, type: 2}
     m_weight: 1
