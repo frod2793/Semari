@@ -9,6 +9,13 @@ namespace GW_Devpirot.Editor.Items.Lab
     /// </summary>
     public static class LabItemAssetManifest
     {
+        public const string RobotHeadChildPath = "mesh1357075594";
+        public static IReadOnlyList<string> GraphicsCardMaterialSlots { get; } = new[]
+        {
+            "Material", "Material.001", "Material.002", "Material.003", "Material.004",
+            "Material.005", "Material.006", "Material.007", "Material.008",
+        };
+
         public sealed class Entry
         {
             public int Id { get; }

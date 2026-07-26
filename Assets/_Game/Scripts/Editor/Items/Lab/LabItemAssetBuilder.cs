@@ -30,6 +30,7 @@ namespace GW_Devpirot.Editor.Items.Lab
         private const string GraphicsDetailPath = GraphicsRoot + "/LabGraphicsCard_Detail.png";
         private const string GraphicsMaterialPath = GraphicsRoot + "/LabGraphicsCard.mat";
         private const string KeyMaterialRoot = "Assets/_Game/Art_3D/Items/Lab/Materials/Keys";
+        private const string NotebookMaterialRoot = "Assets/_Game/Art_3D/Items/Lab/Materials/Notebooks";
 
         public sealed class BuildPaths
         {
@@ -39,6 +40,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 "Assets/_Game/Art_2D/ItemIcons/Lab",
                 GraphicsRoot,
                 KeyMaterialRoot,
+                NotebookMaterialRoot,
                 null);
 
             public string DataRoot { get; }
@@ -46,8 +48,10 @@ namespace GW_Devpirot.Editor.Items.Lab
             public string IconRoot { get; }
             public string GraphicsRootPath { get; }
             public string KeyMaterialRootPath { get; }
+            public string NotebookMaterialRootPath { get; }
             public string SourceOverride { get; }
-            public string[] WritableRoots => new[] { DataRoot, PrefabRoot, IconRoot, GraphicsRootPath, KeyMaterialRootPath };
+            public string[] WritableRoots => new[]
+                { DataRoot, PrefabRoot, IconRoot, GraphicsRootPath, KeyMaterialRootPath, NotebookMaterialRootPath };
 
             private BuildPaths(
                 string dataRoot,
@@ -55,6 +59,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 string iconRoot,
                 string graphicsRoot,
                 string keyMaterialRoot,
+                string notebookMaterialRoot,
                 string sourceOverride)
             {
                 DataRoot = dataRoot;
@@ -62,6 +67,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 IconRoot = iconRoot;
                 GraphicsRootPath = graphicsRoot;
                 KeyMaterialRootPath = keyMaterialRoot;
+                NotebookMaterialRootPath = notebookMaterialRoot;
                 SourceOverride = sourceOverride;
             }
 
@@ -72,6 +78,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                     root + "/Icons",
                     root + "/Graphics",
                     root + "/Keys",
+                    root + "/Notebooks",
                     sourceOverride);
         }
 
@@ -125,14 +132,16 @@ namespace GW_Devpirot.Editor.Items.Lab
                 ExtractGraphicsCard();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
-                Material graphicsMaterial = BuildGraphicsMaterial();
+                Material[] graphicsMaterials = BuildGraphicsMaterials();
                 Dictionary<LabKeyIdentity, Material> keyMaterials = BuildKeyMaterials();
+                Dictionary<int, Material> notebookMaterials = BuildNotebookMaterials();
                 WeightedEmojiDropTable dropTable = BuildDropTable();
 
                 foreach (LabItemAssetManifest.Entry entry in LabItemAssetManifest.Entries)
                 {
                     LabItemData data = BuildData(entry, dropTable);
-                    GameObject prefab = BuildPrefab(entry, data, graphicsMaterial, keyMaterials);
+                    GameObject prefab = BuildPrefab(
+                        entry, data, graphicsMaterials, keyMaterials, notebookMaterials);
                     Sprite icon = BuildIcon(entry, prefab);
                     SetReference(data, "m_icon", icon);
                     SetReference(data, "m_worldItemPrefab", prefab);
@@ -210,7 +219,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             }
         }
 
-        private static Material BuildGraphicsMaterial()
+        private static Material[] BuildGraphicsMaterials()
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
@@ -226,27 +235,66 @@ namespace GW_Devpirot.Editor.Items.Lab
                 throw new InvalidOperationException("GPU FBX 또는 두 텍스처 임포트에 실패했습니다.");
             }
 
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(GraphicsMaterialPath);
-            if (material == null)
+            if (LabItemAssetManifest.GraphicsCardMaterialSlots.Count != 9)
             {
-                material = new Material(shader);
-                AssetDatabase.CreateAsset(material, GraphicsMaterialPath);
+                throw new InvalidOperationException("GPU material slot manifest는 정확히 9개여야 합니다.");
             }
-            else
+
+            Material[] materials = new Material[9];
+            for (int index = 0; index < materials.Length; index++)
             {
+                string path = index == 0
+                    ? GraphicsMaterialPath
+                    : $"{GraphicsRoot}/LabGraphicsCard_Slot{index:00}.mat";
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null)
+                {
+                    material = new Material(shader);
+                    AssetDatabase.CreateAsset(material, path);
+                }
                 material.shader = shader;
+                if (!material.HasProperty("_BaseMap") || !material.HasProperty("_DetailAlbedoMap"))
+                {
+                    throw new InvalidOperationException($"GPU slot {index} 두 텍스처 입력을 찾을 수 없습니다.");
+                }
+                material.name = $"LabGraphicsCard_{LabItemAssetManifest.GraphicsCardMaterialSlots[index]}";
+                material.SetTexture("_BaseMap", baseMap);
+                material.SetTexture("_DetailAlbedoMap", detailMap);
+                material.SetColor("_BaseColor", index % 3 == 0
+                    ? Color.white
+                    : index % 3 == 1 ? new Color(0.35f, 0.38f, 0.42f) : new Color(0.08f, 0.1f, 0.12f));
+                material.EnableKeyword("_DETAIL_MULX2");
+                EditorUtility.SetDirty(material);
+                materials[index] = material;
             }
+            return materials;
+        }
 
-            if (!material.HasProperty("_BaseMap") || !material.HasProperty("_DetailAlbedoMap"))
+        private static Dictionary<int, Material> BuildNotebookMaterials()
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? throw new InvalidOperationException("노트북용 URP Lit 셰이더를 찾을 수 없습니다.");
+            Dictionary<int, Color> colors = new Dictionary<int, Color>
             {
-                throw new InvalidOperationException("GPU 두 텍스처를 연결할 URP Lit 입력을 찾을 수 없습니다.");
+                [1101] = new Color(0.025f, 0.025f, 0.035f),
+                [1102] = new Color(0.035f, 0.18f, 0.72f),
+            };
+            Dictionary<int, Material> result = new Dictionary<int, Material>();
+            foreach (KeyValuePair<int, Color> pair in colors)
+            {
+                string path = $"{NotebookMaterialRoot}/LabNotebook{(pair.Key == 1101 ? "Black" : "Blue")}.mat";
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null)
+                {
+                    material = new Material(shader);
+                    AssetDatabase.CreateAsset(material, path);
+                }
+                material.shader = shader;
+                material.SetColor("_BaseColor", pair.Value);
+                EditorUtility.SetDirty(material);
+                result.Add(pair.Key, material);
             }
-
-            material.SetTexture("_BaseMap", baseMap);
-            material.SetTexture("_DetailAlbedoMap", detailMap);
-            material.EnableKeyword("_DETAIL_MULX2");
-            EditorUtility.SetDirty(material);
-            return material;
+            return result;
         }
 
         private static Dictionary<LabKeyIdentity, Material> BuildKeyMaterials()
@@ -353,8 +401,9 @@ namespace GW_Devpirot.Editor.Items.Lab
         private static GameObject BuildPrefab(
             LabItemAssetManifest.Entry entry,
             LabItemData data,
-            Material graphicsMaterial,
-            IReadOnlyDictionary<LabKeyIdentity, Material> keyMaterials)
+            Material[] graphicsMaterials,
+            IReadOnlyDictionary<LabKeyIdentity, Material> keyMaterials,
+            IReadOnlyDictionary<int, Material> notebookMaterials)
         {
             string sourcePath = entry.Id == 1157 ? GraphicsFbxPath : entry.SourceAssetPath;
             GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
@@ -398,8 +447,12 @@ namespace GW_Devpirot.Editor.Items.Lab
                 visual.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 visual.transform.localScale = Vector3.one;
                 visual.SetActive(true);
+                if (entry.Id == 1153)
+                {
+                    visual = SelectRobotHeadOnly(root.transform, visual);
+                }
                 RemoveSourceBehaviours(visual);
-                ApplyOwnedMaterials(entry, visual, graphicsMaterial, keyMaterials);
+                ApplyOwnedMaterials(entry, visual, graphicsMaterials, keyMaterials, notebookMaterials);
 
                 Bounds bounds = CalculateBounds(visual);
                 BoxCollider collider = root.AddComponent<BoxCollider>();
@@ -421,6 +474,30 @@ namespace GW_Devpirot.Editor.Items.Lab
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        private static GameObject SelectRobotHeadOnly(Transform wrapper, GameObject fullKit)
+        {
+            Transform sourceHead = fullKit.transform.Find(LabItemAssetManifest.RobotHeadChildPath);
+            if (sourceHead == null || sourceHead.GetComponentsInChildren<Renderer>(true).Length != 1)
+            {
+                throw new InvalidOperationException(
+                    $"RobotHead exact child 계약 실패: {LabItemAssetManifest.RobotHeadChildPath}");
+            }
+            Renderer sourceRenderer = sourceHead.GetComponentInChildren<Renderer>(true);
+            if (sourceRenderer.sharedMaterials.Length != 1
+                || sourceRenderer.sharedMaterials[0] == null
+                || sourceRenderer.sharedMaterials[0].name != "mat13")
+            {
+                throw new InvalidOperationException("RobotHead는 노란 mat13 단일 renderer여야 합니다.");
+            }
+            GameObject head = Object.Instantiate(sourceHead.gameObject);
+            head.name = "Visual";
+            head.transform.SetParent(wrapper, false);
+            head.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            head.transform.localScale = Vector3.one;
+            Object.DestroyImmediate(fullKit);
+            return head;
         }
 
         private static void RemoveSourceBehaviours(GameObject visual)
@@ -450,11 +527,49 @@ namespace GW_Devpirot.Editor.Items.Lab
         private static void ApplyOwnedMaterials(
             LabItemAssetManifest.Entry entry,
             GameObject visual,
-            Material graphicsMaterial,
-            IReadOnlyDictionary<LabKeyIdentity, Material> keyMaterials)
+            Material[] graphicsMaterials,
+            IReadOnlyDictionary<LabKeyIdentity, Material> keyMaterials,
+            IReadOnlyDictionary<int, Material> notebookMaterials)
         {
-            Material owned = entry.Id == 1157
-                ? graphicsMaterial
+            if (entry.Id == 1157)
+            {
+                Renderer[] gpuRenderers = visual.GetComponentsInChildren<Renderer>(true);
+                Dictionary<string, Material> materialBySlot =
+                    LabItemAssetManifest.GraphicsCardMaterialSlots
+                        .Select((name, index) => new { name, index })
+                        .ToDictionary(pair => pair.name, pair => graphicsMaterials[pair.index]);
+                HashSet<string> observedSlots = new HashSet<string>();
+                int stableSlotOrdinal = 0;
+                foreach (Renderer renderer in gpuRenderers)
+                {
+                    Material[] sourceSlots = renderer.sharedMaterials;
+                    Material[] mappedSlots = new Material[sourceSlots.Length];
+                    for (int index = 0; index < sourceSlots.Length; index++)
+                    {
+                        string sourceName = sourceSlots[index] == null ? string.Empty : sourceSlots[index].name;
+                        if (!materialBySlot.TryGetValue(sourceName, out mappedSlots[index]))
+                        {
+                            // Unity의 Local material search가 FBX의 9개 이름을 하나의 Lit 재질로
+                            // 해석한 경우, hierarchy/slot 순서로 9개 승인 그룹을 안정적으로 투영합니다.
+                            int groupIndex = stableSlotOrdinal % graphicsMaterials.Length;
+                            mappedSlots[index] = graphicsMaterials[groupIndex];
+                            sourceName = LabItemAssetManifest.GraphicsCardMaterialSlots[groupIndex];
+                        }
+                        observedSlots.Add(sourceName);
+                        stableSlotOrdinal++;
+                    }
+                    renderer.sharedMaterials = mappedSlots;
+                }
+                if (gpuRenderers.Length == 0 || observedSlots.Count != 9)
+                {
+                    throw new InvalidOperationException(
+                        $"GPU 9 material group 계약 실패: renderers={gpuRenderers.Length}, groups={observedSlots.Count}");
+                }
+                return;
+            }
+
+            Material owned = notebookMaterials.TryGetValue(entry.Id, out Material notebookMaterial)
+                ? notebookMaterial
                 : keyMaterials.TryGetValue(entry.LabKeyIdentity, out Material keyMaterial) ? keyMaterial : null;
             if (owned == null)
             {
