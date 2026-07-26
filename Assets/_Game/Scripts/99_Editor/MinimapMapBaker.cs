@@ -7,6 +7,7 @@ using GW_Devpirot.Data;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
@@ -400,6 +401,7 @@ namespace GW_Devpirot.Editor
                 mapClone.transform.localScale = mapRoot.transform.lossyScale;
                 SceneManager.MoveGameObjectToScene(mapClone, temporaryScene);
 
+                SanitizeCaptureClone(mapClone);
                 MinimapBakeExclude[] exclusionMarkers = mapClone.GetComponentsInChildren<MinimapBakeExclude>(true);
                 for (int index = 0; index < exclusionMarkers.Length; index++)
                 {
@@ -454,6 +456,10 @@ namespace GW_Devpirot.Editor
                 renderTexture.Create();
                 bakeCamera.targetTexture = renderTexture;
                 bakeCamera.Render();
+                GraphicsFence captureFence = Graphics.CreateGraphicsFence(
+                    GraphicsFenceType.AsyncQueueSynchronisation,
+                    SynchronisationStageFlags.PixelProcessing);
+                Graphics.WaitOnAsyncGraphicsFence(captureFence);
 
                 RenderTexture.active = renderTexture;
                 texture = new Texture2D(k_TextureSize, k_TextureSize, TextureFormat.RGBA32, false, false)
@@ -513,6 +519,28 @@ namespace GW_Devpirot.Editor
                 {
                     EditorSceneManager.CloseScene(temporaryScene, true);
                 }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 미니맵 캡처에 필요 없는 clone의 probe와 light 등록을 비활성화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: URP 전역 probe/light 상태와 비동기 렌더 작업의 파기 경쟁을 방지합니다.
+        /// </summary>
+        private static void SanitizeCaptureClone(GameObject mapClone)
+        {
+            ReflectionProbe[] probes = mapClone.GetComponentsInChildren<ReflectionProbe>(true);
+            for (int index = 0; index < probes.Length; index++)
+            {
+                probes[index].enabled = false;
+            }
+
+            Light[] lights = mapClone.GetComponentsInChildren<Light>(true);
+            for (int index = 0; index < lights.Length; index++)
+            {
+                lights[index].enabled = false;
             }
         }
 

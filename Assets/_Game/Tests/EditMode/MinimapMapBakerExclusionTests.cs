@@ -165,6 +165,40 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
+        /// [기능]: 캡처 복제본의 ReflectionProbe와 Light를 비활성화하고 Renderer는 유지하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: URP 전역 probe/light 상태를 오염시키지 않는 캡처 정리 RED 계약을 추가했습니다.
+        /// </summary>
+        [Test]
+        public void SanitizeCaptureClone_DisablesProbeAndLightsButKeepsRenderer()
+        {
+            MethodInfo sanitizeMethod = typeof(MinimapMapBaker).GetMethod(
+                "SanitizeCaptureClone",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(sanitizeMethod, "캡처 clone의 비-Renderer 렌더 컴포넌트 정리가 필요합니다.");
+
+            GameObject root = new GameObject("CaptureClone");
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.transform.SetParent(root.transform);
+            ReflectionProbe probe = cube.AddComponent<ReflectionProbe>();
+            Light light = cube.AddComponent<Light>();
+            try
+            {
+                sanitizeMethod.Invoke(null, new object[] { root });
+
+                Assert.IsFalse(probe.enabled);
+                Assert.IsFalse(light.enabled);
+                Assert.IsTrue(cube.GetComponent<Renderer>().enabled);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        /// <summary>
         /// [기능]: GameScene의 측정용 계층 두 곳에 명시적 미니맵 제외 marker가 있는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-19

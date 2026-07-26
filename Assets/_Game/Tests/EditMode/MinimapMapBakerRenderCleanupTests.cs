@@ -5,7 +5,6 @@ using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace GW_Devpirot.Tests
@@ -46,8 +45,6 @@ namespace GW_Devpirot.Tests
             };
 
             Application.logMessageReceived += logCallback;
-            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
-            LogAssert.ignoreFailingMessages = true;
             try
             {
                 byte[] pngBytes = captureMethod.Invoke(
@@ -59,7 +56,6 @@ namespace GW_Devpirot.Tests
             finally
             {
                 Application.logMessageReceived -= logCallback;
-                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
                 Object.DestroyImmediate(root);
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
