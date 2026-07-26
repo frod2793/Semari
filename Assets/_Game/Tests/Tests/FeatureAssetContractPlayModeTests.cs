@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,12 +12,10 @@ using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
 
 #if UNITY_EDITOR
 using UnityEditor;
-using UnityEditor.SceneManagement;
 #endif
 
 namespace GW_Devpirot.Tests
@@ -444,37 +441,26 @@ namespace GW_Devpirot.Tests
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 미니맵 탈출 지점의 씬 계약과 월드 상태 원본 DI 등록 계약을 추가했습니다.
         /// </summary>
-        [UnityTest]
-        public IEnumerator GameSceneMinimap_HasSingleEscapeZoneAndWorldStateSourceRegistration()
+        [Test]
+        public void GameSceneMinimap_HasSingleEscapeZoneAndWorldStateSourceRegistration()
         {
 #if UNITY_EDITOR
             const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            const string escapeZoneScriptGuid = "guid: 3dd54d1c7a694cc98726d2e684619dd7";
             string lifetimeScopeSource = File.ReadAllText(
                 "Assets/_Game/Scripts/00_Systems/GameLifetimeScope.cs");
-            StringAssert.Contains("RegisterComponentInHierarchy<EscapeZone>()", lifetimeScopeSource);
-            StringAssert.Contains("FusionMinimapWorldStateSource", lifetimeScopeSource);
-            StringAssert.Contains("IMinimapWorldStateSource", lifetimeScopeSource);
+            StringAssert.Contains(
+                "builder.RegisterComponentInHierarchy<EscapeZone>().AsSelf();",
+                lifetimeScopeSource);
+            StringAssert.Contains(
+                "builder.Register<FusionMinimapWorldStateSource>(Lifetime.Scoped).As<IMinimapWorldStateSource>();",
+                lifetimeScopeSource);
 
-            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
-            LogAssert.ignoreFailingMessages = true;
-            try
-            {
-                Scene scene = EditorSceneManager.LoadSceneInPlayMode(
-                    gameScenePath,
-                    new LoadSceneParameters(LoadSceneMode.Single));
-                yield return null;
-                EscapeZone[] escapeZones = scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<EscapeZone>(true))
-                    .ToArray();
-
-                Assert.That(escapeZones, Has.Length.EqualTo(1), "GameScene에는 EscapeZone이 정확히 하나 필요합니다.");
-            }
-            finally
-            {
-                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
-            }
-#else
-            yield break;
+            string sceneYaml = File.ReadAllText(gameScenePath);
+            Assert.AreEqual(
+                1,
+                CountOccurrences(sceneYaml, escapeZoneScriptGuid),
+                "GameScene에는 EscapeZone 스크립트가 정확히 하나 직렬화되어야 합니다.");
 #endif
         }
 
