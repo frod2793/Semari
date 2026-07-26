@@ -12,6 +12,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
+using LogType = UnityEngine.LogType;
 
 namespace GW_Devpirot.Tests
 {
@@ -150,6 +151,22 @@ namespace GW_Devpirot.Tests
             Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
         });
 
+        [UnityTest]
+        public IEnumerator DestroyCrate_WithAnyMissingWorldPrefab_SpawnsNothingAndLogsOnce() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _, includeMissingWorldPrefab: true);
+            int before = CountSpawnedObjects();
+            LogAssert.Expect(
+                LogType.Error,
+                $"[LabItemDestructible] {destructible.name}의 카드 월드 프리팹이 누락되었습니다.");
+            Random.InitState(3);
+
+            Assert.That(destructible.ApplyDamage(10f), Is.True);
+
+            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
+        });
+
         private async UniTask StartRunnerAsync()
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
@@ -171,11 +188,14 @@ namespace GW_Devpirot.Tests
                 .Timeout(System.TimeSpan.FromSeconds(10));
         }
 
-        private LabItemDestructible CreateDestructible(int dropCount, out NetworkObject itemObject)
+        private LabItemDestructible CreateDestructible(
+            int dropCount,
+            out NetworkObject itemObject,
+            bool includeMissingWorldPrefab = false)
         {
             itemObject = SpawnItemObject();
             ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
-            LabItemData itemData = CreateLabItemData(dropCount);
+            LabItemData itemData = CreateLabItemData(dropCount, includeMissingWorldPrefab);
             SetPrivateField(pickup, "m_itemData", itemData);
             pickup.Spawned();
 
@@ -184,7 +204,7 @@ namespace GW_Devpirot.Tests
             return destructible;
         }
 
-        private LabItemData CreateLabItemData(int dropCount)
+        private LabItemData CreateLabItemData(int dropCount, bool includeMissingWorldPrefab)
         {
             LabItemData itemData = ScriptableObject.CreateInstance<LabItemData>();
             m_runtimeAssets.Add(itemData);
@@ -204,8 +224,26 @@ namespace GW_Devpirot.Tests
 
             WeightedEmojiDropTable table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();
             m_runtimeAssets.Add(table);
-            SetPrivateField(table, "m_entries",
-                new[] { new WeightedEmojiDropTable.Entry(card, 1) });
+            if (includeMissingWorldPrefab)
+            {
+                EmojiCardData missingPrefabCard = ScriptableObject.CreateInstance<EmojiCardData>();
+                m_runtimeAssets.Add(missingPrefabCard);
+                SetPrivateField(missingPrefabCard, "m_id", 778);
+                SetPrivateField(
+                    table,
+                    "m_entries",
+                    new[]
+                    {
+                        new WeightedEmojiDropTable.Entry(card, 1),
+                        new WeightedEmojiDropTable.Entry(missingPrefabCard, 1)
+                    });
+            }
+            else
+            {
+                SetPrivateField(table, "m_entries",
+                    new[] { new WeightedEmojiDropTable.Entry(card, 1) });
+            }
+
             SetPrivateField(itemData, "m_dropTable", table);
             return itemData;
         }

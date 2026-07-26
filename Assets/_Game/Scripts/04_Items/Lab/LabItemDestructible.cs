@@ -112,21 +112,18 @@ namespace GW_Devpirot.Items
                 return;
             }
 
-            bool loggedMissingPrefab = false;
+            for (int index = 0; index < cards.Length; index++)
+            {
+                if (cards[index] == null || cards[index].WorldPrefab == null)
+                {
+                    Debug.LogError($"[LabItemDestructible] {name}의 카드 월드 프리팹이 누락되었습니다.", this);
+                    return;
+                }
+            }
+
             for (int index = 0; index < cards.Length; index++)
             {
                 EmojiCardData card = cards[index];
-                if (card == null || card.WorldPrefab == null)
-                {
-                    if (!loggedMissingPrefab)
-                    {
-                        Debug.LogError($"[LabItemDestructible] {name}의 카드 월드 프리팹이 누락되었습니다.", this);
-                        loggedMissingPrefab = true;
-                    }
-
-                    continue;
-                }
-
                 Runner.Spawn(
                     card.WorldPrefab,
                     transform.position,
