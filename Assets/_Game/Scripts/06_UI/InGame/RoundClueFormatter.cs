@@ -23,11 +23,16 @@ namespace GW_Devpirot.UI
             {
                 case RoundClueKind.ArrestTime:
                     int minuteOfDay = ((clue.IntegerValue % (24 * 60)) + (24 * 60)) % (24 * 60);
-                    return $"경찰은 {minuteOfDay / 60:00}:{minuteOfDay % 60:00}에 도착함";
+                    return $"{minuteOfDay / 60:00}:{minuteOfDay % 60:00}에 경찰이 도착하니 위험하다.";
                 case RoundClueKind.CorrectKey:
-                    return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 금고가 열림";
+                case RoundClueKind.CorrectItemColor:
+                    return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 물건이 있어야 금고를 열 수 있다.";
+                case RoundClueKind.CorrectItemKind:
+                    return $"금고를 열려면 {FormatType((VaultKeyType)clue.IntegerValue)}가 필요하다.";
                 case RoundClueKind.TrapKey:
                     return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 함정이 작동함";
+                case RoundClueKind.TrapItemColorAndKind:
+                    return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} {FormatType((VaultKeyType)clue.SecondValue)} 는 위험하니 건드려서는 안 된다.";
                 default:
                     return string.Empty;
             }
@@ -115,6 +120,21 @@ namespace GW_Devpirot.UI
                     return "노란색";
                 default:
                     return "알 수 없는 색";
+            }
+        }
+
+        private static string FormatType(VaultKeyType type)
+        {
+            switch (type)
+            {
+                case VaultKeyType.CardKey:
+                    return "카드 키";
+                case VaultKeyType.Disk:
+                    return "디스크";
+                case VaultKeyType.SmallKey:
+                    return "작은 키";
+                default:
+                    return "알 수 없는 물건";
             }
         }
     }

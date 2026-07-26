@@ -26,9 +26,9 @@ namespace GW_Devpirot.Systems
                 throw new ArgumentException("플레이어가 한 명 이상 필요합니다.", nameof(playerIds));
             }
 
-            if (clues == null || clues.Count != 3)
+            if (clues == null || clues.Count < 3)
             {
-                throw new ArgumentException("핵심 단서는 정확히 세 개여야 합니다.", nameof(clues));
+                throw new ArgumentException("핵심 단서는 세 개 이상이어야 합니다.", nameof(clues));
             }
 
             var sortedPlayerIds = new List<int>(playerIds);
@@ -45,12 +45,13 @@ namespace GW_Devpirot.Systems
             var assignments = new List<RoundClueDTO>[sortedPlayerIds.Count];
             for (int index = 0; index < sortedPlayerIds.Count; index++)
             {
-                assignments[index] = new List<RoundClueDTO> { clues[index % 3] };
+                assignments[index] = new List<RoundClueDTO>();
             }
 
-            if (sortedPlayerIds.Count == 2)
+            for (int index = 0; index < clues.Count; index++)
             {
-                assignments[0].Add(clues[2]);
+                int playerIndex = index % sortedPlayerIds.Count;
+                assignments[playerIndex].Add(clues[index]);
             }
 
             for (int index = 0; index < sortedPlayerIds.Count; index++)
