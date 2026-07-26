@@ -217,6 +217,24 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("s_storeInBagInputProperty.SetValue(inputHandler, false);", source);
         }
 
+        /// <summary>
+        /// [기능]: 거래 완료와 과용량 거부 단계만 실제 1.5초 가방 홀드 판정 이후 관찰하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_HoldsTransactionPhasesPastProductionThreshold()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_BagStoreHoldMilliseconds = 1650;", source);
+            StringAssert.Contains("expected.State == \"Stored\"", source);
+            StringAssert.Contains("expected.State == \"OverCapacityHeld\"", source);
+            StringAssert.Contains("int settleMilliseconds = requiresBagStoreTransaction", source);
+        }
+
         [Test]
         public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
         {
@@ -227,7 +245,7 @@ namespace GW_Devpirot.Tests
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "bag-host-unheld-store-rejected",
+                    "bag-host-unheld-before-hold-threshold",
                     "bag-host-picked-with-e",
                     "bag-host-stored-with-b",
                     "bag-client-warning-hud-and-speed",

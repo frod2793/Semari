@@ -40,6 +40,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private const int k_PollMilliseconds = 50;
         private const int k_ExpectedChecks = 10;
         private const int k_InputSettleMilliseconds = 250;
+        private const int k_BagStoreHoldMilliseconds = 1650;
         private const int k_InteractionCooldownSettleMilliseconds = 600;
         private static readonly Color k_HudWarningColor = new Color32(0xEE, 0x48, 0x6A, 0xFF);
         private static readonly Color k_HudNormalColor = new Color(0.431f, 0.776f, 0.792f, 1.0f);
@@ -609,7 +610,13 @@ namespace GW_Devpirot.Automation.Multiplayer
                 inputProperty.SetValue(inputHandler, true);
             }
 
-            await UniTask.Delay(k_InputSettleMilliseconds, cancellationToken: cancellationToken);
+            bool requiresBagStoreTransaction =
+                phase.Action == MultiplayerInteractionAction.StoreInBag
+                && (expected.State == "Stored" || expected.State == "OverCapacityHeld");
+            int settleMilliseconds = requiresBagStoreTransaction
+                ? k_BagStoreHoldMilliseconds
+                : k_InputSettleMilliseconds;
+            await UniTask.Delay(settleMilliseconds, cancellationToken: cancellationToken);
         }
 
         /// <summary>
