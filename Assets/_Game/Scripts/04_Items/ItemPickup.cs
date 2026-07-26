@@ -152,7 +152,7 @@ namespace GW_Devpirot.Items
             if (m_rigidbody != null)
             {
                 m_rigidbody.isKinematic = false;
-                m_rigidbody.useGravity = true;
+                m_rigidbody.useGravity = GetComponentInParent<GW_Devpirot.Systems.NetworkObjectGravity>() == null;
                 m_rigidbody.AddForce(force, ForceMode.Impulse);
             }
 
