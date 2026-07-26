@@ -9,6 +9,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
+using GW_Devpirot.Props;
 using VContainer;
 
 namespace GW_Devpirot.Managers
@@ -163,6 +164,11 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("게임 시작 시 플레이어에게 초기 지급할 이모지 카드 로드아웃 데이터입니다.")]
         [SerializeField] private EmojiStartingLoadoutData m_startingEmojiLoadout;
+
+        [Header("일반문 근접 오픈")]
+        [SerializeField, Min(StandardDoorProximityRules.MinimumOpenDistance)]
+        private float m_standardDoorOpenDistance = 3f;
+        [SerializeField] private DoorTweenController[] m_standardDoors;
         #endregion
 
         #region 프로퍼티
@@ -170,6 +176,12 @@ namespace GW_Devpirot.Managers
         /// [설명]: 테스트 모드 여부를 반환합니다.
         /// </summary>
         public bool IsTestMode => m_isTestMode;
+
+        /// <summary>
+        /// [설명]: 서버 및 클라이언트에 공유되는 일반문 개방 비트마스크입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnStandardDoorOpenMaskChanged))]
+        public uint StandardDoorOpenMask { get; set; }
 
         /// <summary>
         /// [설명]: 서버 및 클라이언트에 공유되는 스테이지 공용 재화입니다.
@@ -255,6 +267,11 @@ namespace GW_Devpirot.Managers
         private bool m_hasDistributedRoundClues;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
+        private bool m_hasValidatedStandardDoorConfiguration;
+        private readonly List<Vector3> m_standardDoorClosedWorldCenters = new List<Vector3>();
+        private readonly List<bool> m_standardDoorValidEntries = new List<bool>();
+        private readonly List<Vector3> m_standardDoorActivePlayerPositions = new List<Vector3>();
+        private readonly List<float?> m_standardDoorNearestPlayerSquaredDistances = new List<float?>();
         #endregion
 
         #region 이벤트
@@ -282,6 +299,7 @@ namespace GW_Devpirot.Managers
         /// </summary>
         public override void Spawned()
         {
+            ValidateStandardDoorConfiguration();
             if (Runner.IsServer)
             {
                 // [설명]: 세션 속성에서 테스트 모드 설정을 가져와 동기화합니다.
@@ -302,6 +320,7 @@ namespace GW_Devpirot.Managers
             OnObjectivePhaseNetworkChanged();
             OnArrestDeadlineNetworkChanged();
             OnStageCurrencyChanged();
+            ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, true);
         }
 
         /// <summary>
@@ -319,6 +338,7 @@ namespace GW_Devpirot.Managers
                 TryDistributeRoundClues();
                 UpdateGameState();
                 UpdateGameClock();
+                UpdateStandardDoorOpenMask();
             }
         }
         #endregion
@@ -889,6 +909,235 @@ namespace GW_Devpirot.Managers
             if (CurrentState == GameState.Playing && PlayerSpawnerInjected != null && PlayerSpawnerInjected.Object != null && PlayerSpawnerInjected.Object.IsValid && !PlayerSpawnerInjected.GameStarted)
             {
                 PlayerSpawnerInjected.StartGameRPC();
+            }
+        }
+        #endregion
+
+        #region 일반문 근접 제어
+        /// <summary>
+        /// [기능]: 등록된 일반문 목록과 닫힘 중심 좌표의 유효성을 검사하고 최초 1회만 캐싱합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ValidateStandardDoorConfiguration()
+        {
+            if (m_hasValidatedStandardDoorConfiguration)
+            {
+                return;
+            }
+
+            m_hasValidatedStandardDoorConfiguration = true;
+            m_standardDoorClosedWorldCenters.Clear();
+            m_standardDoorValidEntries.Clear();
+
+            if (m_standardDoors == null)
+            {
+                Debug.LogError("[GameManager] 일반문 배열이 null입니다.", this);
+                return;
+            }
+
+            if (m_standardDoors.Length > StandardDoorProximityRules.MaxDoorCount)
+            {
+                Debug.LogError($"[GameManager] 일반문 설정 수가 최대 지원 수량({StandardDoorProximityRules.MaxDoorCount}개)을 초과했습니다: {m_standardDoors.Length}개", this);
+                for (int i = 0; i < m_standardDoors.Length; i++)
+                {
+                    m_standardDoorClosedWorldCenters.Add(Vector3.zero);
+                    m_standardDoorValidEntries.Add(false);
+                    Debug.LogError($"[GameManager] 일반문 {i}번이 최대 수량 초과로 무효 처리되었습니다.", this);
+                }
+                return;
+            }
+
+            Vector3[] centers = new Vector3[m_standardDoors.Length];
+            bool[] validFlags = ValidateStandardDoorEntries(m_standardDoors, centers);
+
+            for (int i = 0; i < m_standardDoors.Length; i++)
+            {
+                m_standardDoorClosedWorldCenters.Add(centers[i]);
+                m_standardDoorValidEntries.Add(validFlags[i]);
+
+                if (!validFlags[i])
+                {
+                    Debug.LogError($"[GameManager] 일반문 {i}번이 유효하지 않습니다. 문 오브젝트가 없거나 초기화에 실패했습니다.", this);
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 활성 플레이어들의 위치를 수집하여 서버 권위로 일반문 개방 비트마스크를 계산하고 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UpdateStandardDoorOpenMask()
+        {
+            if (m_standardDoors == null || m_standardDoors.Length == 0)
+            {
+                return;
+            }
+
+            ValidateStandardDoorConfiguration();
+
+            m_standardDoorActivePlayerPositions.Clear();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                NetworkObject playerObject = Runner.GetPlayerObject(player);
+                if (playerObject != null && playerObject.IsValid)
+                {
+                    m_standardDoorActivePlayerPositions.Add(playerObject.transform.position);
+                }
+            }
+
+            if (TryCalculateStandardDoorOpenMaskForServer(
+                m_standardDoorClosedWorldCenters,
+                m_standardDoorValidEntries,
+                m_standardDoorActivePlayerPositions,
+                m_standardDoorOpenDistance,
+                m_standardDoorNearestPlayerSquaredDistances,
+                out uint calculatedMask,
+                out string error))
+            {
+                if (StandardDoorProximityRules.ShouldWriteNetworkMask(Runner.IsServer, StandardDoorOpenMask, calculatedMask))
+                {
+                    StandardDoorOpenMask = calculatedMask;
+                }
+            }
+            else if (!string.IsNullOrEmpty(error))
+            {
+                Debug.LogError($"[GameManager] 일반문 비트마스크 계산 실패: {error}", this);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 복제된 일반문 개방 비트마스크 변경 시 문 개방 상태를 클라이언트 렌더링 트윈과 함께 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnStandardDoorOpenMaskChanged()
+        {
+            ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, false);
+        }
+
+        /// <summary>
+        /// [기능]: 일반문 목록 및 닫힘 중심 좌표의 유효성을 판정하고 유효 여부와 좌표를 반환하는 seam 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool[] ValidateStandardDoorEntries(IReadOnlyList<DoorTweenController> doors, Vector3[] closedWorldCenters)
+        {
+            if (doors == null)
+            {
+                return Array.Empty<bool>();
+            }
+
+            int count = doors.Count;
+            bool[] validFlags = new bool[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                DoorTweenController door = doors[i];
+                if (door != null && door.TryGetClosedWorldCenter(out Vector3 center))
+                {
+                    validFlags[i] = true;
+                    if (closedWorldCenters != null && i < closedWorldCenters.Length)
+                    {
+                        closedWorldCenters[i] = center;
+                    }
+                }
+                else
+                {
+                    validFlags[i] = false;
+                    if (closedWorldCenters != null && i < closedWorldCenters.Length)
+                    {
+                        closedWorldCenters[i] = Vector3.zero;
+                    }
+                }
+            }
+
+            return validFlags;
+        }
+
+        /// <summary>
+        /// [기능]: 유효한 일반문별로 가장 가까운 플레이어와의 제곱거리를 수집하여 출력 버퍼에 저장하는 seam 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void CollectStandardDoorNearestDistances(
+            IReadOnlyList<Vector3> closedWorldCenters,
+            IReadOnlyList<bool> validDoors,
+            IReadOnlyList<Vector3> activePlayerPositions,
+            List<float?> output)
+        {
+            if (output == null)
+            {
+                return;
+            }
+
+            output.Clear();
+
+            if (closedWorldCenters == null || validDoors == null)
+            {
+                return;
+            }
+
+            int count = Math.Min(closedWorldCenters.Count, validDoors.Count);
+            bool hasPlayers = activePlayerPositions != null && activePlayerPositions.Count > 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!validDoors[i] || !hasPlayers)
+                {
+                    output.Add(null);
+                    continue;
+                }
+
+                Vector3 doorCenter = closedWorldCenters[i];
+                float minSqrDist = float.MaxValue;
+
+                for (int p = 0; p < activePlayerPositions.Count; p++)
+                {
+                    float sqrDist = (activePlayerPositions[p] - doorCenter).sqrMagnitude;
+                    if (sqrDist < minSqrDist)
+                    {
+                        minSqrDist = sqrDist;
+                    }
+                }
+
+                output.Add(minSqrDist);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 거리 수집 결과를 기반으로 서버용 일반문 개방 비트마스크를 계산하는 seam 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool TryCalculateStandardDoorOpenMaskForServer(
+            IReadOnlyList<Vector3> closedWorldCenters,
+            IReadOnlyList<bool> validDoors,
+            IReadOnlyList<Vector3> activePlayerPositions,
+            float openDistance,
+            List<float?> distanceBuffer,
+            out uint mask,
+            out string error)
+        {
+            CollectStandardDoorNearestDistances(closedWorldCenters, validDoors, activePlayerPositions, distanceBuffer);
+            return StandardDoorProximityRules.TryCalculateOpenMask(distanceBuffer, openDistance, out mask, out error);
+        }
+
+        /// <summary>
+        /// [기능]: 일반문 목록에 비트마스크 개방 상태를 적용하는 seam 메서드입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void ApplyStandardDoorOpenMask(IReadOnlyList<DoorTweenController> doors, uint openMask, bool immediate)
+        {
+            if (doors == null)
+            {
+                return;
+            }
+
+            int count = doors.Count;
+            for (int i = 0; i < count; i++)
+            {
+                DoorTweenController door = doors[i];
+                if (door != null)
+                {
+                    bool isOpen = (openMask & (1u << i)) != 0u;
+                    door.SetOpen(isOpen, immediate);
+                }
             }
         }
         #endregion
