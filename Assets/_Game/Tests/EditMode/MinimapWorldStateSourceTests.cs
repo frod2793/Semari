@@ -1,3 +1,6 @@
+#if UNITY_EDITOR
+using System.IO;
+#endif
 using GW_Devpirot.Minimap;
 using NUnit.Framework;
 
@@ -67,6 +70,29 @@ namespace GW_Devpirot.Tests
             Assert.That(exitParameters[0].IsOut, Is.True);
             Assert.That(exitParameters[1].ParameterType, Is.EqualTo(typeof(float).MakeByRefType()));
             Assert.That(exitParameters[1].IsOut, Is.True);
+        }
+
+        /// <summary>
+        /// [기능]: Fusion 상태 원본이 플레이어 정보 객체가 아닌 실제 캐릭터 객체를 조회하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: NetworkRunner PlayerObject 조회 계약을 추가합니다.
+        /// </summary>
+        [Test]
+        public void FusionSource_ResolvesRunnerPlayerObjectInsteadOfPlayerInfoTransform()
+        {
+#if UNITY_EDITOR
+            const string sourcePath =
+                "Assets/_Game/Scripts/00_Systems/FusionMinimapWorldStateSource.cs";
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("GetPlayerObject", source);
+            StringAssert.DoesNotContain("playerInfo.transform.position", source);
+            StringAssert.DoesNotContain("playerInfo.transform.eulerAngles", source);
+#else
+            Assert.Fail("이 계약은 Unity Editor에서 실행해야 합니다.");
+#endif
         }
     }
 }
