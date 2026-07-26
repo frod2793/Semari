@@ -9,7 +9,7 @@ namespace GW_Devpirot.Items
     /// [작성자]: 윤승종
     /// </summary>
     [RequireComponent(typeof(ItemPickup))]
-    public sealed class LabItemDestructible : NetworkBehaviour
+    public sealed class LabItemDestructible : NetworkBehaviour, IDestructible
     {
         [Networked]
         public float CurrentHealth { get; set; }
@@ -73,6 +73,11 @@ namespace GW_Devpirot.Items
             SpawnDrops(itemData);
             m_despawnTimer = TickTimer.CreateFromTicks(Runner, 1);
             return true;
+        }
+
+        public void OnDamage(float amount, Vector3 point, Vector3 direction)
+        {
+            ApplyDamage(amount);
         }
 
         private void OnDestroyedChanged()

@@ -133,6 +133,18 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
+        public IEnumerator PlayerKickContract_IDestructibleCall_ReachesLabItemDestructible() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+            IDestructible kickTarget = destructible;
+
+            kickTarget.OnDamage(4f, Vector3.one, Vector3.forward);
+
+            Assert.That(destructible.CurrentHealth, Is.EqualTo(6f));
+        });
+
+        [UnityTest]
         public IEnumerator DestroySuspiciousCrate_SpawnsExactlyFourCards() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
