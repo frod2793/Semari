@@ -9,6 +9,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
+using GW_Devpirot.Props;
 using VContainer;
 
 namespace GW_Devpirot.Managers
@@ -163,6 +164,14 @@ namespace GW_Devpirot.Managers
 
         [Tooltip("게임 시작 시 플레이어에게 초기 지급할 이모지 카드 로드아웃 데이터입니다.")]
         [SerializeField] private EmojiStartingLoadoutData m_startingEmojiLoadout;
+
+        [Header("일반문 설정")]
+        [Tooltip("활성 플레이어가 일반문을 여는 공통 감지 거리입니다.")]
+        [SerializeField, Min(StandardDoorProximityRules.MinimumOpenDistance)]
+        private float m_standardDoorOpenDistance = 3f;
+
+        [Tooltip("일반문 목록입니다. 배열 인덱스는 네트워크 상태 비트와 일치합니다.")]
+        [SerializeField] private DoorTweenController[] m_standardDoors;
         #endregion
 
         #region 프로퍼티
@@ -176,6 +185,12 @@ namespace GW_Devpirot.Managers
         /// </summary>
         [Networked, OnChangedRender(nameof(OnStageCurrencyChanged))]
         public int StageCurrency { get; set; }
+
+        /// <summary>
+        /// [설명]: 서버 및 클라이언트에 공유되는 일반문 개방 비트마스크 상태입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnStandardDoorOpenMaskChanged))]
+        public uint StandardDoorOpenMask { get; set; }
 
         /// <summary>
         /// [설명]: 현재 게임의 네트워크 동기화 상태입니다.
@@ -255,6 +270,10 @@ namespace GW_Devpirot.Managers
         private bool m_hasDistributedRoundClues;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
+        private readonly List<float?> m_standardDoorNearestPlayerSquaredDistances =
+            new List<float?>(StandardDoorProximityRules.MaxDoorCount);
+        private bool m_hasValidatedStandardDoorConfiguration;
+        private bool m_isStandardDoorConfigurationValid;
         #endregion
 
         #region 이벤트
@@ -302,6 +321,9 @@ namespace GW_Devpirot.Managers
             OnObjectivePhaseNetworkChanged();
             OnArrestDeadlineNetworkChanged();
             OnStageCurrencyChanged();
+
+            ValidateStandardDoorConfiguration();
+            ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, true);
         }
 
         /// <summary>
@@ -319,6 +341,7 @@ namespace GW_Devpirot.Managers
                 TryDistributeRoundClues();
                 UpdateGameState();
                 UpdateGameClock();
+                UpdateStandardDoorOpenMask();
             }
         }
         #endregion
@@ -508,6 +531,15 @@ namespace GW_Devpirot.Managers
         public void OnStageCurrencyChanged()
         {
             OnStageCurrencyChangedEvent?.Invoke(StageCurrency);
+        }
+
+        /// <summary>
+        /// [기능]: 복제된 StandardDoorOpenMask 비트마스크가 변경되었을 때 트위닝 연출로 일반문 상태를 동기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnStandardDoorOpenMaskChanged()
+        {
+            ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, false);
         }
 
         /// <summary>
@@ -889,6 +921,147 @@ namespace GW_Devpirot.Managers
             if (CurrentState == GameState.Playing && PlayerSpawnerInjected != null && PlayerSpawnerInjected.Object != null && PlayerSpawnerInjected.Object.IsValid && !PlayerSpawnerInjected.GameStarted)
             {
                 PlayerSpawnerInjected.StartGameRPC();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 일반문 목록 및 개별 항목의 설정을 1회 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool ValidateStandardDoorConfiguration()
+        {
+            if (m_hasValidatedStandardDoorConfiguration)
+            {
+                return m_isStandardDoorConfigurationValid;
+            }
+
+            m_hasValidatedStandardDoorConfiguration = true;
+
+            if (m_standardDoors == null)
+            {
+                m_isStandardDoorConfigurationValid = false;
+                Debug.LogError("[GameManager] 일반문 목록(m_standardDoors)이 null입니다.");
+                return false;
+            }
+
+            if (m_standardDoors.Length > StandardDoorProximityRules.MaxDoorCount)
+            {
+                m_isStandardDoorConfigurationValid = false;
+                Debug.LogError($"[GameManager] 일반문 수가 최대 지원 수량({StandardDoorProximityRules.MaxDoorCount}개)을 초과했습니다: {m_standardDoors.Length}");
+                return false;
+            }
+
+            m_isStandardDoorConfigurationValid = true;
+
+            for (int i = 0; i < m_standardDoors.Length; i++)
+            {
+                DoorTweenController door = m_standardDoors[i];
+                if (door == null)
+                {
+                    Debug.LogError($"[GameManager] {i}번 인덱스의 일반문(DoorTweenController)이 null입니다.");
+                    continue;
+                }
+
+                if (!door.TryGetClosedWorldCenter(out _))
+                {
+                    Debug.LogError($"[GameManager] {i}번 인덱스 일반문의 초기 닫힘 월드 중심 위치를 취득하지 못했습니다.");
+                }
+            }
+
+            return m_isStandardDoorConfigurationValid;
+        }
+
+        /// <summary>
+        /// [기능]: 서버에서 각 일반문과 활성 플레이어 간의 최단 제곱거리를 구해 비트마스크를 계산하고 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void UpdateStandardDoorOpenMask()
+        {
+            if (!ValidateStandardDoorConfiguration())
+            {
+                return;
+            }
+
+            m_standardDoorNearestPlayerSquaredDistances.Clear();
+
+            for (int i = 0; i < m_standardDoors.Length; i++)
+            {
+                DoorTweenController door = m_standardDoors[i];
+                if (door == null || !door.TryGetClosedWorldCenter(out Vector3 doorCenter))
+                {
+                    m_standardDoorNearestPlayerSquaredDistances.Add(null);
+                    continue;
+                }
+
+                float minSqrDistance = float.MaxValue;
+                bool foundActivePlayer = false;
+
+                foreach (PlayerRef player in Runner.ActivePlayers)
+                {
+                    NetworkObject playerObject = Runner.GetPlayerObject(player);
+                    if (playerObject == null || !playerObject.IsValid)
+                    {
+                        continue;
+                    }
+
+                    Vector3 playerPos = playerObject.transform.position;
+                    float sqrDist = (playerPos - doorCenter).sqrMagnitude;
+                    if (sqrDist < minSqrDistance)
+                    {
+                        minSqrDistance = sqrDist;
+                        foundActivePlayer = true;
+                    }
+                }
+
+                if (foundActivePlayer)
+                {
+                    m_standardDoorNearestPlayerSquaredDistances.Add(minSqrDistance);
+                }
+                else
+                {
+                    m_standardDoorNearestPlayerSquaredDistances.Add(null);
+                }
+            }
+
+            if (StandardDoorProximityRules.TryCalculateOpenMask(
+                    m_standardDoorNearestPlayerSquaredDistances,
+                    m_standardDoorOpenDistance,
+                    out uint calculatedMask,
+                    out string error))
+            {
+                if (StandardDoorProximityRules.ShouldWriteNetworkMask(Runner.IsServer, StandardDoorOpenMask, calculatedMask))
+                {
+                    StandardDoorOpenMask = calculatedMask;
+                }
+            }
+            else
+            {
+                Debug.LogError($"[GameManager] 일반문 비트마스크 계산 실패: {error}");
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 비트마스크를 해석하여 목록 내의 각 일반문 상태(트위닝 또는 즉시)를 설정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void ApplyStandardDoorOpenMask(IReadOnlyList<DoorTweenController> doors, uint openMask, bool immediate)
+        {
+            if (doors == null)
+            {
+                return;
+            }
+
+            int count = Math.Min(doors.Count, StandardDoorProximityRules.MaxDoorCount);
+            for (int i = 0; i < count; i++)
+            {
+                DoorTweenController door = doors[i];
+                if (door == null)
+                {
+                    continue;
+                }
+
+                bool shouldBeOpen = (openMask & (1u << i)) != 0u;
+                door.SetOpen(shouldBeOpen, immediate);
             }
         }
         #endregion
