@@ -1,0 +1,90 @@
+using System;
+using System.Reflection;
+using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace GW_Devpirot.Tests
+{
+    /// <summary>
+    /// [기능]: 연구소 이모지 가중치 드롭의 경계와 복원 추출 계약을 검증합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public sealed class LabWeightedDropTests
+    {
+        /// <summary>
+        /// [기능]: 1:3 가중치에서 난수 0과 3이 각각 첫 항목과 둘째 항목을 선택하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryDraw_OneToThreeWeights_UsesZeroAndThreeBoundaries()
+        {
+            EmojiCardData first = ScriptableObject.CreateInstance<EmojiCardData>();
+            EmojiCardData second = ScriptableObject.CreateInstance<EmojiCardData>();
+            WeightedEmojiDropTable table = CreateTable(
+                new WeightedEmojiDropTable.Entry(first, 1),
+                new WeightedEmojiDropTable.Entry(second, 3));
+
+            Assert.IsTrue(table.TryDraw((min, max) => 0, out EmojiCardData atZero));
+            Assert.AreSame(first, atZero);
+            Assert.IsTrue(table.TryDraw((min, max) => 3, out EmojiCardData atThree));
+            Assert.AreSame(second, atThree);
+        }
+
+        /// <summary>
+        /// [기능]: 여러 번 추출할 때 항목을 제거하지 않고 요청한 개수만큼 반환하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void DrawMany_WithReplacement_ReturnsExactFour()
+        {
+            EmojiCardData card = ScriptableObject.CreateInstance<EmojiCardData>();
+            WeightedEmojiDropTable table = CreateTable(new WeightedEmojiDropTable.Entry(card, 1));
+
+            EmojiCardData[] drawn = table.DrawMany(4, (min, max) => 0);
+
+            Assert.AreEqual(4, drawn.Length);
+            CollectionAssert.AreEqual(new[] { card, card, card, card }, drawn);
+        }
+
+        /// <summary>
+        /// [기능]: 비어 있거나 유효하지 않은 항목만 가진 테이블이 안전하게 실패하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryDraw_EmptyOrInvalidEntries_ReturnsFalse()
+        {
+            WeightedEmojiDropTable empty = CreateTable();
+            WeightedEmojiDropTable invalid = CreateTable(
+                new WeightedEmojiDropTable.Entry(null, 10),
+                new WeightedEmojiDropTable.Entry(ScriptableObject.CreateInstance<EmojiCardData>(), 0));
+
+            Assert.IsFalse(empty.TryDraw((min, max) => 0, out EmojiCardData emptyResult));
+            Assert.IsNull(emptyResult);
+            Assert.IsFalse(invalid.TryDraw((min, max) => 0, out EmojiCardData invalidResult));
+            Assert.IsNull(invalidResult);
+        }
+
+        /// <summary>
+        /// [기능]: null 난수 범위 공급자와 음수 개수 요청이 빈 결과를 반환하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void DrawMany_InvalidArguments_ReturnsEmpty()
+        {
+            WeightedEmojiDropTable table = CreateTable(
+                new WeightedEmojiDropTable.Entry(ScriptableObject.CreateInstance<EmojiCardData>(), 1));
+
+            Assert.AreEqual(0, table.DrawMany(1, null).Length);
+            Assert.AreEqual(0, table.DrawMany(-1, (min, max) => 0).Length);
+        }
+
+        private static WeightedEmojiDropTable CreateTable(params WeightedEmojiDropTable.Entry[] entries)
+        {
+            WeightedEmojiDropTable table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();
+            FieldInfo field = typeof(WeightedEmojiDropTable).GetField(
+                "m_entries",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field);
+            field.SetValue(table, entries);
+            return table;
+        }
+    }
+}
