@@ -26,8 +26,8 @@ namespace GW_Devpirot.Items
         [SerializeField, Tooltip("아이템 랜덤 획득 시 적용되는 확률 가중치")]
         private int m_weight = 10;
 
-        [SerializeField, Tooltip("회수 가능한 최대 횟수 (0이면 제한 없음)")]
-        private int m_maxRecoveryCount = 0;
+        [SerializeField, Min(1), Tooltip("폭발 전까지 허용되는 최대 표면 부착 횟수")]
+        private int m_maxRecoveryCount = 5;
         #endregion
 
         #region 프로퍼티
@@ -52,7 +52,7 @@ namespace GW_Devpirot.Items
         public int Weight => m_weight;
 
         /// <summary>
-        /// [설명]: 회수 가능한 최대 횟수입니다.
+        /// [설명]: 폭발 전까지 허용되는 최대 표면 부착 횟수입니다.
         /// </summary>
         public int MaxRecoveryCount => m_maxRecoveryCount;
         #endregion

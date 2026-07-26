@@ -203,6 +203,12 @@ namespace GW_Devpirot.Tests
             AssertPrivateReferenceAssigned(projectile, "m_flyingGraphic");
             AssertPrivateReferenceAssigned(projectile, "m_decalGraphic");
             AssertPrivateReferenceAssigned(projectile, "m_flyingCollider");
+
+            SerializedObject serializedProjectile = new SerializedObject(projectile);
+            Assert.IsNotNull(serializedProjectile.FindProperty("m_explosionDuration"));
+            Assert.IsNotNull(serializedProjectile.FindProperty("m_explosionEffect"));
+            Assert.IsNotNull(serializedProjectile.FindProperty("m_explosionAudioSource"));
+            Assert.IsNotNull(serializedProjectile.FindProperty("m_explosionAudioClip"));
         }
 
         /// <summary>
@@ -286,7 +292,7 @@ namespace GW_Devpirot.Tests
                 Assert.IsNotNull(emojiCard.WorldItemPrefab, $"{emojiCard.name}의 월드 프리팹이 필요합니다.");
                 Assert.IsNotNull(emojiCard.Icon, $"{emojiCard.name}의 아이콘이 필요합니다.");
                 Assert.IsNotNull(emojiCard.DecalSprite, $"{emojiCard.name}의 데칼 스프라이트가 필요합니다.");
-                Assert.GreaterOrEqual(emojiCard.MaxRecoveryCount, 0, "회수 한도는 0 이상이어야 합니다.");
+                Assert.GreaterOrEqual(emojiCard.MaxRecoveryCount, 1, "최대 표면 부착 횟수는 1 이상이어야 합니다.");
             }
 
             Assert.Greater(emojiCount, 0, "ItemDatabase에 이모지 카드가 하나 이상 필요합니다.");

@@ -1870,17 +1870,18 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [기능]: 부착된 이모지 카드를 회수하면 회수 횟수가 증가한 상태로 인벤토리에 들어오는지 검증합니다.
+        /// [기능]: 부착된 이모지 카드를 회수하면 부착 횟수가 증가하지 않고 보존되는지 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-15
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 이모지 카드 회수 횟수 증가 통합 테스트를 추가했습니다.
+        /// [수정 내용]: 이모지 카드 횟수 증가는 표면 부착 시점에만 발생하도록 계약을 변경했습니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_07_StuckEmojiRecovery_IncrementsRecoveryCount() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_07_StuckEmojiRecovery_PreservesAttachmentCount() => UniTask.ToCoroutine(async () =>
         {
             EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
-            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, emojiCard.MaxRecoveryCount - 1);
+            int attachedCount = emojiCard.MaxRecoveryCount - 1;
+            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, attachedCount);
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
 
             pickup.RPC_Collect(m_runner.LocalPlayer);
@@ -1890,42 +1891,15 @@ namespace GW_Devpirot.Tests
             for (int index = 0; index < m_inventory.Items.Length; index++)
             {
                 InventoryItem item = m_inventory.Items[index];
-                if (item.ItemID == emojiCard.ID && item.RecoveryCount == emojiCard.MaxRecoveryCount)
+                if (item.ItemID == emojiCard.ID && item.RecoveryCount == attachedCount)
                 {
                     foundRecoveredCard = true;
                     break;
                 }
             }
 
-            NUnit.Framework.Assert.IsTrue(foundRecoveredCard, "회수된 카드는 회수 횟수가 1 증가한 상태로 인벤토리에 들어와야 합니다.");
+            NUnit.Framework.Assert.IsTrue(foundRecoveredCard, "회수는 부착 횟수를 추가 증가시키지 않고 그대로 보존해야 합니다.");
             NUnit.Framework.Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "회수에 성공한 월드 카드는 제거되어야 합니다.");
-        });
-
-        /// <summary>
-        /// [기능]: 최대 회수 횟수를 넘긴 이모지 카드는 보상 없이 월드에서 제거되는지 검증합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-15
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 이모지 카드 회수 한도 초과 경계 테스트를 추가했습니다.
-        /// </summary>
-        [UnityTest]
-        public IEnumerator Test_07_08_RecoveryLimitExceeded_DespawnsWithoutInventoryReward() => UniTask.ToCoroutine(async () =>
-        {
-            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
-            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, emojiCard.MaxRecoveryCount);
-            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
-
-            pickup.RPC_Collect(m_runner.LocalPlayer);
-            await UniTask.DelayFrame(2);
-
-            for (int index = 0; index < m_inventory.Items.Length; index++)
-            {
-                NUnit.Framework.Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[index].ItemID,
-                    "회수 한도를 넘긴 카드는 인벤토리에 지급되면 안 됩니다.");
-            }
-
-            NUnit.Framework.Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
-                "회수 한도를 넘긴 카드는 월드에서 제거되어야 합니다.");
         });
 
         /// <summary>
