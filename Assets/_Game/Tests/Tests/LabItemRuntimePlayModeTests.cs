@@ -1,0 +1,253 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Cysharp.Threading.Tasks;
+using Fusion;
+using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
+using GW_Devpirot.Systems;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Assert = NUnit.Framework.Assert;
+
+namespace GW_Devpirot.Tests
+{
+    public sealed class LabItemRuntimePlayModeTests
+    {
+        private NetworkRunner m_runner;
+        private readonly List<ScriptableObject> m_runtimeAssets = new List<ScriptableObject>();
+
+        [UnityTearDown]
+        public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
+        {
+            if (m_runner != null && m_runner.IsRunning)
+            {
+                await m_runner.Shutdown();
+            }
+
+            if (m_runner != null)
+            {
+                Object.DestroyImmediate(m_runner.gameObject);
+                m_runner = null;
+            }
+
+            for (int index = 0; index < m_runtimeAssets.Count; index++)
+            {
+                Object.DestroyImmediate(m_runtimeAssets[index]);
+            }
+
+            m_runtimeAssets.Clear();
+            Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+            if (!titleScene.isLoaded)
+            {
+                await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                titleScene = SceneManager.GetSceneByBuildIndex(0);
+            }
+
+            SceneManager.SetActiveScene(titleScene);
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
+            if (gameScene.isLoaded)
+            {
+                await SceneManager.UnloadSceneAsync(gameScene);
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator OnDropped_WithNetworkObjectGravity_KeepsBuiltInGravityDisabled() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            NetworkObject itemObject = SpawnItemObject();
+            Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
+            itemObject.gameObject.AddComponent<NetworkObjectGravity>();
+            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
+            pickup.Spawned();
+
+            pickup.OnDropped(Vector3.zero);
+
+            Assert.That(rigidbody.useGravity, Is.False);
+        });
+
+        [UnityTest]
+        public IEnumerator OnDropped_WithoutNetworkObjectGravity_EnablesBuiltInGravity() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            NetworkObject itemObject = SpawnItemObject();
+            Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
+            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
+            pickup.Spawned();
+
+            pickup.OnDropped(Vector3.zero);
+
+            Assert.That(rigidbody.useGravity, Is.True);
+        });
+
+        [Test]
+        public void ApplyDamage_WithoutStateAuthority_DoesNotChangeHealth()
+        {
+            GameObject itemObject = new GameObject("NoAuthorityLabItem", typeof(Rigidbody), typeof(ItemPickup));
+            try
+            {
+                LabItemDestructible destructible = itemObject.AddComponent<LabItemDestructible>();
+
+                Assert.That(destructible.ApplyDamage(1f), Is.False);
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(0f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(itemObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ApplyDamage_LethalTwice_ProcessesDestructionOnce() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
+            int before = CountSpawnedObjects();
+
+            Assert.That(destructible.ApplyDamage(10f), Is.True);
+            Assert.That(destructible.ApplyDamage(10f), Is.False);
+
+            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(2));
+        });
+
+        [UnityTest]
+        public IEnumerator DestroySuspiciousCrate_SpawnsExactlyFourCards() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 4, out _);
+            int before = CountSpawnedObjects();
+
+            Assert.That(destructible.ApplyDamage(10f), Is.True);
+
+            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(4));
+        });
+
+        [UnityTest]
+        public IEnumerator DestroyCrate_SpawnsExactlyTwoCards() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
+            int before = CountSpawnedObjects();
+
+            Assert.That(destructible.ApplyDamage(10f), Is.True);
+
+            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(2));
+        });
+
+        [UnityTest]
+        public IEnumerator DestroyNonCrate_SpawnsNoCards() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+            int before = CountSpawnedObjects();
+
+            Assert.That(destructible.ApplyDamage(10f), Is.True);
+
+            Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
+        });
+
+        private async UniTask StartRunnerAsync()
+        {
+            if (SceneManager.GetActiveScene().buildIndex == 1)
+            {
+                await SceneManager.LoadSceneAsync(0);
+            }
+
+            GameObject runnerObject = new GameObject("LabItemRuntimeRunner");
+            m_runner = runnerObject.AddComponent<NetworkRunner>();
+            StartGameResult result = await m_runner.StartGame(new StartGameArgs
+            {
+                GameMode = GameMode.Single,
+                Scene = SceneRef.FromIndex(1),
+                SceneManager = runnerObject.AddComponent<NetworkSceneManagerDefault>(),
+                SessionProperties = new Dictionary<string, SessionProperty> { { "TestMode", (SessionProperty)0 } }
+            });
+            Assert.That(result.Ok, Is.True, result.ShutdownReason.ToString());
+            await UniTask.WaitUntil(() => SceneManager.GetActiveScene().buildIndex == 1)
+                .Timeout(System.TimeSpan.FromSeconds(10));
+        }
+
+        private LabItemDestructible CreateDestructible(int dropCount, out NetworkObject itemObject)
+        {
+            itemObject = SpawnItemObject();
+            ItemPickup pickup = AddOwnedBehaviour<ItemPickup>(itemObject);
+            LabItemData itemData = CreateLabItemData(dropCount);
+            SetPrivateField(pickup, "m_itemData", itemData);
+            pickup.Spawned();
+
+            LabItemDestructible destructible = AddOwnedBehaviour<LabItemDestructible>(itemObject);
+            destructible.Spawned();
+            return destructible;
+        }
+
+        private LabItemData CreateLabItemData(int dropCount)
+        {
+            LabItemData itemData = ScriptableObject.CreateInstance<LabItemData>();
+            m_runtimeAssets.Add(itemData);
+            SetPrivateField(itemData, "m_isDestructible", true);
+            SetPrivateField(itemData, "m_maxHealth", 10);
+            SetPrivateField(itemData, "m_dropCount", dropCount);
+            if (dropCount == 0)
+            {
+                return itemData;
+            }
+
+            EmojiCardData card = ScriptableObject.CreateInstance<EmojiCardData>();
+            m_runtimeAssets.Add(card);
+            SetPrivateField(card, "m_id", 777);
+            SetPrivateField(card, "m_worldItemPrefab",
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Player.prefab"));
+
+            WeightedEmojiDropTable table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();
+            m_runtimeAssets.Add(table);
+            SetPrivateField(table, "m_entries",
+                new[] { new WeightedEmojiDropTable.Entry(card, 1) });
+            SetPrivateField(itemData, "m_dropTable", table);
+            return itemData;
+        }
+
+        private NetworkObject SpawnItemObject()
+        {
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            return m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
+        }
+
+        private T AddOwnedBehaviour<T>(NetworkObject networkObject) where T : SimulationBehaviour
+        {
+            T behaviour = networkObject.gameObject.AddComponent<T>();
+            MethodInfo makeOwned = typeof(SimulationBehaviour).GetMethod(
+                "MakeOwned",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(makeOwned, Is.Not.Null);
+            makeOwned.Invoke(behaviour, new object[] { m_runner, networkObject });
+            return behaviour;
+        }
+
+        private int CountSpawnedObjects()
+        {
+            int count = 0;
+            foreach (NetworkObject ignored in m_runner.GetAllNetworkObjects())
+            {
+                count++;
+            }
+
+            return count;
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            FieldInfo field = null;
+            for (System.Type type = target.GetType(); type != null && field == null; type = type.BaseType)
+            {
+                field = type.GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            }
+
+            Assert.That(field, Is.Not.Null, fieldName);
+            field.SetValue(target, value);
+        }
+    }
+}
