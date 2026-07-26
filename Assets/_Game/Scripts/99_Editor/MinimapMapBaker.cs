@@ -27,7 +27,7 @@ namespace GW_Devpirot.Editor
         private const int k_TextureSize = 1024;
         private const float k_BoundsPadding = 2.0f;
         private const float k_CameraSafetyMargin = 10.0f;
-        private const float k_DefaultZoom = 10.0f;
+        private const float k_DefaultZoom = 3.0f;
         #endregion
 
         /// <summary>

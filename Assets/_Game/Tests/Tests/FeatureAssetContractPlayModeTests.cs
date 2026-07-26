@@ -329,7 +329,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(IsFinite(definition.WorldCenter.x) && IsFinite(definition.WorldCenter.y),
                 "미니맵 월드 중심은 유한값이어야 합니다.");
             Assert.That(definition.NorthRotation, Is.EqualTo(0.0f).Within(0.001f));
-            Assert.That(definition.DefaultZoom, Is.EqualTo(10.0f).Within(0.001f));
+            Assert.That(definition.DefaultZoom, Is.EqualTo(3.0f).Within(0.001f));
             Assert.AreEqual(imagePath, AssetDatabase.GetAssetPath(definition.MapSprite),
                 "미니맵 정의의 스프라이트가 베이크된 PNG를 참조해야 합니다.");
 

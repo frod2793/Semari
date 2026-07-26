@@ -39,7 +39,7 @@ namespace GW_Devpirot.Tests
 
                 MinimapMapDefinition definition = ScriptableObject.CreateInstance<MinimapMapDefinition>();
                 AssetDatabase.CreateAsset(definition, definitionPath);
-                SetDefinition(definition, originalSprite, new Vector2(3.0f, 5.0f), new Vector2(20.0f, 20.0f), 7.0f, 10.0f);
+                SetDefinition(definition, originalSprite, new Vector2(3.0f, 5.0f), new Vector2(20.0f, 20.0f), 7.0f, 3.0f);
                 string originalImageGuid = AssetDatabase.AssetPathToGUID(imagePath);
                 string originalDefinitionGuid = AssetDatabase.AssetPathToGUID(definitionPath);
                 byte[] originalBytes = File.ReadAllBytes(imagePath);
@@ -63,7 +63,7 @@ namespace GW_Devpirot.Tests
                 Assert.AreEqual(new Vector2(3.0f, 5.0f), restored.WorldCenter);
                 Assert.AreEqual(new Vector2(20.0f, 20.0f), restored.WorldSize);
                 Assert.AreEqual(7.0f, restored.NorthRotation);
-                Assert.AreEqual(10.0f, restored.DefaultZoom);
+                Assert.That(restored.DefaultZoom, Is.EqualTo(3.0f).Within(0.001f));
                 Assert.IsNotNull(restored.MapSprite);
                 AssetDatabase.TryGetGUIDAndLocalFileIdentifier(restored.MapSprite, out string restoredGuid, out long restoredLocalId);
                 Assert.AreEqual(originalSpriteGuid, restoredGuid);
