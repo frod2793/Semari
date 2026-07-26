@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using GW_Devpirot.Network;
@@ -154,6 +155,7 @@ namespace GW_Devpirot.Managers
         [SerializeField, Min(0)] private int m_testArrestDeadlineElapsedMinutes = 180;
         [SerializeField] private VaultKeyColor m_testCorrectKeyColor = VaultKeyColor.Red;
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
+        [SerializeField] private LabKeyIdentity m_testCorrectLabKeyIdentity = LabKeyIdentity.CardRed;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
@@ -218,6 +220,10 @@ namespace GW_Devpirot.Managers
         /// <summary>금고를 여는 올바른 열쇠 색상을 반환합니다.</summary>
         [Networked]
         public VaultKeyColor CorrectKeyColor { get; set; }
+
+        /// <summary>금고를 여는 올바른 연구소 열쇠 식별자를 반환합니다.</summary>
+        [Networked]
+        public LabKeyIdentity CorrectLabKeyIdentity { get; set; }
 
         /// <summary>체포 마감을 앞당기는 함정 열쇠 색상을 반환합니다.</summary>
         [Networked]
@@ -409,6 +415,30 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
+            ApplyObjectiveState(state);
+            return true;
+        }
+
+        /// <summary>
+        /// 서버가 올바른 연구소 열쇠로 잠긴 금고를 한 번 개방합니다.
+        /// </summary>
+        /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
+        /// <returns>금고 상태가 변경됐으면 true입니다.</returns>
+        public bool TryOpenVault(LabKeyIdentity usedIdentity)
+        {
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase)
+                || ObjectivePhase != RoundObjectivePhase.Locked
+                || usedIdentity == LabKeyIdentity.None
+                || usedIdentity != CorrectLabKeyIdentity)
+            {
+                return false;
+            }
+
+            RoundObjectiveState state = CreateObjectiveState();
+            state = new RoundObjectiveState(
+                RoundObjectivePhase.VaultOpened,
+                state.ElapsedMinutes,
+                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
             ApplyObjectiveState(state);
             return true;
         }
@@ -739,6 +769,7 @@ namespace GW_Devpirot.Managers
                 ElapsedGameMinutes = 0;
                 ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
                 CorrectKeyColor = m_testCorrectKeyColor;
+                CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
                 TrapKeyColor = m_testTrapKeyColor == m_testCorrectKeyColor
                     ? (VaultKeyColor)(((int)m_testCorrectKeyColor % 5) + 1)
                     : m_testTrapKeyColor;
@@ -750,6 +781,7 @@ namespace GW_Devpirot.Managers
                 IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
                 ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
                 (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
+                CorrectLabKeyIdentity = LabKeyRules.Draw(UnityEngine.Random.Range);
             }
 
             ObjectivePhase = RoundObjectivePhase.Locked;

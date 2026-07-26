@@ -1,10 +1,14 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Cysharp.Threading.Tasks;
 using Fusion;
+using GW_Devpirot.Data;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
+using GW_Devpirot.Managers;
+using GW_Devpirot.Props;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -186,6 +190,66 @@ namespace GW_Devpirot.Tests
             }
         });
 
+        [UnityTest]
+        public IEnumerator CorrectLabKey_OpensVaultAndDespawnsOnlyThatKey() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            GameManager gameManager = await WaitForGameManagerAsync();
+            VaultController vault = CreateVault(gameManager);
+            NetworkObject keyObject = SpawnLabKey(gameManager.CorrectLabKeyIdentity);
+
+            InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
+            await UniTask.DelayFrame(3);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+            Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator WrongLabKey_DoesNotOpenOrDespawn() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            GameManager gameManager = await WaitForGameManagerAsync();
+            VaultController vault = CreateVault(gameManager);
+            LabKeyIdentity wrongIdentity = LabKeyRules.All.First(identity =>
+                identity != gameManager.CorrectLabKeyIdentity);
+            NetworkObject keyObject = SpawnLabKey(wrongIdentity);
+
+            InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
+            await UniTask.DelayFrame(1);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
+            Assert.That(keyObject.IsValid, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator LegacyVaultKey_StillUsesColorFlow() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            GameManager gameManager = await WaitForGameManagerAsync();
+            VaultController vault = CreateVault(gameManager);
+            NetworkObject keyObject = SpawnLegacyKey(gameManager.CorrectKeyColor);
+
+            InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
+            await UniTask.DelayFrame(3);
+
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+            Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
+        });
+
+        [UnityTest]
+        public IEnumerator InitializeRound_SelectsOneNonNoneLabKeyOnce() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            GameManager gameManager = await WaitForGameManagerAsync();
+            LabKeyIdentity selectedIdentity = gameManager.CorrectLabKeyIdentity;
+
+            await UniTask.DelayFrame(3);
+
+            Assert.That(selectedIdentity, Is.Not.EqualTo(LabKeyIdentity.None));
+            Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(selectedIdentity));
+        });
+
         private async UniTask StartRunnerAsync()
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
@@ -205,6 +269,67 @@ namespace GW_Devpirot.Tests
             Assert.That(result.Ok, Is.True, result.ShutdownReason.ToString());
             await UniTask.WaitUntil(() => SceneManager.GetActiveScene().buildIndex == 1)
                 .Timeout(System.TimeSpan.FromSeconds(10));
+        }
+
+        private async UniTask<GameManager> WaitForGameManagerAsync()
+        {
+            GameManager gameManager = null;
+            await UniTask.WaitUntil(() =>
+                    (gameManager = Object.FindFirstObjectByType<GameManager>()) != null
+                    && gameManager.Object != null
+                    && gameManager.CurrentState == GameState.Playing)
+                .Timeout(System.TimeSpan.FromSeconds(10));
+            return gameManager;
+        }
+
+        private static VaultController CreateVault(GameManager gameManager)
+        {
+            GameObject vaultObject = new GameObject("LabVault", typeof(BoxCollider));
+            vaultObject.transform.SetParent(gameManager.transform, false);
+            VaultController vault = vaultObject.AddComponent<VaultController>();
+            vault.Spawned();
+            return vault;
+        }
+
+        private NetworkObject SpawnLabKey(LabKeyIdentity identity)
+        {
+            LabItemData itemData = ScriptableObject.CreateInstance<LabItemData>();
+            m_runtimeAssets.Add(itemData);
+            SetPrivateField(itemData, "m_labKeyIdentity", identity);
+            return SpawnKeyObject(itemData);
+        }
+
+        private NetworkObject SpawnLegacyKey(VaultKeyColor color)
+        {
+            VaultKeyData itemData = ScriptableObject.CreateInstance<VaultKeyData>();
+            m_runtimeAssets.Add(itemData);
+            SetPrivateField(itemData, "m_color", color);
+            return SpawnKeyObject(itemData);
+        }
+
+        private NetworkObject SpawnKeyObject(ItemData itemData)
+        {
+            NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(
+                "Assets/_Game/Prefabs/Player.prefab");
+            Assert.That(prefab, Is.Not.Null);
+            NetworkObject keyObject = m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
+            ItemPickup pickup = keyObject.gameObject.AddComponent<ItemPickup>();
+            pickup.SetItemData(itemData);
+            if (keyObject.GetComponent<Collider>() == null)
+            {
+                keyObject.gameObject.AddComponent<BoxCollider>();
+            }
+
+            return keyObject;
+        }
+
+        private static void InvokeVaultTrigger(VaultController vault, Collider other)
+        {
+            MethodInfo trigger = typeof(VaultController).GetMethod(
+                "OnTriggerEnter",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(trigger, Is.Not.Null);
+            trigger.Invoke(vault, new object[] { other });
         }
 
         private LabItemDestructible CreateDestructible(
