@@ -54,10 +54,13 @@ namespace GW_Devpirot.Tests.Items
             try
             {
                 LabItemAssetBuilder.BuildResult result = LabItemAssetBuilder.Build(
-                    LabItemAssetBuilder.BuildPaths.ForTests(root, "Assets/__missing_lab_source.prefab"));
+                    LabItemAssetBuilder.BuildPaths.ForTests(
+                        root,
+                        injectFailureAt: LabItemAssetBuilder.BuildPaths.FailurePoint.AfterFirstAsset));
                 Assert.That(result.Success, Is.False);
                 Assert.That(File.ReadAllText(sentinel), Is.EqualTo("before"));
                 Assert.That(AssetDatabase.AssetPathToGUID(sentinel), Is.EqualTo(guid));
+                Assert.That(AssetDatabase.IsValidFolder($"{root}/Data"), Is.False);
             }
             finally
             {
@@ -68,9 +71,23 @@ namespace GW_Devpirot.Tests.Items
         [Test]
         public void Build_Twice_PreservesGeneratedGuids()
         {
-            Assert.That(LabItemAssetBuilder.BuildPaths.Project.DataRoot, Does.StartWith("Assets/_Game/"));
-            Assert.That(LabItemAssetBuilder.BuildPaths.Project.PrefabRoot, Does.StartWith("Assets/_Game/"));
-            Assert.That(LabItemAssetBuilder.BuildPaths.Project.IconRoot, Does.StartWith("Assets/_Game/"));
+            string root = $"Assets/__LabItemBuilderTests_{Guid.NewGuid():N}";
+            LabItemAssetBuilder.BuildPaths paths = LabItemAssetBuilder.BuildPaths.ForTests(root);
+            try
+            {
+                Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                string assetPath = $"{root}/Data/LabBuilderManifest.txt";
+                string firstGuid = AssetDatabase.AssetPathToGUID(assetPath);
+                byte[] firstBytes = File.ReadAllBytes(assetPath);
+
+                Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                Assert.That(AssetDatabase.AssetPathToGUID(assetPath), Is.EqualTo(firstGuid));
+                Assert.That(File.ReadAllBytes(assetPath), Is.EqualTo(firstBytes));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(root);
+            }
         }
 
         [Test]

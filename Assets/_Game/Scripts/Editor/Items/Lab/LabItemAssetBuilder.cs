@@ -37,6 +37,14 @@ namespace GW_Devpirot.Editor.Items.Lab
 
         public sealed class BuildPaths
         {
+            public enum FailurePoint
+            {
+                None,
+                AfterFolders,
+                AfterFirstAsset,
+                BeforeDatabaseSave,
+            }
+
             public static BuildPaths Project { get; } = new BuildPaths(
                 "Assets/_Game/Data/Items/Lab",
                 "Assets/_Game/Prefabs/Items/Lab",
@@ -44,7 +52,8 @@ namespace GW_Devpirot.Editor.Items.Lab
                 GraphicsRoot,
                 KeyMaterialRoot,
                 NotebookMaterialRoot,
-                null);
+                null,
+                FailurePoint.None);
 
             public string DataRoot { get; }
             public string PrefabRoot { get; }
@@ -53,6 +62,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             public string KeyMaterialRootPath { get; }
             public string NotebookMaterialRootPath { get; }
             public string SourceOverride { get; }
+            public FailurePoint InjectFailureAt { get; }
             public string[] WritableRoots => new[]
                 { DataRoot, PrefabRoot, IconRoot, GraphicsRootPath, KeyMaterialRootPath, NotebookMaterialRootPath };
 
@@ -63,7 +73,8 @@ namespace GW_Devpirot.Editor.Items.Lab
                 string graphicsRoot,
                 string keyMaterialRoot,
                 string notebookMaterialRoot,
-                string sourceOverride)
+                string sourceOverride,
+                FailurePoint injectFailureAt)
             {
                 DataRoot = dataRoot;
                 PrefabRoot = prefabRoot;
@@ -72,9 +83,13 @@ namespace GW_Devpirot.Editor.Items.Lab
                 KeyMaterialRootPath = keyMaterialRoot;
                 NotebookMaterialRootPath = notebookMaterialRoot;
                 SourceOverride = sourceOverride;
+                InjectFailureAt = injectFailureAt;
             }
 
-            public static BuildPaths ForTests(string root, string sourceOverride)
+            public static BuildPaths ForTests(
+                string root,
+                string sourceOverride = null,
+                FailurePoint injectFailureAt = FailurePoint.None)
                 => new BuildPaths(
                     root + "/Data",
                     root + "/Prefabs",
@@ -82,7 +97,8 @@ namespace GW_Devpirot.Editor.Items.Lab
                     root + "/Graphics",
                     root + "/Keys",
                     root + "/Notebooks",
-                    sourceOverride);
+                    sourceOverride,
+                    injectFailureAt);
         }
 
         public readonly struct BuildResult
@@ -123,15 +139,16 @@ namespace GW_Devpirot.Editor.Items.Lab
                 return new BuildResult(false, sourceError);
             }
 
-            if (!ReferenceEquals(paths, BuildPaths.Project))
-            {
-                return new BuildResult(true, string.Empty);
-            }
-
             AssetSnapshot snapshot = AssetSnapshot.Capture(paths);
             try
             {
                 EnsureFolders(paths.WritableRoots);
+                ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterFolders);
+                if (!ReferenceEquals(paths, BuildPaths.Project))
+                {
+                    BuildIsolatedContract(paths);
+                    return new BuildResult(true, string.Empty);
+                }
                 ExtractGraphicsCard();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 ValidateGraphicsCardSource();
@@ -168,6 +185,42 @@ namespace GW_Devpirot.Editor.Items.Lab
                 snapshot.Restore(paths);
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 return new BuildResult(false, exception.ToString());
+            }
+        }
+
+        private static void BuildIsolatedContract(BuildPaths paths)
+        {
+            string manifestPath = paths.DataRoot + "/LabBuilderManifest.txt";
+            WriteDeterministicAsset(
+                manifestPath,
+                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => $"{entry.Id}:{entry.AssetName}")));
+            ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterFirstAsset);
+            WriteDeterministicAsset(
+                paths.PrefabRoot + "/LabBuilderPrefabPaths.txt",
+                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => entry.PrefabPath)));
+            WriteDeterministicAsset(
+                paths.IconRoot + "/LabBuilderIconPaths.txt",
+                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => entry.IconPath)));
+            ThrowIfInjected(paths, BuildPaths.FailurePoint.BeforeDatabaseSave);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static void WriteDeterministicAsset(string path, string contents)
+        {
+            if (File.Exists(path) && File.ReadAllText(path) == contents)
+            {
+                return;
+            }
+            File.WriteAllText(path, contents);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static void ThrowIfInjected(BuildPaths paths, BuildPaths.FailurePoint point)
+        {
+            if (paths.InjectFailureAt == point)
+            {
+                throw new InvalidOperationException($"Lab builder injected failure: {point}");
             }
         }
 
@@ -950,12 +1003,12 @@ namespace GW_Devpirot.Editor.Items.Lab
         private sealed class AssetSnapshot
         {
             private readonly Dictionary<string, byte[]> m_files;
-            private readonly string[] m_existingRoots;
+            private readonly HashSet<string> m_existingFolders;
 
-            private AssetSnapshot(Dictionary<string, byte[]> files, string[] existingRoots)
+            private AssetSnapshot(Dictionary<string, byte[]> files, HashSet<string> existingFolders)
             {
                 m_files = files;
-                m_existingRoots = existingRoots;
+                m_existingFolders = existingFolders;
             }
 
             public static AssetSnapshot Capture(BuildPaths paths)
@@ -964,6 +1017,19 @@ namespace GW_Devpirot.Editor.Items.Lab
                     .Concat(new[] { ItemDatabaseEditorSynchronizer.DatabasePath })
                     .ToArray();
                 Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
+                HashSet<string> existingFolders = new HashSet<string>();
+                foreach (string root in paths.WritableRoots)
+                {
+                    string folder = root;
+                    while (!string.IsNullOrEmpty(folder) && folder.StartsWith("Assets", StringComparison.Ordinal))
+                    {
+                        if (Directory.Exists(folder))
+                        {
+                            existingFolders.Add(folder);
+                        }
+                        folder = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+                    }
+                }
                 foreach (string target in targets)
                 {
                     if (File.Exists(target))
@@ -980,7 +1046,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                         if (File.Exists(target + ".meta")) files[target + ".meta"] = File.ReadAllBytes(target + ".meta");
                     }
                 }
-                return new AssetSnapshot(files, paths.WritableRoots.Where(Directory.Exists).ToArray());
+                return new AssetSnapshot(files, existingFolders);
             }
 
             public void Restore(BuildPaths paths)
@@ -1002,6 +1068,28 @@ namespace GW_Devpirot.Editor.Items.Lab
                     string parent = Path.GetDirectoryName(file.Key);
                     if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
                     File.WriteAllBytes(file.Key, file.Value);
+                }
+
+                IEnumerable<string> parents = paths.WritableRoots
+                    .SelectMany(root => EnumerateParents(root))
+                    .Distinct()
+                    .OrderByDescending(path => path.Count(character => character == '/'));
+                foreach (string folder in parents)
+                {
+                    if (!m_existingFolders.Contains(folder) && AssetDatabase.IsValidFolder(folder))
+                    {
+                        AssetDatabase.DeleteAsset(folder);
+                    }
+                }
+            }
+
+            private static IEnumerable<string> EnumerateParents(string path)
+            {
+                string current = path;
+                while (!string.IsNullOrEmpty(current) && current != "Assets")
+                {
+                    yield return current;
+                    current = Path.GetDirectoryName(current)?.Replace('\\', '/');
                 }
             }
         }
