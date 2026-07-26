@@ -43,7 +43,7 @@ namespace GW_Devpirot.Player
     /// </summary>
     public static class EmojiStageCapacityRules
     {
-        public const int MaxEmojiTypes = 6;
+        public const int MaxEmojiTypes = 8;
         public const int MaxStaticPlacementStartingType = 4;
         public const int MaxStaticPlacementNewType = 9;
         public const int RequiredStartingTypeCount = 3;

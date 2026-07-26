@@ -45,7 +45,7 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void Validate_ExceedsMaxEmojiTypes_ReturnsFalseWithError()
+        public void Validate_EightActiveEmojiTypes_ReturnsTrue()
         {
             var entries = new List<EmojiStageCapacityEntry>
             {
@@ -55,12 +55,37 @@ namespace GW_Devpirot.Tests
                 new EmojiStageCapacityEntry(104, 0, 1),
                 new EmojiStageCapacityEntry(105, 0, 1),
                 new EmojiStageCapacityEntry(106, 0, 1),
-                new EmojiStageCapacityEntry(107, 0, 1), // Total 7 types (> 6)
+                new EmojiStageCapacityEntry(107, 0, 1),
+                new EmojiStageCapacityEntry(108, 0, 1),
             };
 
             bool isValid = EmojiStageCapacityRules.Validate(entries, out string error);
+
+            Assert.IsTrue(isValid, error);
+            Assert.IsEmpty(error);
+        }
+
+        [Test]
+        public void Validate_NineActiveEmojiTypes_ReturnsFalseWithError()
+        {
+            var entries = new List<EmojiStageCapacityEntry>
+            {
+                new EmojiStageCapacityEntry(101, 5, 0),
+                new EmojiStageCapacityEntry(102, 5, 0),
+                new EmojiStageCapacityEntry(103, 5, 0),
+                new EmojiStageCapacityEntry(104, 0, 1),
+                new EmojiStageCapacityEntry(105, 0, 1),
+                new EmojiStageCapacityEntry(106, 0, 1),
+                new EmojiStageCapacityEntry(107, 0, 1),
+                new EmojiStageCapacityEntry(108, 0, 1),
+                new EmojiStageCapacityEntry(109, 0, 1),
+            };
+
+            bool isValid = EmojiStageCapacityRules.Validate(entries, out string error);
+
             Assert.IsFalse(isValid);
-            Assert.IsTrue(error.Contains("종류 수"));
+            StringAssert.Contains("총 이모지 종류 수(9종)", error);
+            StringAssert.Contains("최대 허용 수량(8종)", error);
         }
 
         [Test]
