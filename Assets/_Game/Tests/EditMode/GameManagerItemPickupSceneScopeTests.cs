@@ -19,7 +19,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void CollectSceneItemPickups_IncludesActiveAndInactivePickupsInTargetScene()
         {
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Scene scene = EditorSceneManager.NewPreviewScene();
             GameObject root = new GameObject("TargetRoot");
             SceneManager.MoveGameObjectToScene(root, scene);
             ItemPickup activePickup = new GameObject("ActivePickup").AddComponent<ItemPickup>();
@@ -39,14 +39,14 @@ namespace GW_Devpirot.Tests
             }
             finally
             {
-                Object.DestroyImmediate(root);
+                EditorSceneManager.ClosePreviewScene(scene);
             }
         }
 
         [Test]
         public void CollectSceneItemPickups_ExcludesPickupFromAnotherLoadedScene()
         {
-            Scene targetScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Scene targetScene = EditorSceneManager.NewPreviewScene();
             Scene otherScene = EditorSceneManager.NewPreviewScene();
             GameObject targetRoot = new GameObject("TargetRoot");
             GameObject otherRoot = new GameObject("OtherRoot");
@@ -66,7 +66,7 @@ namespace GW_Devpirot.Tests
             finally
             {
                 EditorSceneManager.ClosePreviewScene(otherScene);
-                Object.DestroyImmediate(targetRoot);
+                EditorSceneManager.ClosePreviewScene(targetScene);
             }
         }
 
