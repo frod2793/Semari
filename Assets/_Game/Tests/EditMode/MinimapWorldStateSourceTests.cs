@@ -43,12 +43,30 @@ namespace GW_Devpirot.Tests
         [Test]
         public void SourceContract_UsesCallerOwnedBufferAndExitWorldCoordinates()
         {
+            var capturePlayers = typeof(IMinimapWorldStateSource).GetMethod(
+                nameof(IMinimapWorldStateSource.CapturePlayers));
+            Assert.That(capturePlayers, Is.Not.Null);
+            Assert.That(capturePlayers.ReturnType, Is.EqualTo(typeof(int)));
+
+            var captureParameters = capturePlayers.GetParameters();
+            Assert.That(captureParameters, Has.Length.EqualTo(2));
+            Assert.That(captureParameters[0].ParameterType, Is.EqualTo(typeof(MinimapWorldPlayerState[])));
             Assert.That(
-                typeof(IMinimapWorldStateSource).GetMethod(nameof(IMinimapWorldStateSource.CapturePlayers)),
-                Is.Not.Null);
-            Assert.That(
-                typeof(IMinimapWorldStateSource).GetMethod(nameof(IMinimapWorldStateSource.TryGetExitWorldPosition)),
-                Is.Not.Null);
+                captureParameters[1].ParameterType,
+                Is.EqualTo(typeof(MinimapWorldPlayerState).MakeByRefType()));
+            Assert.That(captureParameters[1].IsOut, Is.True);
+
+            var tryGetExitWorldPosition = typeof(IMinimapWorldStateSource).GetMethod(
+                nameof(IMinimapWorldStateSource.TryGetExitWorldPosition));
+            Assert.That(tryGetExitWorldPosition, Is.Not.Null);
+            Assert.That(tryGetExitWorldPosition.ReturnType, Is.EqualTo(typeof(bool)));
+
+            var exitParameters = tryGetExitWorldPosition.GetParameters();
+            Assert.That(exitParameters, Has.Length.EqualTo(2));
+            Assert.That(exitParameters[0].ParameterType, Is.EqualTo(typeof(float).MakeByRefType()));
+            Assert.That(exitParameters[0].IsOut, Is.True);
+            Assert.That(exitParameters[1].ParameterType, Is.EqualTo(typeof(float).MakeByRefType()));
+            Assert.That(exitParameters[1].IsOut, Is.True);
         }
     }
 }

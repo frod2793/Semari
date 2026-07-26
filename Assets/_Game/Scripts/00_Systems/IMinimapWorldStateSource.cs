@@ -47,6 +47,11 @@ namespace GW_Devpirot.Minimap
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 플레이어 상태 캡처 계약을 추가합니다.
         /// </summary>
+        /// <returns>
+        /// <paramref name="destination"/>에 기록된 개수이며 버퍼 길이를 초과하지 않습니다.
+        /// 버퍼가 가득 차도 <paramref name="localPlayer"/> 탐색 결과는 별도로 보존하며,
+        /// 로컬 플레이어가 없으면 기본값을 반환합니다.
+        /// </returns>
         int CapturePlayers(
             MinimapWorldPlayerState[] destination,
             out MinimapWorldPlayerState localPlayer);
@@ -58,6 +63,10 @@ namespace GW_Devpirot.Minimap
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 출구 월드 좌표 조회 계약을 추가합니다.
         /// </summary>
+        /// <returns>
+        /// <see langword="true"/>이면 반환 좌표가 유효하며,
+        /// <see langword="false"/>이면 반환 좌표를 사용하지 않습니다.
+        /// </returns>
         bool TryGetExitWorldPosition(out float worldX, out float worldZ);
     }
 }
