@@ -19,6 +19,13 @@ namespace GW_Devpirot.Automation.Multiplayer
         public Quaternion Rotation;
         public bool CheckPose;
         public bool CheckActorHoldPoint;
+        public bool CheckEmojiPresentation;
+        public bool EmojiRecoverable;
+        public bool EmojiInteractionLayer;
+        public bool EmojiColliderEnabled;
+        public bool EmojiColliderIsTrigger;
+        public bool EmojiFlyingGraphicActive;
+        public bool EmojiDecalGraphicActive;
         public string State;
         public int ItemId;
         public int ItemCount;

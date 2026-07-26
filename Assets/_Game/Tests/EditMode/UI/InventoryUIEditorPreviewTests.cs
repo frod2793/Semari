@@ -142,8 +142,11 @@ namespace GW_Devpirot.Tests
 
                 Image background = child.GetComponent<Image>();
                 Assert.That(background.preserveAspect, Is.True);
-                Assert.That(background.sprite.name, Is.EqualTo("Default"));
-                Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(new Vector2(96f, 96f)));
+                string expectedBackgroundSprite = i <= 1
+                    ? "Bottom Icons Container_normal"
+                    : $"Bottom Icons Container_{i}";
+                Assert.That(background.sprite.name, Is.EqualTo(expectedBackgroundSprite));
+                Assert.That(background.rectTransform.sizeDelta, Is.EqualTo(background.sprite.rect.size));
 
                 Transform overlayTransform = child.Find("SelectionOverlay");
                 if (i == 0)
@@ -151,7 +154,7 @@ namespace GW_Devpirot.Tests
                     Assert.That(overlayTransform, Is.Not.Null);
                     Image overlay = overlayTransform.GetComponent<Image>();
                     Assert.That(overlay.enabled, Is.True);
-                    Assert.That(overlay.sprite.name, Is.EqualTo("Selected"));
+                    Assert.That(overlay.sprite.name, Is.EqualTo("Bottom Icons Container_select"));
                 }
                 else
                 {

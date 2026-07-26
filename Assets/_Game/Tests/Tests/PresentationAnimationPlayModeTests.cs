@@ -24,17 +24,32 @@ namespace GW_Devpirot.Tests
             GameObject viewObject = new GameObject("LoadingPanelView");
             GameObject rootPanel = new GameObject("RootPanel");
             GameObject iconObject = new GameObject("LoadingIcon", typeof(RectTransform));
+            GameObject backgroundObject = new GameObject("MockupBackground", typeof(RectTransform));
+            GameObject titleObject = new GameObject("Title", typeof(RectTransform));
+            GameObject descriptionObject = new GameObject(
+                "Description",
+                typeof(RectTransform),
+                typeof(CanvasGroup));
             Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro");
             Assert.IsNotNull(textType, "TextMeshProUGUI 타입을 찾을 수 없습니다.");
             GameObject textObject = new GameObject("LoadingText", typeof(RectTransform), textType);
             rootPanel.transform.SetParent(viewObject.transform, false);
             iconObject.transform.SetParent(rootPanel.transform, false);
+            backgroundObject.transform.SetParent(rootPanel.transform, false);
+            titleObject.transform.SetParent(rootPanel.transform, false);
+            descriptionObject.transform.SetParent(rootPanel.transform, false);
             textObject.transform.SetParent(rootPanel.transform, false);
 
             LoadingPanelView loadingView = viewObject.AddComponent<LoadingPanelView>();
             SetPrivateField(loadingView, "m_rootPanel", rootPanel);
+            SetPrivateField(loadingView, "m_visualCanvasGroup", rootPanel.AddComponent<CanvasGroup>());
             SetPrivateField(loadingView, "m_loadingText", textObject.GetComponent(textType));
             SetPrivateField(loadingView, "m_loadingIcon", iconObject.GetComponent<RectTransform>());
+            SetPrivateField(loadingView, "m_mockupBackground", backgroundObject.GetComponent<RectTransform>());
+            SetPrivateField(loadingView, "m_titleRect", titleObject.GetComponent<RectTransform>());
+            SetPrivateField(loadingView, "m_descriptionRect", descriptionObject.GetComponent<RectTransform>());
+            SetPrivateField(loadingView, "m_descriptionCanvasGroup", descriptionObject.GetComponent<CanvasGroup>());
+            SetPrivateField(loadingView, "m_loadingIndicator", iconObject.GetComponent<RectTransform>());
 
             MethodInfo stateMethod = typeof(LoadingPanelView).GetMethod(
                 "HandleLoadingStateChanged",

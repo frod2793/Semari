@@ -54,18 +54,18 @@ namespace GW_Devpirot.Player
         [Networked, OnChangedRender(nameof(OnBagStateChanged))]
         public float CurrentBagVolume { get; set; }
 
-        [SerializeField, Min(1f)] private float m_maxBagWeight = 100f;
-        [SerializeField, Min(1f)] private float m_maxBagVolume = 100f;
+        [SerializeField, Min(1f)] private float m_maxBagWeight = 1000f;
+        [SerializeField, Min(1f)] private float m_maxBagVolume = 1000f;
 
         public float MaxBagWeight
         {
-            get => m_maxBagWeight > 0f ? m_maxBagWeight : 100f;
+            get => m_maxBagWeight > 0f ? m_maxBagWeight : MaxBagCapacity;
             set => m_maxBagWeight = value;
         }
 
         public float MaxBagVolume
         {
-            get => m_maxBagVolume > 0f ? m_maxBagVolume : 100f;
+            get => m_maxBagVolume > 0f ? m_maxBagVolume : MaxBagCapacity;
             set => m_maxBagVolume = value;
         }
 

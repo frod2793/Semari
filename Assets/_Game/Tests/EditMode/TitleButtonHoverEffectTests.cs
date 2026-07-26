@@ -1,6 +1,5 @@
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
+using DG.Tweening;
 using GW_Devpirot.UI;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
@@ -15,94 +14,124 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public sealed class TitleButtonHoverEffectTests
     {
-        #region 내부 상수 (Private Constants)
         private const string k_TitleScenePath =
             "Assets/_Game/Scenes/TitleScene.unity";
 
-        private static readonly HashSet<string> s_TitleButtonNames = new()
+        private static readonly string[] s_WaitingRoomButtonNames =
         {
-            "Play_Btn",
-            "Setting_Btn",
-            "Guide_Btn"
+            "Ready_Button",
+            "Start_Button",
+            "Leave_Button"
         };
-        #endregion
 
         #region 테스트 메서드 (Test Methods)
         /// <summary>
-        /// [기능]: 타이틀 메뉴 3개를 제외한 모든 버튼에 공통 호버 효과가 연결되어 있는지 검증합니다.
+        /// [기능]: 대기 화면 버튼이 스케일 호버 효과만 유지하고 Outline을 사용하지 않는지 검증합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-17
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 타이틀 버튼 호버 효과 직렬화 계약을 추가했습니다.
         /// </summary>
         [Test]
-        public void TitleScene_ConnectsHoverEffectOnlyToNonTitleButtons()
+        public void TitleScene_WaitingRoomButtonsUseHoverEffectWithoutOutline()
         {
             EditorSceneManager.OpenScene(k_TitleScenePath, OpenSceneMode.Single);
             Button[] buttons = Object.FindObjectsByType<Button>(
                 FindObjectsInactive.Include,
                 FindObjectsSortMode.None);
 
-            foreach (Button button in buttons)
+            foreach (string buttonName in s_WaitingRoomButtonNames)
             {
-                bool isTitleButton = s_TitleButtonNames.Contains(button.name);
-                ButtonHoverEffect hoverEffect = button.GetComponent<ButtonHoverEffect>();
+                Button button = System.Array.Find(buttons, candidate => candidate.name == buttonName);
+                Assert.IsNotNull(button, $"{buttonName}을 찾을 수 없습니다.");
+                Assert.IsNotNull(
+                    button.GetComponent<ButtonHoverEffect>(),
+                    $"{buttonName}에는 스케일 호버 효과가 필요합니다.");
+                Assert.IsNull(
+                    button.GetComponent<Outline>(),
+                    $"{buttonName}의 Outline은 스케일과 함께 확대되지 않도록 제거되어야 합니다.");
+            }
+        }
 
-                if (isTitleButton)
+        /// <summary>
+        /// [기능]: 타이틀 씬에 연결된 모든 공통 호버 효과가 버튼 색상 전환을 사용하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-17
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 연결된 호버 효과의 스케일 전용 버튼 전환 계약을 검증합니다.
+        /// </summary>
+        [Test]
+        public void TitleScene_HoverEffectsUseButtonsWithoutColorTransition()
+        {
+            EditorSceneManager.OpenScene(k_TitleScenePath, OpenSceneMode.Single);
+            ButtonHoverEffect[] hoverEffects = Object.FindObjectsByType<ButtonHoverEffect>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            Assert.IsNotEmpty(hoverEffects, "타이틀 씬에 ButtonHoverEffect가 하나 이상 연결되어야 합니다.");
+            MethodInfo awakeMethod = typeof(ButtonHoverEffect)
+                .GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(awakeMethod, "ButtonHoverEffect.Awake를 찾을 수 없습니다.");
+
+            foreach (ButtonHoverEffect hoverEffect in hoverEffects)
+            {
+                Button button = hoverEffect.GetComponent<Button>();
+                Assert.IsNotNull(button, $"{hoverEffect.name}의 ButtonHoverEffect에는 Button이 필요합니다.");
+                Selectable.Transition originalTransition = button.transition;
+
+                try
                 {
-                    Assert.IsNull(hoverEffect, $"{button.name}은 기존 타이틀 버튼 연출을 유지해야 합니다.");
+                    awakeMethod.Invoke(hoverEffect, null);
+                    Assert.AreEqual(
+                        Selectable.Transition.None,
+                        button.transition,
+                        $"{hoverEffect.name}은 Awake 이후 Unity Button 컬러 전환을 사용하지 않아야 합니다.");
                 }
-                else
+                finally
                 {
-                    Assert.IsNotNull(hoverEffect, $"{button.name}에 비타이틀 버튼 호버 효과가 필요합니다.");
+                    button.transition = originalTransition;
                 }
             }
         }
 
         /// <summary>
-        /// [기능]: 비타이틀 버튼 효과가 흰색 오버레이를 자동 생성하는지 검증합니다.
+        /// [기능]: 공통 호버 효과가 버튼 색상 전환을 끄고 기본 스케일 값으로만 반응하는지 검증합니다.
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void ButtonHoverEffect_CreatesWhiteNonRaycastOverlay()
+        public void ButtonHoverEffect_DisablesColorTintAndTweensOnlyScale()
         {
             GameObject buttonObject = new("TestButton", typeof(RectTransform), typeof(Image), typeof(Button));
             buttonObject.SetActive(false);
-            Image sourceImage = buttonObject.GetComponent<Image>();
-            sourceImage.color = new Color32(30, 28, 76, 255);
+            Button button = buttonObject.GetComponent<Button>();
+            button.transition = Selectable.Transition.ColorTint;
 
             ButtonHoverEffect hoverEffect = buttonObject.AddComponent<ButtonHoverEffect>();
-            buttonObject.SetActive(true);
             MethodInfo awakeMethod = typeof(ButtonHoverEffect)
                 .GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo overlayMethod = typeof(ButtonHoverEffect)
-                .GetMethod("EnsureInteractionOverlay", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(awakeMethod, "ButtonHoverEffect.Awake를 찾을 수 없습니다.");
-            Assert.IsNotNull(overlayMethod, "최신 ButtonHoverEffect 오버레이 구현이 컴파일되어야 합니다.");
             awakeMethod.Invoke(hoverEffect, null);
 
-            Image overlay = buttonObject
-                .GetComponentsInChildren<Image>(true)
-                .Single(image => image.gameObject != buttonObject);
+            Assert.AreEqual(Selectable.Transition.None, button.transition);
+            Assert.IsNull(typeof(ButtonHoverEffect).GetField(
+                "m_background",
+                BindingFlags.Instance | BindingFlags.NonPublic));
+            Assert.IsNull(typeof(ButtonHoverEffect).GetField(
+                "m_label",
+                BindingFlags.Instance | BindingFlags.NonPublic));
 
-            Assert.IsNotNull(buttonObject.GetComponent<Mask>());
-            Assert.IsNull(overlay.sprite, "오버레이는 원본 RGB를 곱하지 않는 순백색 사각형이어야 합니다.");
-            Assert.AreEqual(0f, overlay.color.a, 0.001f);
-            Assert.IsFalse(overlay.raycastTarget);
-            Assert.AreEqual(30f / 255f, sourceImage.color.r, 0.001f);
-            Assert.AreEqual(28f / 255f, sourceImage.color.g, 0.001f);
-            Assert.AreEqual(76f / 255f, sourceImage.color.b, 0.001f);
-            Assert.AreEqual(1f, sourceImage.color.a, 0.001f);
+            hoverEffect.OnPointerEnter(null);
+            Tween scaleTween = (Tween)typeof(ButtonHoverEffect)
+                .GetField("m_scaleTween", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(hoverEffect);
+            Assert.IsNotNull(scaleTween);
+            scaleTween.Complete();
+            Assert.AreEqual(Vector3.one * 1.06f, buttonObject.transform.localScale);
 
-            MethodInfo applyImmediateMethod = typeof(ButtonHoverEffect)
-                .GetMethod("ApplyImmediate", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(applyImmediateMethod);
-            applyImmediateMethod.Invoke(hoverEffect, new object[] { true });
-
-            Assert.AreEqual(238f / 255f, overlay.color.r, 0.001f);
-            Assert.AreEqual(72f / 255f, overlay.color.g, 0.001f);
-            Assert.AreEqual(106f / 255f, overlay.color.b, 0.001f);
-            Assert.AreEqual(1f, overlay.color.a, 0.001f);
+            hoverEffect.OnPointerExit(null);
+            scaleTween = (Tween)typeof(ButtonHoverEffect)
+                .GetField("m_scaleTween", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(hoverEffect);
+            Assert.IsNotNull(scaleTween);
+            scaleTween.Complete();
+            Assert.AreEqual(Vector3.one, buttonObject.transform.localScale);
 
             Object.DestroyImmediate(buttonObject);
         }
