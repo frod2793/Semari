@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 921affbaade8e44e8ba37895c0e765c9, type: 3}
+  m_Name: Emoji_216_Watch
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Items.EmojiCardData
+  m_id: 216
+  m_itemName: Watch
+  m_icon: {fileID: 21300000, guid: 310597fd4877e43188231ca8f9fa2b85, type: 3}
+  m_maxStack: 9
+  m_canStoreInBag: 0
+  m_bagCapacityCost: 55
+  m_sellPrice: 275
+  m_worldItemPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+  m_equipPrefab: {fileID: 3604827184488739646, guid: 8462c8e0bdbae3c4da1310f3915a536e, type: 3}
+  m_projectilePrefab: {fileID: 3401092438244115255, guid: 68655f557de5d41eb865f617838428cc, type: 3}
+  m_cardMeshMaterial: {fileID: 2100000, guid: cf8c1646c22f2de4db08c787d8488a9e, type: 2}
+  m_decalSprite: {fileID: 21300000, guid: 310597fd4877e43188231ca8f9fa2b85, type: 3}
+  m_decalPrefab: {fileID: 8973011880840658282, guid: ac89d8bdd7b16e745992d6b7b5281d9d, type: 3}
+  m_weight: 4
+  m_maxRecoveryCount: 5
