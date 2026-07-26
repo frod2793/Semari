@@ -2091,7 +2091,6 @@ GameObject:
   - component: {fileID: 175763138}
   - component: {fileID: 175763137}
   - component: {fileID: 175763140}
-  - component: {fileID: 175763141}
   m_Layer: 0
   m_Name: Ready_Button
   m_TagString: Untagged
@@ -2216,21 +2215,6 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_hoverScale: 1.06
   m_duration: 0.12
---- !u!114 &175763141
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 175763135}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
-  m_EffectColor: {r: 1, g: 0.23, b: 0.43, a: 1}
-  m_EffectDistance: {x: 3, y: -3}
-  m_UseGraphicAlpha: 1
 --- !u!1 &188960800
 GameObject:
   m_ObjectHideFlags: 0
@@ -3256,7 +3240,6 @@ GameObject:
   - component: {fileID: 393646969}
   - component: {fileID: 393646968}
   - component: {fileID: 393646971}
-  - component: {fileID: 393646972}
   m_Layer: 0
   m_Name: Start_Button
   m_TagString: Untagged
@@ -3381,21 +3364,6 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_hoverScale: 1.06
   m_duration: 0.12
---- !u!114 &393646972
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 393646966}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
-  m_EffectColor: {r: 1, g: 0.23, b: 0.43, a: 1}
-  m_EffectDistance: {x: 3, y: -3}
-  m_UseGraphicAlpha: 1
 --- !u!1 &396989824
 GameObject:
   m_ObjectHideFlags: 0
@@ -10464,7 +10432,6 @@ GameObject:
   - component: {fileID: 1665695740}
   - component: {fileID: 1665695739}
   - component: {fileID: 1665695742}
-  - component: {fileID: 1665695743}
   m_Layer: 0
   m_Name: Leave_Button
   m_TagString: Untagged
@@ -10589,21 +10556,6 @@ MonoBehaviour:
   m_scaleTarget: {fileID: 0}
   m_hoverScale: 1.06
   m_duration: 0.12
---- !u!114 &1665695743
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1665695737}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
-  m_EffectColor: {r: 1, g: 0.23, b: 0.43, a: 1}
-  m_EffectDistance: {x: 3, y: -3}
-  m_UseGraphicAlpha: 1
 --- !u!1 &1699585988
 GameObject:
   m_ObjectHideFlags: 0

@@ -17,7 +17,39 @@ namespace GW_Devpirot.Tests
         private const string k_TitleScenePath =
             "Assets/_Game/Scenes/TitleScene.unity";
 
+        private static readonly string[] s_WaitingRoomButtonNames =
+        {
+            "Ready_Button",
+            "Start_Button",
+            "Leave_Button"
+        };
+
         #region 테스트 메서드 (Test Methods)
+        /// <summary>
+        /// [기능]: 대기 화면 버튼이 스케일 호버 효과만 유지하고 Outline을 사용하지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void TitleScene_WaitingRoomButtonsUseHoverEffectWithoutOutline()
+        {
+            EditorSceneManager.OpenScene(k_TitleScenePath, OpenSceneMode.Single);
+            Button[] buttons = Object.FindObjectsByType<Button>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            foreach (string buttonName in s_WaitingRoomButtonNames)
+            {
+                Button button = System.Array.Find(buttons, candidate => candidate.name == buttonName);
+                Assert.IsNotNull(button, $"{buttonName}을 찾을 수 없습니다.");
+                Assert.IsNotNull(
+                    button.GetComponent<ButtonHoverEffect>(),
+                    $"{buttonName}에는 스케일 호버 효과가 필요합니다.");
+                Assert.IsNull(
+                    button.GetComponent<Outline>(),
+                    $"{buttonName}의 Outline은 스케일과 함께 확대되지 않도록 제거되어야 합니다.");
+            }
+        }
+
         /// <summary>
         /// [기능]: 타이틀 씬에 연결된 모든 공통 호버 효과가 버튼 색상 전환을 사용하지 않는지 검증합니다.
         /// [작성자]: 윤승종
