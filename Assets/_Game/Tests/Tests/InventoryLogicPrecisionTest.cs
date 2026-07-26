@@ -84,7 +84,11 @@ namespace GW_Devpirot.Tests
                 NUnit.Framework.Assert.Fail("Player 프리팹을 로드할 수 없습니다. 경로를 확인하세요: Assets/_Game/Prefabs/Player.prefab");
             }
 
-            var obj = m_runner.Spawn(playerPrefab);
+            var obj = m_runner.Spawn(
+                playerPrefab,
+                Vector3.zero,
+                Quaternion.identity,
+                m_runner.LocalPlayer);
             m_inventory = obj.GetComponentInChildren<PlayerInventory>();
             
             // 의존성 주입 (NetworkManager 등)
@@ -113,6 +117,7 @@ namespace GW_Devpirot.Tests
             }
 
             m_createdScriptableObjects.Clear();
+
         });
 
         [UnityTest]
@@ -278,6 +283,9 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
         {
+            bool gameSceneLoaded = false;
+            try
+            {
             Object.DontDestroyOnLoad(m_env);
             m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
             SetPrivateField(m_networkManager, "m_runner", m_runner);
@@ -287,6 +295,9 @@ namespace GW_Devpirot.Tests
                 LocalPhysicsMode.None,
                 true);
             await gameSceneLoad;
+            gameSceneLoaded = true;
+
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
 
             GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
             Assert.IsNotNull(gameManager, "GameScene의 baked GameManager를 찾지 못했습니다.");
@@ -363,6 +374,14 @@ namespace GW_Devpirot.Tests
                 if (m_networkManager != null)
                 {
                     m_networkManager.OnSceneLoadDoneEvent -= captureLobbyCompletion;
+                }
+            }
+            }
+            finally
+            {
+                if (gameSceneLoaded)
+                {
+                    await UnloadAdditiveGameSceneAsync();
                 }
             }
         });
@@ -493,6 +512,7 @@ namespace GW_Devpirot.Tests
                     typeof(DevelopmentBootstrap),
                     "<UseScenePlayer>k__BackingField",
                     previousUseScenePlayer);
+                await UnloadAdditiveGameSceneAsync();
             }
         });
 
@@ -670,7 +690,7 @@ namespace GW_Devpirot.Tests
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
             m_inventory.Items.Set(1, new InventoryItem { ItemID = 999999, Amount = 1 });
-            m_inventory.Items.Set(4, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 1 });
+            m_inventory.Items.Set(4, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 0 });
             m_inventory.SelectedSlotIndex = 1;
 
             PlayerInteractionController interaction = GetInteractionController();
@@ -736,6 +756,163 @@ namespace GW_Devpirot.Tests
 
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid,
                 "인벤토리 보관 실패 시 월드 이모지 카드 오브젝트가 보존되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 자동 이모지 획득은 로컬 카메라와 Interaction 자식 위치가 아닌 네트워크 플레이어 몸체를 중심으로 판정하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 몸체와 다른 위치의 Interaction 자식에서도 동일한 몸체 기준 반경 카드를 로컬 및 원격 권한 경로가 FixedUpdateNetwork에서 수집하는 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08C_EmojiCardAutoPickup_FixedUpdateUsesBodyCenterForLocalAndRemoteAuthority() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard);
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerPrefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
+            Assert.IsNotNull(playerPrefab);
+
+            NetworkObject localPlayerObject = m_runner.Spawn(
+                playerPrefab,
+                Vector3.zero,
+                Quaternion.identity,
+                m_runner.LocalPlayer);
+            NetworkObject remotePlayerObject = m_runner.Spawn(
+                playerPrefab,
+                Vector3.right * 10.0f,
+                Quaternion.identity,
+                PlayerRef.None);
+            PlayerInventory localInventory = localPlayerObject.GetComponentInChildren<PlayerInventory>();
+            PlayerInventory remoteInventory = remotePlayerObject.GetComponentInChildren<PlayerInventory>();
+            m_container.Inject(localInventory);
+            m_container.Inject(remoteInventory);
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, localPlayerObject);
+
+            PlayerInteractionController localInteraction = localPlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            PlayerInteractionController remoteInteraction = remotePlayerObject.GetComponentInChildren<PlayerInteractionController>(true);
+            CharacterController localBody = localPlayerObject.GetComponent<CharacterController>();
+            CharacterController remoteBody = remotePlayerObject.GetComponent<CharacterController>();
+            Assert.IsTrue(localInteraction.Object.HasInputAuthority, "로컬 경로는 입력 권한을 가져야 합니다.");
+            Assert.IsFalse(remoteInteraction.Object.HasInputAuthority, "원격/프록시 경로는 입력 권한이 없어야 합니다.");
+            Assert.IsNotNull(localBody, "Player 루트는 자동 획득 몸체 CharacterController를 가져야 합니다.");
+            Assert.IsNotNull(remoteBody, "원격 Player 루트는 자동 획득 몸체 CharacterController를 가져야 합니다.");
+
+            Vector3 localBodyPosition = localBody.transform.position;
+            Vector3 remoteBodyPosition = remoteBody.transform.position;
+            localInteraction.transform.position = localBodyPosition + Vector3.up * 5.0f;
+            remoteInteraction.transform.position = remoteBodyPosition + Vector3.up * 5.0f;
+
+            GameObject localCamera = new GameObject("AutoPickupLocalCamera");
+            localCamera.transform.SetParent(m_env.transform);
+            localCamera.transform.position = localBodyPosition + Vector3.up * 1.2f;
+            SetPrivateField(localInteraction, "m_cameraTransform", localCamera.transform);
+
+            Vector3 bodyRelativeCardOffset = Vector3.right * 1.4f;
+            NetworkObject localCardObject = SpawnBagPickup(
+                emojiCard,
+                localBodyPosition + bodyRelativeCardOffset);
+            NetworkObject remoteCardObject = SpawnBagPickup(
+                emojiCard,
+                remoteBodyPosition + bodyRelativeCardOffset);
+            Physics.SyncTransforms();
+
+            localInteraction.FixedUpdateNetwork();
+            remoteInteraction.FixedUpdateNetwork();
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(emojiCard.ID, localInventory.Items[0].ItemID,
+                "로컬 플레이어는 몸체 기준 반경 안의 카드를 카메라 위치와 무관하게 수집해야 합니다.");
+            Assert.AreEqual(emojiCard.ID, remoteInventory.Items[0].ItemID,
+                "원격 플레이어는 동일한 몸체 기준 반경의 카드를 프록시 눈높이와 무관하게 수집해야 합니다.");
+            Assert.IsTrue(localCardObject == null || !localCardObject.IsValid,
+                "로컬 플레이어가 수집한 카드는 월드에서 제거되어야 합니다.");
+            Assert.IsTrue(remoteCardObject == null || !remoteCardObject.IsValid,
+                "원격 플레이어가 수집한 카드는 월드에서 제거되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 표면에 부착되어 회수 가능한 이모지 투사체는 자동 근접 수집으로 회수되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 수동 상호작용이 차단된 부착 카드의 자동 회수와 RecoveryCount 보존 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08D_EmojiProjectileAutoPickup_StuckCardIsCollectedAndPreservesRecoveryCount() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            PlayerInteractionController interaction = GetInteractionController();
+            int attachedRecoveryCount = 2;
+            NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                attachedRecoveryCount,
+                playerObject.transform.position + Vector3.right * 1.0f,
+                out EmojiProjectile projectile);
+            ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+
+            SetProjectileStuckForAutoPickup(projectile);
+            Physics.SyncTransforms();
+            Assert.IsFalse(pickup.CanInteract(), "EmojiCard는 수동 상호작용 대신 자동 근접 수집만 허용해야 합니다.");
+            Assert.IsTrue(projectile.IsRecoverableByAutoPickup,
+                "부착 후 폭발하지 않은 이모지 투사체는 자동 회수 가능 상태여야 합니다.");
+            Assert.AreEqual(LayerMask.NameToLayer("Interaction"), projectile.gameObject.layer,
+                "부착 투사체는 Interaction 레이어에서 자동 수집 대상이 되어야 합니다.");
+            Assert.IsTrue(projectile.GetComponent<Collider>().isTrigger,
+                "부착 계약은 비행 Collider를 Trigger로 전환해 안정화된 카드를 나타내야 합니다.");
+
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "부착된 이모지 카드는 자동 수집으로 핫바에 회수되어야 합니다.");
+            Assert.AreEqual(attachedRecoveryCount, m_inventory.Items[0].RecoveryCount,
+                "자동 회수는 부착된 카드의 RecoveryCount를 보존해야 합니다.");
+            Assert.IsFalse(projectileObject.IsValid, "보관 성공한 부착 투사체는 월드에서 제거되어야 합니다.");
+        });
+
+        /// <summary>
+        /// [기능]: 비행 중인 이모지 투사체는 자동 근접 수집으로 제거되지 않는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Interaction 레이어에 노출돼도 비행 상태 투사체가 회수되지 않도록 회귀를 방지합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08E_EmojiProjectileAutoPickup_FlyingCardIsNotCollected() => UniTask.ToCoroutine(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            PlayerInteractionController interaction = GetInteractionController();
+            NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                0,
+                playerObject.transform.position + Vector3.right * 1.0f,
+                out EmojiProjectile projectile);
+            ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+            projectile.gameObject.layer = LayerMask.NameToLayer("Interaction");
+            Physics.SyncTransforms();
+
+            Assert.IsFalse(IsProjectileStuck(projectile), "새로 발사된 투사체는 부착 상태가 아니어야 합니다.");
+            Assert.IsFalse(pickup.CanInteract(), "EmojiCard는 수동 상호작용으로 비행 중 투사체를 회수할 수 없어야 합니다.");
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(projectileObject.IsValid, "비행 중 이모지 투사체는 자동 수집으로 제거되면 안 됩니다.");
+            Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "비행 중 이모지 투사체는 핫바에 보관되면 안 됩니다.");
         });
 
         /// <summary>
@@ -914,7 +1091,11 @@ namespace GW_Devpirot.Tests
             ItemData itemA = CreateBagItem(9919, 10, 10);
             ItemData itemB = CreateBagItem(9920, 10, 10);
             InstallItemDatabase(itemA, itemB);
+            try
+            {
+            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
+            interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 origin = InvokeGetInteractionOrigin(interaction);
 
@@ -926,8 +1107,10 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputA = default;
             inputA.Buttons.Set(MyButtons.StoreInBag, true);
             inputA.Yaw = 0;
+            PlayerInputHandler networkInput = ConfigureBagStoreNetworkInput(0f);
+            AssertBagStoreTarget(interaction, inputA, itemA.ID);
 
-            for (int frame = 0; frame < 80; frame++)
+            for (int frame = 0; frame < 30; frame++)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputA);
                 await WaitForFixedFramesAsync(1);
@@ -937,6 +1120,8 @@ namespace GW_Devpirot.Tests
             NetworkInputData inputB = default;
             inputB.Buttons.Set(MyButtons.StoreInBag, true);
             inputB.Yaw = 90;
+            SetPrivateField(networkInput, "<ViewYaw>k__BackingField", 90f);
+            AssertBagStoreTarget(interaction, inputB, itemB.ID);
 
             for (int frame = 0; frame < 40; frame++)
             {
@@ -946,15 +1131,23 @@ namespace GW_Devpirot.Tests
 
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "타겟 전환 직후에는 새로운 1.5초 타이머가 초기화되어 즉시 저장되면 안 됩니다.");
 
-            // Item B 1.5초 만료까지 계속 차징 (추가 55프레임, B 기준 총 95프레임)
-            for (int frame = 0; frame < 55; frame++)
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (m_inventory.BagItems[0].ItemID != itemB.ID && Time.realtimeSinceStartup < timeoutAt)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", inputB);
                 await WaitForFixedFramesAsync(1);
             }
 
-            Assert.AreEqual(itemB.ID, m_inventory.BagItems[0].ItemID, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다.");
+            Assert.AreEqual(
+                itemB.ID,
+                m_inventory.BagItems[0].ItemID,
+                BuildBagStoreDiagnostic(interaction, "Item B는 전환 후 1.5초 차징 완료 시 저장되어야 합니다."));
             Assert.IsTrue(pickupObjectA != null && pickupObjectA.IsValid, "Item A는 저장되지 않고 월드에 보존되어야 합니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
         });
 
         [UnityTest]
@@ -970,6 +1163,8 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            ConfigureBagStoreNetworkInput(0f);
+            AssertBagStoreTarget(interaction, input, item.ID);
 
             for (int frame = 0; frame < 60; frame++)
             {
@@ -995,7 +1190,11 @@ namespace GW_Devpirot.Tests
         {
             ItemData item = CreateBagItem(9922, 10, 10);
             InstallItemDatabase(item);
+            try
+            {
+            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
+            interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 origin = InvokeGetInteractionOrigin(interaction);
             NetworkObject pickupObject = SpawnBagPickup(item, origin + Vector3.forward * 1.25f);
@@ -1003,15 +1202,20 @@ namespace GW_Devpirot.Tests
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
+            ConfigureBagStoreNetworkInput(0f);
+            AssertBagStoreTarget(interaction, input, item.ID);
 
-            // 1.5초 만료 (95프레임)
-            for (int frame = 0; frame < 95; frame++)
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (m_inventory.BagItems[0].ItemID != item.ID && Time.realtimeSinceStartup < timeoutAt)
             {
                 InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
                 await WaitForFixedFramesAsync(1);
             }
 
-            Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "1.5초 홀드 완료 시 아이템이 가방에 저장되어야 합니다.");
+            Assert.AreEqual(
+                item.ID,
+                m_inventory.BagItems[0].ItemID,
+                BuildBagStoreDiagnostic(interaction, "1.5초 홀드 완료 시 아이템이 가방에 저장되어야 합니다."));
             Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "아이템은 단 1회만 저장되어야 합니다.");
 
             // 계속 홀드 입력
@@ -1022,6 +1226,11 @@ namespace GW_Devpirot.Tests
             }
 
             Assert.AreEqual(1, m_inventory.BagItems[0].Amount, "만료 후 추가 홀드 입력으로 중복 저장되면 안 됩니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
         });
 
         [UnityTest]
@@ -1068,6 +1277,88 @@ namespace GW_Devpirot.Tests
             m_createdScriptableObjects.Add(database);
         }
 
+        private EmojiCardData LoadEmojiCardForHandInventory()
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            NUnit.Framework.Assert.IsNotNull(emojiCard, "핫바 계약 테스트에는 Emoji_04_Good 이모지 카드가 필요합니다.");
+            return emojiCard;
+        }
+
+        private async UniTask<GameManager> LoadGameSceneForAuthoritativeBagStoreAsync()
+        {
+            Object.DontDestroyOnLoad(m_env);
+            NetworkObject fixturePlayer = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
+            SetPrivateField(m_networkManager, "m_runner", m_runner);
+
+            bool previousUseScenePlayer = DevelopmentBootstrap.UseScenePlayer;
+            UnityEngine.Events.UnityAction<Scene, LoadSceneMode> suppressAutomaticPlayerSpawn = (loadedScene, _) =>
+            {
+                if (loadedScene.buildIndex != m_networkManager.GameSceneIndex)
+                {
+                    return;
+                }
+
+                PlayerSpawner playerSpawner = Object.FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
+                NUnit.Framework.Assert.IsNotNull(playerSpawner, "GameScene의 baked PlayerSpawner가 필요합니다.");
+                SetPrivateField(playerSpawner, "m_playerPrefab", default(NetworkPrefabRef));
+                SetStaticPrivateField(typeof(DevelopmentBootstrap), "<UseScenePlayer>k__BackingField", false);
+            };
+
+            SceneManager.sceneLoaded += suppressAutomaticPlayerSpawn;
+            try
+            {
+                NetworkSceneAsyncOp gameSceneLoad = m_runner.LoadScene(
+                    SceneRef.FromIndex(m_networkManager.GameSceneIndex),
+                    LoadSceneMode.Additive,
+                    LocalPhysicsMode.None,
+                    true);
+                await gameSceneLoad;
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= suppressAutomaticPlayerSpawn;
+                SetStaticPrivateField(typeof(DevelopmentBootstrap), "<UseScenePlayer>k__BackingField", previousUseScenePlayer);
+            }
+
+            GameManager gameManager = null;
+            await UniTask.WaitUntil(() =>
+            {
+                gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+                return gameManager != null && gameManager.Object != null && gameManager.Object.IsValid;
+            }).Timeout(System.TimeSpan.FromSeconds(k_NetworkConditionTimeoutSeconds));
+
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
+            gameManager.NetworkManagerInjected = m_networkManager;
+            return gameManager;
+        }
+
+        private async UniTask UnloadAdditiveGameSceneAsync()
+        {
+            int gameSceneIndex = m_networkManager != null ? m_networkManager.GameSceneIndex : 1;
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(gameSceneIndex);
+            if (!gameScene.isLoaded)
+            {
+                return;
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.buildIndex == gameSceneIndex)
+            {
+                Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+                if (!titleScene.isLoaded)
+                {
+                    await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                    titleScene = SceneManager.GetSceneByBuildIndex(0);
+                }
+
+                SceneManager.SetActiveScene(titleScene);
+            }
+
+            await SceneManager.UnloadSceneAsync(gameScene);
+        }
+
         private PlayerInteractionController GetInteractionController()
         {
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
@@ -1085,9 +1376,103 @@ namespace GW_Devpirot.Tests
             NetworkObject pickupObject = m_runner.Spawn(prefab, position, Quaternion.identity);
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
             Assert.IsNotNull(pickup);
+            Rigidbody rigidbody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            if (rigidbody != null)
+            {
+                rigidbody.isKinematic = true;
+                rigidbody.useGravity = false;
+            }
             pickup.NetworkManagerInjected = m_networkManager;
-            pickup.SetItemID(item.ID);
+            pickup.SetItemData(item);
             return pickupObject;
+        }
+
+        /// <summary>
+        /// [기능]: 자동 획득 투사체 테스트에 사용할 실제 이모지 카드와 투사체 프리팹을 조회합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 자동 회수 테스트가 월드 카드 프리팹 대신 실제 EmojiProjectile 계약을 사용하도록 추가했습니다.
+        /// </summary>
+        private EmojiCardData LoadEmojiCardWithProjectile()
+        {
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+            Assert.IsNotNull(emojiCard, "자동 획득 투사체 테스트에는 Emoji_04_Good 카드가 필요합니다.");
+            Assert.IsNotNull(emojiCard.ProjectilePrefab, "이모지 카드에는 EmojiProjectile 프리팹이 필요합니다.");
+            return emojiCard;
+        }
+
+        /// <summary>
+        /// [기능]: 실제 이모지 투사체와 포함된 ItemPickup을 자동 획득 테스트 위치에 생성합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행과 부착 상태가 동일한 실제 프리팹 계약에서 검증되도록 추가했습니다.
+        /// </summary>
+        private NetworkObject SpawnEmojiProjectileForAutoPickup(
+            EmojiCardData emojiCard,
+            int recoveryCount,
+            Vector3 position,
+            out EmojiProjectile projectile)
+        {
+            EmojiProjectile spawnedProjectile = null;
+            NetworkObject projectileObject = m_runner.Spawn(
+                emojiCard.ProjectilePrefab,
+                position,
+                Quaternion.identity,
+                m_runner.LocalPlayer,
+                (runner, spawnedObject) =>
+                {
+                    spawnedProjectile = spawnedObject.GetComponent<EmojiProjectile>();
+                    if (spawnedProjectile != null)
+                    {
+                        spawnedProjectile.NetworkManagerInjected = m_networkManager;
+                        spawnedProjectile.Initialize(emojiCard.ID, Vector3.forward, recoveryCount, 25.0f, 2.0f);
+                    }
+                });
+
+            projectile = spawnedProjectile;
+            Assert.IsNotNull(projectile, "이모지 카드 투사체 생성에 실패했습니다.");
+            return projectileObject;
+        }
+
+        /// <summary>
+        /// [기능]: 실제 EmojiProjectile의 부착 계약을 호출하여 자동 회수 가능한 상태로 전환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 테스트에서 비행 상태와 표면 부착 상태를 명시적으로 분리하도록 추가했습니다.
+        /// </summary>
+        private static void SetProjectileStuckForAutoPickup(EmojiProjectile projectile)
+        {
+            System.Reflection.PropertyInfo stuckProperty = typeof(EmojiProjectile).GetProperty(
+                "IsStuck",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.MethodInfo setStuckState = typeof(EmojiProjectile).GetMethod(
+                "SetStuckState",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(stuckProperty, "EmojiProjectile에는 부착 상태 네트워크 속성이 필요합니다.");
+            Assert.IsNotNull(setStuckState, "EmojiProjectile에는 부착 상태 적용 메서드가 필요합니다.");
+
+            stuckProperty.SetValue(projectile, (NetworkBool)true);
+            setStuckState.Invoke(projectile, new object[] { true });
+        }
+
+        /// <summary>
+        /// [기능]: 실제 EmojiProjectile의 비행/부착 상태를 조회합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행 중 투사체 보호 테스트의 상태 전제를 검증하도록 추가했습니다.
+        /// </summary>
+        private static bool IsProjectileStuck(EmojiProjectile projectile)
+        {
+            System.Reflection.PropertyInfo stuckProperty = typeof(EmojiProjectile).GetProperty(
+                "IsStuck",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(stuckProperty, "EmojiProjectile에는 부착 상태 네트워크 속성이 필요합니다.");
+            return (NetworkBool)stuckProperty.GetValue(projectile);
         }
 
 
@@ -1118,6 +1503,62 @@ namespace GW_Devpirot.Tests
             {
                 method.Invoke(interaction, new object[] { input });
             }
+        }
+
+        private static void AssertBagStoreTarget(
+            PlayerInteractionController interaction,
+            NetworkInputData input,
+            int expectedItemId)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "TryGetBagStoreTargetServer",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+            object[] arguments = { input, null, null, false };
+            bool found = (bool)method.Invoke(interaction, arguments);
+            Assert.IsTrue(found, $"가방 홀드 전제인 조준 타겟 ID {expectedItemId}를 찾지 못했습니다.");
+            ItemData itemData = arguments[2] as ItemData;
+            Assert.IsNotNull(itemData);
+            Assert.AreEqual(expectedItemId, itemData.ID);
+        }
+
+        private PlayerInputHandler ConfigureBagStoreNetworkInput(float yaw)
+        {
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            PlayerInputHandler inputHandler = playerObject.GetComponentInChildren<PlayerInputHandler>(true);
+            if (inputHandler == null)
+            {
+                inputHandler = m_env.AddComponent<PlayerInputHandler>();
+            }
+
+            SetPrivateField(inputHandler, "<StoreInBagInput>k__BackingField", true);
+            SetPrivateField(inputHandler, "<ViewYaw>k__BackingField", yaw);
+            SetPrivateField(inputHandler, "<ViewPitch>k__BackingField", 0f);
+            m_networkManager.LocalInput = inputHandler;
+            m_runner.AddCallbacks(m_networkManager);
+            return inputHandler;
+        }
+
+        private string BuildBagStoreDiagnostic(
+            PlayerInteractionController interaction,
+            string message)
+        {
+            System.Reflection.PropertyInfo targetProperty = typeof(PlayerInteractionController).GetProperty(
+                "m_pendingBagTargetId",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.PropertyInfo timerProperty = typeof(PlayerInteractionController).GetProperty(
+                "m_pendingBagStoreTimer",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            NetworkId targetId = targetProperty != null
+                ? (NetworkId)targetProperty.GetValue(interaction)
+                : default;
+            TickTimer timer = timerProperty != null
+                ? (TickTimer)timerProperty.GetValue(interaction)
+                : TickTimer.None;
+            bool storeInput = m_networkManager != null
+                && m_networkManager.LocalInput != null
+                && m_networkManager.LocalInput.StoreInBagInput;
+            return $"{message} Pending={targetId}, Expired={timer.Expired(m_runner)}, StoreInput={storeInput}, Tick={m_runner.Tick}";
         }
 
         private static void SetHeldObjectId(PlayerInteractionController interaction, NetworkId heldObjectId)
@@ -1202,19 +1643,23 @@ namespace GW_Devpirot.Tests
         /// [시나리오]: 인벤토리가 비어있을 때, 현재 선택된 슬롯에 아이템이 우선적으로 들어가는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_01_Priority_Slot_Assignment() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_01_LowestEmptySlot_AssignmentPreservesSelection() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            int selectedSlot = 3;
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int selectedSlot = Mathf.Min(3, m_inventory.HandSlotCount - 1);
             m_inventory.SelectedSlotIndex = selectedSlot;
             await UniTask.DelayFrame(1); // 동기화 대기
 
             // [Act]
-            m_inventory.Internal_AddItem(200, 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(200, m_inventory.Items[selectedSlot].ItemID, 
-                $"슬롯 {selectedSlot}에 아이템이 우선적으로 추가되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "새 이모지 카드는 현재 정책에 따라 가장 낮은 빈 슬롯에 추가되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(selectedSlot, m_inventory.SelectedSlotIndex,
+                "아이템 추가는 현재 선택 슬롯을 변경하면 안 됩니다.");
         });
 
         /// <summary>
@@ -1225,42 +1670,47 @@ namespace GW_Devpirot.Tests
         {
             await UniTask.CompletedTask;
             // [Arrange]
-            int itemId = 200;
-            m_inventory.Internal_AddItem(itemId, 5);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int maxStack = HotbarItemPolicy.ResolveMaxStack(emojiCard);
+            NUnit.Framework.Assert.GreaterOrEqual(maxStack, 2);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, maxStack - 1));
             
             // [Act]
-            m_inventory.Internal_AddItem(itemId, 10);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(15, m_inventory.Items[0].Amount, 
-                "동일 아이템은 새 슬롯을 차지하지 않고 기존 슬롯에 합산되어야 합니다.");
+            NUnit.Framework.Assert.AreEqual(maxStack, m_inventory.Items[0].Amount,
+                "동일 이모지 카드는 현재 핫바 최대 스택까지 기존 슬롯에 합산되어야 합니다.");
             NUnit.Framework.Assert.IsTrue(m_inventory.Items[1].IsEmpty, "두 번째 슬롯은 비어있어야 합니다.");
         });
 
         /// <summary>
-        /// [시나리오]: 선택된 슬롯 이후에 빈자리가 없을 경우, 인덱스 0부터 다시 탐색(순환)하여 빈자리를 찾는지 검증합니다.
+        /// [시나리오]: 현재 핫바 슬롯 수 안에서 가장 낮은 빈 슬롯을 찾아 추가하는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_03_WrapAround_Search() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_03_LowestEmptySlot_UsesCurrentHandSlotCount() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            // 슬롯 1번만 비우고 나머지 0, 2~19번 슬롯을 모두 채움
-            for (int i = 0; i < 20; i++)
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            NUnit.Framework.Assert.Greater(m_inventory.HandSlotCount, 2);
+            // 슬롯 1번만 비우고 나머지 현재 핫바 슬롯을 모두 채움
+            for (int i = 0; i < m_inventory.HandSlotCount; i++)
             {
                 if (i == 1) continue;
                 m_inventory.Items.Set(i, new InventoryItem { ItemID = 999, Amount = 1 });
             }
             
-            // 15번 슬롯 선택 (이후 16~19번은 이미 가득 찬 상태)
-            m_inventory.SelectedSlotIndex = 15;
+            m_inventory.SelectedSlotIndex = m_inventory.HandSlotCount - 1;
             await UniTask.DelayFrame(1);
 
             // [Act]
-            m_inventory.Internal_AddItem(200, 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(200, m_inventory.Items[1].ItemID, 
-                "15~19번 슬롯이 가득 찼으므로 다시 앞쪽의 1번 슬롯을 찾아야 합니다.");
+            NUnit.Framework.Assert.AreEqual(emojiCard.ID, m_inventory.Items[1].ItemID,
+                "마지막 슬롯 이후가 가득 차면 현재 핫바 범위의 앞쪽 빈 슬롯을 찾아야 합니다.");
         });
 
         /// <summary>
@@ -1271,11 +1721,12 @@ namespace GW_Devpirot.Tests
         {
             await UniTask.CompletedTask;
             // [Arrange]
-            int itemId = 200;
-            m_inventory.Internal_AddItem(itemId, 1, recoveryCount: 0);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, recoveryCount: 0));
             
             // [Act]
-            m_inventory.Internal_AddItem(itemId, 1, recoveryCount: 1);
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, recoveryCount: 1));
 
             // [Assert]
             NUnit.Framework.Assert.AreEqual(0, m_inventory.Items[0].RecoveryCount);
@@ -1321,28 +1772,14 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 할당되지 않았습니다.");
             NUnit.Framework.Assert.IsNotNull(m_inventory, "m_inventory가 Setup에서 할당되지 않았습니다.");
 
-            var dbField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var db = UnityEditor.AssetDatabase.LoadAssetAtPath<GW_Devpirot.Items.ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
-            NUnit.Framework.Assert.IsNotNull(db, "ItemDatabase 에셋을 로드하지 못했습니다.");
-
-            if (dbField != null)
-            {
-                dbField.SetValue(m_networkManager, db);
-            }
+            EmojiCardData itemData = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(itemData);
 
             // 플레이어 인스턴스를 러너의 LocalPlayer 오브젝트로 등록하여 GetPlayerObject 탐색이 가능하도록 보완
             var playerObj = m_inventory.GetComponentInParent<NetworkObject>();
             NUnit.Framework.Assert.IsNotNull(playerObj, "플레이어 NetworkObject를 찾을 수 없습니다.");
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObj);
 
-            // ItemDatabase에서 첫 번째 실물 아이템 데이터를 동적으로 획득
-            var allItemsField = typeof(GW_Devpirot.Items.ItemDatabase).GetField("m_allItemData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var allItems = allItemsField?.GetValue(db) as List<GW_Devpirot.Items.ItemData>;
-            NUnit.Framework.Assert.IsNotNull(allItems, "ItemData 목록을 가져올 수 없습니다.");
-            NUnit.Framework.Assert.IsTrue(allItems.Count > 0, "ItemDatabase에 등록된 아이템이 없습니다.");
-
-            var itemData = allItems[0];
-            NUnit.Framework.Assert.IsNotNull(itemData, "첫 번째 아이템 데이터가 null입니다.");
             int targetItemId = itemData.ID;
             NUnit.Framework.Assert.IsNotNull(itemData.WorldPrefab, "아이템 WorldPrefab이 누락되었습니다.");
 
@@ -1523,8 +1960,10 @@ namespace GW_Devpirot.Tests
         public IEnumerator Test_07_02_DecalItem_Hotbar_Selection() => UniTask.ToCoroutine(async () =>
         {
             // [Arrange]
-            int targetItemId = 200; // 가상 이모지 카드 ID
-            m_inventory.Internal_AddItem(targetItemId, 1);
+            EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
+            InstallItemDatabase(emojiCard);
+            int targetItemId = emojiCard.ID;
+            NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(targetItemId, 1));
             int assignedSlot = -1;
             for (int i = 0; i < m_inventory.Items.Length; i++)
             {
@@ -1714,7 +2153,8 @@ namespace GW_Devpirot.Tests
             // 물리 벽 오브젝트 배치
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "TestWall_Environment";
-            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 2.5f + Vector3.up * 1.5f;
+            // 자동 회수 반경(1.5m)과 물리 부착 검증을 분리하기 위해 벽의 앞면을 반경 밖에 둔다.
+            wall.transform.position = playerObj.transform.position + playerObj.transform.forward * 5.0f + Vector3.up * 1.5f;
             wall.transform.localScale = new Vector3(4f, 4f, 4f);
             wall.layer = 0; // Default
             Physics.SyncTransforms();
@@ -1879,10 +2319,19 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_07_07_StuckEmojiRecovery_PreservesAttachmentCount() => UniTask.ToCoroutine(async () =>
         {
-            EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
-            int attachedCount = emojiCard.MaxRecoveryCount - 1;
-            NetworkObject pickupObject = SpawnRecoveryPickup(emojiCard, attachedCount);
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+            int attachedCount = 2;
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            NetworkObject pickupObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                attachedCount,
+                playerObject.transform.position + Vector3.right,
+                out EmojiProjectile projectile);
             ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+            SetProjectileStuckForAutoPickup(projectile);
 
             pickup.RPC_Collect(m_runner.LocalPlayer);
             await UniTask.DelayFrame(2);

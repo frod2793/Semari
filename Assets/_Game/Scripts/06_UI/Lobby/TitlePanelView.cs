@@ -335,6 +335,7 @@ namespace GW_Devpirot.UI
         {
             if (m_entranceSequence != null)
             {
+                m_entranceSequence.Pause();
                 m_entranceSequence.Kill(false);
                 m_entranceSequence = null;
             }
