@@ -417,6 +417,10 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("m_minimapViewport: {fileID: 594475458}", sceneYaml);
             StringAssert.Contains("m_minimapContent: {fileID: 2040000011}", sceneYaml);
             StringAssert.Contains("m_localPlayerMarker: {fileID: 2040000031}", sceneYaml);
+            StringAssert.Contains(
+                "m_Sprite: {fileID: 21300000, guid: 911e2d59cb40942b3837cdea238fd106, type: 3}",
+                sceneYaml,
+                "로컬 플레이어 마커는 전용 방향 스프라이트를 사용해야 합니다.");
             StringAssert.Contains("m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D", sceneYaml);
             StringAssert.Contains("m_Children:\n  - {fileID: 2040000021}\n  m_Father: {fileID: 594475458}", sceneYaml,
                 "지도 Image는 viewport 아래 MinimapContent의 첫 자식이어야 합니다.");
@@ -431,6 +435,12 @@ namespace GW_Devpirot.Tests
                 + CountOccurrences(sceneYaml, "  - {fileID: 1362182639}")
                 + CountOccurrences(sceneYaml, "  - {fileID: 1141399276}"),
                 "8개 플레이어 마커가 HUD 필드와 viewport 계층에 각각 한 번씩 연결되어야 합니다.");
+            Assert.AreEqual(
+                8,
+                CountOccurrences(
+                    sceneYaml,
+                    "m_Sprite: {fileID: 21300000, guid: 2e23e6b030f534eea9d498c524a97e45, type: 3}"),
+                "8개 원격 플레이어 마커가 모두 전용 원형 스프라이트를 사용해야 합니다.");
 #endif
         }
 
@@ -461,6 +471,12 @@ namespace GW_Devpirot.Tests
                 1,
                 CountOccurrences(sceneYaml, escapeZoneScriptGuid),
                 "GameScene에는 EscapeZone 스크립트가 정확히 하나 직렬화되어야 합니다.");
+            Assert.AreEqual(
+                1,
+                CountOccurrences(
+                    sceneYaml,
+                    "m_Sprite: {fileID: 21300000, guid: 3f418ed7c7f6b404d8d9b326b469cb8e, type: 3}"),
+                "남은 탈출 지점 마커는 전용 출구 스프라이트를 사용해야 합니다.");
 #endif
         }
 
