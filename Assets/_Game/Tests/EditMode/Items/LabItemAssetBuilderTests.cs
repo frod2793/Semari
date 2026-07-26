@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GW_Devpirot.Editor.Items.Lab;
@@ -18,6 +19,10 @@ namespace GW_Devpirot.Tests.Items
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.DataPath).Distinct().Count(), Is.EqualTo(21));
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.PrefabPath).Distinct().Count(), Is.EqualTo(21));
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.IconPath).Distinct().Count(), Is.EqualTo(21));
+            Assert.That(
+                LabItemAssetManifest.Entries,
+                Has.All.Matches<LabItemAssetManifest.Entry>(
+                    entry => float.IsFinite(entry.TargetMaxDimension) && entry.TargetMaxDimension > 0f));
         }
 
         [Test]
@@ -42,30 +47,53 @@ namespace GW_Devpirot.Tests.Items
             Assert.That(AssetDatabase.IsValidFolder(root), Is.False);
         }
 
-        [Test]
-        public void Build_FailureRestoresExistingBytesMetaAndGuids()
+        [TestCase(LabItemAssetBuilder.BuildPaths.FailurePoint.AfterFirstAsset)]
+        [TestCase(LabItemAssetBuilder.BuildPaths.FailurePoint.BeforeDatabaseSave)]
+        public void Build_FailureRestoresExistingBytesMetaAndGuids(
+            LabItemAssetBuilder.BuildPaths.FailurePoint failurePoint)
         {
             string root = $"Assets/__LabItemBuilderTests_{Guid.NewGuid():N}";
             Directory.CreateDirectory(root);
             string sentinel = $"{root}/sentinel.txt";
             File.WriteAllText(sentinel, "before");
             AssetDatabase.ImportAsset(sentinel, ImportAssetOptions.ForceSynchronousImport);
-            string guid = AssetDatabase.AssetPathToGUID(sentinel);
+            Dictionary<string, byte[]> beforeBytes = CaptureBytes(root);
+            Dictionary<string, string> beforeGuids = CaptureGuids(root);
             try
             {
                 LabItemAssetBuilder.BuildResult result = LabItemAssetBuilder.Build(
                     LabItemAssetBuilder.BuildPaths.ForTests(
                         root,
-                        injectFailureAt: LabItemAssetBuilder.BuildPaths.FailurePoint.AfterFirstAsset));
+                        injectFailureAt: failurePoint));
                 Assert.That(result.Success, Is.False);
-                Assert.That(File.ReadAllText(sentinel), Is.EqualTo("before"));
-                Assert.That(AssetDatabase.AssetPathToGUID(sentinel), Is.EqualTo(guid));
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                CollectionAssert.AreEquivalent(beforeBytes.Keys, CaptureBytes(root).Keys);
+                foreach (KeyValuePair<string, byte[]> pair in beforeBytes)
+                {
+                    Assert.That(File.ReadAllBytes(pair.Key), Is.EqualTo(pair.Value), pair.Key);
+                }
+                CollectionAssert.AreEquivalent(beforeGuids, CaptureGuids(root));
                 Assert.That(AssetDatabase.IsValidFolder($"{root}/Data"), Is.False);
             }
             finally
             {
                 AssetDatabase.DeleteAsset(root);
             }
+        }
+
+        [Test]
+        public void Build_FailureRemovesNewAncestorsAndFolderMetas()
+        {
+            string parent = $"Assets/__LabItemBuilderTests_{Guid.NewGuid():N}";
+            string root = $"{parent}/Nested/Root";
+            LabItemAssetBuilder.BuildResult result = LabItemAssetBuilder.Build(
+                LabItemAssetBuilder.BuildPaths.ForTests(
+                    root,
+                    injectFailureAt: LabItemAssetBuilder.BuildPaths.FailurePoint.AfterFirstAsset));
+            Assert.That(result.Success, Is.False);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Assert.That(AssetDatabase.IsValidFolder(parent), Is.False);
+            Assert.That(File.Exists(parent + ".meta"), Is.False);
         }
 
         [Test]
@@ -76,19 +104,32 @@ namespace GW_Devpirot.Tests.Items
             try
             {
                 Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
-                string assetPath = $"{root}/Data/LabBuilderManifest.txt";
-                string firstGuid = AssetDatabase.AssetPathToGUID(assetPath);
-                byte[] firstBytes = File.ReadAllBytes(assetPath);
+                Dictionary<string, string> firstGuids = CaptureGuids(root);
+                Dictionary<string, byte[]> firstBytes = CaptureBytes(root);
 
                 Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
-                Assert.That(AssetDatabase.AssetPathToGUID(assetPath), Is.EqualTo(firstGuid));
-                Assert.That(File.ReadAllBytes(assetPath), Is.EqualTo(firstBytes));
+                CollectionAssert.AreEquivalent(firstGuids, CaptureGuids(root));
+                CollectionAssert.AreEquivalent(firstBytes.Keys, CaptureBytes(root).Keys);
+                foreach (KeyValuePair<string, byte[]> pair in firstBytes)
+                {
+                    Assert.That(File.ReadAllBytes(pair.Key), Is.EqualTo(pair.Value), pair.Key);
+                }
             }
             finally
             {
                 AssetDatabase.DeleteAsset(root);
             }
         }
+
+        private static Dictionary<string, byte[]> CaptureBytes(string root)
+            => Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+                .Concat(File.Exists(root + ".meta") ? new[] { root + ".meta" } : Array.Empty<string>())
+                .ToDictionary(path => path, File.ReadAllBytes, StringComparer.Ordinal);
+
+        private static Dictionary<string, string> CaptureGuids(string root)
+            => Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+                .Where(path => !path.EndsWith(".meta", StringComparison.Ordinal))
+                .ToDictionary(path => path, AssetDatabase.AssetPathToGUID, StringComparer.Ordinal);
 
         [Test]
         public void Build_DoesNotWriteThirdPartyOrDesignSourceRoots()

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
@@ -63,6 +64,12 @@ namespace GW_Devpirot.Editor.Items.Lab
             public string NotebookMaterialRootPath { get; }
             public string SourceOverride { get; }
             public FailurePoint InjectFailureAt { get; }
+            public string DropTablePath => DataRoot + "/LabEmojiDropTable.asset";
+            public string GraphicsFbxPath => GraphicsRootPath + "/LabGraphicsCard.fbx";
+            public string GraphicsBasePath => GraphicsRootPath + "/LabGraphicsCard_BaseColor.png";
+            public string GraphicsDetailPath => GraphicsRootPath + "/LabGraphicsCard_Detail.png";
+            public string GraphicsMaterialPath => GraphicsRootPath + "/LabGraphicsCard.mat";
+            public string DatabasePath => DataRoot + "/ItemDatabase.asset";
             public string[] WritableRoots => new[]
                 { DataRoot, PrefabRoot, IconRoot, GraphicsRootPath, KeyMaterialRootPath, NotebookMaterialRootPath };
 
@@ -100,6 +107,8 @@ namespace GW_Devpirot.Editor.Items.Lab
                     sourceOverride,
                     injectFailureAt);
         }
+
+        private static BuildPaths s_activePaths = BuildPaths.Project;
 
         public readonly struct BuildResult
         {
@@ -140,24 +149,23 @@ namespace GW_Devpirot.Editor.Items.Lab
             }
 
             AssetSnapshot snapshot = AssetSnapshot.Capture(paths);
+            BuildPaths previousPaths = s_activePaths;
+            s_activePaths = paths;
             try
             {
                 EnsureFolders(paths.WritableRoots);
                 ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterFolders);
-                if (!ReferenceEquals(paths, BuildPaths.Project))
-                {
-                    BuildIsolatedContract(paths);
-                    return new BuildResult(true, string.Empty);
-                }
                 ExtractGraphicsCard();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-                ValidateGraphicsCardSource();
 
                 Material[] graphicsMaterials = BuildGraphicsMaterials();
+                ConfigureGraphicsCardMaterialRemaps(graphicsMaterials);
+                ValidateGraphicsCardSource(graphicsMaterials);
                 Dictionary<LabKeyIdentity, Material> keyMaterials = BuildKeyMaterials();
                 Dictionary<int, Material> notebookMaterials = BuildNotebookMaterials();
                 WeightedEmojiDropTable dropTable = BuildDropTable();
 
+                int entryIndex = 0;
                 foreach (LabItemAssetManifest.Entry entry in LabItemAssetManifest.Entries)
                 {
                     LabItemData data = BuildData(entry, dropTable);
@@ -167,10 +175,19 @@ namespace GW_Devpirot.Editor.Items.Lab
                     SetReference(data, "m_icon", icon);
                     SetReference(data, "m_worldItemPrefab", prefab);
                     EditorUtility.SetDirty(data);
+                    if (entryIndex++ == 0)
+                    {
+                        ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterFirstAsset);
+                    }
                 }
 
                 ValidateGeneratedAssets();
-                ItemDatabaseSyncResult databaseResult = ItemDatabaseEditorSynchronizer.SynchronizeProjectDatabase();
+                if (ReferenceEquals(paths, BuildPaths.Project))
+                {
+                    ValidateOwnedRoots();
+                }
+                ThrowIfInjected(paths, BuildPaths.FailurePoint.BeforeDatabaseSave);
+                ItemDatabaseSyncResult databaseResult = SynchronizeDatabase(paths);
                 if (!databaseResult.IsValid)
                 {
                     throw new InvalidOperationException(databaseResult.Error);
@@ -186,34 +203,10 @@ namespace GW_Devpirot.Editor.Items.Lab
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 return new BuildResult(false, exception.ToString());
             }
-        }
-
-        private static void BuildIsolatedContract(BuildPaths paths)
-        {
-            string manifestPath = paths.DataRoot + "/LabBuilderManifest.txt";
-            WriteDeterministicAsset(
-                manifestPath,
-                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => $"{entry.Id}:{entry.AssetName}")));
-            ThrowIfInjected(paths, BuildPaths.FailurePoint.AfterFirstAsset);
-            WriteDeterministicAsset(
-                paths.PrefabRoot + "/LabBuilderPrefabPaths.txt",
-                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => entry.PrefabPath)));
-            WriteDeterministicAsset(
-                paths.IconRoot + "/LabBuilderIconPaths.txt",
-                string.Join("\n", LabItemAssetManifest.Entries.Select(entry => entry.IconPath)));
-            ThrowIfInjected(paths, BuildPaths.FailurePoint.BeforeDatabaseSave);
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        }
-
-        private static void WriteDeterministicAsset(string path, string contents)
-        {
-            if (File.Exists(path) && File.ReadAllText(path) == contents)
+            finally
             {
-                return;
+                s_activePaths = previousPaths;
             }
-            File.WriteAllText(path, contents);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
         }
 
         private static void ThrowIfInjected(BuildPaths paths, BuildPaths.FailurePoint point)
@@ -222,6 +215,40 @@ namespace GW_Devpirot.Editor.Items.Lab
             {
                 throw new InvalidOperationException($"Lab builder injected failure: {point}");
             }
+        }
+
+        private static ItemDatabaseSyncResult SynchronizeDatabase(BuildPaths paths)
+        {
+            if (ReferenceEquals(paths, BuildPaths.Project))
+            {
+                return ItemDatabaseEditorSynchronizer.SynchronizeProjectDatabase();
+            }
+
+            List<ItemData> items = LabItemAssetManifest.Entries
+                .Select(entry => AssetDatabase.LoadAssetAtPath<ItemData>(entry.DataPathFor(paths)))
+                .ToList();
+            ItemDatabaseSyncResult result =
+                ItemDatabaseEditorSynchronizer.BuildSynchronizedList(items, AssetDatabase.GetAssetPath);
+            if (!result.IsValid)
+            {
+                return result;
+            }
+            ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(paths.DatabasePath);
+            if (database == null)
+            {
+                database = ScriptableObject.CreateInstance<ItemDatabase>();
+                AssetDatabase.CreateAsset(database, paths.DatabasePath);
+            }
+            SerializedObject serialized = new SerializedObject(database);
+            SerializedProperty list = serialized.FindProperty("m_allItemData");
+            list.arraySize = result.Items.Count;
+            for (int index = 0; index < result.Items.Count; index++)
+            {
+                list.GetArrayElementAtIndex(index).objectReferenceValue = result.Items[index];
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(database);
+            return result;
         }
 
         private static string ValidateSources(BuildPaths paths)
@@ -236,6 +263,20 @@ namespace GW_Devpirot.Editor.Items.Lab
         private static void ExtractGraphicsCard()
         {
             string archivePath = LabItemAssetManifest.Entries.Single(entry => entry.Id == 1157).SourceAssetPath;
+            string approvedSourceRoot = Path.GetFullPath("Assets/_Game/_DesignSource/stuff");
+            string absoluteArchivePath = Path.GetFullPath(archivePath);
+            if (!absoluteArchivePath.StartsWith(
+                    approvedSourceRoot + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal)
+                || (File.GetAttributes(absoluteArchivePath) & FileAttributes.ReparsePoint) != 0
+                || !string.Equals(
+                    ComputeSha256(absoluteArchivePath),
+                    LabItemAssetManifest.GraphicsArchiveSha256,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("승인되지 않은 GPU RAR 원본입니다.");
+            }
+
             string tempRoot = Path.Combine(Path.GetTempPath(), "GW_Devpirot_LabGpu_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempRoot);
             try
@@ -243,29 +284,74 @@ namespace GW_Devpirot.Editor.Items.Lab
                 ProcessStartInfo info = new ProcessStartInfo
                 {
                     FileName = "/usr/bin/bsdtar",
-                    Arguments = $"-xf \"{Path.GetFullPath(archivePath)}\" -C \"{tempRoot}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
+                    RedirectStandardOutput = true,
                     RedirectStandardError = true,
                 };
+                info.ArgumentList.Add("-xf");
+                info.ArgumentList.Add(absoluteArchivePath);
+                info.ArgumentList.Add("-C");
+                info.ArgumentList.Add(tempRoot);
                 using Process process = Process.Start(info);
-                process.WaitForExit();
+                Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderr = process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(30_000))
+                {
+                    process.Kill();
+                    Task.WaitAll(stdout, stderr);
+                    throw new TimeoutException("GPU RAR 압축 해제가 30초를 초과했습니다.");
+                }
+                Task.WaitAll(stdout, stderr);
                 if (process.ExitCode != 0)
                 {
-                    throw new InvalidOperationException($"GPU RAR 압축 해제 실패: {process.StandardError.ReadToEnd()}");
+                    throw new InvalidOperationException(
+                        $"GPU RAR 압축 해제 실패({process.ExitCode}): {stderr.Result}");
                 }
 
-                string[] fbxFiles = Directory.GetFiles(tempRoot, "*.fbx", SearchOption.AllDirectories);
-                string[] pngFiles = Directory.GetFiles(tempRoot, "*.png", SearchOption.AllDirectories);
-                if (fbxFiles.Length != 1 || pngFiles.Length != 2)
+                Dictionary<string, string> approvedFiles = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    throw new InvalidOperationException($"GPU RAR 구성 오류: FBX {fbxFiles.Length}, PNG {pngFiles.Length}");
+                    [LabItemAssetManifest.GraphicsArchiveBlendName] =
+                        LabItemAssetManifest.GraphicsArchiveBlendSha256,
+                    [LabItemAssetManifest.GraphicsArchiveFbxName] =
+                        LabItemAssetManifest.GraphicsCardNormalizedFbxSha256,
+                    [LabItemAssetManifest.GraphicsArchiveBaseMapName] =
+                        LabItemAssetManifest.GraphicsArchiveBaseMapSha256,
+                    [LabItemAssetManifest.GraphicsArchiveDetailMapName] =
+                        LabItemAssetManifest.GraphicsArchiveDetailMapSha256,
+                };
+                string canonicalTempRoot = Path.GetFullPath(tempRoot) + Path.DirectorySeparatorChar;
+                string[] extractedFiles = Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories);
+                if (extractedFiles.Length != approvedFiles.Count
+                    || Directory.GetDirectories(tempRoot, "*", SearchOption.AllDirectories).Length != 0)
+                {
+                    throw new InvalidOperationException(
+                        $"GPU RAR 승인 항목 수 불일치: files={extractedFiles.Length}");
                 }
 
-                pngFiles = pngFiles.OrderBy(path => new FileInfo(path).Length).ToArray();
-                File.Copy(fbxFiles[0], GraphicsFbxPath, true);
-                File.Copy(pngFiles[1], GraphicsBasePath, true);
-                File.Copy(pngFiles[0], GraphicsDetailPath, true);
+                foreach (string extractedPath in extractedFiles)
+                {
+                    string canonicalPath = Path.GetFullPath(extractedPath);
+                    FileAttributes attributes = File.GetAttributes(canonicalPath);
+                    string fileName = Path.GetFileName(canonicalPath);
+                    if (!canonicalPath.StartsWith(canonicalTempRoot, StringComparison.Ordinal)
+                        || (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0
+                        || !approvedFiles.TryGetValue(fileName, out string approvedHash)
+                        || !string.Equals(ComputeSha256(canonicalPath), approvedHash, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException($"GPU RAR 비승인 항목입니다: {fileName}");
+                    }
+                }
+
+                File.Copy(Path.Combine(tempRoot, LabItemAssetManifest.GraphicsArchiveFbxName), s_activePaths.GraphicsFbxPath, true);
+                File.Copy(
+                    Path.Combine(tempRoot, LabItemAssetManifest.GraphicsArchiveBaseMapName),
+                    s_activePaths.GraphicsBasePath,
+                    true);
+                File.Copy(
+                    Path.Combine(tempRoot, LabItemAssetManifest.GraphicsArchiveDetailMapName),
+                    s_activePaths.GraphicsDetailPath,
+                    true);
             }
             finally
             {
@@ -276,6 +362,14 @@ namespace GW_Devpirot.Editor.Items.Lab
             }
         }
 
+        private static string ComputeSha256(string path)
+        {
+            using SHA256 sha256 = SHA256.Create();
+            return BitConverter.ToString(sha256.ComputeHash(File.ReadAllBytes(path)))
+                .Replace("-", string.Empty)
+                .ToLowerInvariant();
+        }
+
         private static Material[] BuildGraphicsMaterials()
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -284,9 +378,9 @@ namespace GW_Devpirot.Editor.Items.Lab
                 throw new InvalidOperationException("Universal Render Pipeline/Lit 셰이더를 찾을 수 없습니다.");
             }
 
-            Texture2D baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(GraphicsBasePath);
-            Texture2D detailMap = AssetDatabase.LoadAssetAtPath<Texture2D>(GraphicsDetailPath);
-            GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(GraphicsFbxPath);
+            Texture2D baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(s_activePaths.GraphicsBasePath);
+            Texture2D detailMap = AssetDatabase.LoadAssetAtPath<Texture2D>(s_activePaths.GraphicsDetailPath);
+            GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(s_activePaths.GraphicsFbxPath);
             if (baseMap == null || detailMap == null || fbx == null)
             {
                 throw new InvalidOperationException("GPU FBX 또는 두 텍스처 임포트에 실패했습니다.");
@@ -301,8 +395,8 @@ namespace GW_Devpirot.Editor.Items.Lab
             for (int index = 0; index < materials.Length; index++)
             {
                 string path = index == 0
-                    ? GraphicsMaterialPath
-                    : $"{GraphicsRoot}/LabGraphicsCard_Slot{index:00}.mat";
+                    ? s_activePaths.GraphicsMaterialPath
+                    : $"{s_activePaths.GraphicsRootPath}/LabGraphicsCard_Slot{index:00}.mat";
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (material == null)
                 {
@@ -315,29 +409,57 @@ namespace GW_Devpirot.Editor.Items.Lab
                     throw new InvalidOperationException($"GPU slot {index} 두 텍스처 입력을 찾을 수 없습니다.");
                 }
                 material.name = $"LabGraphicsCard_{LabItemAssetManifest.GraphicsCardMaterialSlots[index]}";
-                material.SetTexture("_BaseMap", baseMap);
-                material.SetTexture("_DetailAlbedoMap", detailMap);
-                material.SetColor("_BaseColor", index % 3 == 0
-                    ? Color.white
-                    : index % 3 == 1 ? new Color(0.35f, 0.38f, 0.42f) : new Color(0.08f, 0.1f, 0.12f));
-                material.EnableKeyword("_DETAIL_MULX2");
+                string sourceMaterialName = LabItemAssetManifest.GraphicsCardMaterialSlots[index];
+                bool usesContactAtlas =
+                    LabItemAssetManifest.GraphicsCardUsesContactAtlas[sourceMaterialName];
+                // Archive naming is historical: DetailPath is the RGBA body atlas,
+                // BasePath is the RGB emissive/contact atlas.
+                material.SetTexture("_BaseMap", usesContactAtlas ? baseMap : detailMap);
+                material.SetTexture("_DetailAlbedoMap", null);
+                material.SetColor("_BaseColor", Color.white);
+                material.DisableKeyword("_DETAIL_MULX2");
                 EditorUtility.SetDirty(material);
                 materials[index] = material;
             }
             return materials;
         }
 
-        private static void ValidateGraphicsCardSource()
+        private static void ConfigureGraphicsCardMaterialRemaps(IReadOnlyList<Material> materials)
         {
-            string absolutePath = Path.GetFullPath(GraphicsFbxPath);
-            byte[] bytes = File.ReadAllBytes(absolutePath);
-            string hash;
-            using (SHA256 sha256 = SHA256.Create())
+            ModelImporter importer = AssetImporter.GetAtPath(s_activePaths.GraphicsFbxPath) as ModelImporter
+                ?? throw new InvalidOperationException("GPU ModelImporter를 찾을 수 없습니다.");
+            HashSet<string> approvedNames = new HashSet<string>(
+                LabItemAssetManifest.GraphicsCardMaterialSlots,
+                StringComparer.Ordinal);
+            IReadOnlyDictionary<AssetImporter.SourceAssetIdentifier, Object> existing =
+                importer.GetExternalObjectMap();
+            AssetImporter.SourceAssetIdentifier unexpected = existing.Keys.FirstOrDefault(
+                identifier => identifier.type != typeof(Material) || !approvedNames.Contains(identifier.name));
+            if (unexpected.type != null)
             {
-                hash = BitConverter.ToString(sha256.ComputeHash(bytes))
-                    .Replace("-", string.Empty)
-                    .ToLowerInvariant();
+                throw new InvalidOperationException(
+                    $"GPU ModelImporter 비승인 external remap: {unexpected.type}:{unexpected.name}");
             }
+            foreach (AssetImporter.SourceAssetIdentifier identifier in existing.Keys.ToArray())
+            {
+                importer.RemoveRemap(identifier);
+            }
+            for (int index = 0; index < LabItemAssetManifest.GraphicsCardMaterialSlots.Count; index++)
+            {
+                importer.AddRemap(
+                    new AssetImporter.SourceAssetIdentifier(
+                        typeof(Material),
+                        LabItemAssetManifest.GraphicsCardMaterialSlots[index]),
+                    materials[index]);
+            }
+            importer.SaveAndReimport();
+        }
+
+        private static void ValidateGraphicsCardSource(IReadOnlyList<Material> materials)
+        {
+            string absolutePath = Path.GetFullPath(s_activePaths.GraphicsFbxPath);
+            byte[] bytes = File.ReadAllBytes(absolutePath);
+            string hash = ComputeSha256(absolutePath);
             if (!string.Equals(
                     hash,
                     LabItemAssetManifest.GraphicsCardNormalizedFbxSha256,
@@ -360,7 +482,25 @@ namespace GW_Devpirot.Editor.Items.Lab
                     $"GPU raw material 9종 계약 실패: [{string.Join(", ", rawMaterialNames)}]");
             }
 
-            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(GraphicsFbxPath);
+            GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(s_activePaths.GraphicsFbxPath);
+            ModelImporter importer = AssetImporter.GetAtPath(s_activePaths.GraphicsFbxPath) as ModelImporter;
+            IReadOnlyDictionary<AssetImporter.SourceAssetIdentifier, Object> externalMap =
+                importer?.GetExternalObjectMap();
+            if (externalMap == null || externalMap.Count != approvedNames.Length)
+            {
+                throw new InvalidOperationException(
+                    $"GPU external material map 계약 실패: {externalMap?.Count ?? 0}");
+            }
+            for (int index = 0; index < approvedNames.Length; index++)
+            {
+                AssetImporter.SourceAssetIdentifier identifier =
+                    new AssetImporter.SourceAssetIdentifier(typeof(Material), approvedNames[index]);
+                if (!externalMap.TryGetValue(identifier, out Object mapped) || mapped != materials[index])
+                {
+                    throw new InvalidOperationException($"GPU SourceAssetIdentifier remap 실패: {approvedNames[index]}");
+                }
+            }
+
             Renderer[] renderers = source == null
                 ? Array.Empty<Renderer>()
                 : source.GetComponentsInChildren<Renderer>(true);
@@ -383,8 +523,34 @@ namespace GW_Devpirot.Editor.Items.Lab
                         throw new InvalidOperationException("GPU imported slot 수가 승인된 85개를 초과했습니다.");
                     }
                     LabItemAssetManifest.GraphicsCardSlotMapping mapping = mappings[mappingIndex];
+                    Material importedMaterial = renderer.sharedMaterials[slot];
+                    string originalName;
+                    if (importedMaterial == materials[0])
+                    {
+                        originalName = approvedNames[0];
+                    }
+                    else
+                    {
+                        int remappedGroup = Array.IndexOf(materials.ToArray(), importedMaterial);
+                        if (remappedGroup > 0)
+                        {
+                            originalName = approvedNames[remappedGroup];
+                        }
+                        else if (string.Equals(
+                                     AssetDatabase.GetAssetPath(importedMaterial),
+                                     LabItemAssetManifest.GraphicsDefaultImportedMaterialPath,
+                                     StringComparison.Ordinal))
+                        {
+                            originalName = LabItemAssetManifest.GraphicsDefaultImportedMaterialName;
+                        }
+                        else
+                        {
+                            originalName = string.Empty;
+                        }
+                    }
                     if (!string.Equals(rendererPath, mapping.RendererPath, StringComparison.Ordinal)
                         || slot != mapping.RendererSlot
+                        || !string.Equals(originalName, mapping.OriginalMaterialName, StringComparison.Ordinal)
                         || mapping.MaterialGroup < 0
                         || mapping.MaterialGroup >= approvedNames.Length)
                     {
@@ -423,7 +589,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             Dictionary<int, Material> result = new Dictionary<int, Material>();
             foreach (KeyValuePair<int, Color> pair in colors)
             {
-                string path = $"{NotebookMaterialRoot}/LabNotebook{(pair.Key == 1101 ? "Black" : "Blue")}.mat";
+                string path = $"{s_activePaths.NotebookMaterialRootPath}/LabNotebook{(pair.Key == 1101 ? "Black" : "Blue")}.mat";
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (material == null)
                 {
@@ -455,7 +621,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             Dictionary<LabKeyIdentity, Material> result = new Dictionary<LabKeyIdentity, Material>();
             foreach (KeyValuePair<LabKeyIdentity, Color> pair in colors)
             {
-                string path = $"{KeyMaterialRoot}/Lab{pair.Key}.mat";
+                string path = $"{s_activePaths.KeyMaterialRootPath}/Lab{pair.Key}.mat";
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (material == null)
                 {
@@ -474,11 +640,11 @@ namespace GW_Devpirot.Editor.Items.Lab
 
         private static WeightedEmojiDropTable BuildDropTable()
         {
-            WeightedEmojiDropTable table = AssetDatabase.LoadAssetAtPath<WeightedEmojiDropTable>(DropTablePath);
+            WeightedEmojiDropTable table = AssetDatabase.LoadAssetAtPath<WeightedEmojiDropTable>(s_activePaths.DropTablePath);
             if (table == null)
             {
                 table = ScriptableObject.CreateInstance<WeightedEmojiDropTable>();
-                AssetDatabase.CreateAsset(table, DropTablePath);
+                AssetDatabase.CreateAsset(table, s_activePaths.DropTablePath);
             }
 
             EmojiCardData[] cards = AssetDatabase.FindAssets("t:EmojiCardData", new[] { ItemDatabaseEditorSynchronizer.DataRoot })
@@ -509,7 +675,7 @@ namespace GW_Devpirot.Editor.Items.Lab
 
         private static LabItemData BuildData(LabItemAssetManifest.Entry entry, WeightedEmojiDropTable dropTable)
         {
-            string path = $"{BuildPaths.Project.DataRoot}/{entry.AssetName}.asset";
+            string path = entry.DataPathFor(s_activePaths);
             LabItemData data = AssetDatabase.LoadAssetAtPath<LabItemData>(path);
             if (data == null)
             {
@@ -546,7 +712,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             IReadOnlyDictionary<LabKeyIdentity, Material> keyMaterials,
             IReadOnlyDictionary<int, Material> notebookMaterials)
         {
-            string sourcePath = entry.Id == 1157 ? GraphicsFbxPath : entry.SourceAssetPath;
+            string sourcePath = entry.Id == 1157 ? s_activePaths.GraphicsFbxPath : entry.SourceAssetPath;
             GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
             if (source == null)
             {
@@ -596,12 +762,31 @@ namespace GW_Devpirot.Editor.Items.Lab
                 ApplyOwnedMaterials(entry, visual, graphicsMaterials, keyMaterials, notebookMaterials);
 
                 Bounds bounds = CalculateBounds(visual);
+                float maxDimension = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                if (maxDimension <= Mathf.Epsilon)
+                {
+                    throw new InvalidOperationException($"시각 원본 크기가 0입니다: {entry.AssetName}");
+                }
+                float scaleMultiplier = entry.TargetMaxDimension / maxDimension;
+                if (!float.IsFinite(entry.TargetMaxDimension)
+                    || entry.TargetMaxDimension <= 0f
+                    || !float.IsFinite(scaleMultiplier)
+                    || scaleMultiplier < 0.01f
+                    || scaleMultiplier > 100f)
+                {
+                    throw new InvalidOperationException(
+                        $"프리팹 스케일 계약 실패: {entry.AssetName} "
+                        + $"(source={maxDimension:F4}, target={entry.TargetMaxDimension:F4}, "
+                        + $"multiplier={scaleMultiplier:F4})");
+                }
+                visual.transform.localScale *= scaleMultiplier;
+                bounds = CalculateBounds(visual);
                 BoxCollider collider = root.AddComponent<BoxCollider>();
                 collider.center = root.transform.InverseTransformPoint(bounds.center);
                 collider.size = Vector3.Max(bounds.size, Vector3.one * 0.01f);
                 collider.isTrigger = !entry.UsesCollision;
 
-                string path = $"{BuildPaths.Project.PrefabRoot}/{entry.AssetName}.prefab";
+                string path = entry.PrefabPathFor(s_activePaths);
                 GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
                 if (prefab == null)
                 {
@@ -771,7 +956,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 texture = transparentTexture;
                 ValidateIconPixels(texture, entry.AssetName);
 
-                string iconPath = $"{BuildPaths.Project.IconRoot}/{entry.AssetName}.png";
+                string iconPath = entry.IconPathFor(s_activePaths);
                 File.WriteAllBytes(iconPath, texture.EncodeToPNG());
                 AssetDatabase.ImportAsset(iconPath, ImportAssetOptions.ForceSynchronousImport);
                 TextureImporter importer = AssetImporter.GetAtPath(iconPath) as TextureImporter;
@@ -942,9 +1127,9 @@ namespace GW_Devpirot.Editor.Items.Lab
             HashSet<int> ids = new HashSet<int>();
             foreach (LabItemAssetManifest.Entry entry in LabItemAssetManifest.Entries)
             {
-                LabItemData data = AssetDatabase.LoadAssetAtPath<LabItemData>(entry.DataPath);
-                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(entry.PrefabPath);
-                Sprite icon = AssetDatabase.LoadAssetAtPath<Sprite>(entry.IconPath);
+                LabItemData data = AssetDatabase.LoadAssetAtPath<LabItemData>(entry.DataPathFor(s_activePaths));
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(entry.PrefabPathFor(s_activePaths));
+                Sprite icon = AssetDatabase.LoadAssetAtPath<Sprite>(entry.IconPathFor(s_activePaths));
                 if (data == null || prefab == null || icon == null || !ids.Add(data.ID))
                 {
                     throw new InvalidOperationException(
@@ -962,6 +1147,52 @@ namespace GW_Devpirot.Editor.Items.Lab
                 {
                     throw new InvalidOperationException($"프리팹 계약 실패: {entry.AssetName}");
                 }
+                Bounds bounds = CalculateBounds(prefab);
+                float maxDimension = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                if (Mathf.Abs(maxDimension - entry.TargetMaxDimension) > 0.01f)
+                {
+                    throw new InvalidOperationException(
+                        $"프리팹 목표 크기 계약 실패: {entry.AssetName} "
+                        + $"(actual={maxDimension:F4}, target={entry.TargetMaxDimension:F4})");
+                }
+            }
+        }
+
+        private static void ValidateOwnedRoots()
+        {
+            HashSet<string> expected = new HashSet<string>(
+                LabItemAssetManifest.Entries.Select(entry => entry.DataPath)
+                    .Concat(LabItemAssetManifest.Entries.Select(entry => entry.PrefabPath))
+                    .Concat(LabItemAssetManifest.Entries.Select(entry => entry.IconPath))
+                    .Concat(new[]
+                    {
+                        DropTablePath,
+                        GraphicsFbxPath,
+                        GraphicsBasePath,
+                        GraphicsDetailPath,
+                        GraphicsMaterialPath,
+                        $"{KeyMaterialRoot}/LabSmallKeyRed.mat",
+                        $"{KeyMaterialRoot}/LabSmallKeyBlue.mat",
+                        $"{KeyMaterialRoot}/LabSmallKeyYellow.mat",
+                        $"{NotebookMaterialRoot}/LabNotebookBlack.mat",
+                        $"{NotebookMaterialRoot}/LabNotebookBlue.mat",
+                    })
+                    .Concat(Enumerable.Range(1, 8)
+                        .Select(index => $"{GraphicsRoot}/LabGraphicsCard_Slot{index:00}.mat")),
+                StringComparer.Ordinal);
+            string[] actual = BuildPaths.Project.WritableRoots
+                .Where(Directory.Exists)
+                .SelectMany(root => Directory.GetFiles(root, "*", SearchOption.AllDirectories))
+                .Select(path => path.Replace('\\', '/'))
+                .Where(path => !path.EndsWith(".meta", StringComparison.Ordinal))
+                .ToArray();
+            string[] unexpected = actual.Where(path => !expected.Contains(path)).OrderBy(path => path).ToArray();
+            string[] missing = expected.Where(path => !File.Exists(path)).OrderBy(path => path).ToArray();
+            if (unexpected.Length != 0 || missing.Length != 0)
+            {
+                throw new InvalidOperationException(
+                    $"연구소 owned root stale asset 계약 실패. unexpected=[{string.Join(", ", unexpected)}], " +
+                    $"missing=[{string.Join(", ", missing)}]");
             }
         }
 
@@ -1004,17 +1235,22 @@ namespace GW_Devpirot.Editor.Items.Lab
         {
             private readonly Dictionary<string, byte[]> m_files;
             private readonly HashSet<string> m_existingFolders;
+            private readonly string[] m_targets;
 
-            private AssetSnapshot(Dictionary<string, byte[]> files, HashSet<string> existingFolders)
+            private AssetSnapshot(
+                Dictionary<string, byte[]> files,
+                HashSet<string> existingFolders,
+                string[] targets)
             {
                 m_files = files;
                 m_existingFolders = existingFolders;
+                m_targets = targets;
             }
 
             public static AssetSnapshot Capture(BuildPaths paths)
             {
                 string[] targets = paths.WritableRoots
-                    .Concat(new[] { ItemDatabaseEditorSynchronizer.DatabasePath })
+                    .Concat(new[] { paths.DatabasePath })
                     .ToArray();
                 Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
                 HashSet<string> existingFolders = new HashSet<string>();
@@ -1026,6 +1262,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                         if (Directory.Exists(folder))
                         {
                             existingFolders.Add(folder);
+                            CaptureFile(folder + ".meta", files);
                         }
                         folder = Path.GetDirectoryName(folder)?.Replace('\\', '/');
                     }
@@ -1034,32 +1271,30 @@ namespace GW_Devpirot.Editor.Items.Lab
                 {
                     if (File.Exists(target))
                     {
-                        files[target] = File.ReadAllBytes(target);
-                        if (File.Exists(target + ".meta")) files[target + ".meta"] = File.ReadAllBytes(target + ".meta");
+                        CaptureFile(target, files);
+                        CaptureFile(target + ".meta", files);
                     }
                     else if (Directory.Exists(target))
                     {
                         foreach (string file in Directory.GetFiles(target, "*", SearchOption.AllDirectories))
                         {
-                            files[file] = File.ReadAllBytes(file);
+                            CaptureFile(file, files);
                         }
-                        if (File.Exists(target + ".meta")) files[target + ".meta"] = File.ReadAllBytes(target + ".meta");
+                        CaptureFile(target + ".meta", files);
                     }
                 }
-                return new AssetSnapshot(files, existingFolders);
+                return new AssetSnapshot(files, existingFolders, targets);
             }
 
             public void Restore(BuildPaths paths)
             {
-                foreach (string root in paths.WritableRoots.OrderByDescending(path => path.Length))
+                foreach (string target in m_targets.OrderByDescending(path => path.Length))
                 {
-                    if (AssetDatabase.IsValidFolder(root))
+                    if (AssetDatabase.IsValidFolder(target)
+                        || File.Exists(target)
+                        || File.Exists(target + ".meta"))
                     {
-                        AssetDatabase.DeleteAsset(root);
-                    }
-                    else if (File.Exists(root))
-                    {
-                        AssetDatabase.DeleteAsset(root);
+                        AssetDatabase.DeleteAsset(target);
                     }
                 }
 
@@ -1080,6 +1315,14 @@ namespace GW_Devpirot.Editor.Items.Lab
                     {
                         AssetDatabase.DeleteAsset(folder);
                     }
+                }
+            }
+
+            private static void CaptureFile(string path, IDictionary<string, byte[]> files)
+            {
+                if (File.Exists(path))
+                {
+                    files[path] = File.ReadAllBytes(path);
                 }
             }
 
