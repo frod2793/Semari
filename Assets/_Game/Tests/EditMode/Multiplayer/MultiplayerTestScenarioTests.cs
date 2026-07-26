@@ -170,6 +170,92 @@ namespace GW_Devpirot.Tests
             StringAssert.DoesNotContain("s_setEmojiStuckStateMethod", source);
         }
 
+        /// <summary>
+        /// [기능]: 가방 상호작용 픽스처가 자동 획득 이모지 카드 대신 실제 가방 저장 아이템만 선택하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_BagFixtureExcludesEmojiCardsAndRequiresStorableItem()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("items[index].CanStoreInBag", source);
+            StringAssert.Contains("!(items[index] is EmojiCardData)", source);
+        }
+
+        /// <summary>
+        /// [기능]: 가방 홀드 입력이 press와 release 상태를 모두 추적하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void PlayerInputHandler_StoreInBagTracksPressAndRelease()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/03_Player/PlayerInputHandler.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("StoreInBagInput = value.isPressed;", source);
+        }
+
+        /// <summary>
+        /// [기능]: 멀티플레이 자동화가 가방 홀드 관찰 후 상태형 입력을 반드시 해제하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_ReleasesStoreInBagInputAfterObservation()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("ReleaseLocalStatefulAction(phaseDescriptor);", source);
+            StringAssert.Contains("s_storeInBagInputProperty.SetValue(inputHandler, false);", source);
+        }
+
+        /// <summary>
+        /// [기능]: 거래 완료와 과용량 거부 단계만 실제 1.5초 가방 홀드 판정 이후 관찰하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_HoldsTransactionPhasesPastProductionThreshold()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("private const int k_BagStoreHoldMilliseconds = 1650;", source);
+            StringAssert.Contains("expected.State == \"Stored\"", source);
+            StringAssert.Contains("expected.State == \"OverCapacityHeld\"", source);
+            StringAssert.Contains("int settleMilliseconds = requiresBagStoreTransaction", source);
+        }
+
+        /// <summary>
+        /// [기능]: 이모지 단계가 양쪽 플레이어에서 자동 획득 및 복제 표현 상태를 관찰하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void InteractionCoordinator_ValidatesReplicatedEmojiPresentationOnBothPeers()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/99_Automation/Multiplayer/MultiplayerInteractionTestCoordinator.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("CheckEmojiPresentation = isEmojiProjectile", source);
+            StringAssert.Contains("projectile.IsRecoverableByAutoPickup", source);
+            StringAssert.Contains("projectile.IsOnInteractionLayer", source);
+            StringAssert.Contains("projectile.IsPickupColliderEnabled", source);
+            StringAssert.Contains("projectile.IsPickupColliderTrigger", source);
+            StringAssert.Contains("projectile.IsFlyingGraphicActive", source);
+            StringAssert.Contains("projectile.IsDecalGraphicActive", source);
+        }
+
         [Test]
         public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
         {
@@ -180,7 +266,7 @@ namespace GW_Devpirot.Tests
             CollectionAssert.AreEqual(
                 new[]
                 {
-                    "bag-host-unheld-store-rejected",
+                    "bag-host-unheld-before-hold-threshold",
                     "bag-host-picked-with-e",
                     "bag-host-stored-with-b",
                     "bag-client-warning-hud-and-speed",
