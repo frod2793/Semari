@@ -39,8 +39,10 @@ namespace GW_Devpirot.Projectiles
         #endregion
 
         #region 네트워크 속성
-        [Networked] private NetworkBool IsStuck { get; set; }
-        [Networked] private NetworkBool IsExploding { get; set; }
+        [Networked, OnChangedRender(nameof(OnReplicatedStateChanged))]
+        private NetworkBool IsStuck { get; set; }
+        [Networked, OnChangedRender(nameof(OnReplicatedStateChanged))]
+        private NetworkBool IsExploding { get; set; }
         [Networked] private TickTimer m_explosionDespawnTimer { get; set; }
         [Networked] public int CardItemID { get; set; }
         [Networked] public Vector3 InitialForward { get; set; }
@@ -52,6 +54,40 @@ namespace GW_Devpirot.Projectiles
         [Networked] public Quaternion TargetLocalRot { get; set; }
         [Networked] public NetworkBool IsTargetLocalSnapped { get; set; }
         #endregion
+
+        /// <summary>
+        /// [기능]: 자동 근접 수집으로 회수할 수 있는 표면 부착 이모지 카드인지 반환합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-26
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 비행 또는 폭발 중 투사체는 수집하지 않고, 안정화된 부착 카드만 회수하도록 상태 계약을 노출합니다.
+        /// </summary>
+        public bool IsRecoverableByAutoPickup => Object != null && Object.IsValid && IsStuck && !IsExploding;
+
+        /// <summary>
+        /// [기능]: 자동 획득 가능한 상호작용 레이어로 전환됐는지 반환합니다.
+        /// </summary>
+        public bool IsOnInteractionLayer => gameObject.layer == LayerMask.NameToLayer("Interaction");
+
+        /// <summary>
+        /// [기능]: 획득 충돌체가 활성화됐는지 반환합니다.
+        /// </summary>
+        public bool IsPickupColliderEnabled => m_flyingCollider != null && m_flyingCollider.enabled;
+
+        /// <summary>
+        /// [기능]: 획득 충돌체가 트리거 상태인지 반환합니다.
+        /// </summary>
+        public bool IsPickupColliderTrigger => m_flyingCollider != null && m_flyingCollider.isTrigger;
+
+        /// <summary>
+        /// [기능]: 비행 그래픽의 활성 상태를 반환합니다.
+        /// </summary>
+        public bool IsFlyingGraphicActive => m_flyingGraphic != null && m_flyingGraphic.activeSelf;
+
+        /// <summary>
+        /// [기능]: 부착 데칼 그래픽의 활성 상태를 반환합니다.
+        /// </summary>
+        public bool IsDecalGraphicActive => m_decalGraphic != null && m_decalGraphic.activeSelf;
 
         private Rigidbody m_rb;
         private bool m_isDecalGenerated = false;
@@ -159,11 +195,6 @@ namespace GW_Devpirot.Projectiles
                 OnEmojiUsed?.Invoke(Object.InputAuthority.RawEncoded, CardItemID, transform.position.x, transform.position.z);
             }
 
-            if (m_flyingCollider != null) 
-            {
-                m_flyingCollider.enabled = !IsStuck;
-            }
-
             if (m_rb != null) 
             { 
                 m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; 
@@ -183,17 +214,12 @@ namespace GW_Devpirot.Projectiles
                 }
             }
 
-            if (IsStuck) 
+            if (HasStateAuthority && IsStuck)
             {
                 SetStuckState(true);
             }
 
-            UpdateExplosionVisuals();
-
-            if (CardItemID != 0) 
-            {
-                UpdateVisuals();
-            }
+            ApplyReplicatedStatePresentation(IsStuck, IsExploding);
         }
 
         public override void FixedUpdateNetwork()
@@ -250,9 +276,8 @@ namespace GW_Devpirot.Projectiles
 
         public override void Render()
         {
-            UpdateExplosionVisuals();
+            ApplyReplicatedStatePresentation(IsStuck, IsExploding);
             AnimateExplosionFallback();
-            UpdateVisuals();
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -333,7 +358,12 @@ namespace GW_Devpirot.Projectiles
             transform.position = finalPos;
 
             HandleParenting(collision);
-            TargetLocalPos = transform.localPosition; TargetLocalRot = transform.localRotation; IsTargetLocalSnapped = true; IsStuck = true; SetStuckState(true);
+            TargetLocalPos = transform.localPosition;
+            TargetLocalRot = transform.localRotation;
+            IsTargetLocalSnapped = true;
+            IsStuck = true;
+            SetStuckState(true);
+            ApplyReplicatedStatePresentation(IsStuck, IsExploding);
         }
         #endregion
 
@@ -384,33 +414,71 @@ namespace GW_Devpirot.Projectiles
                 m_rb.isKinematic = true;
             }
 
-            Collider[] colliders = GetComponentsInChildren<Collider>(true);
-            for (int index = 0; index < colliders.Length; index++)
+            float duration = Mathf.Max(0.0f, m_explosionDuration);
+            m_explosionDespawnTimer = TickTimer.CreateFromSeconds(Runner, duration);
+            ApplyReplicatedStatePresentation(IsStuck, IsExploding);
+        }
+
+        /// <summary>
+        /// [기능]: 복제된 부착 또는 폭발 상태 변경을 모든 peer의 로컬 표현에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnReplicatedStateChanged()
+        {
+            ApplyReplicatedStatePresentation(IsStuck, IsExploding);
+        }
+
+        /// <summary>
+        /// [기능]: 권위 상태 쓰기와 분리하여 레이어, Collider와 그래픽 표현만 로컬에 적용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="isStuck">복제된 부착 상태</param>
+        /// <param name="isExploding">복제된 폭발 상태</param>
+        private void ApplyReplicatedStatePresentation(bool isStuck, bool isExploding)
+        {
+            if (isStuck)
             {
-                Collider targetCollider = colliders[index];
-                if (targetCollider != null)
+                int interactionLayer = LayerMask.NameToLayer("Interaction");
+                if (interactionLayer != -1)
                 {
-                    targetCollider.enabled = false;
+                    gameObject.layer = interactionLayer;
                 }
             }
 
-            float duration = Mathf.Max(0.0f, m_explosionDuration);
-            m_explosionDespawnTimer = TickTimer.CreateFromSeconds(Runner, duration);
-            UpdateExplosionVisuals();
+            if (isExploding)
+            {
+                Collider[] colliders = GetComponentsInChildren<Collider>(true);
+                for (int index = 0; index < colliders.Length; index++)
+                {
+                    Collider targetCollider = colliders[index];
+                    if (targetCollider != null)
+                    {
+                        targetCollider.enabled = false;
+                    }
+                }
+            }
+            if (!isExploding && m_flyingCollider != null)
+            {
+                m_flyingCollider.enabled = true;
+                m_flyingCollider.isTrigger = isStuck;
+            }
+
+            UpdateExplosionVisuals(isExploding);
+            UpdateVisuals(isStuck, isExploding);
         }
 
         /// <summary>
         /// [기능]: 동기화된 폭발 상태를 로컬 시각·사운드 표현으로 한 번 반영합니다.
         /// [작성자]: 윤승종
         /// </summary>
-        private void UpdateExplosionVisuals()
+        /// <param name="isExploding">복제된 폭발 상태</param>
+        private void UpdateExplosionVisuals(bool isExploding)
         {
-            if (!IsExploding || m_hasPlayedExplosionVisuals)
+            if (!isExploding)
             {
                 return;
             }
 
-            m_hasPlayedExplosionVisuals = true;
             if (m_decalGraphic != null)
             {
                 m_decalGraphic.SetActive(false);
@@ -425,9 +493,19 @@ namespace GW_Devpirot.Projectiles
             }
             else if (m_flyingGraphic != null)
             {
+                m_flyingGraphic.SetActive(true);
+            }
+
+            if (m_hasPlayedExplosionVisuals)
+            {
+                return;
+            }
+
+            m_hasPlayedExplosionVisuals = true;
+            if (m_explosionEffect == null && m_flyingGraphic != null)
+            {
                 m_localExplosionStartedAt = Time.unscaledTime;
                 m_flyingGraphic.transform.localScale = m_flyingGraphicInitialScale;
-                m_flyingGraphic.SetActive(true);
             }
             if (m_explosionAudioSource != null && m_explosionAudioClip != null)
             {
@@ -459,35 +537,44 @@ namespace GW_Devpirot.Projectiles
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: Unity Safety 3.2 Fake Null 방지를 위해 물음표 연산자(?.) 제거 및 명시적 널 가드 교정
         /// </summary>
-        private void UpdateVisuals()
+        /// <param name="isStuck">복제된 부착 상태</param>
+        /// <param name="isExploding">복제된 폭발 상태</param>
+        private void UpdateVisuals(bool isStuck, bool isExploding)
         {
-            if (IsExploding)
+            if (isExploding)
             {
                 return;
             }
 
-            bool stateChanged = (m_lastSyncedItemID != CardItemID) || (m_lastSyncedStuckState != IsStuck);
-            if (!stateChanged && m_isDecalGenerated == IsStuck) return;
-            m_lastSyncedItemID = CardItemID; m_lastSyncedStuckState = IsStuck;
+            if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!isStuck);
+            if (m_decalGraphic != null) m_decalGraphic.SetActive(isStuck);
+
+            if (Object == null || !Object.IsValid)
+            {
+                return;
+            }
+
+            int cardItemID = CardItemID;
+            bool stateChanged = (m_lastSyncedItemID != cardItemID) || (m_lastSyncedStuckState != isStuck);
+            if (!stateChanged && m_isDecalGenerated == isStuck) return;
+            m_lastSyncedItemID = cardItemID;
+            m_lastSyncedStuckState = isStuck;
             
-            if (m_flyingGraphic != null) m_flyingGraphic.SetActive(!IsStuck);
-            if (m_decalGraphic != null) m_decalGraphic.SetActive(IsStuck);
-            
-            if (CardItemID == 0) return;
+            if (cardItemID == 0) return;
 
             // [Fix]: 비주얼 갱신 전 의존성 복구 기전 재작동 및 Fake Null 방지 명시적 널 가드
             TryRecoverDependency();
             if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null) return;
 
-            var itemData = NetworkManagerInjected.ItemDatabase.GetItem(CardItemID);
+            var itemData = NetworkManagerInjected.ItemDatabase.GetItem(cardItemID);
             if (!(itemData is EmojiCardData emojiData)) return;
 
-            if (!IsStuck && m_cardMeshRenderer != null && emojiData.CardMeshMaterial != null)
+            if (!isStuck && m_cardMeshRenderer != null && emojiData.CardMeshMaterial != null)
             {
                 m_cardMeshRenderer.sharedMaterial = emojiData.CardMeshMaterial;
             }
 
-            if (IsStuck && !m_isDecalGenerated)
+            if (isStuck && !m_isDecalGenerated)
             {
                 InitializeDecalGraphic(emojiData); 
                 m_isDecalGenerated = true; 
@@ -632,6 +719,11 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void SetStuckState(bool stuck)
         {
+            if (!HasStateAuthority)
+            {
+                return;
+            }
+
             if (m_rb == null)
             {
                 m_rb = GetComponent<Rigidbody>();
@@ -639,7 +731,7 @@ namespace GW_Devpirot.Projectiles
 
             if (stuck)
             {
-                if (HasStateAuthority && m_rb != null)
+                if (m_rb != null)
                 {
                     if (!m_rb.isKinematic)
                     {
@@ -649,33 +741,20 @@ namespace GW_Devpirot.Projectiles
                     m_rb.isKinematic = true;
                 }
 
-                int layer = LayerMask.NameToLayer("Interaction");
-                if (layer != -1)
+                s_stuckProjectiles.Add(this);
+                var pickup = GetComponentInChildren<ItemPickup>(true);
+                if (pickup != null && CardItemID != 0)
                 {
-                    gameObject.layer = layer;
-                }
-
-                if (HasStateAuthority)
-                {
-                    s_stuckProjectiles.Add(this);
-                    var pickup = GetComponentInChildren<ItemPickup>(true);
-                    if (pickup != null && CardItemID != 0)
-                    {
-                        pickup.SetItemID(CardItemID);
-                        pickup.RecoveryCount = RecoveryCount;
-                    }
+                    pickup.SetItemID(CardItemID);
+                    pickup.RecoveryCount = RecoveryCount;
                 }
             }
-            else if (HasStateAuthority && m_rb != null)
+            else if (m_rb != null)
             {
                 m_rb.isKinematic = false;
             }
 
-            if (m_flyingCollider != null)
-            {
-                m_flyingCollider.enabled = true;
-                m_flyingCollider.isTrigger = stuck;
-            }
+            ApplyReplicatedStatePresentation(stuck, IsExploding);
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) { s_stuckProjectiles.Remove(this); base.Despawned(runner, hasState); }
