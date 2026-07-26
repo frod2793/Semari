@@ -156,9 +156,6 @@ namespace GW_Devpirot.Managers
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
-        [Tooltip("게임 종료 연출 후 로비로 복귀하기까지의 시간입니다.")]
-        [SerializeField, Min(0.1f)] private float m_endingDuration = 5.0f;
-
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
         [SerializeField, Min(0.1f)] private float m_lobbyReturnRetryDelaySeconds = 1.0f;
 
@@ -392,6 +389,35 @@ namespace GW_Devpirot.Managers
         }
 
         /// <summary>
+        /// [기능]: 로컬 UI가 종료 상태에서 로비 복귀 씬 전환을 요청하는 공개 진입점입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void RequestReturnToLobby()
+        {
+            if (Runner == null || !Runner.IsRunning || CurrentState != GameState.Ending)
+            {
+                return;
+            }
+
+            if (Runner.IsServer)
+            {
+                ReturnToLobby();
+                return;
+            }
+
+            RpcRequestReturnToLobby();
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RpcRequestReturnToLobby()
+        {
+            if (CurrentState == GameState.Ending)
+            {
+                ReturnToLobby();
+            }
+        }
+
+        /// <summary>
         /// 서버가 올바른 색상의 열쇠로 잠긴 금고를 한 번 개방합니다.
         /// </summary>
         /// <param name="usedColor">사용한 금고 열쇠 색상입니다.</param>
@@ -475,7 +501,7 @@ namespace GW_Devpirot.Managers
 
             CurrentState = nextState;
             ObjectivePhase = outcome;
-            StateTimer = TickTimer.CreateFromSeconds(Runner, m_endingDuration);
+            StateTimer = TickTimer.None;
             GameMinuteTimer = TickTimer.None;
             Debug.Log("[GameManager] 게임 종료!");
         }
@@ -701,9 +727,9 @@ namespace GW_Devpirot.Managers
                     }
                     break;
                 case GameState.Ending:
-                    if (!m_lobbyReturnRequestState.HasAcceptedRequest
+                    if (m_lobbyReturnRequestState.AttemptCount > 0
+                        && !m_lobbyReturnRequestState.HasAcceptedRequest
                         && m_lobbyReturnRequestState.CanAttempt
-                        && StateTimer.Expired(Runner)
                         && m_lobbyReturnRetryTimer.ExpiredOrNotRunning(Runner))
                     {
                         ReturnToLobby();
