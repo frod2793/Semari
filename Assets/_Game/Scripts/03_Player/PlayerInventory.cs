@@ -1,8 +1,10 @@
+using System;
 using Fusion;
 using UnityEngine;
 using System.Collections.Generic;
 using System.Text;
 using GW_Devpirot.Items;
+using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using VContainer;
 using GW_Devpirot.Systems;
@@ -167,7 +169,7 @@ namespace GW_Devpirot.Player
         {
             if (HasStateAuthority && !HasGrantedStartingLoadout)
             {
-                GameManager manager = Object.FindFirstObjectByType<GameManager>();
+                GameManager manager = UnityEngine.Object.FindFirstObjectByType<GameManager>();
                 if (manager != null && manager.StartingEmojiLoadout != null)
                 {
                     Internal_TryGrantStartingLoadout(manager.StartingEmojiLoadout);

@@ -28,6 +28,20 @@ namespace GW_Devpirot.Data
         CorrectKeyColor
     }
 
+    public readonly struct RoundObjectiveState
+    {
+        public RoundObjectiveState(RoundObjectivePhase phase, int elapsedMinutes, int arrestDeadlineMinutes)
+        {
+            Phase = phase;
+            ElapsedMinutes = elapsedMinutes;
+            ArrestDeadlineMinutes = arrestDeadlineMinutes;
+        }
+
+        public RoundObjectivePhase Phase { get; }
+        public int ElapsedMinutes { get; }
+        public int ArrestDeadlineMinutes { get; }
+    }
+
     /// <summary>
     /// [기능]: 네트워크로 전달할 라운드 단서 종류와 정수 값을 담습니다.
     /// [작성자]: 윤승종

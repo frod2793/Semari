@@ -112,7 +112,7 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() => clueHandler.Clues.Count > 0).Timeout(System.TimeSpan.FromSeconds(10));
 
             Assert.That(gameManager.StateTimer, Is.EqualTo(TickTimer.None));
-            Assert.That(gameManager.StageCurrency, Is.EqualTo(0), "라운드 시작 시 StageCurrency는 0이어야 합니다.");
+            Assert.That(gameManager.TotalStageCurrency, Is.EqualTo(0), "라운드 시작 시 TotalStageCurrency는 0이어야 합니다.");
 
             NetworkManager networkManager = playerObject.GetComponentInParent<NetworkManager>() ?? Object.FindFirstObjectByType<NetworkManager>();
             ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
@@ -213,7 +213,7 @@ namespace GW_Devpirot.Tests
             Assert.That(pickup, Is.Not.Null);
             pickup.SetItemData(storableItem);
 
-            int initialCurrency = gameManager.StageCurrency;
+            int initialCurrency = inventory.StageCurrency;
             float initialWeight = inventory.CurrentBagWeight;
             float initialVolume = inventory.CurrentBagVolume;
 
@@ -221,7 +221,7 @@ namespace GW_Devpirot.Tests
 
             // 1.1 정상 루프 아이템 저장 및 상태 어서션
             Assert.That(storeSuccess, Is.True, "정상 루프 아이템 저장은 성공해야 합니다.");
-            Assert.That(gameManager.StageCurrency, Is.EqualTo(initialCurrency + storableItem.SellPrice * pickup.Amount));
+            Assert.That(inventory.StageCurrency, Is.EqualTo(initialCurrency + storableItem.SellPrice * pickup.Amount));
             Assert.That(inventory.CurrentBagWeight, Is.EqualTo(initialWeight + storableItem.Weight * pickup.Amount));
             Assert.That(inventory.CurrentBagVolume, Is.EqualTo(initialVolume + storableItem.Volume * pickup.Amount));
             Assert.That(pickupNetObj.IsValid, Is.False, "저장 성공 시 월드 아이템은 Despawn 되어야 합니다.");
@@ -237,17 +237,17 @@ namespace GW_Devpirot.Tests
             Assert.That(walletText, Is.Not.Null, "InGameHUDView의 m_walletText(TMP_Text) 참조가 할당되어 있어야 합니다.");
 
             await UniTask.DelayFrame(2);
-            string expectedWalletText = "$" + gameManager.StageCurrency;
-            Assert.That(walletText.text, Is.EqualTo(expectedWalletText), "HUD walletText가 $" + gameManager.StageCurrency + " 형태로 갱신되어야 합니다.");
+            string expectedWalletText = "$" + inventory.StageCurrency;
+            Assert.That(walletText.text, Is.EqualTo(expectedWalletText), "HUD walletText가 $" + inventory.StageCurrency + " 형태로 갱신되어야 합니다.");
 
             // 2. 중복 요청 거부 테스트 (Duplicate Request Rejection)
-            int currencyAfterValid = gameManager.StageCurrency;
+            int currencyAfterValid = inventory.StageCurrency;
             float weightAfterValid = inventory.CurrentBagWeight;
             float volumeAfterValid = inventory.CurrentBagVolume;
 
             bool duplicateSuccess = gameManager.TryStoreLoot(inventory, pickup, default);
             Assert.That(duplicateSuccess, Is.False, "이미 Despawn 된 아이템의 중복 저장은 거부되어야 합니다.");
-            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyAfterValid));
+            Assert.That(inventory.StageCurrency, Is.EqualTo(currencyAfterValid));
             Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightAfterValid));
             Assert.That(inventory.CurrentBagVolume, Is.EqualTo(volumeAfterValid));
 
@@ -257,30 +257,30 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() => fullBagPickupObj.IsValid);
             ItemPickup fullBagPickup = fullBagPickupObj.GetComponentInChildren<ItemPickup>();
 
-            int currencyBeforeFull = gameManager.StageCurrency;
+            int currencyBeforeFull = inventory.StageCurrency;
             float weightBeforeFull = inventory.CurrentBagWeight;
 
             bool fullBagSuccess = gameManager.TryStoreLoot(inventory, fullBagPickup, default);
             Assert.That(fullBagSuccess, Is.False, "가방 용량이 초과된 경우 저장이 거부되어야 합니다.");
-            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyBeforeFull));
+            Assert.That(inventory.StageCurrency, Is.EqualTo(currencyBeforeFull));
             Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightBeforeFull));
             Assert.That(inventory.CurrentBagVolume, Is.EqualTo(inventory.MaxBagVolume));
             Assert.That(fullBagPickupObj.IsValid, Is.True, "저장 실패 시 월드 아이템은 유지(IsValid == true)되어야 합니다.");
 
             // 4. 재화 오버플로우 거부 테스트 (Currency Overflow Rejection)
             inventory.CurrentBagVolume = 0f; // 가방 여유 공간 확보
-            gameManager.StageCurrency = int.MaxValue - 5; // 오버플로우 유도
+            inventory.StageCurrency = int.MaxValue - 5; // 오버플로우 유도
             NetworkObject overflowPickupObj = m_runner.Spawn(storableItem.WorldPrefab, Vector3.zero, Quaternion.identity);
             await UniTask.WaitUntil(() => overflowPickupObj.IsValid);
             ItemPickup overflowPickup = overflowPickupObj.GetComponentInChildren<ItemPickup>();
 
-            int currencyBeforeOverflow = gameManager.StageCurrency;
+            int currencyBeforeOverflow = inventory.StageCurrency;
             float weightBeforeOverflow = inventory.CurrentBagWeight;
             float volumeBeforeOverflow = inventory.CurrentBagVolume;
 
             bool overflowSuccess = gameManager.TryStoreLoot(inventory, overflowPickup, default);
             Assert.That(overflowSuccess, Is.False, "재화 오버플로우 발생 시 저장이 거부되어야 합니다.");
-            Assert.That(gameManager.StageCurrency, Is.EqualTo(currencyBeforeOverflow));
+            Assert.That(inventory.StageCurrency, Is.EqualTo(currencyBeforeOverflow));
             Assert.That(inventory.CurrentBagWeight, Is.EqualTo(weightBeforeOverflow));
             Assert.That(inventory.CurrentBagVolume, Is.EqualTo(volumeBeforeOverflow));
             Assert.That(overflowPickupObj.IsValid, Is.True, "저장 실패 시 월드 아이템은 유지되어야 합니다.");
