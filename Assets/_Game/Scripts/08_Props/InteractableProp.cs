@@ -175,7 +175,10 @@ namespace GW_Devpirot.Props
             get
             {
                 // [Safety]: 네트워크 속성 접근 전 스폰 여부 확인 (InvalidOperationException 방지)
-                if (Object != null && !Object.IsValid) return false;
+                if (Object == null || !Object.IsValid)
+                {
+                    return m_isGrabbable && !m_isGrabLocked;
+                }
                 return CanGrab && !IsPicked && !IsExploded && !m_isGrabLocked;
             }
         }
@@ -196,13 +199,15 @@ namespace GW_Devpirot.Props
 
         public void ReleaseFromGrab(Vector3 dropPosition)
         {
-            if (!m_isGrabLocked && !IsPicked) return;
+            if (!m_isGrabLocked && (Object != null && Object.IsValid ? !IsPicked : true)) return;
 
             m_isGrabLocked = false;
             if (transform != null && dropPosition != Vector3.zero)
             {
                 transform.position = dropPosition;
             }
+
+            OnDropped(Vector3.zero);
 
             if (m_rigidbody != null)
             {
@@ -211,8 +216,6 @@ namespace GW_Devpirot.Props
                 m_rigidbody.linearVelocity = Vector3.zero;
                 m_rigidbody.angularVelocity = Vector3.zero;
             }
-
-            OnDropped(Vector3.zero);
         }
 
         /// <summary>

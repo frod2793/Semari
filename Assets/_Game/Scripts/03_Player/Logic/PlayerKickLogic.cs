@@ -26,6 +26,7 @@ namespace GW_Devpirot.Player
         private float m_lastKickTime;
         private const float k_KickCooldown = 0.5f;
         private readonly Collider[] m_hitBuffer = new Collider[10];
+        private readonly System.Collections.Generic.HashSet<Transform> m_processedRoots = new System.Collections.Generic.HashSet<Transform>();
         #endregion
 
         #region 초기화
@@ -83,7 +84,7 @@ namespace GW_Devpirot.Player
                 ? runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore)
                 : Physics.OverlapSphereNonAlloc(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore);
 
-            var processedRoots = new System.Collections.Generic.HashSet<Transform>();
+            m_processedRoots.Clear();
             int processedTargetCount = 0;
 
             for (int i = 0; i < hitCount; i++)
@@ -102,7 +103,7 @@ namespace GW_Devpirot.Player
                     continue;
                 }
 
-                if (!processedRoots.Add(root))
+                if (!m_processedRoots.Add(root))
                 {
                     continue;
                 }

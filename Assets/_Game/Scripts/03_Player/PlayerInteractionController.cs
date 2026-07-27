@@ -297,6 +297,9 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 물리 시뮬레이션 및 갱신 (Fusion)
+        private static readonly System.Collections.Generic.List<GrabCandidate> s_candidateBuffer = new System.Collections.Generic.List<GrabCandidate>(16);
+        private InteractionActionState m_actionState = new InteractionActionState(PlayerInteractionMode.Idle);
+
         public override void FixedUpdateNetwork()
         {
             if (HasStateAuthority && IsServerAuthorityRunner() && m_emojiAutoPickupTimer.ExpiredOrNotRunning(Runner))
@@ -307,9 +310,47 @@ namespace GW_Devpirot.Player
 
             if (GetInput(out NetworkInputData input))
             {
-                // 입력 상태 변화 감지
                 var pressed = input.Buttons.GetPressed(m_prevButtons);
+                var released = input.Buttons.GetReleased(m_prevButtons);
                 m_prevButtons = input.Buttons;
+
+                bool grabHeld = input.Buttons.IsSet(MyButtons.Interact);
+                bool grabPressed = pressed.IsSet(MyButtons.Interact);
+                bool grabReleased = released.IsSet(MyButtons.Interact);
+
+                bool kickHeld = input.Buttons.IsSet(MyButtons.Kick) || input.Buttons.IsSet(MyButtons.StrongKick);
+                bool kickPressed = pressed.IsSet(MyButtons.Kick) || pressed.IsSet(MyButtons.StrongKick);
+                bool kickReleased = released.IsSet(MyButtons.Kick) || released.IsSet(MyButtons.StrongKick);
+
+                bool crouchHeld = input.Buttons.IsSet(MyButtons.Crouch);
+                bool crouchPressed = pressed.IsSet(MyButtons.Crouch);
+                bool crouchReleased = released.IsSet(MyButtons.Crouch);
+
+                var inputFrame = new InteractionInputFrame(
+                    grabHeld, grabPressed, grabReleased,
+                    kickHeld, kickPressed, kickReleased,
+                    crouchHeld, crouchPressed, crouchReleased);
+
+                if (HasStateAuthority)
+                {
+                    var transition = PlayerInteractionStateLogic.Evaluate(m_actionState, inputFrame, Runner.DeltaTime);
+                    m_actionState = transition.NextState;
+
+                    Vector3 lookDir = input.GetNormalizedCameraForward();
+                    Vector3 origin = GetInteractionOrigin();
+
+                    switch (transition.Command)
+                    {
+                        case InteractionStateCommand.AcquireNearest:
+                            AcquireNearestTarget(origin, lookDir);
+                            break;
+
+                        case InteractionStateCommand.ReleaseHeld:
+                            ReleaseHeldObject(lookDir);
+                            break;
+                    }
+                }
+
                 ProcessPressedInput(input, pressed);
             }
             else
@@ -1500,7 +1541,7 @@ namespace GW_Devpirot.Player
         {
             if (m_heldObjectId.IsValid || m_heldObject != null) return false;
 
-            var candidates = new System.Collections.Generic.List<GrabCandidate>();
+            s_candidateBuffer.Clear();
             float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
             LayerMask interactionMask = m_interactionLayer;
             int hitCount = Runner != null && Runner.IsRunning
@@ -1521,11 +1562,14 @@ namespace GW_Devpirot.Player
 
                     bool isValid = pickable.CanPick;
                     bool isBusy = pickable.IsPicked;
-                    candidates.Add(new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy));
+                    s_candidateBuffer.Add(new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy));
                 }
             }
 
-            if (PlayerGrabTargetRules.TrySelectNearest(origin, candidates, out var selected))
+            bool found = PlayerGrabTargetRules.TrySelectNearest(origin, s_candidateBuffer, out var selected);
+            s_candidateBuffer.Clear();
+
+            if (found)
             {
                 m_heldObject = selected.Target;
                 var mono = selected.Target as MonoBehaviour;

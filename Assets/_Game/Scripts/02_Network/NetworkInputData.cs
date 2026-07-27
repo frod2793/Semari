@@ -34,8 +34,21 @@ namespace GW_Devpirot.Network
         public NetworkButtons Buttons; // 버튼 상태 (Jump, Sprint 등)
         public float Yaw;            // 가로 회전값
         public float Pitch;          // 세로 회전값
+        public Vector3 CameraForward; // 정규화된 카메라 전방 방향
         public int HotbarSlot;       // 활성화된 핫바 슬롯 인덱스
         public int HotbarDirection;  // 마우스 휠 슬롯 순환 방향 (-1 또는 1)
         #endregion
+
+        /// <summary>
+        /// [기능]: 정규화된 카메라 전방 방향 벡터를 반환합니다.
+        /// </summary>
+        public readonly Vector3 GetNormalizedCameraForward()
+        {
+            if (CameraForward.sqrMagnitude > 0.001f)
+            {
+                return CameraForward.normalized;
+            }
+            return (Quaternion.Euler(Pitch, Yaw, 0) * Vector3.forward).normalized;
+        }
     }
 }
