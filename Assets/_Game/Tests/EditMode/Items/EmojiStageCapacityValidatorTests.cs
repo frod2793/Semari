@@ -1,6 +1,12 @@
 using GW_Devpirot.Editor.Items;
+using GW_Devpirot.Items;
 using GW_Devpirot.Player;
+using UnityEditor;
+using UnityEditor.SceneManagement;
 using NUnit.Framework;
+using UnityEngine.SceneManagement;
+using System.Linq;
+using UnityEngine;
 
 namespace GW_Devpirot.Tests
 {
@@ -23,6 +29,52 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(
                 result.IsValid,
                 $"GameScene 이모지 용량 검증 실패: {string.Join("; ", result.Errors)}");
+        }
+
+        [Test]
+        public void GameScene_StartingAndStaticEmojiUnion_ContainsExactlyEightKinds()
+        {
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                var startingLoadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(
+                    "Assets/_Game/Data/Items/EmojiStartingLoadout.asset");
+                Assert.IsNotNull(startingLoadout, "EmojiStartingLoadout.asset을 로드할 수 없습니다.");
+
+                StageCapacityValidationResult result = EmojiStageCapacityValidator.ValidateScenePath(
+                    GameScenePath,
+                    startingLoadout);
+
+                Assert.IsTrue(
+                    result.IsValid,
+                    $"GameScene 이모지 용량 검증 실패: {string.Join("; ", result.Errors)}");
+
+                Scene scene = EditorSceneManager.OpenScene(GameScenePath, OpenSceneMode.Single);
+                var ids = scene
+                    .GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<ItemPickup>(true))
+                    .Select(pickup =>
+                    {
+                        var serializedPickup = new SerializedObject(pickup);
+                        return serializedPickup.FindProperty("m_itemData").objectReferenceValue;
+                    })
+                    .OfType<EmojiCardData>()
+                    .Select(item => item.ID)
+                    .ToList();
+
+                ids.Add(startingLoadout.Card1.ID);
+                ids.Add(startingLoadout.Card2.ID);
+                ids.Add(startingLoadout.Card3.ID);
+
+                CollectionAssert.AreEquivalent(new[] { 201, 202, 207, 208, 209, 210, 211, 214 }, ids.Distinct().OrderBy(value => value));
+            }
+            finally
+            {
+                if (setup != null && setup.Length > 0)
+                {
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                }
+            }
         }
     }
 }
