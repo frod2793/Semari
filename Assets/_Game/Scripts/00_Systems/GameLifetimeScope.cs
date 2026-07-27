@@ -178,10 +178,9 @@ namespace GW_Devpirot.Systems
         /// </summary>
         private void RegisterAudioServiceFallback(IContainerBuilder builder)
         {
-            var catalog = ScriptableObject.CreateInstance<GameAudioCatalog>();
-            builder.RegisterInstance(catalog);
+            builder.RegisterInstance<GameAudioCatalog>(null);
             builder.Register<GameAudioService>(Lifetime.Singleton).As<IGameAudioService>().AsSelf();
-            Debug.Log("[GameLifetimeScope] AudioService 폴백 등록 완료");
+            Debug.Log("[GameLifetimeScope] AudioService 폴백 등록 완료 (Catalog null)");
         }
         #endregion
     }

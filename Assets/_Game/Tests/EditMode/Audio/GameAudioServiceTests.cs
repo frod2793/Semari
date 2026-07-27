@@ -4,7 +4,7 @@ using UnityEngine;
 namespace GW_Devpirot.Systems.Audio.Tests
 {
     /// <summary>
-    /// [기능]: GameAudioService의 볼륨 계산, 중복 재생 방지 및 예외 처리를 검증하는 EditMode 단위 테스트입니다.
+    /// [기능]: GameAudioService의 볼륨 계산, 소유 소스, 구독/해제 및 널 카탈로그 안전 처리를 검증하는 EditMode 단위 테스트입니다.
     /// </summary>
     [TestFixture]
     public class GameAudioServiceTests
@@ -103,10 +103,31 @@ namespace GW_Devpirot.Systems.Audio.Tests
         }
 
         [Test]
-        public void PlayEmojiAttach_DoesNotThrowException()
+        public void PlayFootstep_UsesOwnedSfxSourcePosition()
         {
-            // Act & Assert
-            Assert.DoesNotThrow(() => m_service.PlayEmojiAttach(Vector3.zero));
+            // Act
+            Vector3 testPos = new Vector3(10f, 5f, 20f);
+            m_service.PlayFootstep(testPos);
+
+            // Assert: m_sfxSource position should match testPos
+            Assert.IsNotNull(m_service.OwnedSfxSource);
+            Assert.AreEqual(testPos, m_service.OwnedSfxSource.transform.position);
+        }
+
+        [Test]
+        public void NullCatalog_ServiceHandlesMethodsSafelyWithoutException()
+        {
+            // Arrange
+            using var nullCatalogService = new GameAudioService(null);
+
+            // Act & Assert: All calls must be safe no-ops
+            Assert.DoesNotThrow(() => nullCatalogService.PlayFootstep(Vector3.zero));
+            Assert.DoesNotThrow(() => nullCatalogService.PlayPickup(Vector3.zero));
+            Assert.DoesNotThrow(() => nullCatalogService.PlayBagStore(Vector3.zero));
+            Assert.DoesNotThrow(() => nullCatalogService.PlayEmojiAttach(Vector3.zero));
+            Assert.DoesNotThrow(() => nullCatalogService.PlayMainTheme());
+            Assert.DoesNotThrow(() => nullCatalogService.StopMainTheme());
+            Assert.IsFalse(nullCatalogService.IsMainThemePlaying);
         }
 
         [Test]

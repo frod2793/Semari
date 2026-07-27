@@ -11,6 +11,8 @@ namespace GW_Devpirot.Systems.Audio
     {
         #region 내부 필드
         private readonly GameAudioCatalog m_catalog;
+        private GameSettingsManager m_settingsManager;
+
         private readonly GameObject m_audioRootObject;
         private readonly AudioSource m_bgmSource;
         private readonly AudioSource m_sfxSource;
@@ -25,16 +27,22 @@ namespace GW_Devpirot.Systems.Audio
         #region 프로퍼티
         public float EffectiveBgmVolume => Mathf.Clamp01(m_masterVolume) * Mathf.Clamp01(m_bgmVolume);
         public float EffectiveSfxVolume => Mathf.Clamp01(m_masterVolume) * Mathf.Clamp01(m_sfxVolume);
-        public bool IsMainThemePlaying => m_bgmSource != null && m_bgmSource.isPlaying && m_bgmSource.clip == (m_catalog != null ? m_catalog.MainTheme : null);
+        public bool IsMainThemePlaying => m_bgmSource != null && m_bgmSource.isPlaying && m_catalog != null && m_bgmSource.clip == m_catalog.MainTheme;
+        public AudioSource OwnedSfxSource => m_sfxSource;
+        public AudioSource OwnedBgmSource => m_bgmSource;
         #endregion
 
         #region 생성자
-        public GameAudioService(GameAudioCatalog catalog)
+        public GameAudioService(GameAudioCatalog catalog, GameSettingsManager settingsManager = null)
         {
             m_catalog = catalog;
+            m_settingsManager = settingsManager;
 
             m_audioRootObject = new GameObject("[GameAudioService_AudioRoot]");
-            UnityEngine.Object.DontDestroyOnLoad(m_audioRootObject);
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(m_audioRootObject);
+            }
 
             m_bgmSource = m_audioRootObject.AddComponent<AudioSource>();
             m_bgmSource.loop = true;
@@ -44,7 +52,15 @@ namespace GW_Devpirot.Systems.Audio
             m_sfxSource.loop = false;
             m_sfxSource.playOnAwake = false;
 
-            UpdateVolumes();
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged += HandleSettingsChanged;
+                ApplySettings(m_settingsManager.Audio);
+            }
+            else
+            {
+                UpdateVolumes();
+            }
         }
         #endregion
 
@@ -52,19 +68,19 @@ namespace GW_Devpirot.Systems.Audio
         public void PlayFootstep(Vector3 position)
         {
             if (m_catalog == null || m_catalog.Footstep == null) return;
-            PlayClipAtPoint(m_catalog.Footstep, position);
+            PlaySfxClip(m_catalog.Footstep, position);
         }
 
         public void PlayPickup(Vector3 position)
         {
             if (m_catalog == null || m_catalog.Pickup == null) return;
-            PlayClipAtPoint(m_catalog.Pickup, position);
+            PlaySfxClip(m_catalog.Pickup, position);
         }
 
         public void PlayBagStore(Vector3 position)
         {
             if (m_catalog == null || m_catalog.BagStore == null) return;
-            PlayClipAtPoint(m_catalog.BagStore, position);
+            PlaySfxClip(m_catalog.BagStore, position);
         }
 
         public void PlayEmojiAttach(Vector3 position)
@@ -77,7 +93,7 @@ namespace GW_Devpirot.Systems.Audio
 
             if (clip != null)
             {
-                PlayClipAtPoint(clip, position);
+                PlaySfxClip(clip, position);
             }
         }
 
@@ -85,7 +101,6 @@ namespace GW_Devpirot.Systems.Audio
         {
             if (m_catalog == null || m_catalog.MainTheme == null) return;
 
-            // 이미 동일한 메인 테마가 재생 중이면 중복 시작하지 않고 재사용
             if (m_bgmSource.isPlaying && m_bgmSource.clip == m_catalog.MainTheme)
             {
                 return;
@@ -118,6 +133,14 @@ namespace GW_Devpirot.Systems.Audio
         #endregion
 
         #region 내부 헬퍼 메서드
+        private void HandleSettingsChanged()
+        {
+            if (m_settingsManager != null)
+            {
+                ApplySettings(m_settingsManager.Audio);
+            }
+        }
+
         private void UpdateVolumes()
         {
             if (m_bgmSource != null)
@@ -130,13 +153,14 @@ namespace GW_Devpirot.Systems.Audio
             }
         }
 
-        private void PlayClipAtPoint(AudioClip clip, Vector3 position)
+        private void PlaySfxClip(AudioClip clip, Vector3 position)
         {
-            if (clip == null) return;
+            if (clip == null || m_sfxSource == null) return;
             float volume = EffectiveSfxVolume;
             if (volume <= 0.001f) return;
 
-            AudioSource.PlayClipAtPoint(clip, position, volume);
+            m_sfxSource.transform.position = position;
+            m_sfxSource.PlayOneShot(clip, volume);
         }
         #endregion
 
@@ -146,11 +170,24 @@ namespace GW_Devpirot.Systems.Audio
             if (m_isDisposed) return;
             m_isDisposed = true;
 
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged -= HandleSettingsChanged;
+                m_settingsManager = null;
+            }
+
             StopMainTheme();
 
             if (m_audioRootObject != null)
             {
-                UnityEngine.Object.DestroyImmediate(m_audioRootObject);
+                if (Application.isPlaying)
+                {
+                    UnityEngine.Object.Destroy(m_audioRootObject);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(m_audioRootObject);
+                }
             }
         }
         #endregion

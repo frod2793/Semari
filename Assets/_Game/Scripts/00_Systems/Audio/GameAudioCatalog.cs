@@ -44,7 +44,6 @@ namespace GW_Devpirot.Systems.Audio
         public IReadOnlyList<AudioClip> EmojiAttach
         {
             get => m_emojiAttach;
-            set => m_emojiAttach = value;
         }
 
         public AudioClip MainTheme
@@ -63,7 +62,7 @@ namespace GW_Devpirot.Systems.Audio
         #region 테스트 및 초기화 헬퍼
         public void SetEmojiAttachClips(AudioClip[] clips)
         {
-            m_emojiAttach = clips;
+            m_emojiAttach = clips != null ? (AudioClip[])clips.Clone() : new AudioClip[3];
         }
         #endregion
     }
