@@ -166,14 +166,53 @@ namespace GW_Devpirot.Props
         #endregion
 
         #region IPickable 구현
+        private bool m_isGrabLocked = false;
+        private bool m_wasKinematicBeforeGrab = false;
+        private bool m_wasUseGravityBeforeGrab = false;
+
         public bool CanPick 
         {
             get
             {
                 // [Safety]: 네트워크 속성 접근 전 스폰 여부 확인 (InvalidOperationException 방지)
-                if (Object == null || !Object.IsValid) return false;
-                return CanGrab && !IsPicked && !IsExploded;
+                if (Object != null && !Object.IsValid) return false;
+                return CanGrab && !IsPicked && !IsExploded && !m_isGrabLocked;
             }
+        }
+
+        public void LockForGrab(Transform parent)
+        {
+            if (m_isGrabLocked) return;
+            m_isGrabLocked = true;
+
+            if (m_rigidbody != null)
+            {
+                m_wasKinematicBeforeGrab = m_rigidbody.isKinematic;
+                m_wasUseGravityBeforeGrab = m_rigidbody.useGravity;
+            }
+
+            OnPickedUp(parent);
+        }
+
+        public void ReleaseFromGrab(Vector3 dropPosition)
+        {
+            if (!m_isGrabLocked && !IsPicked) return;
+
+            m_isGrabLocked = false;
+            if (transform != null && dropPosition != Vector3.zero)
+            {
+                transform.position = dropPosition;
+            }
+
+            if (m_rigidbody != null)
+            {
+                m_rigidbody.isKinematic = m_wasKinematicBeforeGrab;
+                m_rigidbody.useGravity = m_wasUseGravityBeforeGrab;
+                m_rigidbody.linearVelocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+            }
+
+            OnDropped(Vector3.zero);
         }
 
         /// <summary>
@@ -185,7 +224,7 @@ namespace GW_Devpirot.Props
         /// </summary>
         public void OnPickedUp(Transform parent)
         {
-            if (!HasStateAuthority) return;
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
 
             IsPicked = true;
             if (m_rigidbody != null)
@@ -203,7 +242,7 @@ namespace GW_Devpirot.Props
 
         public void OnDropped(Vector3 force)
         {
-            if (!HasStateAuthority) return;
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
 
             IsPicked = false;
             if (m_rigidbody != null)

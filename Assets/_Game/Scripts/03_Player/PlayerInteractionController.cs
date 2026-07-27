@@ -1491,5 +1491,136 @@ namespace GW_Devpirot.Player
             }
         }
         #endregion
+
+        #region 홀드 잡기 및 물리 잠금/해제 연동
+        /// <summary>
+        /// [기능]: 가장 가까운 상호작용 대상을 선별하여 홀드 잠금을 수행합니다.
+        /// </summary>
+        public bool AcquireNearestTarget(Vector3 origin, Vector3 direction)
+        {
+            if (m_heldObjectId.IsValid || m_heldObject != null) return false;
+
+            var candidates = new System.Collections.Generic.List<GrabCandidate>();
+            float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
+            LayerMask interactionMask = m_interactionLayer;
+            int hitCount = Runner != null && Runner.IsRunning
+                ? Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore)
+                : Physics.SphereCastNonAlloc(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var currentHit = s_hitBuffer[i];
+                var currentObj = currentHit.collider.gameObject;
+                if (currentObj.transform.root == transform.root) continue;
+
+                var pickable = currentObj.GetComponentInParent<IPickable>();
+                if (pickable != null)
+                {
+                    var pickup = currentObj.GetComponentInParent<ItemPickup>();
+                    if (pickup != null && pickup.ItemData is EmojiCardData) continue;
+
+                    bool isValid = pickable.CanPick;
+                    bool isBusy = pickable.IsPicked;
+                    candidates.Add(new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy));
+                }
+            }
+
+            if (PlayerGrabTargetRules.TrySelectNearest(origin, candidates, out var selected))
+            {
+                m_heldObject = selected.Target;
+                var mono = selected.Target as MonoBehaviour;
+                if (mono != null && Runner != null && Runner.IsRunning)
+                {
+                    var no = mono.GetComponentInParent<NetworkObject>();
+                    if (no != null) m_heldObjectId = no.Id;
+                }
+                selected.Target.LockForGrab(m_holdPoint != null ? m_holdPoint : transform);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// [기능]: 홀드 잡기 오브젝트를 힘 없이 전방의 안전 지대에 놓습니다.
+        /// </summary>
+        public void ReleaseHeldObject(Vector3 forwardDirection)
+        {
+            if (m_heldObject == null && m_heldObjectId.IsValid && Runner != null && Runner.IsRunning)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var no))
+                {
+                    m_heldObject = no.GetComponentInChildren<IPickable>(true);
+                }
+            }
+
+            if (m_heldObject != null)
+            {
+                Vector3 dropPos = GetInteractionOrigin() + forwardDirection.normalized * 1.0f;
+                m_heldObject.ReleaseFromGrab(dropPos);
+                m_heldObject = null;
+            }
+
+            m_heldObjectId = default;
+        }
+        #endregion
+    }
+
+    /// <summary>
+    /// [기능]: 잡기 대상 후보 정보를 보유하는 구조체
+    /// [작성자]: GW_Devpirot Subagent
+    /// </summary>
+    public readonly struct GrabCandidate
+    {
+        public IPickable Target { get; }
+        public Vector3 Position { get; }
+        public bool IsValid { get; }
+        public bool IsBusy { get; }
+
+        public GrabCandidate(IPickable target, Vector3 position, bool isValid, bool isBusy)
+        {
+            Target = target;
+            Position = position;
+            IsValid = isValid;
+            IsBusy = isBusy;
+        }
+    }
+
+    /// <summary>
+    /// [기능]: 가장 가까운 잡기 대상 선택 규칙
+    /// [작성자]: GW_Devpirot Subagent
+    /// </summary>
+    public static class PlayerGrabTargetRules
+    {
+        public static bool TrySelectNearest(
+            Vector3 origin,
+            System.Collections.Generic.IReadOnlyList<GrabCandidate> candidates,
+            out GrabCandidate selected)
+        {
+            selected = default;
+            if (candidates == null || candidates.Count == 0) return false;
+
+            float minSqDistance = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!candidate.IsValid || candidate.IsBusy || candidate.Target == null)
+                {
+                    continue;
+                }
+
+                float sqDist = (candidate.Position - origin).sqrMagnitude;
+                if (sqDist < minSqDistance)
+                {
+                    minSqDistance = sqDist;
+                    selected = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
     }
 }
