@@ -109,11 +109,11 @@ namespace GW_Devpirot.Systems
             // [Fix]: 빌드 콜백 내 무거운 수동 룩업 및 해소를 진입점 클래스(GameSceneLifecycleHandler)로 이관
             builder.RegisterEntryPoint<GameSceneLifecycleHandler>();
 
-            // ----- 4. 명시적 주입 제어 (Build Callback 경량화) -----
+            // ----- 4. 명시적 주입 제어 및 오디오 설정 바인딩 (Build Callback) -----
             builder.RegisterBuildCallback(resolver =>
             {
                 Debug.Log("[GameLifetimeScope] 명시적 주입 시작 (경량화 모드)");
-                
+
                 // 매니저 주입
                 if (m_playerSpawner != null)
                 {
@@ -123,6 +123,18 @@ namespace GW_Devpirot.Systems
                 if (m_settingsManager != null)
                 {
                     resolver.Inject(m_settingsManager);
+                }
+
+                // 오디오 서비스에 현재 씬의 GameSettingsManager 바인딩
+                var settingsMgr = m_settingsManager;
+                if (settingsMgr == null)
+                {
+                    resolver.TryResolve<GameSettingsManager>(out settingsMgr);
+                }
+
+                if (resolver.TryResolve<GameAudioService>(out var audioService) && settingsMgr != null)
+                {
+                    audioService.AttachSettings(settingsMgr);
                 }
             });
         }
@@ -178,8 +190,9 @@ namespace GW_Devpirot.Systems
         /// </summary>
         private void RegisterAudioServiceFallback(IContainerBuilder builder)
         {
-            builder.RegisterInstance<GameAudioCatalog>(null);
-            builder.Register<GameAudioService>(Lifetime.Singleton).As<IGameAudioService>().AsSelf();
+            builder.Register<GameAudioService>(resolver => new GameAudioService(null), Lifetime.Singleton)
+                   .As<IGameAudioService>()
+                   .AsSelf();
             Debug.Log("[GameLifetimeScope] AudioService 폴백 등록 완료 (Catalog null)");
         }
         #endregion

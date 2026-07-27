@@ -30,13 +30,13 @@ namespace GW_Devpirot.Systems.Audio
         public bool IsMainThemePlaying => m_bgmSource != null && m_bgmSource.isPlaying && m_catalog != null && m_bgmSource.clip == m_catalog.MainTheme;
         public AudioSource OwnedSfxSource => m_sfxSource;
         public AudioSource OwnedBgmSource => m_bgmSource;
+        public GameSettingsManager AttachedSettingsManager => m_settingsManager;
         #endregion
 
         #region 생성자
         public GameAudioService(GameAudioCatalog catalog, GameSettingsManager settingsManager = null)
         {
             m_catalog = catalog;
-            m_settingsManager = settingsManager;
 
             m_audioRootObject = new GameObject("[GameAudioService_AudioRoot]");
             if (Application.isPlaying)
@@ -51,6 +51,29 @@ namespace GW_Devpirot.Systems.Audio
             m_sfxSource = m_audioRootObject.AddComponent<AudioSource>();
             m_sfxSource.loop = false;
             m_sfxSource.playOnAwake = false;
+
+            AttachSettings(settingsManager);
+        }
+        #endregion
+
+        #region 설정 연결 메서드
+        /// <summary>
+        /// [기능]: GameSettingsManager를 서비스에 연결하고 구독을 갱신합니다 (멱등적 연결).
+        /// </summary>
+        public void AttachSettings(GameSettingsManager settingsManager)
+        {
+            if (m_settingsManager == settingsManager && settingsManager != null)
+            {
+                ApplySettings(settingsManager.Audio);
+                return;
+            }
+
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            }
+
+            m_settingsManager = settingsManager;
 
             if (m_settingsManager != null)
             {
@@ -170,11 +193,7 @@ namespace GW_Devpirot.Systems.Audio
             if (m_isDisposed) return;
             m_isDisposed = true;
 
-            if (m_settingsManager != null)
-            {
-                m_settingsManager.OnSettingsChanged -= HandleSettingsChanged;
-                m_settingsManager = null;
-            }
+            AttachSettings(null);
 
             StopMainTheme();
 

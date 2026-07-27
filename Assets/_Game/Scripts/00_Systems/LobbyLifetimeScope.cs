@@ -43,6 +43,16 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<LobbyUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<SplashPanelView>().AsSelf();
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
+
+            // [Audio Settings Binding]: 로비 씬 진입 시 전역 GameAudioService에 로비의 GameSettingsManager 연결
+            builder.RegisterBuildCallback(resolver =>
+            {
+                if (resolver.TryResolve<GameSettingsManager>(out var settingsMgr) &&
+                    resolver.TryResolve<GW_Devpirot.Systems.Audio.GameAudioService>(out var audioService))
+                {
+                    audioService.AttachSettings(settingsMgr);
+                }
+            });
         }
         #endregion
     }

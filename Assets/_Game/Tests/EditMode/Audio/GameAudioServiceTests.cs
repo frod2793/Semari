@@ -4,7 +4,7 @@ using UnityEngine;
 namespace GW_Devpirot.Systems.Audio.Tests
 {
     /// <summary>
-    /// [기능]: GameAudioService의 볼륨 계산, 소유 소스, 구독/해제 및 널 카탈로그 안전 처리를 검증하는 EditMode 단위 테스트입니다.
+    /// [기능]: GameAudioService의 볼륨 계산, 소유 소스, 설정 연결 및 널 카탈로그 안전 처리를 검증하는 EditMode 단위 테스트입니다.
     /// </summary>
     [TestFixture]
     public class GameAudioServiceTests
@@ -112,6 +112,24 @@ namespace GW_Devpirot.Systems.Audio.Tests
             // Assert: m_sfxSource position should match testPos
             Assert.IsNotNull(m_service.OwnedSfxSource);
             Assert.AreEqual(testPos, m_service.OwnedSfxSource.transform.position);
+        }
+
+        [Test]
+        public void AttachSettings_NullAndReattach_BehaviorsCorrectly()
+        {
+            // Arrange
+            var mgrGO = new GameObject("TestSettingsMgr");
+            var mgr = mgrGO.AddComponent<GameSettingsManager>();
+
+            // Act: Attach
+            m_service.AttachSettings(mgr);
+            Assert.AreEqual(mgr, m_service.AttachedSettingsManager);
+
+            // Act: Unbind with null
+            m_service.AttachSettings(null);
+            Assert.IsNull(m_service.AttachedSettingsManager);
+
+            Object.DestroyImmediate(mgrGO);
         }
 
         [Test]

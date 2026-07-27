@@ -37,13 +37,16 @@ namespace GW_Devpirot
             builder.Register<RoomAccessValidator>(Lifetime.Singleton).As<IRoomAccessValidator>();
             builder.Register<SplashSessionState>(Lifetime.Singleton);
 
-            // [Audio]: Audio Catalog 및 Audio Service 등록 (Inspector 참조 누락 시 warning 출력 및 safe no-op 등록)
+            // [Audio]: Audio Catalog 및 Audio Service 등록 (Factory를 이용해 null catalog 안전 캡처 및 null instance registration 예외 방지)
             if (m_audioCatalog == null)
             {
                 Debug.LogWarning("[RootLifetimeScope] GameAudioCatalog가 할당되지 않았습니다. 오디오 서비스는 no-op 상태로 동작합니다.");
             }
-            builder.RegisterInstance<GameAudioCatalog>(m_audioCatalog);
-            builder.Register<GameAudioService>(Lifetime.Singleton).As<IGameAudioService>().AsSelf();
+
+            var catalogRef = m_audioCatalog;
+            builder.Register<GameAudioService>(resolver => new GameAudioService(catalogRef), Lifetime.Singleton)
+                   .As<IGameAudioService>()
+                   .AsSelf();
 
             // [Network]: 전역에서 공유되는 NetworkManager를 등록합니다.
             if (m_networkManager != null)
