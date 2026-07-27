@@ -213,6 +213,16 @@ namespace GW_Devpirot.Tests.Items
             }
         }
 
+        [Test]
+        public void Validate_VaultRewardAfterVaultOpened_IsValid()
+        {
+            LabItemData item = CreateItem();
+            SetField(item, "m_availability", LabItemAvailability.AfterVaultOpened);
+            SetField(item, "m_isVaultReward", true);
+
+            Assert.AreEqual(0, item.ValidateConfiguration().Count);
+        }
+
         private LabItemData CreateItem()
         {
             LabItemData item = Track(ScriptableObject.CreateInstance<LabItemData>());
