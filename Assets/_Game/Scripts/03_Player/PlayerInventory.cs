@@ -54,6 +54,19 @@ namespace GW_Devpirot.Player
         [Networked, OnChangedRender(nameof(OnBagStateChanged))]
         public float CurrentBagVolume { get; set; }
 
+        /// <summary>
+        /// [설명]: 플레이어 개인 스테이지 재화(지갑) 수량입니다.
+        /// </summary>
+        [Networked, OnChangedRender(nameof(OnStageCurrencyChanged))]
+        public int StageCurrency { get; set; }
+
+        public event Action<int> OnStageCurrencyChangedEvent;
+
+        public void OnStageCurrencyChanged()
+        {
+            OnStageCurrencyChangedEvent?.Invoke(StageCurrency);
+        }
+
         [SerializeField, Min(1f)] private float m_maxBagWeight = 1000f;
         [SerializeField, Min(1f)] private float m_maxBagVolume = 1000f;
 
@@ -602,7 +615,7 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
-            if (!Mathf.Approximately(CurrentBagWeight, plan.PreviousWeight) || !Mathf.Approximately(CurrentBagVolume, plan.PreviousVolume))
+            if (!Mathf.Approximately(CurrentBagWeight, plan.PreviousWeight) || !Mathf.Approximately(CurrentBagVolume, plan.PreviousVolume) || StageCurrency != plan.PreviousStageCurrency)
             {
                 return false;
             }
@@ -611,6 +624,7 @@ namespace GW_Devpirot.Player
             CurrentBagWeight = plan.FinalWeight;
             CurrentBagVolume = plan.FinalVolume;
             UsedBagCapacity = Mathf.CeilToInt(plan.FinalVolume);
+            StageCurrency = plan.FinalStageCurrency;
 
             return true;
         }

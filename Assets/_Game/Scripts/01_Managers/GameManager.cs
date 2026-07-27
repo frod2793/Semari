@@ -184,10 +184,33 @@ namespace GW_Devpirot.Managers
         public uint StandardDoorOpenMask { get; set; }
 
         /// <summary>
-        /// [설명]: 서버 및 클라이언트에 공유되는 스테이지 공용 재화입니다.
+        /// [설명]: 활성 플레이어 전체의 스테이지 재화 합산을 반환하는 순수 읽기 전용 헬퍼입니다.
         /// </summary>
-        [Networked, OnChangedRender(nameof(OnStageCurrencyChanged))]
-        public int StageCurrency { get; set; }
+        public int TotalStageCurrency
+        {
+            get
+            {
+                if (Runner == null || !Runner.IsRunning)
+                {
+                    return 0;
+                }
+
+                int sum = 0;
+                foreach (PlayerRef player in Runner.ActivePlayers)
+                {
+                    NetworkObject playerObj = Runner.GetPlayerObject(player);
+                    if (playerObj != null)
+                    {
+                        PlayerInventory inv = playerObj.GetComponentInChildren<PlayerInventory>();
+                        if (inv != null)
+                        {
+                            sum += inv.StageCurrency;
+                        }
+                    }
+                }
+                return sum;
+            }
+        }
 
         /// <summary>
         /// [설명]: 현재 게임의 네트워크 동기화 상태입니다.
@@ -293,8 +316,6 @@ namespace GW_Devpirot.Managers
         public event Action<RoundObjectivePhase> OnObjectivePhaseChanged;
         /// <summary>체포 마감 경과 분이 변경될 때 발생합니다.</summary>
         public event Action<int> OnArrestDeadlineChanged;
-        /// <summary>스테이지 공용 재화가 변경될 때 발생합니다.</summary>
-        public event Action<int> OnStageCurrencyChangedEvent;
         #endregion
 
         #region 유니티 생명주기
@@ -327,7 +348,6 @@ namespace GW_Devpirot.Managers
             OnClockChanged();
             OnObjectivePhaseNetworkChanged();
             OnArrestDeadlineNetworkChanged();
-            OnStageCurrencyChanged();
             ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, true);
         }
 
@@ -379,7 +399,6 @@ namespace GW_Devpirot.Managers
             }
 
             CurrentState = GameState.Playing;
-            StageCurrency = 0;
             StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
                 ? TickTimer.CreateFromSeconds(Runner, m_roundTime)
                 : TickTimer.None;
@@ -621,12 +640,6 @@ namespace GW_Devpirot.Managers
             OnArrestDeadlineChanged?.Invoke(ArrestDeadlineElapsedMinutes);
         }
 
-        /// <summary>복제된 스테이지 공용 재화 변경을 구독자에게 전달합니다.</summary>
-        public void OnStageCurrencyChanged()
-        {
-            OnStageCurrencyChangedEvent?.Invoke(StageCurrency);
-        }
-
         /// <summary>
         /// [기능]: 서버 단일 트랜잭션 진입점으로 가방 저장 계획을 생성하고 스테이지 공용 재화, 플레이어 가방 상태 갱신 및 월드 오브젝트 제거를 원자적으로 수행합니다.
         /// [작성자]: 윤승종
@@ -660,7 +673,7 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            if (!inventory.Internal_TryCreateBagStoragePlan(itemData, pickup.Amount, StageCurrency, out BagStoragePlan plan))
+            if (!inventory.Internal_TryCreateBagStoragePlan(itemData, pickup.Amount, inventory.StageCurrency, out BagStoragePlan plan))
             {
                 return false;
             }
@@ -670,7 +683,7 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            if (StageCurrency != plan.PreviousStageCurrency)
+            if (inventory.StageCurrency != plan.PreviousStageCurrency)
             {
                 return false;
             }
@@ -680,7 +693,6 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            StageCurrency = plan.FinalStageCurrency;
             Runner.Despawn(pickupObject);
             return true;
         }
