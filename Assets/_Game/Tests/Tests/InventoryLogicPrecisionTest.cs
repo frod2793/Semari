@@ -41,8 +41,26 @@ namespace GW_Devpirot.Tests
         private GameObject m_env;
         private readonly List<ScriptableObject> m_createdScriptableObjects = new List<ScriptableObject>();
 
+        /// <summary>
+        /// [기능]: UniTask coroutine을 Unity Test Framework가 상태를 추적할 수 있는 C# iterator로 감쌉니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: Unity Test Framework 1.6.0의 IEnumerator PC 추적 호환성을 보장합니다.
+        /// </summary>
+        private static IEnumerator RunUnityTestAsync(System.Func<UniTask> asyncAction)
+        {
+            IEnumerator coroutine = UniTask.ToCoroutine(asyncAction);
+            while (coroutine.MoveNext())
+            {
+                yield return coroutine.Current;
+            }
+        }
+
         [UnitySetUp]
-        public IEnumerator SetUp() => UniTask.ToCoroutine(async () =>
+        public IEnumerator SetUp()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             m_env = new GameObject("TestEnv");
             
@@ -97,9 +115,12 @@ namespace GW_Devpirot.Tests
             // 초기화 대기
             await UniTask.DelayFrame(1);
         });
+        }
 
         [UnityTearDown]
-        public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
+        public IEnumerator TearDown()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             if (m_runner != null)
             {
@@ -119,9 +140,12 @@ namespace GW_Devpirot.Tests
             m_createdScriptableObjects.Clear();
 
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_08_07_ClearBagForStageEnd_ClearsBagAndCapacity() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_07_ClearBagForStageEnd_ClearsBagAndCapacity()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8107, Amount = 3 });
             m_inventory.BagItems.Set(1, new InventoryItem { ItemID = 8108, Amount = 4 });
@@ -133,9 +157,12 @@ namespace GW_Devpirot.Tests
             AssertBagEmpty();
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_08_08_StageEndBagClearer_ClearsActivePlayerAndIsIdempotent() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_08_StageEndBagClearer_ClearsActivePlayerAndIsIdempotent()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8109, Amount = 3 });
             m_inventory.UsedBagCapacity = 375;
@@ -150,6 +177,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0, m_inventory.UsedBagCapacity);
             Assert.IsNull(typeof(PlayerInventory).GetMethod("SettleBag"), "Stage end must not use the legacy delayed-settlement API.");
         });
+        }
 
         [Test]
         public void Test_08_09_BagCapacityProperties_UseCapacityPolicyAndSafeMinimums()
@@ -161,6 +189,27 @@ namespace GW_Devpirot.Tests
             m_inventory.UsedBagCapacity = 500;
             Assert.AreEqual(0.5f, m_inventory.BagUsageRatio, 0.0001f);
             Assert.AreEqual(0.8f, m_inventory.BagSpeedMultiplier, 0.0001f);
+        }
+
+        [Test]
+        public void StoreInBagSample_CurrentActionRead_FailsClosedWhenUnavailable()
+        {
+            PlayerInputHandler handler = ConfigureBagStoreNetworkInput(0f);
+            SetPrivateField(handler, "m_playerInput", null);
+
+            Assert.IsFalse(handler.TryReadStoreInBagPressed(out bool pressed));
+            Assert.IsFalse(pressed);
+        }
+
+        [Test]
+        public void StoreInBagSample_Source_UsesCurrentActionStateAndFailsClosed()
+        {
+            string sourcePath = System.IO.Path.Combine(Application.dataPath, "_Game/Scripts/03_Player/PlayerInputHandler.cs");
+            string source = System.IO.File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("m_playerInput.currentActionMap == null", source);
+            StringAssert.Contains("FindAction(\"StoreInBag\", false)", source);
+            StringAssert.Contains("action.IsPressed()", source);
         }
 
         [Test]
@@ -281,7 +330,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리 및 거절 후 수락 흐름을 통합했습니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             bool gameSceneLoaded = false;
             try
@@ -385,6 +436,7 @@ namespace GW_Devpirot.Tests
                 }
             }
         });
+        }
 
         /// <summary>
         /// [기능]: 실제 baked MissionManager가 부분 플레이어 준비를 기다린 뒤 전원 준비 시 한 번만 미션을 분배하는지 검증합니다.
@@ -394,7 +446,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: Single runner의 ActivePlayers, PlayerObject 등록, 실제 PlayerMissionHandler RPC를 연결해 준비 장벽을 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_08_12_06_MissionManager_WaitsForPlayerObjectThenDistributesExactlyOnce() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_12_06_MissionManager_WaitsForPlayerObjectThenDistributesExactlyOnce()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             Object.DontDestroyOnLoad(m_env);
             SetPrivateField(m_networkManager, "m_runner", m_runner);
@@ -515,9 +569,12 @@ namespace GW_Devpirot.Tests
                 await UnloadAdditiveGameSceneAsync();
             }
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_08_13_BagHudViewModel_BindsLocalReplicatedInventoryAndEmitsVisualOnlyState()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
@@ -563,6 +620,7 @@ namespace GW_Devpirot.Tests
                 viewModel.Dispose();
             }
         });
+        }
 
         [UnityTest]
         public IEnumerator Test_08_14_MinimapView_LocalOffsetYaw90_ComposesRuntimeRectTransforms()
@@ -643,7 +701,9 @@ namespace GW_Devpirot.Tests
 
 
         [UnityTest]
-        public IEnumerator Test_09_07_ItemPickup_InteractThenThrowRestoresPhysics() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07_ItemPickup_InteractThenThrowRestoresPhysics()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(8207, 10, 10);
             InstallItemDatabase(item);
@@ -680,9 +740,12 @@ namespace GW_Devpirot.Tests
                 Assert.IsTrue(pickupColliders[index].enabled);
             }
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_07A_HeldItem_InteractPressed_ThrowsHeldItem() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07A_HeldItem_InteractPressed_ThrowsHeldItem()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(8208, 10, 10);
             InstallItemDatabase(item);
@@ -708,15 +771,68 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "소지 중 E 입력은 held 상태를 해제해야 합니다.");
             Assert.Greater(pickupBody.linearVelocity.sqrMagnitude, 0.0f, "소지 중 E 입력은 아이템을 전방으로 투척해야 합니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_07B_HeldItem_StoreInBagPressed_StoresImmediately() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07AA_HeldItem_InteractPressed_ThrowsAlongNetworkCameraForward()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8216, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Assert.Greater(GetPrivateField<float>(interaction, "m_throwUpwardForce"), 0.0f,
+                "기본 상향 설정이 있어도 카메라 정면 투척 방향을 유지해야 합니다.");
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+            NetworkInputData input = default;
+            input.Yaw = 35.0f;
+            input.Pitch = -25.0f;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Interact, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await WaitForThrownPhysicsAsync(pickupBody);
+
+            Vector3 expectedDirection = Quaternion.Euler(input.Pitch, input.Yaw, 0.0f) * Vector3.forward;
+            Vector3 actualDirection = pickupBody.linearVelocity.normalized;
+            Assert.That(
+                Vector3.Dot(actualDirection, expectedDirection.normalized),
+                Is.GreaterThan(0.999f),
+                $"소지 아이템은 네트워크 카메라 정면으로 투척되어야 합니다. Expected={expectedDirection.normalized}, Actual={actualDirection}");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator BagStoreFixture_DoesNotReadGameManagerBeforeSpawned()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
+            Assert.IsNotNull(gameManager);
+            Assert.IsNotNull(gameManager.Object);
+            Assert.IsTrue(gameManager.Object.IsValid);
+            Assert.DoesNotThrow(() => _ = gameManager.CurrentState);
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07B_HeldItem_StoreInBagPressed_StoresImmediately()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(8209, 10, 10);
             InstallItemDatabase(item);
             try
             {
-                GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
+                GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
                 PlayerInteractionController interaction = GetInteractionController();
                 interaction.GameManagerInjected = gameManager;
                 SetPrivateField(m_networkManager, "m_gameManager", gameManager);
@@ -745,9 +861,12 @@ namespace GW_Devpirot.Tests
                 await UnloadAdditiveGameSceneAsync();
             }
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_07C_AimedItem_StoreInBagPressed_DoesNotStoreImmediately() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07C_AimedItem_StoreInBagPressed_DoesNotStoreImmediately()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(8210, 10, 10);
             InstallItemDatabase(item);
@@ -768,9 +887,12 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "조준과 B 최초 입력만으로 월드 아이템이 제거되면 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "조준만으로 가치 아이템이 held 상태가 되면 안 됩니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_07D_HeldItem_StoreInBagHeldWithoutPressed_DoesNotStartHoldTimer() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07D_HeldItem_StoreInBagHeldWithoutPressed_DoesNotStartHoldTimer()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(8211, 10, 10);
             InstallItemDatabase(item);
@@ -798,9 +920,263 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(pendingTargetId.IsValid, "소지 중 B 후속 틱은 조준 홀드 타겟을 시작하면 안 됩니다.");
             Assert.AreEqual(TickTimer.None, pendingTimer, "소지 중 B 후속 틱은 1.5초 홀드 타이머를 시작하면 안 됩니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_08_EmojiCardInteractCollectsIntoHotbarInsteadOfHoldingWorldObject() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_07E_HeldValueItem_ThrowPressed_DoesNotThrowHeldItem()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8212, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+            NetworkId heldObjectId = GetHeldObjectId(interaction);
+            Assert.IsTrue(heldObjectId.IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Throw, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+
+            Assert.AreEqual(heldObjectId, GetHeldObjectId(interaction), "소지 중 마우스 Throw 입력은 held 상태를 해제하면 안 됩니다.");
+            Assert.IsTrue(((IPickable)pickup).IsPicked, "소지 중 마우스 Throw 입력은 가치 아이템을 떨어뜨리면 안 됩니다.");
+            Assert.IsTrue(pickupBody.isKinematic, "소지 중 마우스 Throw 입력은 가치 아이템 물리를 재활성화하면 안 됩니다.");
+            Assert.AreEqual(Vector3.zero, pickupBody.linearVelocity, "소지 중 마우스 Throw 입력은 가치 아이템에 투척 속도를 주면 안 됩니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07F_HeldItem_StoreInBagPressed_IgnoresPickupCooldown()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8213, 10, 10);
+            InstallItemDatabase(item);
+            try
+            {
+                GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
+                PlayerInteractionController interaction = GetInteractionController();
+                interaction.GameManagerInjected = gameManager;
+                SetPrivateField(m_networkManager, "m_gameManager", gameManager);
+                SetPrivateField(interaction, "m_cooldown", 10.0f);
+                Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+                NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+                Physics.SyncTransforms();
+
+                InvokeInteractionHandler(interaction, "HandleInteract", default);
+                await UniTask.DelayFrame(1);
+                Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+                NetworkInputData input = default;
+                input.Buttons.Set(MyButtons.StoreInBag, true);
+                NetworkButtons pressed = default;
+                pressed.Set(MyButtons.StoreInBag, true);
+                InvokePressedInputHandler(interaction, input, pressed);
+                await UniTask.DelayFrame(1);
+
+                Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "집기 쿨다운 중에도 소지 B 입력은 즉시 가방에 저장해야 합니다.");
+                Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "즉시 가방 저장 성공 후 held 상태를 해제해야 합니다.");
+                Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator BagStore_ReleaseThenSecondPress_StoresTwoDistinctItems()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData firstItem = CreateBagItem(8301, 10, 10);
+            ItemData secondItem = CreateBagItem(8302, 10, 10);
+            InstallItemDatabase(firstItem, secondItem);
+            try
+            {
+                GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
+                PlayerInteractionController interaction = GetInteractionController();
+                interaction.GameManagerInjected = gameManager;
+                SetPrivateField(interaction, "m_cooldown", 0.0f);
+
+                NetworkObject first = SpawnBagPickup(firstItem, ForwardPickupPosition(interaction));
+                await StoreHeldItemWithB(interaction, first);
+                Assert.AreEqual(8301, m_inventory.BagItems[0].ItemID);
+
+                InvokePressedInputHandler(interaction, default, default);
+
+                NetworkObject second = SpawnBagPickup(secondItem, ForwardPickupPosition(interaction));
+                await StoreHeldItemWithB(interaction, second);
+                Assert.AreEqual(8302, m_inventory.BagItems[1].ItemID);
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07G_StoreInBagLatch_RequiresReleaseBeforeAimedHoldCanStart()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData firstItem = CreateBagItem(8214, 10, 10);
+            ItemData secondItem = CreateBagItem(8215, 10, 10);
+            InstallItemDatabase(firstItem, secondItem);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            SpawnBagPickup(firstItem, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+
+            NetworkInputData heldInput = default;
+            heldInput.Buttons.Set(MyButtons.StoreInBag, true);
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, heldInput, pressed);
+            SetHeldObjectId(interaction, default);
+
+            NetworkObject secondPickupObject = SpawnBagPickup(secondItem, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+            InvokePressedInputHandler(interaction, heldInput, default);
+
+            Assert.IsFalse(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "B release 전에는 다음 조준 아이템의 홀드 타겟을 시작하면 안 됩니다.");
+            Assert.IsTrue(secondPickupObject != null && secondPickupObject.IsValid, "B가 계속 true인 동안 다음 아이템을 수집하면 안 됩니다.");
+
+            InvokePressedInputHandler(interaction, default, default);
+            Assert.IsFalse(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "B release를 확인한 tick에는 조준 홀드를 시작하면 안 됩니다.");
+
+            InvokePressedInputHandler(interaction, heldInput, pressed);
+            Assert.IsTrue(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "B release 확인 후 새 press부터 조준 아이템 홀드를 시작해야 합니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07H_AimedHoldStoreSuccess_RequiresReleaseBeforeNextTargetHold()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData nextItem = CreateBagItem(8216, 10, 10);
+            InstallItemDatabase(nextItem);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject nextPickupObject = SpawnBagPickup(nextItem, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            InvokeSuccessfulBagStoreHandler(interaction, default, false);
+
+            NetworkInputData heldInput = default;
+            heldInput.Buttons.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, heldInput, default);
+
+            Assert.IsFalse(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "미소지 B 홀드 저장 성공 후 release 전에는 다음 조준 타겟 홀드를 시작하면 안 됩니다.");
+            Assert.IsTrue(nextPickupObject != null && nextPickupObject.IsValid, "B가 계속 true인 동안 다음 가치 아이템을 수집하면 안 됩니다.");
+
+            InvokePressedInputHandler(interaction, default, default);
+            Assert.IsFalse(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "B release 확인 tick에는 다음 조준 타겟 홀드를 시작하면 안 됩니다.");
+
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, heldInput, pressed);
+            Assert.IsTrue(
+                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
+                "release 이후 새 B press부터 다음 조준 타겟 홀드를 시작해야 합니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07I_UnspawnedEmojiCandidate_DoesNotAbortRemainingNetworkTick()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData heldItem = CreateBagItem(8217, 10, 10);
+            InstallItemDatabase(heldItem);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject heldPickupObject = SpawnBagPickup(heldItem, interactionOrigin + Vector3.forward * 1.25f);
+            Rigidbody heldBody = heldPickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+
+            EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
+            Assert.IsNotNull(emojiCard, "미스폰 이모지 회귀 테스트에는 Emoji_207_Good 카드가 필요합니다.");
+            Assert.IsNotNull(emojiCard.ProjectilePrefab, "미스폰 이모지 회귀 테스트에는 실제 EmojiProjectile 프리팹이 필요합니다.");
+            GameObject unspawnedProjectile = Object.Instantiate(
+                emojiCard.ProjectilePrefab,
+                m_inventory.transform.root.position,
+                Quaternion.identity);
+            try
+            {
+                Transform[] projectileTransforms = unspawnedProjectile.GetComponentsInChildren<Transform>(true);
+                for (int index = 0; index < projectileTransforms.Length; index++)
+                {
+                    projectileTransforms[index].gameObject.layer = LayerMask.NameToLayer("Interaction");
+                }
+
+                Collider[] projectileColliders = unspawnedProjectile.GetComponentsInChildren<Collider>(true);
+                for (int index = 0; index < projectileColliders.Length; index++)
+                {
+                    projectileColliders[index].enabled = true;
+                }
+
+                ItemPickup unspawnedPickup = unspawnedProjectile.GetComponentInChildren<ItemPickup>(true);
+                EmojiProjectile projectile = unspawnedProjectile.GetComponentInChildren<EmojiProjectile>(true);
+                Assert.IsNotNull(unspawnedPickup, "실제 EmojiProjectile 프리팹에는 ItemPickup이 필요합니다.");
+                Assert.IsNotNull(projectile, "실제 EmojiProjectile 프리팹에는 EmojiProjectile이 필요합니다.");
+                Assert.IsTrue(unspawnedPickup.Object == null || !unspawnedPickup.Object.IsValid, "회귀 후보 ItemPickup은 Spawned 전 상태여야 합니다.");
+                Assert.IsTrue(projectile.Object == null || !projectile.Object.IsValid, "회귀 후보 EmojiProjectile은 Spawned 전 상태여야 합니다.");
+                Physics.SyncTransforms();
+                heldBody.position = interaction.transform.position + Vector3.right * 5.0f;
+                Transform holdPoint = GetPrivateField<Transform>(interaction, "m_holdPoint");
+
+                Assert.DoesNotThrow(() =>
+                {
+                    InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+                    InvokeInteractionHandler(interaction, "UpdateHeldObjectPosition", default);
+                },
+                    "Spawned되지 않은 EmojiProjectile 후보가 자동수집 스캔에 섞여도 네트워크 틱을 중단하면 안 됩니다.");
+                Assert.That(Vector3.Distance(heldBody.position, holdPoint.position), Is.LessThan(0.01f),
+                    "자동수집 스캔 이후에도 같은 틱의 held 위치 동기화가 계속 실행되어야 합니다.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(unspawnedProjectile);
+            }
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_08_EmojiCardInteractCollectsIntoHotbarInsteadOfHoldingWorldObject()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -846,9 +1222,12 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
                 "핫바 보관에 성공한 이모지 카드는 월드에서 Despawn되어야 합니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_08A_EmojiCard_AutoProximityCollection_StorageFailurePreservesWorldObject() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_08A_EmojiCard_AutoProximityCollection_StorageFailurePreservesWorldObject()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -876,6 +1255,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid,
                 "인벤토리 보관 실패 시 월드 이모지 카드 오브젝트가 보존되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 자동 이모지 획득은 로컬 카메라와 Interaction 자식 위치가 아닌 네트워크 플레이어 몸체를 중심으로 판정하는지 검증합니다.
@@ -885,7 +1265,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 몸체와 다른 위치의 Interaction 자식에서도 동일한 몸체 기준 반경 카드를 로컬 및 원격 권한 경로가 FixedUpdateNetwork에서 수집하는 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_09_08C_EmojiCardAutoPickup_FixedUpdateUsesBodyCenterForLocalAndRemoteAuthority() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_08C_EmojiCardAutoPickup_FixedUpdateUsesBodyCenterForLocalAndRemoteAuthority()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -952,6 +1334,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(remoteCardObject == null || !remoteCardObject.IsValid,
                 "원격 플레이어가 수집한 카드는 월드에서 제거되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 표면에 부착되어 회수 가능한 이모지 투사체는 자동 근접 수집으로 회수되는지 검증합니다.
@@ -961,7 +1344,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 수동 상호작용이 차단된 부착 카드의 자동 회수와 RecoveryCount 보존 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_09_08D_EmojiProjectileAutoPickup_StuckCardIsCollectedAndPreservesRecoveryCount() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_08D_EmojiProjectileAutoPickup_StuckCardIsCollectedAndPreservesRecoveryCount()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
             InstallItemDatabase(emojiCard);
@@ -997,6 +1382,7 @@ namespace GW_Devpirot.Tests
                 "자동 회수는 부착된 카드의 RecoveryCount를 보존해야 합니다.");
             Assert.IsFalse(projectileObject.IsValid, "보관 성공한 부착 투사체는 월드에서 제거되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 비행 중인 이모지 투사체는 자동 근접 수집으로 제거되지 않는지 검증합니다.
@@ -1006,7 +1392,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: Interaction 레이어에 노출돼도 비행 상태 투사체가 회수되지 않도록 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_09_08E_EmojiProjectileAutoPickup_FlyingCardIsNotCollected() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_08E_EmojiProjectileAutoPickup_FlyingCardIsNotCollected()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
             InstallItemDatabase(emojiCard);
@@ -1033,12 +1421,15 @@ namespace GW_Devpirot.Tests
             Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
                 "비행 중 이모지 투사체는 핫바에 보관되면 안 됩니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: SelectedSlotIndex = 4이고 슬롯 0과 2가 비어있을 때 새 이모지 카드를 추가하면 슬롯 0에 배치되고 SelectedSlotIndex는 4로 유지되는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_09_08B_AddNewEmojiCard_PlacesInLowestEmptySlot0AndPreservesSelectedSlotIndex4() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_08B_AddNewEmojiCard_PlacesInLowestEmptySlot0AndPreservesSelectedSlotIndex4()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -1066,6 +1457,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(m_inventory.Items[2].IsEmpty, "슬롯 2는 여전히 비어있어야 합니다.");
             Assert.AreEqual(4, m_inventory.SelectedSlotIndex, "아이템 추가 후에도 SelectedSlotIndex는 4로 유지되어야 합니다.");
         });
+        }
 
         [UnityTest]
         public IEnumerator Test_09_09_EmojiCardWorldVisuals_AppliesSelectedSpriteAtlasUv()
@@ -1117,7 +1509,9 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_10_PlayerEquipment_DoesNotRenderSelectedEmojiCard() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_10_PlayerEquipment_DoesNotRenderSelectedEmojiCard()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
@@ -1144,9 +1538,12 @@ namespace GW_Devpirot.Tests
             Assert.IsNull(equippedModel,
                 "Selecting a hotbar emoji must not create a held equipment model.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_17_BagStoreHold_1_49sHold_DoesNotStoreLoot() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_17_BagStoreHold_1_49sHold_DoesNotStoreLoot()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(9917, 10, 10);
             InstallItemDatabase(item);
@@ -1168,9 +1565,12 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "1.49초(80프레임) 홀드 중에는 가방에 저장되면 안 됩니다.");
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "1.49초 홀드 중에는 월드 아이템이 파괴되면 안 됩니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_18_BagStoreHold_ReleaseBefore1_5s_ResetsTimerAndPreservesItem() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_18_BagStoreHold_ReleaseBefore1_5s_ResetsTimerAndPreservesItem()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(9918, 10, 10);
             InstallItemDatabase(item);
@@ -1203,16 +1603,19 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "1.5초 이전 버튼 해제 시 가방에 저장되면 안 됩니다.");
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "버튼 해제 시 월드 아이템이 보존되어야 합니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_19_BagStoreHold_SwitchAimFromItemAToItemB_ResetsTimer() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_19_BagStoreHold_SwitchAimFromItemAToItemB_ResetsTimer()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData itemA = CreateBagItem(9919, 10, 10);
             ItemData itemB = CreateBagItem(9920, 10, 10);
             InstallItemDatabase(itemA, itemB);
             try
             {
-            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
+            GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
             interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
@@ -1268,9 +1671,12 @@ namespace GW_Devpirot.Tests
                 await UnloadAdditiveGameSceneAsync();
             }
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_20_BagStoreHold_ItemMovesOutOfRangeOrLOS_ResetsTimer() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_20_BagStoreHold_ItemMovesOutOfRangeOrLOS_ResetsTimer()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(9921, 10, 10);
             InstallItemDatabase(item);
@@ -1303,15 +1709,18 @@ namespace GW_Devpirot.Tests
 
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "조준선/범위가 이탈하면 홀드 타이머가 리셋되어 저장되지 않아야 합니다.");
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_21_BagStoreHold_Hold1_5s_StoresLootOnce() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_21_BagStoreHold_Hold1_5s_StoresLootOnce()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData item = CreateBagItem(9922, 10, 10);
             InstallItemDatabase(item);
             try
             {
-            GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
+            GameManager gameManager = await LoadSpawnedGameManagerForBagStoreAsync();
             PlayerInteractionController interaction = GetInteractionController();
             interaction.GameManagerInjected = gameManager;
             SetPrivateField(interaction, "m_cooldown", 0.0f);
@@ -1351,9 +1760,12 @@ namespace GW_Devpirot.Tests
                 await UnloadAdditiveGameSceneAsync();
             }
         });
+        }
 
         [UnityTest]
-        public IEnumerator Test_09_22_BagStoreHold_EmojiCardOrNonStorable_DoesNotStartTimer() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_09_22_BagStoreHold_EmojiCardOrNonStorable_DoesNotStartTimer()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemData nonStorable = CreateBagItem(9923, 10, 10);
             SetPrivateField(nonStorable, "m_canStoreInBag", false);
@@ -1377,6 +1789,7 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "CanStoreInBag이 false인 아이템은 홀드가 기동되면 안 됩니다.");
             Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "가방 보관 불가능한 아이템은 월드에 유지되어야 합니다.");
         });
+        }
 
         private ItemData CreateBagItem(int itemId, int bagCapacityCost, int sellPrice)
         {
@@ -1404,7 +1817,7 @@ namespace GW_Devpirot.Tests
             return emojiCard;
         }
 
-        private async UniTask<GameManager> LoadGameSceneForAuthoritativeBagStoreAsync()
+        private async UniTask<GameManager> LoadSpawnedGameManagerForBagStoreAsync()
         {
             Object.DontDestroyOnLoad(m_env);
             NetworkObject fixturePlayer = m_inventory.GetComponentInParent<NetworkObject>();
@@ -1445,12 +1858,41 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() =>
             {
                 gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
-                return gameManager != null && gameManager.Object != null && gameManager.Object.IsValid;
+                return gameManager != null
+                    && gameManager.Object != null
+                    && gameManager.Object.IsValid
+                    && gameManager.Runner == m_runner;
             }).Timeout(System.TimeSpan.FromSeconds(k_NetworkConditionTimeoutSeconds));
 
             m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
             gameManager.NetworkManagerInjected = m_networkManager;
+            SetPrivateField(m_networkManager, "m_gameManager", gameManager);
             return gameManager;
+        }
+
+        private Vector3 ForwardPickupPosition(PlayerInteractionController interaction)
+        {
+            return InvokeGetInteractionOrigin(interaction) + Vector3.forward * 1.25f;
+        }
+
+        private async UniTask StoreHeldItemWithB(
+            PlayerInteractionController interaction,
+            NetworkObject pickupObject)
+        {
+            Physics.SyncTransforms();
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "가방 저장 성공 후 held 상태를 해제해야 합니다.");
+            Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");
         }
 
         private async UniTask UnloadAdditiveGameSceneAsync()
@@ -1636,6 +2078,18 @@ namespace GW_Devpirot.Tests
             method.Invoke(interaction, new object[] { input, pressed });
         }
 
+        private static void InvokeSuccessfulBagStoreHandler(
+            PlayerInteractionController interaction,
+            NetworkId storedTargetId,
+            bool targetWasHeld)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "CompleteSuccessfulBagStore",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, "PlayerInteractionController에는 성공한 가방 저장의 release latch를 처리하는 CompleteSuccessfulBagStore가 필요합니다.");
+            method.Invoke(interaction, new object[] { storedTargetId, targetWasHeld });
+        }
+
         private static void AssertBagStoreTarget(
             PlayerInteractionController interaction,
             NetworkInputData input,
@@ -1783,7 +2237,9 @@ namespace GW_Devpirot.Tests
         /// [시나리오]: 인벤토리가 비어있을 때, 현재 선택된 슬롯에 아이템이 우선적으로 들어가는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_01_LowestEmptySlot_AssignmentPreservesSelection() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_01_LowestEmptySlot_AssignmentPreservesSelection()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
@@ -1801,12 +2257,15 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.AreEqual(selectedSlot, m_inventory.SelectedSlotIndex,
                 "아이템 추가는 현재 선택 슬롯을 변경하면 안 됩니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 동일한 ID의 아이템을 추가할 때, 기존 슬롯에 수량이 합산되는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_02_Stacking_Logic() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_02_Stacking_Logic()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             await UniTask.CompletedTask;
             // [Arrange]
@@ -1824,12 +2283,15 @@ namespace GW_Devpirot.Tests
                 "동일 이모지 카드는 현재 핫바 최대 스택까지 기존 슬롯에 합산되어야 합니다.");
             NUnit.Framework.Assert.IsTrue(m_inventory.Items[1].IsEmpty, "두 번째 슬롯은 비어있어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 현재 핫바 슬롯 수 안에서 가장 낮은 빈 슬롯을 찾아 추가하는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_03_LowestEmptySlot_UsesCurrentHandSlotCount() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_03_LowestEmptySlot_UsesCurrentHandSlotCount()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
@@ -1852,12 +2314,15 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.AreEqual(emojiCard.ID, m_inventory.Items[1].ItemID,
                 "마지막 슬롯 이후가 가득 차면 현재 핫바 범위의 앞쪽 빈 슬롯을 찾아야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: ItemID가 같더라도 RecoveryCount가 다르면 별도의 아이템 스택으로 취급되는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_04_Recovery_Count_Isolation() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_04_Recovery_Count_Isolation()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             await UniTask.CompletedTask;
             // [Arrange]
@@ -1873,12 +2338,15 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.AreEqual(1, m_inventory.Items[1].RecoveryCount, 
                 "RecoveryCount가 다르면 별개의 슬롯을 점유해야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 인벤토리가 완전히 가득 찼을 때, 아이템 추가가 무시되고 기존 상태가 유지되는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_05_Full_Inventory_Boundary() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_05_Full_Inventory_Boundary()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             await UniTask.CompletedTask;
             // [Arrange]
@@ -1896,6 +2364,7 @@ namespace GW_Devpirot.Tests
                 NUnit.Framework.Assert.AreNotEqual(999, m_inventory.Items[i].ItemID, "가득 찬 인벤토리에는 새로운 아이템이 추가되어서는 안 됩니다.");
             }
         });
+        }
 
         /// <summary>
         /// [시나리오]: 월드에 스폰된 ItemPickup 객체의 RPC_Collect가 실행되었을 때, 
@@ -1906,7 +2375,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 아이템 픽업 획득 통합 테스트 시나리오 구현 및 널 안정성 강화
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_06_ItemPickup_RPC_Collect_Success() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_06_ItemPickup_RPC_Collect_Success()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 할당되지 않았습니다.");
@@ -1957,6 +2428,7 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsTrue(found, $"인벤토리에서 획득한 아이템 ID {targetItemId}를 찾을 수 있어야 합니다.");
             NUnit.Framework.Assert.IsTrue(pickupObj == null || !pickupObj.IsValid, "수집된 아이템 월드 객체는 데스폰되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 손 슬롯이 가득 찬 경우 획득 실패가 원자적으로 처리되고 월드 아이템이 유지되는지 검증합니다.
@@ -1966,7 +2438,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 보상 실패에도 픽업이 소멸하던 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_06_02_FullInventory_PickupRemainsInWorld() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_06_02_FullInventory_PickupRemainsInWorld()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             var databaseField = typeof(NetworkManager).GetField("m_itemDatabase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
@@ -2001,6 +2475,7 @@ namespace GW_Devpirot.Tests
                 NUnit.Framework.Assert.AreNotEqual(itemData.ID, m_inventory.Items[i].ItemID, "실패한 획득은 인벤토리를 부분 변경하면 안 됩니다.");
             }
         });
+        }
 
         /// <summary>
         /// [기능]: 클라이언트가 임의 수량을 요청할 수 있었던 공개 인벤토리 RPC가 제거되었는지 검증합니다.
@@ -2026,7 +2501,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (1단계: 획득) 구현
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_01_DecalItem_Pickup_Success() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_01_DecalItem_Pickup_Success()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
@@ -2088,6 +2565,7 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsTrue(found, $"인벤토리에서 획득한 이모지 ID {emojiCard.ID}를 찾을 수 있어야 합니다.");
             NUnit.Framework.Assert.IsTrue(pickupObj == null || !pickupObj.IsValid, "수집된 아이템 월드 객체는 데스폰되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 인벤토리에 이모지 카드가 들어있는 상태에서 슬롯을 선택(SelectedSlotIndex)하면 핫바 슬롯이 정상 변경되는지 검증합니다.
@@ -2097,7 +2575,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (2단계: 핫바 선택) 구현
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_02_DecalItem_Hotbar_Selection() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_02_DecalItem_Hotbar_Selection()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             EmojiCardData emojiCard = LoadEmojiCardForHandInventory();
@@ -2122,6 +2602,7 @@ namespace GW_Devpirot.Tests
             // [Assert] - 슬롯 매치 확인
             NUnit.Framework.Assert.AreEqual(assignedSlot, m_inventory.SelectedSlotIndex, "SelectedSlotIndex가 지정한 슬롯 인덱스로 올바르게 변경되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 서로 다른 이모지 핫바 슬롯을 선택하면 손 장착 모델의 아이템 데이터도 선택 카드로 교체되는지 검증합니다.
@@ -2131,7 +2612,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 핫바 인덱스만 변경되고 손 모델이 이전 이모지로 남는 회귀를 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_02A_EmojiHotbarSelection_DoesNotCreateHeldModel() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_02A_EmojiHotbarSelection_DoesNotCreateHeldModel()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
                 "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
@@ -2167,6 +2650,7 @@ namespace GW_Devpirot.Tests
             GameObject equippedModel = GetPrivateField<GameObject>(equipment, "m_currentEquippedModel");
             Assert.IsNull(equippedModel, "선택한 이모지는 손 장착 모델을 생성하지 않아야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 선택한 데칼 카드를 투척할 때, 슬롯에서 카드가 소모(차감)되고 월드에 EmojiProjectile 투사체가 생성되는지 검증합니다.
@@ -2176,7 +2660,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (3단계: 투척 및 소모) 구현
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_03_DecalItem_Throw_ConsumesItemAndSpawns() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_03_DecalItem_Throw_ConsumesItemAndSpawns()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
@@ -2248,6 +2734,7 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsNotNull(thrownProj, "EmojiProjectile 투사체 스폰에 실패했습니다.");
             NUnit.Framework.Assert.IsTrue(m_inventory.Items[assignedSlot].IsEmpty, "투척 이후에는 인벤토리 슬롯에서 카드가 소모되어 비어있어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [시나리오]: 생성된 EmojiProjectile이 전방의 벽면과 물리 충돌했을 때 정상적으로 IsStuck 상태가 활성화되는지 검증합니다.
@@ -2257,7 +2744,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 데칼 라이프사이클 분할 검증 테스트 (4단계: 벽면 물리 스냅) 구현
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_04_DecalItem_Stick_To_Wall_Physics() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_04_DecalItem_Stick_To_Wall_Physics()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             // [Arrange]
             NUnit.Framework.Assert.IsNotNull(m_networkManager, "NetworkManager 필드가 Setup에서 누락되었습니다.");
@@ -2367,6 +2856,7 @@ namespace GW_Devpirot.Tests
                 Object.DestroyImmediate(wall);
             }
         });
+        }
 
         /// <summary>
         /// [기능]: 투사체가 발사자 콜라이더를 물리적으로 무시하고 초기 조준 회전을 유지하는지 검증합니다.
@@ -2376,7 +2866,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 발사 직후 플레이어 본체에 튕겨 투척 궤도가 이탈하는 회귀를 방지합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_05_Projectile_IgnoresOwnerCollisionAndKeepsAim() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_05_Projectile_IgnoresOwnerCollisionAndKeepsAim()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
             NUnit.Framework.Assert.IsNotNull(database, "ItemDatabase 에셋을 로드하지 못했습니다.");
@@ -2434,6 +2926,7 @@ namespace GW_Devpirot.Tests
 
             await UniTask.CompletedTask;
         });
+        }
 
         /// <summary>
         /// [기능]: 이모지 투척이 네트워크 입력의 State Authority 단일 경로로만 제공되는지 검증합니다.
@@ -2457,7 +2950,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 카드 횟수 증가는 표면 부착 시점에만 발생하도록 계약을 변경했습니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_07_StuckEmojiRecovery_PreservesAttachmentCount() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_07_StuckEmojiRecovery_PreservesAttachmentCount()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
             InstallItemDatabase(emojiCard);
@@ -2490,6 +2985,7 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsTrue(foundRecoveredCard, "회수는 부착 횟수를 추가 증가시키지 않고 그대로 보존해야 합니다.");
             NUnit.Framework.Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "회수에 성공한 월드 카드는 제거되어야 합니다.");
         });
+        }
 
         /// <summary>
         /// [기능]: 손 슬롯이 가득 찬 상태에서는 이모지 카드 회수가 실패하고 부착 카드가 유지되는지 검증합니다.
@@ -2499,7 +2995,9 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 이모지 회수 실패의 원자성 테스트를 추가했습니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_07_09_FullInventory_StuckEmojiRemainsRecoverable() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Test_07_09_FullInventory_StuckEmojiRemainsRecoverable()
+        {
+            yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = PrepareRecoverableEmojiCard();
             for (int index = 0; index < m_inventory.HandSlotCount; index++)
@@ -2521,6 +3019,7 @@ namespace GW_Devpirot.Tests
                     "실패한 회수는 인벤토리를 부분 변경하면 안 됩니다.");
             }
         });
+        }
 
         /// <summary>
         /// [기능]: 데이터베이스와 플레이어 등록을 준비하고 회수 제한이 있는 이모지 카드를 반환합니다.
