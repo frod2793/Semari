@@ -24,9 +24,29 @@ namespace GW_Devpirot
         void OnPickedUp(Transform parent);
 
         /// <summary>
+        /// [설명]: 홀드 잡기 잠금을 수행합니다 (Idempotent).
+        /// </summary>
+        void LockForGrab(Transform parent)
+        {
+            OnPickedUp(parent);
+        }
+
+        /// <summary>
         /// [설명]: 오브젝트를 놓거나 던졌을 때 호출됩니다.
         /// </summary>
         /// <param name="force">적용할 물리적 힘 (Impulse)</param>
         void OnDropped(Vector3 force);
+
+        /// <summary>
+        /// [설명]: 홀드 잡기를 해제하고 원래 물리/콜라이더 상태를 복구합니다 (Idempotent).
+        /// </summary>
+        void ReleaseFromGrab(Vector3 dropPosition)
+        {
+            if (dropPosition != Vector3.zero && this is MonoBehaviour mono)
+            {
+                mono.transform.position = dropPosition;
+            }
+            OnDropped(Vector3.zero);
+        }
     }
 }

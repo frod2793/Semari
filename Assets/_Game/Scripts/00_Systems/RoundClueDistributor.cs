@@ -1,21 +1,69 @@
 using System;
 using System.Collections.Generic;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 
 namespace GW_Devpirot.Systems
 {
+    public enum LabKeyKind : byte
+    {
+        None = 0,
+        Card = 1,
+        Floppy = 2,
+        SmallKey = 3
+    }
+
     /// <summary>
-    /// [기능]: 세 개의 핵심 단서를 정렬된 플레이어 순서에 따라 결정적으로 분배합니다.
+    /// [기능]: 라운드 단서를 정렬된 플레이어 순서에 따라 결정적으로 분배합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public static class RoundClueDistributor
     {
+        public static (LabKeyKind Kind, VaultKeyColor Color) ExtractKindAndColor(LabKeyIdentity identity)
+        {
+            switch (identity)
+            {
+                case LabKeyIdentity.CardRed: return (LabKeyKind.Card, VaultKeyColor.Red);
+                case LabKeyIdentity.CardBlue: return (LabKeyKind.Card, VaultKeyColor.Blue);
+                case LabKeyIdentity.CardYellow: return (LabKeyKind.Card, VaultKeyColor.Yellow);
+                case LabKeyIdentity.FloppyRed: return (LabKeyKind.Floppy, VaultKeyColor.Red);
+                case LabKeyIdentity.FloppyBlue: return (LabKeyKind.Floppy, VaultKeyColor.Blue);
+                case LabKeyIdentity.FloppyYellow: return (LabKeyKind.Floppy, VaultKeyColor.Yellow);
+                case LabKeyIdentity.SmallKeyRed: return (LabKeyKind.SmallKey, VaultKeyColor.Red);
+                case LabKeyIdentity.SmallKeyBlue: return (LabKeyKind.SmallKey, VaultKeyColor.Blue);
+                case LabKeyIdentity.SmallKeyYellow: return (LabKeyKind.SmallKey, VaultKeyColor.Yellow);
+                default: return (LabKeyKind.None, (VaultKeyColor)0);
+            }
+        }
+
+        public static IReadOnlyList<RoundClueDTO> CreateCoreClues(
+            LabKeyIdentity correctKey,
+            LabKeyIdentity trapKey,
+            int arrestMinuteOfDay)
+        {
+            (LabKeyKind kind, VaultKeyColor color) = ExtractKindAndColor(correctKey);
+            return new[]
+            {
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKeyKind, IntegerValue = (int)kind },
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKeyColor, IntegerValue = (int)color },
+                new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)trapKey },
+                new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = arrestMinuteOfDay }
+            };
+        }
+
+        public static IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> Distribute(
+            IReadOnlyList<int> playerIds,
+            LabKeyIdentity correctKey,
+            LabKeyIdentity trapKey,
+            int arrestMinuteOfDay)
+        {
+            IReadOnlyList<RoundClueDTO> clues = CreateCoreClues(correctKey, trapKey, arrestMinuteOfDay);
+            return Distribute(playerIds, clues);
+        }
+
         /// <summary>
-        /// [기능]: 플레이어별 핵심 단서 목록을 생성합니다.
+        /// [기능]: 플레이어별 라운드 단서 목록을 생성합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 핵심 단서의 결정적 분배 규칙을 구현했습니다.
         /// </summary>
         public static IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> Distribute(
             IReadOnlyList<int> playerIds,
@@ -26,9 +74,9 @@ namespace GW_Devpirot.Systems
                 throw new ArgumentException("플레이어가 한 명 이상 필요합니다.", nameof(playerIds));
             }
 
-            if (clues == null || clues.Count != 3)
+            if (clues == null || (clues.Count != 3 && clues.Count != 4))
             {
-                throw new ArgumentException("핵심 단서는 정확히 세 개여야 합니다.", nameof(clues));
+                throw new ArgumentException("핵심 단서는 3개 또는 4개여야 합니다.", nameof(clues));
             }
 
             var sortedPlayerIds = new List<int>(playerIds);
@@ -45,12 +93,48 @@ namespace GW_Devpirot.Systems
             var assignments = new List<RoundClueDTO>[sortedPlayerIds.Count];
             for (int index = 0; index < sortedPlayerIds.Count; index++)
             {
-                assignments[index] = new List<RoundClueDTO> { clues[index % 3] };
+                assignments[index] = new List<RoundClueDTO>();
             }
 
-            if (sortedPlayerIds.Count == 2)
+            if (clues.Count == 4)
             {
-                assignments[0].Add(clues[2]);
+                if (sortedPlayerIds.Count == 1)
+                {
+                    assignments[0].AddRange(clues);
+                }
+                else if (sortedPlayerIds.Count == 2)
+                {
+                    assignments[0].Add(clues[0]);
+                    assignments[0].Add(clues[2]);
+                    assignments[1].Add(clues[1]);
+                    assignments[1].Add(clues[3]);
+                }
+                else if (sortedPlayerIds.Count == 3)
+                {
+                    assignments[0].Add(clues[0]);
+                    assignments[1].Add(clues[1]);
+                    assignments[2].Add(clues[2]);
+                    assignments[2].Add(clues[3]);
+                }
+                else
+                {
+                    for (int index = 0; index < sortedPlayerIds.Count; index++)
+                    {
+                        assignments[index].Add(clues[index % 4]);
+                    }
+                }
+            }
+            else
+            {
+                for (int index = 0; index < sortedPlayerIds.Count; index++)
+                {
+                    assignments[index].Add(clues[index % 3]);
+                }
+
+                if (sortedPlayerIds.Count == 2)
+                {
+                    assignments[0].Add(clues[2]);
+                }
             }
 
             for (int index = 0; index < sortedPlayerIds.Count; index++)

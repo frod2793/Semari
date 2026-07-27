@@ -931,6 +931,8 @@ namespace GW_Devpirot.Network
 
             data.Yaw = LocalInput.ViewYaw;
             data.Pitch = LocalInput.ViewPitch;
+            Vector3 cameraDir = Camera.main != null ? Camera.main.transform.forward : (Quaternion.Euler(LocalInput.ViewPitch, LocalInput.ViewYaw, 0) * Vector3.forward);
+            data.CameraForward = cameraDir.normalized;
             data.HotbarSlot = LocalInput.HotbarInput;
             data.HotbarDirection = LocalInput.HotbarDirectionInput;
 

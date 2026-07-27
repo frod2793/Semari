@@ -1,5 +1,8 @@
 using UnityEngine;
 using Fusion;
+using GW_Devpirot.Systems.Audio;
+using VContainer;
+using VContainer.Unity;
 
 namespace GW_Devpirot.Player
 {
@@ -128,6 +131,39 @@ namespace GW_Devpirot.Player
         public void PlayStrongKick()
         {
             if (m_animator != null) m_animator.SetTrigger(m_animIDStrongKick);
+        }
+
+        [Inject]
+        public IGameAudioService AudioService { get; set; }
+
+        /// <summary>
+        /// [기능]: 애니메이션 이벤트에서 호출되는 발소리 SFX 콜백입니다.
+        /// </summary>
+        public void OnFootstep()
+        {
+            if (m_animator != null && m_animator.GetBool(m_animIDGrounded))
+            {
+                if (AudioService == null)
+                {
+                    TryRecoverAudioService();
+                }
+                if (AudioService != null)
+                {
+                    AudioService.PlayFootstep(transform.position);
+                }
+            }
+        }
+
+        private void TryRecoverAudioService()
+        {
+            var scope = LifetimeScope.Find<LifetimeScope>(gameObject.scene);
+            if (scope != null && scope.Container != null)
+            {
+                if (scope.Container.TryResolve(out IGameAudioService service))
+                {
+                    AudioService = service;
+                }
+            }
         }
         #endregion
 

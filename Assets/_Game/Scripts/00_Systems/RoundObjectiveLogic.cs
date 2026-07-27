@@ -1,55 +1,65 @@
 using System;
 using System.Collections.Generic;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 
 namespace GW_Devpirot.Systems
 {
-    public readonly struct RoundObjectiveState : IEquatable<RoundObjectiveState>
+    public readonly struct RoundKeySelection : IEquatable<RoundKeySelection>
     {
-        public RoundObjectiveState(RoundObjectivePhase phase, int elapsed, int deadline)
+        public RoundKeySelection(LabKeyIdentity correct, LabKeyIdentity trap)
         {
-            Phase = phase;
-            ElapsedMinutes = elapsed;
-            ArrestDeadlineMinutes = deadline;
+            Correct = correct;
+            Trap = trap;
         }
 
-        public RoundObjectivePhase Phase { get; }
-        public int ElapsedMinutes { get; }
-        public int ArrestDeadlineMinutes { get; }
+        public LabKeyIdentity Correct { get; }
+        public LabKeyIdentity Trap { get; }
 
-        public bool Equals(RoundObjectiveState other)
+        public bool Equals(RoundKeySelection other)
         {
-            return Phase == other.Phase
-                && ElapsedMinutes == other.ElapsedMinutes
-                && ArrestDeadlineMinutes == other.ArrestDeadlineMinutes;
+            return Correct == other.Correct && Trap == other.Trap;
         }
 
         public override bool Equals(object obj)
         {
-            return obj is RoundObjectiveState other && Equals(other);
+            return obj is RoundKeySelection other && Equals(other);
         }
 
         public override int GetHashCode()
         {
-            return HashCode.Combine((int)Phase, ElapsedMinutes, ArrestDeadlineMinutes);
+            return HashCode.Combine((int)Correct, (int)Trap);
         }
     }
 
     public static class RoundKeyRules
     {
-        private const int k_ColorCount = 5;
-
-        public static (VaultKeyColor Correct, VaultKeyColor Trap) DrawDistinct(Func<int, int, int> range)
+        public static RoundKeySelection DrawDistinct(IReadOnlyList<LabKeyIdentity> candidates, Func<int, int, int> range)
         {
+            if (candidates == null)
+            {
+                throw new ArgumentNullException(nameof(candidates));
+            }
+
+            if (candidates.Count == 0)
+            {
+                throw new ArgumentException("Candidates list cannot be empty.", nameof(candidates));
+            }
+
             if (range == null)
             {
                 throw new ArgumentNullException(nameof(range));
             }
 
-            int correctIndex = range(0, k_ColorCount);
-            int trapOffset = range(0, k_ColorCount - 1);
+            int correctIndex = range(0, candidates.Count);
+            int trapOffset = range(0, candidates.Count - 1);
             int trapIndex = trapOffset >= correctIndex ? trapOffset + 1 : trapOffset;
-            return ((VaultKeyColor)(correctIndex + 1), (VaultKeyColor)(trapIndex + 1));
+            return new RoundKeySelection(candidates[correctIndex], candidates[trapIndex]);
+        }
+
+        public static RoundKeySelection DrawDistinct(Func<int, int, int> range)
+        {
+            return DrawDistinct(LabKeyRules.All, range);
         }
     }
 
@@ -137,6 +147,24 @@ namespace GW_Devpirot.Systems
             return true;
         }
 
+        public static bool TryOpenVault(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            LabKeyIdentity usedKey,
+            LabKeyIdentity correctKey)
+        {
+            if (!hasAuthority || state.Phase != RoundObjectivePhase.Locked || usedKey == LabKeyIdentity.None || usedKey != correctKey)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                RoundObjectivePhase.VaultOpened,
+                state.ElapsedMinutes,
+                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
         public static bool TryApplyTrapPenalty(
             ref RoundObjectiveState state,
             bool hasAuthority,
@@ -144,6 +172,24 @@ namespace GW_Devpirot.Systems
             VaultKeyColor trapColor)
         {
             if (!hasAuthority || IsTerminal(state.Phase) || usedColor != trapColor)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                state.Phase,
+                state.ElapsedMinutes,
+                RoundClockRules.ApplyTrapPenalty(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
+        public static bool TryApplyTrapPenalty(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            LabKeyIdentity usedKey,
+            LabKeyIdentity trapKey)
+        {
+            if (!hasAuthority || IsTerminal(state.Phase) || usedKey == LabKeyIdentity.None || usedKey != trapKey)
             {
                 return false;
             }
@@ -190,8 +236,18 @@ namespace GW_Devpirot.Systems
             Array.AsReadOnly(new[] { 60, 90, 120, 150, 180 });
 
         public const int VaultArrestDelayMinutes = 30;
-        public const int TrapPenaltyMinutes = 30;
+        public const int TrapPenaltyMinutes = 15;
         public static IReadOnlyList<int> ArrestDeadlineCandidates => s_arrestDeadlineCandidates;
+
+        public static int DrawStartMinuteOfDay(Func<int, int, int> range)
+        {
+            if (range == null)
+            {
+                throw new ArgumentNullException(nameof(range));
+            }
+
+            return range(0, 24) * 60;
+        }
 
         /// <summary>
         /// [기능]: 기존 제한과 금고 개방 이후 제한 중 이른 시각을 반환합니다.
@@ -214,7 +270,7 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public static int ApplyTrapPenalty(int currentDeadline, int elapsedMinutes)
         {
-            return Math.Max(elapsedMinutes, currentDeadline - TrapPenaltyMinutes);
+            return Math.Min(currentDeadline, elapsedMinutes + TrapPenaltyMinutes);
         }
 
         /// <summary>

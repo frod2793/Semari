@@ -50,6 +50,7 @@ MonoBehaviour:
   autoRun: 1
   autoInjectGameObjects: []
   m_networkManager: {fileID: 8701985722184997376}
+  m_audioCatalog: {fileID: 11400000, guid: 54c8522913ac64937b41a93b27549cbd, type: 2}
 --- !u!114 &8701985722184997376
 MonoBehaviour:
   m_ObjectHideFlags: 0

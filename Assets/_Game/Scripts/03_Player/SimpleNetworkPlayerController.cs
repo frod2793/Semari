@@ -148,7 +148,9 @@ namespace GW_Devpirot.Player
             var animationView = GetComponentInChildren<PlayerAnimationView>();
             if (animationView == null)
             {
-                animationView = gameObject.AddComponent<PlayerAnimationView>();
+                var animator = GetComponentInChildren<Animator>();
+                var targetGo = animator != null ? animator.gameObject : gameObject;
+                animationView = targetGo.AddComponent<PlayerAnimationView>();
             }
             
             var animationViewModel = new PlayerAnimationViewModel();
@@ -199,7 +201,6 @@ namespace GW_Devpirot.Player
             if (GetInput(out NetworkInputData data))
             {
                 ProcessMovement(data);
-                ProcessKick(data);
                 PreviousButtons = data.Buttons;
             }
         }
@@ -246,18 +247,23 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
+        /// [기능]: 로컬 플레이어 애니메이션 컨트롤러에서 아이템 획득 연출을 직접 재생합니다. (RPC 내부 및 로컬 전용)
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        public void RPC_PlayPickUpAnimation()
+        public void PlayPickUpAnimationLocal()
         {
             if (m_animationController != null)
             {
                 m_animationController.PlayPickUp();
             }
+        }
+
+        /// <summary>
+        /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생하는 RPC 진입점입니다.
+        /// </summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        public void RPC_PlayPickUpAnimation()
+        {
+            PlayPickUpAnimationLocal();
         }
         #endregion
 
@@ -311,9 +317,13 @@ namespace GW_Devpirot.Player
             CurrentGravity = currentGravity;
             HandleCrouch(data);
 
+            var interactionController = GetComponentInChildren<PlayerInteractionController>();
+            bool isKickPressedOrHeld = data.Buttons.IsSet(MyButtons.Kick) || data.Buttons.IsSet(MyButtons.StrongKick);
+            bool isMovementLocked = (interactionController != null && interactionController.IsMovementLocked) || isKickPressedOrHeld;
+
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
-            if (data.Move == Vector2.zero)
+            if (data.Move == Vector2.zero || isMovementLocked)
             {
                 targetSpeed = 0.0f;
             }
@@ -323,7 +333,7 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching)
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching && !isMovementLocked)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
@@ -369,38 +379,29 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 웅크리기 입력을 처리하고 콜라이더 높이를 조절합니다.
-        /// [C] 키를 누를 때마다 상태가 반전(Toggle)됩니다.
+        /// [기능]: 웅크리기 홀드 입력을 처리하고 콜라이더 높이를 조절합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 로그 태그명 포맷 및 중괄호 준수
         /// </summary>
         /// <param name="data">네트워크 입력 데이터</param>
         private void HandleCrouch(NetworkInputData data)
         {
-            // 웅크리기 키가 눌렸을 때 토글 처리
-            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Crouch))
+            var interactionController = GetComponentInChildren<PlayerInteractionController>();
+            bool crouchHeld = interactionController != null
+                ? interactionController.IsCrouchingState
+                : data.Buttons.IsSet(MyButtons.Crouch);
+
+            if (crouchHeld)
             {
-                if (IsCrouching)
+                IsCrouching = true;
+            }
+            else if (IsCrouching)
+            {
+                if (CanStandUp())
                 {
-                    // 일어서려고 할 때 머리 위 공간 확인
-                    if (CanStandUp())
-                    {
-                        IsCrouching = false;
-                    }
-                    else
-                    {
-                        Debug.Log("[SimpleNetworkPlayerController] 머리 위 공간이 부족하여 일어설 수 없습니다.");
-                    }
-                }
-                else
-                {
-                    IsCrouching = true;
+                    IsCrouching = false;
                 }
             }
 
-            // 상태에 따른 캐릭터 컨트롤러 높이 및 중심점 갱신
             var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
             if (m_controller != null)
             {
@@ -412,8 +413,6 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 캐릭터 상단에 충돌체가 있는지 확인하여 일어날 수 있는지 판단합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         /// <returns>일어설 수 있으면 true, 아니면 false</returns>
         private bool CanStandUp()
@@ -424,47 +423,28 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 발차기 입력을 처리하고 공격 판정 및 애니메이션을 실행합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
+        /// [기능]: PlayerInteractionStateLogic의 ApplyKick 커맨드 발생 시 실행되는 발차기 어댑터 메서드입니다.
         /// </summary>
-        /// <param name="data">네트워크 입력 데이터</param>
-        private void ProcessKick(NetworkInputData data)
+        public void ExecuteKickFromState(Vector3 origin, Vector3 direction, bool isStrongKick)
         {
             if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime))
             {
                 return;
             }
 
-            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.StrongKick))
+            if (HasStateAuthority)
             {
-                if (HasStateAuthority)
+                int hitCount = m_kickLogic.ExecuteKick(origin, direction, Runner.SimulationTime, Runner, transform, isStrongKick);
+                if (hitCount > 0 && MissionManagerInjected != null)
                 {
-                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
-                    if (hasHit && MissionManagerInjected != null)
-                    {
-                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
-                    }
+                    MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
                 }
 
-                if (Object.HasInputAuthority)
+                if (isStrongKick)
                 {
                     RPC_PlayStrongKickAnimation();
                 }
-            }
-            else if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Kick))
-            {
-                if (HasStateAuthority)
-                {
-                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
-                    if (hasHit && MissionManagerInjected != null)
-                    {
-                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
-                    }
-                }
-
-                if (Object.HasInputAuthority)
+                else
                 {
                     RPC_PlayKickAnimation();
                 }
@@ -538,8 +518,8 @@ namespace GW_Devpirot.Player
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayStrongKickAnimation()
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        public void RPC_PlayStrongKickAnimation()
         {
             if (m_animationController != null)
             {
@@ -553,8 +533,8 @@ namespace GW_Devpirot.Player
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayKickAnimation()
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        public void RPC_PlayKickAnimation()
         {
             if (m_animationController != null)
             {

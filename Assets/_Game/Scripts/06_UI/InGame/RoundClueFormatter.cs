@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Text;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
+using GW_Devpirot.Systems;
 
 namespace GW_Devpirot.UI
 {
@@ -13,9 +15,6 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [기능]: 단일 개인 라운드 단서를 한국어 문장으로 변환합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 시간, 정답 열쇠와 함정 열쇠 표현을 추가했습니다.
         /// </summary>
         public static string Format(RoundClueDTO clue)
         {
@@ -24,13 +23,37 @@ namespace GW_Devpirot.UI
                 case RoundClueKind.ArrestTime:
                     int minuteOfDay = ((clue.IntegerValue % (24 * 60)) + (24 * 60)) % (24 * 60);
                     return $"경찰은 {minuteOfDay / 60:00}:{minuteOfDay % 60:00}에 도착함";
+                case RoundClueKind.CorrectKeyKind:
+                    return $"금고 열쇠 종류: {FormatKind((LabKeyKind)clue.IntegerValue)}";
+                case RoundClueKind.CorrectKeyColor:
+                    return $"금고 열쇠 색상: {FormatColor((VaultKeyColor)clue.IntegerValue)}";
                 case RoundClueKind.CorrectKey:
                     return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 금고가 열림";
                 case RoundClueKind.TrapKey:
+                    if (LabKeyRules.IsConcrete((LabKeyIdentity)clue.IntegerValue))
+                    {
+                        return $"{LabKeyRules.Format((LabKeyIdentity)clue.IntegerValue)}를 가져다 대면 함정이 작동함";
+                    }
                     return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 함정이 작동함";
                 default:
                     return string.Empty;
             }
+        }
+
+        public static string FormatKind(LabKeyKind kind)
+        {
+            switch (kind)
+            {
+                case LabKeyKind.Card: return "카드키";
+                case LabKeyKind.Floppy: return "플로피 디스크";
+                case LabKeyKind.SmallKey: return "소형 열쇠";
+                default: return "알 수 없음";
+            }
+        }
+
+        public static string FormatEscapeCountdown(int seconds)
+        {
+            return seconds > 0 ? $"탈출까지 {seconds}초" : string.Empty;
         }
 
         /// <summary>
@@ -40,9 +63,15 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 개인 정보가 없는 클라이언트에 마감을 합성하지 않는 우선 표시를 추가했습니다.
         /// </summary>
-        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue)
+        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue, int escapeCountdownSeconds = 0)
         {
             var builder = new StringBuilder();
+            string countdownText = FormatEscapeCountdown(escapeCountdownSeconds);
+            if (!string.IsNullOrEmpty(countdownText))
+            {
+                builder.Append(countdownText);
+            }
+
             if (roundClues != null)
             {
                 for (int index = 0; index < roundClues.Count; index++)

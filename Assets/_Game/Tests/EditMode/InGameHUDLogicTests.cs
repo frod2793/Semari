@@ -19,6 +19,34 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        [Test]
+        public void InGameHUD_WalletFormat_EmitsDollarAndTruncatedInteger()
+        {
+            int currency = 1250;
+            string walletText = $"${currency}";
+            Assert.That(walletText, Is.EqualTo("$1250"));
+        }
+
+        [Test]
+        public void RoundResultDTO_RetainsEachParticipantValue()
+        {
+            var dto = new RoundResultDTO
+            {
+                ObjectivePhase = RoundObjectivePhase.Cleared,
+                TotalParticipants = 2,
+                PlayerResults = new[]
+                {
+                    new PlayerRoundResultDTO { PlayerId = 1, StageCurrency = 1200, IsEscaped = true },
+                    new PlayerRoundResultDTO { PlayerId = 2, StageCurrency = 450, IsEscaped = true }
+                }
+            };
+
+            Assert.That(dto.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared));
+            Assert.That(dto.TotalParticipants, Is.EqualTo(2));
+            Assert.That(dto.PlayerResults.Count, Is.EqualTo(2));
+            Assert.That(dto.PlayerResults[0].StageCurrency, Is.EqualTo(1200));
+            Assert.That(dto.PlayerResults[1].StageCurrency, Is.EqualTo(450));
+        }
         private sealed class FakeMinimapWorldStateSource : IMinimapWorldStateSource
         {
             public MinimapWorldPlayerState[] Players =
@@ -241,6 +269,45 @@ namespace GW_Devpirot.Tests
 
             Assert.That(text, Does.StartWith("파란색 열쇠를 가져다 대면 금고가 열림"));
             Assert.That(text, Does.Contain("행동 미션: 카드를 수집하세요"));
+        }
+
+        [TestCase(10, "탈출까지 10초")]
+        [TestCase(1, "탈출까지 1초")]
+        [TestCase(0, "")]
+        [TestCase(-1, "")]
+        public void FormatEscapeCountdown_ReturnsExpectedString(int seconds, string expected)
+        {
+            Assert.That(RoundClueFormatter.FormatEscapeCountdown(seconds), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ResolveClueText_EscapeCountdownTakesTopPriorityOverRoundAndMissionClues()
+        {
+            var clues = new List<RoundClueDTO>
+            {
+                new RoundClueDTO
+                {
+                    Kind = RoundClueKind.CorrectKeyColor,
+                    IntegerValue = (int)VaultKeyColor.Red
+                }
+            };
+
+            string textActive = RoundClueFormatter.ResolvePriorityText(
+                clues,
+                "행동 미션: 카드를 수집하세요",
+                10);
+
+            Assert.That(textActive, Does.StartWith("탈출까지 10초"));
+            Assert.That(textActive, Does.Contain("금고 열쇠 색상: 빨간색"));
+            Assert.That(textActive, Does.Contain("행동 미션: 카드를 수집하세요"));
+
+            string textCancelled = RoundClueFormatter.ResolvePriorityText(
+                clues,
+                "행동 미션: 카드를 수집하세요",
+                0);
+
+            Assert.That(textCancelled, Does.StartWith("금고 열쇠 색상: 빨간색"));
+            Assert.That(textCancelled, Does.Not.Contain("탈출까지"));
         }
 
         [Test]

@@ -36,6 +36,7 @@ namespace GW_Devpirot.Tests.Items
             AssertEntry(1141, 0, 1, false, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default, 4);
             AssertEntry(1142, 0, 1, false, 0.7f, true, true, LabKeyIdentity.None, LabItemAvailability.Default, 2);
             AssertEntry(1153, 3000, 200, true, 1.3f, true, true, LabKeyIdentity.None, LabItemAvailability.Default);
+            AssertEntry(1155, 20, 10, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default);
             AssertEntry(1157, 3000, 100, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.AfterVaultOpened);
             AssertEntry(1158, 2000, 20, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.AfterVaultOpened);
         }

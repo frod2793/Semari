@@ -190,5 +190,63 @@ namespace GW_Devpirot.Tests
             }
             return null;
         }
+
+        /// <summary>
+        /// [기능]: Vault 루트 trigger의 로컬 maxZ가 Door local maxZ보다 크고, trigger minZ가 -1.5 이하임을 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void GameScene_VaultTriggerBounds_CoversDoorOuterFaceAndPreservesInnerBoundary()
+        {
+            Scene gameScene = default;
+            bool isLoaded = false;
+
+            try
+            {
+                gameScene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+                isLoaded = gameScene.IsValid() && gameScene.isLoaded;
+                Assert.IsTrue(isLoaded, "GameScene이 정상 로드되어야 합니다.");
+
+                VaultController vaultController = null;
+                foreach (GameObject root in gameScene.GetRootGameObjects())
+                {
+                    vaultController = root.GetComponentInChildren<VaultController>(true);
+                    if (vaultController != null) break;
+                }
+                Assert.IsNotNull(vaultController, "GameScene 내 VaultController가 존재해야 합니다.");
+
+                GameObject vaultGo = vaultController.gameObject;
+                BoxCollider triggerCollider = vaultGo.GetComponent<BoxCollider>();
+                Assert.IsNotNull(triggerCollider, "Vault 루트에 BoxCollider가 존재해야 합니다.");
+                Assert.IsTrue(triggerCollider.isTrigger, "Vault 루트 BoxCollider는 trigger이어야 합니다.");
+
+                SerializedObject vaultSo = new SerializedObject(vaultController);
+                SerializedProperty doorProp = vaultSo.FindProperty("m_doorCollider");
+                Assert.IsNotNull(doorProp, "VaultController에 m_doorCollider 필드가 존재해야 합니다.");
+                Collider doorCollider = doorProp.objectReferenceValue as Collider;
+                Assert.IsNotNull(doorCollider, "VaultController의 m_doorCollider 참조가 설정되어 있어야 합니다.");
+
+                float triggerMinZ = triggerCollider.center.z - (triggerCollider.size.z * 0.5f);
+                float triggerMaxZ = triggerCollider.center.z + (triggerCollider.size.z * 0.5f);
+
+                BoxCollider doorBox = doorCollider as BoxCollider;
+                Assert.IsNotNull(doorBox, "Door collider는 BoxCollider 형태이어야 합니다.");
+
+                Vector3 doorMaxLocalPoint = doorBox.center + new Vector3(0f, 0f, doorBox.size.z * 0.5f);
+                Vector3 doorMaxWorldPoint = doorCollider.transform.TransformPoint(doorMaxLocalPoint);
+                Vector3 doorMaxInVaultLocal = vaultGo.transform.InverseTransformPoint(doorMaxWorldPoint);
+                float doorMaxZ = doorMaxInVaultLocal.z;
+
+                Assert.Greater(triggerMaxZ, doorMaxZ, $"Vault trigger local maxZ({triggerMaxZ})가 Door local maxZ({doorMaxZ})보다 크지 않습니다.");
+                Assert.LessOrEqual(triggerMinZ, -1.5f + 1e-4f, $"Vault trigger local minZ({triggerMinZ})가 -1.5 이하이어야 합니다.");
+            }
+            finally
+            {
+                if (isLoaded)
+                {
+                    EditorSceneManager.CloseScene(gameScene, true);
+                }
+            }
+        }
     }
 }

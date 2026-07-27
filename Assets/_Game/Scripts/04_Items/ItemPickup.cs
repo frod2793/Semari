@@ -50,7 +50,14 @@ namespace GW_Devpirot.Items
                 IsPicked = false;
             }
 
-            UpdateColliderState(IsPicked);
+            if (IsPicked)
+            {
+                CacheAndDisableColliders();
+            }
+            else
+            {
+                RestoreColliders();
+            }
             
             // 대기 중인 ID가 있다면 적용
             if (m_pendingItemID != 0)
@@ -116,11 +123,56 @@ namespace GW_Devpirot.Items
         #endregion
 
         #region IPickable 구현
-        public bool CanPick => Object != null && Object.IsValid && !IsPicked;
+        private bool m_isGrabLocked = false;
+        private bool m_wasKinematicBeforeGrab = false;
+        private bool m_wasUseGravityBeforeGrab = false;
+
+        public bool CanPick => Object != null && Object.IsValid && HasStateAuthority && !IsPicked && !m_isGrabLocked;
+
+        public void LockForGrab(Transform parent)
+        {
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (m_isGrabLocked || IsPicked) return;
+
+            m_isGrabLocked = true;
+
+            if (m_rigidbody != null)
+            {
+                m_wasKinematicBeforeGrab = m_rigidbody.isKinematic;
+                m_wasUseGravityBeforeGrab = m_rigidbody.useGravity;
+            }
+
+            CacheAndDisableColliders();
+            OnPickedUp(parent);
+        }
+
+        public void ReleaseFromGrab(Vector3 dropPosition)
+        {
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (!m_isGrabLocked && !IsPicked) return;
+
+            m_isGrabLocked = false;
+            if (transform != null && dropPosition != Vector3.zero)
+            {
+                transform.position = dropPosition;
+            }
+
+            OnDropped(Vector3.zero);
+
+            if (m_rigidbody != null)
+            {
+                m_rigidbody.isKinematic = m_wasKinematicBeforeGrab;
+                m_rigidbody.useGravity = m_wasUseGravityBeforeGrab;
+                m_rigidbody.linearVelocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+            }
+
+            RestoreColliders();
+        }
 
         public void OnPickedUp(Transform parent)
         {
-            if (!HasStateAuthority)
+            if (Object == null || !Object.IsValid || !HasStateAuthority)
             {
                 return;
             }
@@ -138,12 +190,12 @@ namespace GW_Devpirot.Items
                 m_rigidbody.useGravity = false;
             }
 
-            UpdateColliderState(true);
+            CacheAndDisableColliders();
         }
 
         public void OnDropped(Vector3 force)
         {
-            if (!HasStateAuthority)
+            if (Object == null || !Object.IsValid || !HasStateAuthority)
             {
                 return;
             }
@@ -159,26 +211,67 @@ namespace GW_Devpirot.Items
                 m_rigidbody.AddForce(force, ForceMode.Impulse);
             }
 
-            UpdateColliderState(false);
+            RestoreColliders();
         }
 
         private void OnIsPickedChanged()
         {
-            UpdateColliderState(IsPicked);
+            if (IsPicked)
+            {
+                CacheAndDisableColliders();
+            }
+            else
+            {
+                RestoreColliders();
+            }
         }
 
-        private void UpdateColliderState(bool isPicked)
+        private bool m_isSnapshotActive = false;
+        private bool[] m_cachedColliderStates;
+
+        private void CacheAndDisableColliders()
         {
-            if (m_colliders == null)
+            if (m_isSnapshotActive) return;
+            m_isSnapshotActive = true;
+
+            if (m_colliders == null || m_colliders.Length == 0)
             {
                 m_colliders = GetComponentsInChildren<Collider>(true);
+            }
+
+            if (m_cachedColliderStates == null || m_cachedColliderStates.Length != m_colliders.Length)
+            {
+                m_cachedColliderStates = new bool[m_colliders.Length];
             }
 
             for (int index = 0; index < m_colliders.Length; index++)
             {
                 if (m_colliders[index] != null)
                 {
-                    m_colliders[index].enabled = !isPicked;
+                    m_cachedColliderStates[index] = m_colliders[index].enabled;
+                    m_colliders[index].enabled = false;
+                }
+            }
+        }
+
+        private void RestoreColliders()
+        {
+            if (!m_isSnapshotActive) return;
+            m_isSnapshotActive = false;
+
+            if (m_colliders == null)
+            {
+                m_colliders = GetComponentsInChildren<Collider>(true);
+            }
+
+            if (m_cachedColliderStates != null)
+            {
+                for (int index = 0; index < m_colliders.Length; index++)
+                {
+                    if (m_colliders[index] != null && index < m_cachedColliderStates.Length)
+                    {
+                        m_colliders[index].enabled = m_cachedColliderStates[index];
+                    }
                 }
             }
         }

@@ -23,7 +23,23 @@ namespace GW_Devpirot.Data
     {
         ArrestTime = 1,
         CorrectKey,
-        TrapKey
+        TrapKey,
+        CorrectKeyKind,
+        CorrectKeyColor
+    }
+
+    public readonly struct RoundObjectiveState
+    {
+        public RoundObjectiveState(RoundObjectivePhase phase, int elapsedMinutes, int arrestDeadlineMinutes)
+        {
+            Phase = phase;
+            ElapsedMinutes = elapsedMinutes;
+            ArrestDeadlineMinutes = arrestDeadlineMinutes;
+        }
+
+        public RoundObjectivePhase Phase { get; }
+        public int ElapsedMinutes { get; }
+        public int ArrestDeadlineMinutes { get; }
     }
 
     /// <summary>

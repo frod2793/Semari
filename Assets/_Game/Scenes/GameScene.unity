@@ -6757,13 +6757,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Managers.GameManager
   m_roundTime: 180
-  m_isTestMode: 1
+  m_isTestMode: 0
   m_testStartHour: 16
   m_testStartMinute: 30
   m_testArrestDeadlineElapsedMinutes: 180
   m_testCorrectKeyColor: 1
   m_testTrapKeyColor: 2
   m_testCorrectLabKeyIdentity: 1
+  m_testTrapLabKeyIdentity: 5
   m_realSecondsPerGameMinute: 2
   m_lobbyReturnRetryDelaySeconds: 1
   m_startingEmojiLoadout: {fileID: 11400000, guid: f209a3b4821c45689104b7e8d69281f3, type: 2}
@@ -6777,7 +6778,6 @@ MonoBehaviour:
   - {fileID: 1003791507}
   - {fileID: 1879261905}
   _StandardDoorOpenMask: 0
-  _StageCurrency: 0
   _CurrentState: 1
   _ElapsedGameMinutes: 0
   _StartMinuteOfDay: 0
@@ -6785,6 +6785,7 @@ MonoBehaviour:
   _CorrectKeyColor: 0
   _CorrectLabKeyIdentity: 0
   _TrapKeyColor: 0
+  _TrapLabKeyIdentity: 0
   _ObjectivePhase: 0
 --- !u!4 &328666926
 Transform:
@@ -40422,8 +40423,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 3, y: 2, z: 3}
-  m_Center: {x: 0, y: 1, z: 0}
+  m_Size: {x: 3, y: 2, z: 3.5}
+  m_Center: {x: 0, y: 1, z: 0.25}
 --- !u!114 &1777985898
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -131,5 +131,19 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(isValid);
             Assert.IsTrue(error.Contains("시작 로드아웃"));
         }
+
+        [Test]
+        public void Validate_ThreeStartingLoadoutTypes_EachWithFiveAmount_Passes()
+        {
+            var entries = new List<EmojiStageCapacityEntry>
+            {
+                new EmojiStageCapacityEntry(207, 5, 0),
+                new EmojiStageCapacityEntry(202, 5, 0),
+                new EmojiStageCapacityEntry(214, 5, 0),
+            };
+
+            bool isValid = EmojiStageCapacityRules.Validate(entries, out string error);
+            Assert.IsTrue(isValid, error);
+        }
     }
 }

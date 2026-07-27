@@ -152,6 +152,7 @@ namespace GW_Devpirot.Player
         [Inject] public IObjectResolver Resolver { get; set; }
         [Inject] public MissionManager MissionManagerInjected { get; set; }
         [Inject] public GW_Devpirot.Managers.GameManager GameManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
 
         private GW_Devpirot.Managers.GameManager GetGameManager()
         {
@@ -297,6 +298,13 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 물리 시뮬레이션 및 갱신 (Fusion)
+        private static readonly GrabCandidate[] s_candidateArrayBuffer = new GrabCandidate[16];
+        private InteractionActionState m_actionState = new InteractionActionState(PlayerInteractionMode.Idle);
+        private bool m_isMovementLocked = false;
+
+        public bool IsMovementLocked => m_isMovementLocked;
+        public bool IsCrouchingState => m_actionState.Mode == PlayerInteractionMode.Crouching;
+
         public override void FixedUpdateNetwork()
         {
             if (HasStateAuthority && IsServerAuthorityRunner() && m_emojiAutoPickupTimer.ExpiredOrNotRunning(Runner))
@@ -307,9 +315,52 @@ namespace GW_Devpirot.Player
 
             if (GetInput(out NetworkInputData input))
             {
-                // 입력 상태 변화 감지
                 var pressed = input.Buttons.GetPressed(m_prevButtons);
+                var released = input.Buttons.GetReleased(m_prevButtons);
                 m_prevButtons = input.Buttons;
+
+                bool grabHeld = input.Buttons.IsSet(MyButtons.Interact);
+                bool grabPressed = pressed.IsSet(MyButtons.Interact);
+                bool grabReleased = released.IsSet(MyButtons.Interact);
+
+                bool kickHeld = input.Buttons.IsSet(MyButtons.Kick) || input.Buttons.IsSet(MyButtons.StrongKick);
+                bool kickPressed = pressed.IsSet(MyButtons.Kick) || pressed.IsSet(MyButtons.StrongKick);
+                bool kickReleased = released.IsSet(MyButtons.Kick) || released.IsSet(MyButtons.StrongKick);
+
+                bool crouchHeld = input.Buttons.IsSet(MyButtons.Crouch);
+                bool crouchPressed = pressed.IsSet(MyButtons.Crouch);
+                bool crouchReleased = released.IsSet(MyButtons.Crouch);
+
+                var inputFrame = new InteractionInputFrame(
+                    grabHeld, grabPressed, grabReleased,
+                    kickHeld, kickPressed, kickReleased,
+                    crouchHeld, crouchPressed, crouchReleased);
+
+                if (HasStateAuthority)
+                {
+                    var transition = PlayerInteractionStateLogic.Evaluate(m_actionState, inputFrame, Runner.DeltaTime);
+                    m_actionState = transition.NextState;
+                    m_isMovementLocked = transition.MovementLocked;
+
+                    Vector3 lookDir = input.GetNormalizedCameraForward();
+                    Vector3 origin = GetInteractionOrigin();
+
+                    switch (transition.Command)
+                    {
+                        case InteractionStateCommand.AcquireNearest:
+                            AcquireNearestTarget(origin, lookDir);
+                            break;
+
+                        case InteractionStateCommand.ReleaseHeld:
+                            ReleaseHeldObject(lookDir);
+                            break;
+
+                        case InteractionStateCommand.ApplyKick:
+                            ExecuteKickFromState(origin, lookDir, input);
+                            break;
+                    }
+                }
+
                 ProcessPressedInput(input, pressed);
             }
             else
@@ -333,25 +384,6 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void ProcessPressedInput(NetworkInputData input, NetworkButtons pressed)
         {
-            bool hadHeldItem = m_heldObjectId.IsValid;
-
-            if (pressed.IsSet(MyButtons.Interact))
-            {
-                if (hadHeldItem)
-                {
-                    HandleThrow(input);
-                }
-                else
-                {
-                    HandleInteract(input);
-                }
-            }
-
-            if (pressed.IsSet(MyButtons.Throw) && !hadHeldItem)
-            {
-                HandleThrow(input);
-            }
-
             bool isStoreInBagPressed = input.Buttons.IsSet(MyButtons.StoreInBag);
             bool storeInBagPressedThisTick = pressed.IsSet(MyButtons.StoreInBag);
             BagStoreInputDecision bagStoreInput = BagStoreInputGate.Evaluate(
@@ -945,6 +977,7 @@ namespace GW_Devpirot.Player
             }
 
             RPC_PlayInteractAnimation();
+            RPC_PlayBagStoreSFX(transform.position);
             m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
@@ -1090,6 +1123,7 @@ namespace GW_Devpirot.Player
                                 m_heldObject = pickable;
                                 pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
                                 RPC_PlayInteractAnimation();
+                                RPC_PlayPickupSFX(transform.position);
                             }
                         }
                     }
@@ -1193,45 +1227,19 @@ namespace GW_Devpirot.Player
                 return;
             }
 
+            if (m_heldObjectId.IsValid || m_heldObject != null)
+            {
+                // [계약]: 들고 있는 가치 아이템(held item)이 존재할 때는 Throw(좌클릭) 입력으로 던지지 않습니다.
+                return;
+            }
+
             if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
             {
                 Debug.LogWarning($"[PlayerInteractionController] 투척 쿨다운이 경과하지 않아 투사체 입력을 스킵합니다.");
                 return;
             }
 
-            if (m_heldObjectId.IsValid)
-            {
-                if (Runner.TryFindObject(m_heldObjectId, out var no))
-                {
-                    var pickable = no.GetComponentInChildren<IPickable>(true);
-                    if (pickable != null)
-                    {
-                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0f);
-                        Vector3 throwDir = lookRotation * Vector3.forward;
-
-                        float forwardForce = Mathf.Max(0f, m_throwForce);
-                        Vector3 force = throwDir * forwardForce;
-                        if (force.sqrMagnitude < 0.0001f)
-                        {
-                            force = throwDir;
-                        }
-
-                        pickable.OnDropped(force);
-                        if (MissionManagerInjected != null)
-                        {
-                            MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Put);
-                        }
-                    }
-                }
-
-                m_heldObjectId = default;
-                m_heldObject = null;
-                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-            }
-            else
-            {
-                TryThrowEmojiCard(data);
-            }
+            TryThrowEmojiCard(data);
         }
 
         /// <summary>
@@ -1419,7 +1427,48 @@ namespace GW_Devpirot.Player
         {
             if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
             {
-                pc.RPC_PlayPickUpAnimation();
+                pc.PlayPickUpAnimationLocal();
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayPickupSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayPickup(position);
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayBagStoreSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayBagStore(position);
+            }
+        }
+
+        private void TryRecoverAudioService()
+        {
+            if (AudioServiceInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService audioService))
+                    {
+                        AudioServiceInjected = audioService;
+                    }
+                }
             }
         }
         #endregion
@@ -1491,5 +1540,203 @@ namespace GW_Devpirot.Player
             }
         }
         #endregion
+
+        #region 홀드 잡기 및 물리 잠금/해제 연동
+        /// <summary>
+        /// [기능]: 가장 가까운 상호작용 대상을 선별하여 홀드 잠금을 수행합니다.
+        /// </summary>
+        public bool AcquireNearestTarget(Vector3 origin, Vector3 direction)
+        {
+            if (m_heldObjectId.IsValid || m_heldObject != null) return false;
+
+            float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
+            LayerMask interactionMask = m_interactionLayer;
+            int hitCount = Runner != null && Runner.IsRunning
+                ? Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore)
+                : Physics.SphereCastNonAlloc(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore);
+
+            int candidateCount = 0;
+            for (int i = 0; i < hitCount && candidateCount < s_candidateArrayBuffer.Length; i++)
+            {
+                var currentHit = s_hitBuffer[i];
+                var currentObj = currentHit.collider.gameObject;
+                if (currentObj.transform.root == transform.root) continue;
+
+                var pickable = currentObj.GetComponentInParent<IPickable>();
+                if (pickable != null)
+                {
+                    var pickup = currentObj.GetComponentInParent<ItemPickup>();
+                    if (pickup != null && pickup.ItemData is EmojiCardData) continue;
+
+                    bool isDuplicate = false;
+                    for (int c = 0; c < candidateCount; c++)
+                    {
+                        if (s_candidateArrayBuffer[c].Target == pickable)
+                        {
+                            isDuplicate = true;
+                            break;
+                        }
+                    }
+                    if (isDuplicate) continue;
+
+                    bool isValid = pickable.CanPick;
+                    bool isBusy = pickable.IsPicked;
+                    s_candidateArrayBuffer[candidateCount++] = new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy);
+                }
+            }
+
+            bool found = PlayerGrabTargetRules.TrySelectNearest(origin, s_candidateArrayBuffer, candidateCount, out var selected);
+
+            for (int i = 0; i < candidateCount; i++)
+            {
+                s_candidateArrayBuffer[i] = default;
+            }
+
+            if (found)
+            {
+                m_heldObject = selected.Target;
+                var mono = selected.Target as MonoBehaviour;
+                if (mono != null && Runner != null && Runner.IsRunning)
+                {
+                    var no = mono.GetComponentInParent<NetworkObject>();
+                    if (no != null) m_heldObjectId = no.Id;
+                }
+                selected.Target.LockForGrab(m_holdPoint != null ? m_holdPoint : transform);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// [기능]: 홀드 잡기 오브젝트를 힘 없이 전방의 안전 지대에 놓습니다.
+        /// </summary>
+        public void ReleaseHeldObject(Vector3 forwardDirection)
+        {
+            if (m_heldObject == null && m_heldObjectId.IsValid && Runner != null && Runner.IsRunning)
+            {
+                if (Runner.TryFindObject(m_heldObjectId, out var no))
+                {
+                    m_heldObject = no.GetComponentInChildren<IPickable>(true);
+                }
+            }
+
+            if (m_heldObject != null)
+            {
+                Vector3 dropPos = GetInteractionOrigin() + forwardDirection.normalized * 1.0f;
+                m_heldObject.ReleaseFromGrab(dropPos);
+                m_heldObject = null;
+            }
+
+            m_heldObjectId = default;
+        }
+
+        private void ExecuteKickFromState(Vector3 origin, Vector3 lookDir, NetworkInputData input)
+        {
+            if (!HasStateAuthority) return;
+
+            if (m_playerController == null)
+            {
+                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
+            }
+
+            if (m_playerController != null)
+            {
+                bool isStrong = input.Buttons.IsSet(MyButtons.StrongKick);
+                m_playerController.ExecuteKickFromState(origin, lookDir, isStrong);
+            }
+        }
+        #endregion
+    }
+
+    /// <summary>
+    /// [기능]: 잡기 대상 후보 정보를 보유하는 구조체
+    /// [작성자]: GW_Devpirot Subagent
+    /// </summary>
+    public readonly struct GrabCandidate
+    {
+        public IPickable Target { get; }
+        public Vector3 Position { get; }
+        public bool IsValid { get; }
+        public bool IsBusy { get; }
+
+        public GrabCandidate(IPickable target, Vector3 position, bool isValid, bool isBusy)
+        {
+            Target = target;
+            Position = position;
+            IsValid = isValid;
+            IsBusy = isBusy;
+        }
+    }
+
+    /// <summary>
+    /// [기능]: 가장 가까운 잡기 대상 선택 규칙
+    /// [작성자]: GW_Devpirot Subagent
+    /// </summary>
+    public static class PlayerGrabTargetRules
+    {
+        public static bool TrySelectNearest(
+            Vector3 origin,
+            System.Collections.Generic.IReadOnlyList<GrabCandidate> candidates,
+            out GrabCandidate selected)
+        {
+            selected = default;
+            if (candidates == null || candidates.Count == 0) return false;
+
+            float minSqDistance = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!candidate.IsValid || candidate.IsBusy || candidate.Target == null)
+                {
+                    continue;
+                }
+
+                float sqDist = (candidate.Position - origin).sqrMagnitude;
+                if (sqDist < minSqDistance)
+                {
+                    minSqDistance = sqDist;
+                    selected = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        public static bool TrySelectNearest(
+            Vector3 origin,
+            GrabCandidate[] candidates,
+            int candidateCount,
+            out GrabCandidate selected)
+        {
+            selected = default;
+            if (candidates == null || candidateCount <= 0) return false;
+
+            float minSqDistance = float.MaxValue;
+            bool found = false;
+
+            int limit = Mathf.Min(candidateCount, candidates.Length);
+            for (int i = 0; i < limit; i++)
+            {
+                var candidate = candidates[i];
+                if (!candidate.IsValid || candidate.IsBusy || candidate.Target == null)
+                {
+                    continue;
+                }
+
+                float sqDist = (candidate.Position - origin).sqrMagnitude;
+                if (sqDist < minSqDistance)
+                {
+                    minSqDistance = sqDist;
+                    selected = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
     }
 }

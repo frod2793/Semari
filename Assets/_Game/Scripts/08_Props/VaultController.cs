@@ -134,13 +134,22 @@ namespace GW_Devpirot.Props
             if (pickup.ItemData is LabItemData labItemData
                 && labItemData.LabKeyIdentity != LabKeyIdentity.None)
             {
-                handled = m_gameManager.TryOpenVault(labItemData.LabKeyIdentity);
+                if (labItemData.LabKeyIdentity == m_gameManager.CorrectLabKeyIdentity)
+                {
+                    handled = m_gameManager.TryOpenVault(labItemData.LabKeyIdentity);
+                }
+                else if (labItemData.LabKeyIdentity == m_gameManager.TrapLabKeyIdentity)
+                {
+                    handled = m_gameManager.TryApplyTrapPenalty(labItemData.LabKeyIdentity);
+                }
+                else
+                {
+                    handled = false;
+                }
             }
-            else if (pickup.ItemData is VaultKeyData key)
+            else if (pickup.ItemData is VaultKeyData)
             {
-                handled = key.Color == m_gameManager.CorrectKeyColor
-                    ? m_gameManager.TryOpenVault(key.Color)
-                    : key.Color == m_gameManager.TrapKeyColor && m_gameManager.TryApplyTrapPenalty(key.Color);
+                handled = false;
             }
             else
             {

@@ -168,6 +168,20 @@ namespace GW_Devpirot.UI
 
         #region 공개 메서드
         /// <summary>
+        /// [기능]: 최근 수집된 라운드 결과 DTO 데이터입니다.
+        /// </summary>
+        public RoundResultDTO LatestResult { get; private set; }
+
+        /// <summary>
+        /// [기능]: 상세 라운드 결과 DTO 데이터를 수용하여 연출을 재생합니다.
+        /// </summary>
+        public void Play(RoundResultDTO dto)
+        {
+            LatestResult = dto;
+            Play(dto.ObjectivePhase);
+        }
+
+        /// <summary>
         /// [기능]: 라운드 결과 단계(Cleared/Arrested)에 맞춰 연출 시퀀스를 재생하고 최종 결과 패널을 표시합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-27

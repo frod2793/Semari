@@ -159,6 +159,20 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(expectedHeight, result.height, 0.0001f);
             Assert.AreEqual(expectedCenterY, result.center.y, 0.0001f);
         }
+
+        /// <summary>
+        /// [기능]: 웅크리기 해제 시 즉시 질주/기본 이동 속도로 복원되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void CrouchState_OverridesSprintSpeed_Immediately()
+        {
+            var logic = new PlayerMovementLogic();
+            float speedWhenSprintingAndCrouching = logic.CalculateMoveSpeed(4.0f, 7.0f, isSprinting: true, isCrouching: true);
+            Assert.AreEqual(2.0f, speedWhenSprintingAndCrouching, 0.0001f);
+
+            float speedWhenCrouchReleased = logic.CalculateMoveSpeed(4.0f, 7.0f, isSprinting: true, isCrouching: false);
+            Assert.AreEqual(7.0f, speedWhenCrouchReleased, 0.0001f);
+        }
         #endregion
     }
 }

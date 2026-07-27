@@ -122,8 +122,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             ItemData bagItemData = FindPickupItemData();
             PlayerInventory hostInventory = GetInventory(m_players[0]);
             int hostInitialCapacity = hostInventory.UsedBagCapacity;
-            GameManager gameManager = FindRunnerObject<GameManager>();
-            int hostInitialStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
+            int hostInitialStageCurrency = hostInventory != null ? hostInventory.StageCurrency : 0;
             NetworkObject hostPickup = SpawnPickupForActor(bagItemData, 0, out float hostInputYaw);
             int hostPickupId = unchecked((int)hostPickup.Id.Raw);
 
@@ -179,7 +178,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 && clientInventory.Internal_TryCreateBagStoragePlan(
                     bagItemData,
                     fillAmount,
-                    gameManager != null ? gameManager.StageCurrency : 0,
+                    clientInventory.StageCurrency,
                     out fillPlan);
             bool committedFillPlan = createdFillPlan
                 && clientInventory.Internal_TryCommitBagStorage(fillPlan);
@@ -196,7 +195,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             }
 
             int clientFilledCapacity = clientInventory.UsedBagCapacity;
-            int clientFilledStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
+            int clientFilledStageCurrency = clientInventory != null ? clientInventory.StageCurrency : 0;
             if (clientInventory.BagUsageRatio < 0.8f
                 || clientInventory.MaxBagCapacity - clientFilledCapacity >= bagItemData.BagCapacityCost)
             {
@@ -285,8 +284,8 @@ namespace GW_Devpirot.Automation.Multiplayer
                 }
             }
 
-            int preservedHostStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
-            int preservedClientStageCurrency = gameManager != null ? gameManager.StageCurrency : 0;
+            int preservedHostStageCurrency = hostInventory != null ? hostInventory.StageCurrency : 0;
+            int preservedClientStageCurrency = clientInventory != null ? clientInventory.StageCurrency : 0;
             MultiplayerInteractionObservationDTO hostStageEnd = CreateBagStateExpectation(
                 hostInventory,
                 0,
@@ -672,8 +671,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             MultiplayerInteractionObservationDTO observed)
         {
             observed.UsedBagCapacity = inventory.UsedBagCapacity;
-            GameManager gameManagerForObs = FindRunnerObject<GameManager>();
-            observed.StageCurrency = gameManagerForObs != null ? gameManagerForObs.StageCurrency : 0;
+            observed.StageCurrency = inventory != null ? inventory.StageCurrency : 0;
             observed.BagSpeedMultiplier = MultiplayerInteractionVerifier.ResolveBagSpeedMultiplier(
                 inventory.BagCapacityPolicy,
                 inventory.UsedBagCapacity,

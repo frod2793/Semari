@@ -8,6 +8,7 @@ using GW_Devpirot.Minimap;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
+using GW_Devpirot.Props;
 using UnityEngine;
 using VContainer.Unity;
 using GW_Devpirot.Systems;
@@ -64,6 +65,7 @@ namespace GW_Devpirot.UI
             new MinimapWorldPlayerState[k_MaxMinimapMarkers];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
+        private EscapeZone m_escapeZone;
         private PlayerInventory m_inventory;
         private PlayerRoundClueHandler m_roundClueHandler;
         private IReadOnlyList<RoundClueDTO> m_roundClues;
@@ -108,7 +110,6 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged += HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged += HandleArrestDeadlineChanged;
-                m_gameManager.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
             }
         }
 
@@ -126,12 +127,16 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged -= HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged -= HandleArrestDeadlineChanged;
-                m_gameManager.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
             }
 
             if (m_roundClueHandler != null)
             {
                 m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
+            }
+
+            if (m_inventory != null)
+            {
+                m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
             }
         }
         #endregion
@@ -180,7 +185,18 @@ namespace GW_Devpirot.UI
             NetworkObject playerObject = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
             if (playerObject != null)
             {
-                m_inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                PlayerInventory inv = playerObject.GetComponentInChildren<PlayerInventory>();
+                if (inv != null && inv != m_inventory)
+                {
+                    if (m_inventory != null)
+                    {
+                        m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
+                    }
+                    m_inventory = inv;
+                    m_inventory.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
+                    HandleStageCurrencyChanged(m_inventory.StageCurrency);
+                }
+
                 PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
                 if (handler != null && handler != m_roundClueHandler)
                 {
@@ -206,7 +222,18 @@ namespace GW_Devpirot.UI
         private void UpdateClue()
         {
             string missionClue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
-            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue);
+            int escapeCountdownSeconds = 0;
+            if (m_escapeZone == null)
+            {
+                m_escapeZone = UnityEngine.Object.FindFirstObjectByType<EscapeZone>();
+            }
+
+            if (m_escapeZone != null)
+            {
+                escapeCountdownSeconds = m_escapeZone.EscapeCountdownRemainingSeconds;
+            }
+
+            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue, escapeCountdownSeconds);
             if (clue == m_lastClue)
             {
                 return;
@@ -307,11 +334,11 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateInventoryState()
         {
-            if (m_gameManager != null && m_gameManager.Object != null && m_gameManager.Object.IsValid)
+            if (m_inventory != null)
             {
-                if (m_gameManager.StageCurrency != m_lastWallet)
+                if (m_inventory.StageCurrency != m_lastWallet)
                 {
-                    m_lastWallet = m_gameManager.StageCurrency;
+                    m_lastWallet = m_inventory.StageCurrency;
                     OnWalletChanged?.Invoke($"${m_lastWallet}");
                 }
             }

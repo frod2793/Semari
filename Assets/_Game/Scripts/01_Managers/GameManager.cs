@@ -156,6 +156,7 @@ namespace GW_Devpirot.Managers
         [SerializeField] private VaultKeyColor m_testCorrectKeyColor = VaultKeyColor.Red;
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
         [SerializeField] private LabKeyIdentity m_testCorrectLabKeyIdentity = LabKeyIdentity.CardRed;
+        [SerializeField] private LabKeyIdentity m_testTrapLabKeyIdentity = LabKeyIdentity.FloppyBlue;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
@@ -183,10 +184,33 @@ namespace GW_Devpirot.Managers
         public uint StandardDoorOpenMask { get; set; }
 
         /// <summary>
-        /// [설명]: 서버 및 클라이언트에 공유되는 스테이지 공용 재화입니다.
+        /// [설명]: 활성 플레이어 전체의 스테이지 재화 합산을 반환하는 순수 읽기 전용 헬퍼입니다.
         /// </summary>
-        [Networked, OnChangedRender(nameof(OnStageCurrencyChanged))]
-        public int StageCurrency { get; set; }
+        public int TotalStageCurrency
+        {
+            get
+            {
+                if (Runner == null || !Runner.IsRunning)
+                {
+                    return 0;
+                }
+
+                int sum = 0;
+                foreach (PlayerRef player in Runner.ActivePlayers)
+                {
+                    NetworkObject playerObj = Runner.GetPlayerObject(player);
+                    if (playerObj != null)
+                    {
+                        PlayerInventory inv = playerObj.GetComponentInChildren<PlayerInventory>();
+                        if (inv != null)
+                        {
+                            sum += inv.StageCurrency;
+                        }
+                    }
+                }
+                return sum;
+            }
+        }
 
         /// <summary>
         /// [설명]: 현재 게임의 네트워크 동기화 상태입니다.
@@ -225,6 +249,10 @@ namespace GW_Devpirot.Managers
         /// <summary>체포 마감을 앞당기는 함정 열쇠 색상을 반환합니다.</summary>
         [Networked]
         public VaultKeyColor TrapKeyColor { get; set; }
+
+        /// <summary>체포 마감을 앞당기는 함정 연구소 열쇠 식별자를 반환합니다.</summary>
+        [Networked]
+        public LabKeyIdentity TrapLabKeyIdentity { get; set; }
 
         /// <summary>현재 라운드 목표 단계를 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnObjectivePhaseNetworkChanged))]
@@ -288,8 +316,6 @@ namespace GW_Devpirot.Managers
         public event Action<RoundObjectivePhase> OnObjectivePhaseChanged;
         /// <summary>체포 마감 경과 분이 변경될 때 발생합니다.</summary>
         public event Action<int> OnArrestDeadlineChanged;
-        /// <summary>스테이지 공용 재화가 변경될 때 발생합니다.</summary>
-        public event Action<int> OnStageCurrencyChangedEvent;
         #endregion
 
         #region 유니티 생명주기
@@ -322,7 +348,6 @@ namespace GW_Devpirot.Managers
             OnClockChanged();
             OnObjectivePhaseNetworkChanged();
             OnArrestDeadlineNetworkChanged();
-            OnStageCurrencyChanged();
             ApplyStandardDoorOpenMask(m_standardDoors, StandardDoorOpenMask, true);
         }
 
@@ -374,7 +399,6 @@ namespace GW_Devpirot.Managers
             }
 
             CurrentState = GameState.Playing;
-            StageCurrency = 0;
             StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
                 ? TickTimer.CreateFromSeconds(Runner, m_roundTime)
                 : TickTimer.None;
@@ -456,26 +480,52 @@ namespace GW_Devpirot.Managers
         }
 
         /// <summary>
+        /// [설명]: 게임 시작 시 지급할 초기 이모지 카드 로드아웃 데이터입니다.
+        /// </summary>
+        public EmojiStartingLoadoutData StartingEmojiLoadout => m_startingEmojiLoadout;
+
+        /// <summary>
         /// 서버가 올바른 연구소 열쇠로 잠긴 금고를 한 번 개방합니다.
         /// </summary>
         /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
         /// <returns>금고 상태가 변경됐으면 true입니다.</returns>
         public bool TryOpenVault(LabKeyIdentity usedIdentity)
         {
-            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase)
-                || ObjectivePhase != RoundObjectivePhase.Locked
-                || usedIdentity == LabKeyIdentity.None
-                || usedIdentity != CorrectLabKeyIdentity)
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
             {
                 return false;
             }
 
             RoundObjectiveState state = CreateObjectiveState();
-            state = new RoundObjectiveState(
-                RoundObjectivePhase.VaultOpened,
-                state.ElapsedMinutes,
-                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            if (!RoundObjectiveTransition.TryOpenVault(ref state, true, usedIdentity, CorrectLabKeyIdentity))
+            {
+                return false;
+            }
+
             ApplyObjectiveState(state);
+            return true;
+        }
+
+        /// <summary>
+        /// 서버가 함정 연구소 열쇠 페널티를 현재 체포 마감에 적용합니다.
+        /// </summary>
+        /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
+        /// <returns>체포 마감이 갱신됐으면 true입니다.</returns>
+        public bool TryApplyTrapPenalty(LabKeyIdentity usedIdentity)
+        {
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
+            {
+                return false;
+            }
+
+            RoundObjectiveState state = CreateObjectiveState();
+            if (!RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, usedIdentity, TrapLabKeyIdentity))
+            {
+                return false;
+            }
+
+            ApplyObjectiveState(state);
+            ResolveObjectiveTick(false);
             return true;
         }
 
@@ -590,12 +640,6 @@ namespace GW_Devpirot.Managers
             OnArrestDeadlineChanged?.Invoke(ArrestDeadlineElapsedMinutes);
         }
 
-        /// <summary>복제된 스테이지 공용 재화 변경을 구독자에게 전달합니다.</summary>
-        public void OnStageCurrencyChanged()
-        {
-            OnStageCurrencyChangedEvent?.Invoke(StageCurrency);
-        }
-
         /// <summary>
         /// [기능]: 서버 단일 트랜잭션 진입점으로 가방 저장 계획을 생성하고 스테이지 공용 재화, 플레이어 가방 상태 갱신 및 월드 오브젝트 제거를 원자적으로 수행합니다.
         /// [작성자]: 윤승종
@@ -629,7 +673,7 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            if (!inventory.Internal_TryCreateBagStoragePlan(itemData, pickup.Amount, StageCurrency, out BagStoragePlan plan))
+            if (!inventory.Internal_TryCreateBagStoragePlan(itemData, pickup.Amount, inventory.StageCurrency, out BagStoragePlan plan))
             {
                 return false;
             }
@@ -639,7 +683,7 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            if (StageCurrency != plan.PreviousStageCurrency)
+            if (inventory.StageCurrency != plan.PreviousStageCurrency)
             {
                 return false;
             }
@@ -649,7 +693,6 @@ namespace GW_Devpirot.Managers
                 return false;
             }
 
-            StageCurrency = plan.FinalStageCurrency;
             Runner.Despawn(pickupObject);
             return true;
         }
@@ -761,6 +804,7 @@ namespace GW_Devpirot.Managers
                     break;
                 case GameState.Playing:
                     ResolveObjectiveTick(false);
+                    TryGrantStartingEmojiLoadout();
                     if (m_isTestMode && StateTimer.Expired(Runner))
                     {
                         EndGame(RoundObjectivePhase.Arrested);
@@ -799,41 +843,36 @@ namespace GW_Devpirot.Managers
 
         private void InitializeRoundObjective()
         {
-            if (m_isTestMode)
+            InitializeRoundObjective(UnityEngine.Random.Range);
+        }
+
+        public void InitializeRoundObjective(Func<int, int, int> rng)
+        {
+            if (rng == null)
             {
-                StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
-                ElapsedGameMinutes = 0;
-                ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
-                CorrectKeyColor = m_testCorrectKeyColor;
-                CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
-                TrapKeyColor = m_testTrapKeyColor == m_testCorrectKeyColor
-                    ? (VaultKeyColor)(((int)m_testCorrectKeyColor % 5) + 1)
-                    : m_testTrapKeyColor;
+                rng = UnityEngine.Random.Range;
             }
-            else
-            {
-                StartMinuteOfDay = UnityEngine.Random.Range(0, 24) * 60;
-                ElapsedGameMinutes = 0;
-                IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
-                ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
-                (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
-                CorrectLabKeyIdentity = LabKeyRules.Draw(UnityEngine.Random.Range);
-            }
+
+            StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(rng);
+            ElapsedGameMinutes = 0;
+            IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
+            ArrestDeadlineElapsedMinutes = deadlineCandidates[rng(0, deadlineCandidates.Count)];
+            RoundKeySelection selection = RoundKeyRules.DrawDistinct(rng);
+            CorrectLabKeyIdentity = selection.Correct;
+            TrapLabKeyIdentity = selection.Trap;
+
+            (LabKeyKind _, VaultKeyColor correctColor) = RoundClueDistributor.ExtractKindAndColor(CorrectLabKeyIdentity);
+            (LabKeyKind _, VaultKeyColor trapColor) = RoundClueDistributor.ExtractKindAndColor(TrapLabKeyIdentity);
+            CorrectKeyColor = correctColor;
+            TrapKeyColor = trapColor;
 
             ObjectivePhase = RoundObjectivePhase.Locked;
         }
 
         private bool ValidateRoundObjectiveConfiguration(out string validationError)
         {
-            if (!m_isTestMode || LabKeyRules.IsConcrete(m_testCorrectLabKeyIdentity))
-            {
-                validationError = null;
-                return true;
-            }
-
-            validationError =
-                $"테스트 모드 연구소 정답 열쇠가 유효하지 않습니다: {m_testCorrectLabKeyIdentity}";
-            return false;
+            validationError = null;
+            return true;
         }
 
         private RoundObjectiveState CreateObjectiveState()
@@ -907,13 +946,12 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
-            var clues = new[]
-            {
-                new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes) },
-                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)CorrectKeyColor },
-                new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)TrapKeyColor }
-            };
-            IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(playerIds, clues);
+            int arrestMinuteOfDay = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes);
+            IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(
+                playerIds,
+                CorrectLabKeyIdentity,
+                TrapLabKeyIdentity,
+                arrestMinuteOfDay);
             for (int index = 0; index < m_initialRoundPlayers.Count; index++)
             {
                 var assignedClues = assignments[m_initialRoundPlayers[index].RawEncoded];
@@ -927,6 +965,27 @@ namespace GW_Devpirot.Managers
             }
 
             m_hasDistributedRoundClues = true;
+        }
+
+        private void TryGrantStartingEmojiLoadout()
+        {
+            if (m_startingEmojiLoadout == null || !HasStateAuthority || CurrentState != GameState.Playing)
+            {
+                return;
+            }
+
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                NetworkObject playerObj = Runner.GetPlayerObject(player);
+                if (playerObj != null)
+                {
+                    PlayerInventory inventory = playerObj.GetComponentInChildren<PlayerInventory>();
+                    if (inventory != null && !inventory.HasGrantedStartingLoadout)
+                    {
+                        inventory.Internal_TryGrantStartingLoadout(m_startingEmojiLoadout);
+                    }
+                }
+            }
         }
 
         private void CaptureInitialRoundPlayers()
