@@ -1,5 +1,9 @@
 # GW_Devpirot 전체 기능 PlayMode 테스트 자동화 및 리포트
 
+> [!NOTE]
+> **폐기 안내 (Deprecation Notice)**<br>
+> 본 문서에 기재된 과거 보고 기록 중 미션 시스템(`MissionGenerator`, `MissionProgressLogic`, `PlayerMissionHandler`, `MissionManager` 등) 관련 항목은 폐기된 과거 구조에 대한 기록으로, **현재 요구사항이나 활성 시스템이 아닙니다.** 과거 기록 보존을 위해 삭제하지 않고 유지합니다.
+
 작성일: 2026-07-15  
 작성자: 윤승종  
 대상 Unity: 6000.3.16f1  

@@ -22,8 +22,6 @@
   * `PlayerEquipment`: 장착 장비 및 이모지 카드 인게임 비주얼 제어.
 * **Interaction (자식 서브시스템)**:
   * `PlayerInteractionController`: 시선 레이캐스트 기반 정밀 탐지 및 투척 연산 전담.
-* **Missions (자식 서브시스템)**:
-  * `PlayerMissionHandler`: 서버 발행 개인 미션 데이터 수집 및 UI 전달.
 
 > [!IMPORTANT]
 > **구식 컴포넌트 제거**  

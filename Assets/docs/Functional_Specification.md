@@ -85,41 +85,25 @@
 
 ---
 
-## 5. 미션 시스템 (Mission System)
+## 5. 글로벌 설정 및 부트스트랩 (Global Systems & Utilities)
 
-### 5.1. 미션 매니저 및 생성기 (`MissionManager`, `MissionGenerator`)
-*   **기능**: 서버 사이드에서 이번 스테이지에 수행해야 할 미션 시나리오 DTO 데이터 목록을 조립하고 배포합니다.
-*   **특징**:
-    *   `MissionGenerator`는 사전에 정의된 데이터 테이블 및 조건에 의거하여 "장소", "대상", "행동", "제약 조건"을 동적으로 조합하여 미션을 생성합니다.
-    *   `MissionManager`는 생성된 미션을 전체 관리하며, 조건이 달성되거나 게이트가 해방될 때 클라이언트로의 공개 처리를 통제합니다.
-
-### 5.2. 플레이어 미션 핸들러 (`PlayerMissionHandler`)
-*   **기능**: 서버가 개인별로 비밀리에 제공한 미션 조건 조각들을 Target RPC를 통해 수신하고 보존합니다.
-*   **특징**:
-    *   로컬 권한 소유자만 볼 수 있는 DTO 리스트를 가지고 있으며, 데이터 수신 시 `OnConditionRevealed` 등의 이벤트를 트리거합니다.
-    *   뷰모델(`MissionViewModel`)이 비동기적으로 이를 추적/바인딩하여 UI에 표시하도록 분리되어 있습니다.
-
----
-
-## 6. 글로벌 설정 및 부트스트랩 (Global Systems & Utilities)
-
-### 6.1. 게임 설정 매니저 (`GameSettingsManager`)
+### 5.1. 게임 설정 매니저 (`GameSettingsManager`)
 *   **기능**: 오디오 볼륨(마스터, BGM, SFX), 그래픽 해상도/화질/전체화면 모드, 마우스 감도 설정을 저장하고 시스템에 적용합니다.
 *   **특징**:
     *   `PlayerPrefs`를 활용해 데이터를 로컬에 암호화/저장하며, DTO(`GameSettingsDTO`)를 통해 관리합니다.
 
-### 6.2. 부트스트랩 및 진입점 (`DevelopmentBootstrap`)
+### 5.2. 부트스트랩 및 진입점 (`DevelopmentBootstrap`)
 *   **기능**: 타이틀 씬을 거치지 않고 특정 테스트 씬이나 인게임 씬에서 바로 유니티 재생(Play) 버튼을 눌렀을 때, 필요한 필수 글로벌 매니저(`RootLifetimeScope`, `NetworkManager` 등)가 존재하지 않는 경우 자동으로 폴백 생성 및 의존성 환경을 구축해 주는 개발자용 Bootstrap 클래스입니다.
 
 ---
 
-## 7. 시스템 검증 및 회귀 테스트 (System Verification & Regression Testing)
+## 6. 시스템 검증 및 회귀 테스트 (System Verification & Regression Testing)
 
-### 7.1. 테스트 러너 개요
+### 6.1. 테스트 러너 개요
 *   **검증 원칙**: 본 프로젝트는 멀티플레이어 환경에서의 로직 안정성과 데이터 무결성을 보장하기 위해 Unity Test Runner 및 NUnit 프레임워크 기반의 회귀 테스트 체계를 기동합니다.
 *   **테스트 대상**: 의존성 주입(VContainer) 바인딩 정합성, 네트워크 닉네임 동기화, 인벤토리 정밀 분배/소모, 그리고 데칼 투사체의 물리 충돌 스냅 기능.
 
-### 7.2. 주요 테스트 제품군 및 시나리오
+### 6.2. 주요 테스트 제품군 및 시나리오
 *   **세션/닉네임 동기화 검증 (`NetworkManagerNicknameSyncTest`)**:
     *   로컬 플레이어가 닉네임을 설정하거나 세션 데이터 갱신 시 `NetworkManager`와 `SessionContextService` 간의 양방향 동기화 및 널참조 방지 상태를 검증합니다.
 *   **인벤토리 수명주기 단계별 정밀 검증 (`InventoryLogicPrecisionTest`):**
