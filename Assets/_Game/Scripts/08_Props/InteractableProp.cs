@@ -253,21 +253,21 @@ namespace GW_Devpirot.Props
         #region IDestructible 구현
         public void OnDamage(float amount, Vector3 point, Vector3 direction)
         {
-            if (!HasStateAuthority || IsExploded || !IsBreakable) return;
+            bool hasValidBreakEvent = amount > 0f;
+            if (!PropDropRules.ShouldBreak(IsBreakable, IsExploded, hasValidBreakEvent)) return;
 
-            CurrentHealth -= amount;
-            if (CurrentHealth <= 0)
-            {
-                // 상태 동기화를 위해 즉시 제거하지 않고 IsExploded를 true로 설정합니다.
-                ExplosionPoint = point;
-                IsExploded = true;
-                
-                // 서버 권위에서 즉시 아이템 스폰 (네트워크 시뮬레이션 타이밍)
-                SpawnDrops();
-                
-                // 모든 클라이언트가 Render에서 변화를 감지할 시간을 줍니다. (0.2초면 충분)
-                DespawnTimer = TickTimer.CreateFromSeconds(Runner, 0.2f);
-            }
+            if (!HasStateAuthority) return;
+
+            CurrentHealth = 0f;
+            // 상태 동기화를 위해 즉시 제거하지 않고 IsExploded를 true로 설정합니다.
+            ExplosionPoint = point;
+            IsExploded = true;
+            
+            // 서버 권위에서 즉시 아이템 스폰 (네트워크 시뮬레이션 타이밍)
+            SpawnDrops();
+            
+            // 모든 클라이언트가 Render에서 변화를 감지할 시간을 줍니다. (0.2초면 충분)
+            DespawnTimer = TickTimer.CreateFromSeconds(Runner, 0.2f);
         }
 
         /// <summary>
@@ -359,13 +359,11 @@ namespace GW_Devpirot.Props
                 }
 
                 string jsonContent = textAsset.text;
-                if (string.IsNullOrEmpty(jsonContent)) return;
-
-                // JsonUtility는 루트 배열을 직접 지원하지 않으므로 래퍼 처리
-                string wrappedJson = "{\"drops\":" + jsonContent + "}";
-                var table = JsonUtility.FromJson<DropTableWrapper>(wrappedJson);
-
-                if (table == null || table.drops == null) return;
+                if (!PropDropRules.TryParse(jsonContent, out var entries))
+                {
+                    Debug.LogWarning($"[InteractableProp] 드롭 테이블 JSON 검증 실패 (Key: {m_dropTableKey})");
+                    return;
+                }
 
                 if (NetworkManagerInjected == null || NetworkManagerInjected.ItemDatabase == null)
                 {
@@ -373,7 +371,7 @@ namespace GW_Devpirot.Props
                     return;
                 }
 
-                foreach (var entry in table.drops)
+                foreach (var entry in entries)
                 {
                     float rand = Random.value;
                     if (rand <= entry.probability)
