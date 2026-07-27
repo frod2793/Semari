@@ -29,7 +29,7 @@ namespace GW_Devpirot.Tests.EditMode.Audio
         }
 
         [Test]
-        public void Footstep_WhenGrounded_PlaysFootstepOnce()
+        public void Footstep_WhenAirborne_IgnoresFootstepAudio()
         {
             var mockAudio = new MockAudioService();
             var go = new GameObject("PlayerAnimationViewTest");
@@ -62,6 +62,17 @@ namespace GW_Devpirot.Tests.EditMode.Audio
 
             mockAudio.PlayEmojiAttach(Vector3.zero);
             Assert.AreEqual(1, mockAudio.EmojiAttachCount, "PlayEmojiAttach should be called once on attachment.");
+        }
+
+        [Test]
+        public void LocalPresentation_PlayPickUpAnimationLocal_DoesNotThrow()
+        {
+            var go = new GameObject("PlayerControllerTest");
+            var controller = go.AddComponent<SimpleNetworkPlayerController>();
+
+            Assert.DoesNotThrow(() => controller.PlayPickUpAnimationLocal());
+
+            Object.DestroyImmediate(go);
         }
     }
 }

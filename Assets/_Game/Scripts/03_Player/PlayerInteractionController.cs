@@ -1422,7 +1422,7 @@ namespace GW_Devpirot.Player
         {
             if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
             {
-                pc.RPC_PlayPickUpAnimation();
+                pc.PlayPickUpAnimationLocal();
             }
         }
 
@@ -1449,6 +1449,21 @@ namespace GW_Devpirot.Player
             if (AudioServiceInjected != null)
             {
                 AudioServiceInjected.PlayBagStore(position);
+            }
+        }
+
+        private void TryRecoverAudioService()
+        {
+            if (AudioServiceInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService audioService))
+                    {
+                        AudioServiceInjected = audioService;
+                    }
+                }
             }
         }
         #endregion
