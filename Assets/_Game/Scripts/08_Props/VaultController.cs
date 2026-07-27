@@ -138,9 +138,8 @@ namespace GW_Devpirot.Props
             }
             else if (pickup.ItemData is VaultKeyData key)
             {
-                handled = key.Color == m_gameManager.CorrectKeyColor
-                    ? m_gameManager.TryOpenVault(key.Color)
-                    : key.Color == m_gameManager.TrapKeyColor && m_gameManager.TryApplyTrapPenalty(key.Color);
+                handled = key.Color == m_gameManager.TrapKeyColor
+                    && m_gameManager.TryApplyTrapPenalty(key.Color);
             }
             else
             {

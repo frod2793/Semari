@@ -9,6 +9,7 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Props;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -203,13 +204,14 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator CorrectLabKey_OpensVaultAndDespawnsOnlyThatKey() => UniTask.ToCoroutine(async () =>
+        public IEnumerator SmallKeyRed_OpensVaultAndDespawnsOnlyThatKey() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
-            NetworkObject keyObject = SpawnLabKey(gameManager.CorrectLabKeyIdentity);
+            NetworkObject keyObject = SpawnLabKey(LabKeyIdentity.SmallKeyRed);
 
+            Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(LabKeyIdentity.SmallKeyRed));
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(3);
 
@@ -218,14 +220,40 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator WrongLabKey_DoesNotOpenOrDespawn() => UniTask.ToCoroutine(async () =>
+        public IEnumerator OtherEightLabKeys_DoNotOpenOrDespawn() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
-            LabKeyIdentity wrongIdentity = LabKeyRules.All.First(identity =>
-                identity != gameManager.CorrectLabKeyIdentity);
-            NetworkObject keyObject = SpawnLabKey(wrongIdentity);
+            LabKeyIdentity[] wrongIdentities = LabKeyRules.All
+                .Where(identity => identity != LabKeyIdentity.SmallKeyRed)
+                .ToArray();
+
+            Assert.That(wrongIdentities, Has.Length.EqualTo(8));
+            for (int index = 0; index < wrongIdentities.Length; index++)
+            {
+                NetworkObject keyObject = SpawnLabKey(wrongIdentities[index]);
+                InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
+                await UniTask.DelayFrame(1);
+
+                Assert.That(
+                    gameManager.ObjectivePhase,
+                    Is.EqualTo(RoundObjectivePhase.Locked),
+                    wrongIdentities[index].ToString());
+                Assert.That(keyObject.IsValid, Is.True, wrongIdentities[index].ToString());
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator LegacyVaultKey_NonTrap_DoesNotOpenOrDespawn() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            GameManager gameManager = await WaitForGameManagerAsync();
+            VaultController vault = CreateVault(gameManager);
+            VaultKeyColor nonTrapColor = System.Enum.GetValues(typeof(VaultKeyColor))
+                .Cast<VaultKeyColor>()
+                .First(color => color != gameManager.TrapKeyColor);
+            NetworkObject keyObject = SpawnLegacyKey(nonTrapColor);
 
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(1);
@@ -235,31 +263,37 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator LegacyVaultKey_StillUsesColorFlow() => UniTask.ToCoroutine(async () =>
+        public IEnumerator LegacyVaultKey_Trap_AppliesPenaltyAndDespawnsOnce() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
-            NetworkObject keyObject = SpawnLegacyKey(gameManager.CorrectKeyColor);
+            int originalDeadline = gameManager.ArrestDeadlineElapsedMinutes;
+            NetworkObject keyObject = SpawnLegacyKey(gameManager.TrapKeyColor);
+            Collider collider = keyObject.GetComponent<Collider>();
 
-            InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
+            InvokeVaultTrigger(vault, collider);
+            InvokeVaultTrigger(vault, collider);
             await UniTask.DelayFrame(3);
 
-            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
+            Assert.That(
+                gameManager.ArrestDeadlineElapsedMinutes,
+                Is.EqualTo(RoundClockRules.ApplyTrapPenalty(
+                    originalDeadline,
+                    gameManager.ElapsedGameMinutes)));
             Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
         });
 
         [UnityTest]
-        public IEnumerator InitializeRound_SelectsOneNonNoneLabKeyOnce() => UniTask.ToCoroutine(async () =>
+        public IEnumerator InitializeRound_KeepsSmallKeyRedAcrossTicks() => UniTask.ToCoroutine(async () =>
         {
-            await StartRunnerAsync();
+            await StartRunnerAsync(true);
             GameManager gameManager = await WaitForGameManagerAsync();
-            LabKeyIdentity selectedIdentity = gameManager.CorrectLabKeyIdentity;
 
+            Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(LabKeyIdentity.SmallKeyRed));
             await UniTask.DelayFrame(3);
-
-            Assert.That(selectedIdentity, Is.Not.EqualTo(LabKeyIdentity.None));
-            Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(selectedIdentity));
+            Assert.That(gameManager.CorrectLabKeyIdentity, Is.EqualTo(LabKeyIdentity.SmallKeyRed));
         });
 
         [Test]
@@ -284,7 +318,7 @@ namespace GW_Devpirot.Tests
             }
         }
 
-        private async UniTask StartRunnerAsync()
+        private async UniTask StartRunnerAsync(bool testMode = false)
         {
             if (SceneManager.GetActiveScene().buildIndex == 1)
             {
@@ -298,7 +332,10 @@ namespace GW_Devpirot.Tests
                 GameMode = GameMode.Single,
                 Scene = SceneRef.FromIndex(1),
                 SceneManager = runnerObject.AddComponent<NetworkSceneManagerDefault>(),
-                SessionProperties = new Dictionary<string, SessionProperty> { { "TestMode", (SessionProperty)0 } }
+                SessionProperties = new Dictionary<string, SessionProperty>
+                {
+                    { "TestMode", (SessionProperty)(testMode ? 1 : 0) }
+                }
             });
             Assert.That(result.Ok, Is.True, result.ShutdownReason.ToString());
             await UniTask.WaitUntil(() => SceneManager.GetActiveScene().buildIndex == 1)
@@ -311,6 +348,7 @@ namespace GW_Devpirot.Tests
             await UniTask.WaitUntil(() =>
                     (gameManager = Object.FindFirstObjectByType<GameManager>()) != null
                     && gameManager.Object != null
+                    && gameManager.Object.IsValid
                     && gameManager.CurrentState == GameState.Playing)
                 .Timeout(System.TimeSpan.FromSeconds(10));
             return gameManager;
