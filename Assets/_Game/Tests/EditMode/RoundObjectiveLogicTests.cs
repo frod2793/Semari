@@ -78,15 +78,35 @@ namespace GW_Devpirot.Tests
                 Is.True);
         }
 
-        [Test]
-        public void DrawDistinct_ReturnsDifferentValidColors()
+        [TestCase(0, VaultKeyColor.Red)]
+        [TestCase(1, VaultKeyColor.Blue)]
+        [TestCase(2, VaultKeyColor.Green)]
+        [TestCase(3, VaultKeyColor.Purple)]
+        [TestCase(4, VaultKeyColor.Yellow)]
+        public void DrawTrapColor_ReturnsRequestedValidColor(int index, VaultKeyColor expected)
         {
-            int callCount = 0;
+            Assert.That(
+                RoundKeyRules.DrawTrapColor((minimum, maximum) =>
+                {
+                    Assert.That(minimum, Is.Zero);
+                    Assert.That(maximum, Is.EqualTo(5));
+                    return index;
+                }),
+                Is.EqualTo(expected));
+        }
 
-            (VaultKeyColor correct, VaultKeyColor trap) = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
+        [Test]
+        public void DrawTrapColor_NullRange_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() => RoundKeyRules.DrawTrapColor(null));
+        }
 
-            Assert.That(correct, Is.EqualTo(VaultKeyColor.Red));
-            Assert.That(trap, Is.EqualTo(VaultKeyColor.Blue));
+        [TestCase(-1)]
+        [TestCase(5)]
+        public void DrawTrapColor_OutOfRangeIndex_ThrowsArgumentOutOfRangeException(int index)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => RoundKeyRules.DrawTrapColor((minimum, maximum) => index));
         }
 
         [Test]

@@ -51,6 +51,32 @@ namespace GW_Devpirot.Systems
             int trapIndex = trapOffset >= correctIndex ? trapOffset + 1 : trapOffset;
             return ((VaultKeyColor)(correctIndex + 1), (VaultKeyColor)(trapIndex + 1));
         }
+
+        /// <summary>
+        /// [기능]: [0, 5) 범위 공급자를 사용해 legacy 함정 열쇠 색상 하나를 선택합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 연구소 정답 선택과 분리된 함정 색상 선택 규칙을 추가했습니다.
+        /// </summary>
+        public static VaultKeyColor DrawTrapColor(Func<int, int, int> range)
+        {
+            if (range == null)
+            {
+                throw new ArgumentNullException(nameof(range));
+            }
+
+            int index = range(0, k_ColorCount);
+            if (index < 0 || index >= k_ColorCount)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(range),
+                    index,
+                    "범위 공급자는 [0, 5) 인덱스를 반환해야 합니다.");
+            }
+
+            return (VaultKeyColor)(index + 1);
+        }
     }
 
     public static class InitialRoundParticipants
