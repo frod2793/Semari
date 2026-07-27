@@ -946,11 +946,8 @@ namespace GW_Devpirot.Player
             }
 
             RPC_PlayInteractAnimation();
+            RPC_PlayBagStoreSFX(transform.position);
             m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-            if (AudioServiceInjected != null)
-            {
-                AudioServiceInjected.PlayBagStore(transform.position);
-            }
         }
 
         /// <summary>
@@ -1095,10 +1092,7 @@ namespace GW_Devpirot.Player
                                 m_heldObject = pickable;
                                 pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
                                 RPC_PlayInteractAnimation();
-                                if (AudioServiceInjected != null)
-                                {
-                                    AudioServiceInjected.PlayPickup(transform.position);
-                                }
+                                RPC_PlayPickupSFX(transform.position);
                             }
                         }
                     }
@@ -1429,6 +1423,32 @@ namespace GW_Devpirot.Player
             if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
             {
                 pc.RPC_PlayPickUpAnimation();
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayPickupSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayPickup(position);
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayBagStoreSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayBagStore(position);
             }
         }
         #endregion

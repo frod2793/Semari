@@ -96,6 +96,7 @@ namespace GW_Devpirot.Projectiles
         private Vector3 m_flyingGraphicInitialScale = Vector3.one;
         private int m_lastSyncedItemID = -1;
         private bool m_lastSyncedStuckState = false;
+        private bool m_hasPlayedAttachAudio = false;
 
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
         [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
@@ -454,6 +455,19 @@ namespace GW_Devpirot.Projectiles
                 {
                     gameObject.layer = interactionLayer;
                 }
+
+                if (!isExploding && !m_hasPlayedAttachAudio)
+                {
+                    m_hasPlayedAttachAudio = true;
+                    if (AudioServiceInjected == null)
+                    {
+                        TryRecoverDependency();
+                    }
+                    if (AudioServiceInjected != null)
+                    {
+                        AudioServiceInjected.PlayEmojiAttach(transform.position);
+                    }
+                }
             }
 
             if (isExploding)
@@ -758,15 +772,6 @@ namespace GW_Devpirot.Projectiles
                 {
                     pickup.SetItemID(CardItemID);
                     pickup.RecoveryCount = RecoveryCount;
-                }
-
-                if (AudioServiceInjected == null)
-                {
-                    TryRecoverDependency();
-                }
-                if (AudioServiceInjected != null)
-                {
-                    AudioServiceInjected.PlayEmojiAttach(transform.position);
                 }
             }
             else if (m_rb != null)

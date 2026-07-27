@@ -54,6 +54,15 @@ namespace GW_Devpirot.Systems
                 }
             });
         }
+
+        protected override void OnDestroy()
+        {
+            if (Container != null && Container.TryResolve<GW_Devpirot.Systems.Audio.GameAudioService>(out var audioService))
+            {
+                audioService.AttachSettings(null);
+            }
+            base.OnDestroy();
+        }
         #endregion
     }
 }

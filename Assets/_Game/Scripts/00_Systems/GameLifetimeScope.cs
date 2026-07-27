@@ -138,6 +138,15 @@ namespace GW_Devpirot.Systems
                 }
             });
         }
+
+        protected override void OnDestroy()
+        {
+            if (Container != null && Container.TryResolve<GameAudioService>(out var audioService))
+            {
+                audioService.AttachSettings(null);
+            }
+            base.OnDestroy();
+        }
         #endregion
 
         #region 내부 로직 (Private Methods)
