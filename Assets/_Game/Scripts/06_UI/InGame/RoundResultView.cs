@@ -299,6 +299,11 @@ namespace GW_Devpirot.UI
             OnLobbyRequested?.Invoke();
         }
 
+        /// <summary>
+        /// [기능]: 결과 패널의 로비 돌아가기 버튼과 다음 스테이지 진행 버튼의 클릭 상호작용 가능 여부(interactable)를 설정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="interactable">버튼 상호작용 가능 여부</param>
         private void SetResultButtonsInteractable(bool interactable)
         {
             if (m_lobbyButton != null)
@@ -348,19 +353,37 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 로비 버튼의 클릭 이벤트를 등록합니다.
+        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트를 등록합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void BindButtonEvents()
         {
-            m_lobbyButton?.onClick.AddListener(func_OnLobbyClicked);
-            m_nextStageButton?.onClick.AddListener(func_OnLobbyClicked);
+            if (m_lobbyButton != null)
+            {
+                m_lobbyButton.onClick.AddListener(func_OnLobbyClicked);
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.onClick.AddListener(func_OnLobbyClicked);
+            }
         }
 
+        /// <summary>
+        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트 연결을 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UnbindButtonEvents()
         {
-            m_lobbyButton?.onClick.RemoveListener(func_OnLobbyClicked);
-            m_nextStageButton?.onClick.RemoveListener(func_OnLobbyClicked);
+            if (m_lobbyButton != null)
+            {
+                m_lobbyButton.onClick.RemoveListener(func_OnLobbyClicked);
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.onClick.RemoveListener(func_OnLobbyClicked);
+            }
         }
 
         /// <summary>
