@@ -869,24 +869,6 @@ namespace GW_Devpirot.Managers
             ObjectivePhase = RoundObjectivePhase.Locked;
         }
 
-        public void InitializeRoundObjectiveForTest(int startMinuteOfDay, int arrestDeadlineElapsedMinutes, LabKeyIdentity correctKey, LabKeyIdentity trapKey)
-        {
-            StartMinuteOfDay = startMinuteOfDay;
-            ElapsedGameMinutes = 0;
-            ArrestDeadlineElapsedMinutes = arrestDeadlineElapsedMinutes;
-            CorrectLabKeyIdentity = correctKey;
-            TrapLabKeyIdentity = trapKey != LabKeyIdentity.None
-                ? trapKey
-                : RoundKeyRules.DrawDistinct(UnityEngine.Random.Range).Trap;
-
-            (LabKeyKind _, VaultKeyColor correctColor) = RoundClueDistributor.ExtractKindAndColor(CorrectLabKeyIdentity);
-            (LabKeyKind _, VaultKeyColor trapColor) = RoundClueDistributor.ExtractKindAndColor(TrapLabKeyIdentity);
-            CorrectKeyColor = correctColor;
-            TrapKeyColor = trapColor;
-
-            ObjectivePhase = RoundObjectivePhase.Locked;
-        }
-
         private bool ValidateRoundObjectiveConfiguration(out string validationError)
         {
             validationError = null;
