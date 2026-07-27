@@ -49,7 +49,7 @@ namespace GW_Devpirot.UI
                 m_view.OnLobbyRequested += HandleLobbyRequested;
             }
 
-            if (m_gameManager != null)
+            if (m_gameManager != null && m_gameManager.Object != null && m_gameManager.Object.IsValid)
             {
                 HandleObjectivePhaseChanged(m_gameManager.ObjectivePhase);
             }
