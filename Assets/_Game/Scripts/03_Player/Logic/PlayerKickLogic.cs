@@ -63,42 +63,67 @@ namespace GW_Devpirot.Player
         /// <param name="runner">네트워크 러너 (물리 씬 접근용)</param>
         /// <param name="playerTransform">플레이어 트랜스폼 (자신 제외용)</param>
         /// <param name="isStrongKick">강력 발차기 여부</param>
-        /// <returns>자신을 제외한 유효 대상을 하나 이상 타격했으면 true를 반환합니다.</returns>
-        public bool ExecuteKick(Vector3 origin, Vector3 direction, float currentTime, NetworkRunner runner, Transform playerTransform, bool isStrongKick)
+        /// <returns>적용된 고유 타겟 수 (int)를 반환합니다.</returns>
+        public int ExecuteKick(Vector3 origin, Vector3 direction, float currentTime, NetworkRunner runner, Transform playerTransform, bool isStrongKick)
         {
             // 쿨다운 갱신
             m_lastKickTime = currentTime;
 
+            Vector3 normalizedDir = direction.normalized;
+            if (normalizedDir == Vector3.zero) normalizedDir = Vector3.forward;
+
             // 판정 중심점 계산
-            Vector3 hitCenter = origin + direction * k_KickDistance;
+            Vector3 hitCenter = origin + normalizedDir * k_KickDistance;
             
             // 힘 및 피해량 결정 (주입된 값 사용)
             float appliedForce = isStrongKick ? m_strongPushForce : m_normalPushForce;
             float damageAmount = isStrongKick ? m_strongDamage : m_normalDamage;
 
-            int hitCount = runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore);
+            int hitCount = runner != null && runner.IsRunning
+                ? runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore)
+                : Physics.OverlapSphereNonAlloc(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore);
 
-            bool hasValidHit = false;
+            var processedRoots = new System.Collections.Generic.HashSet<Transform>();
+            int processedTargetCount = 0;
+
             for (int i = 0; i < hitCount; i++)
             {
                 Collider hit = m_hitBuffer[i];
+                m_hitBuffer[i] = null;
                 
-                // 자기 자신은 제외
-                if (hit == null || hit.transform.root == playerTransform.root)
+                if (hit == null)
                 {
                     continue;
                 }
 
-                hasValidHit = true;
+                Transform root = hit.transform.root;
+                if (playerTransform != null && root == playerTransform.root)
+                {
+                    continue;
+                }
+
+                if (!processedRoots.Add(root))
+                {
+                    continue;
+                }
+
+                processedTargetCount++;
 
                 // 1. 물리적 충격 적용 (Rigidbody)
                 Rigidbody rb = hit.attachedRigidbody;
                 if (rb != null && !rb.isKinematic)
                 {
                     // 수평 방향으로만 힘 적용
-                    Vector3 pushDirection = direction;
+                    Vector3 pushDirection = normalizedDir;
                     pushDirection.y = 0; 
-                    pushDirection.Normalize();
+                    if (pushDirection.sqrMagnitude > 0.001f)
+                    {
+                        pushDirection.Normalize();
+                    }
+                    else
+                    {
+                        pushDirection = Vector3.forward;
+                    }
 
                     // 약간의 띄우는 힘 추가
                     pushDirection += Vector3.up * 0.2f;
@@ -111,11 +136,11 @@ namespace GW_Devpirot.Player
                 IDestructible destructible = hit.GetComponentInParent<IDestructible>();
                 if (destructible != null)
                 {
-                    destructible.OnDamage(damageAmount, hit.ClosestPoint(hitCenter), direction);
+                    destructible.OnDamage(damageAmount, hit.ClosestPoint(hitCenter), normalizedDir);
                 }
             }
 
-            return hasValidHit;
+            return processedTargetCount;
         }
         #endregion
     }

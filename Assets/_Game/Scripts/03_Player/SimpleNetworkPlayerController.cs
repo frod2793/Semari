@@ -369,38 +369,26 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 웅크리기 입력을 처리하고 콜라이더 높이를 조절합니다.
-        /// [C] 키를 누를 때마다 상태가 반전(Toggle)됩니다.
+        /// [기능]: 웅크리기 홀드 입력을 처리하고 콜라이더 높이를 조절합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 로그 태그명 포맷 및 중괄호 준수
         /// </summary>
         /// <param name="data">네트워크 입력 데이터</param>
         private void HandleCrouch(NetworkInputData data)
         {
-            // 웅크리기 키가 눌렸을 때 토글 처리
-            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Crouch))
+            bool crouchHeld = data.Buttons.IsSet(MyButtons.Crouch);
+
+            if (crouchHeld)
             {
-                if (IsCrouching)
+                IsCrouching = true;
+            }
+            else if (IsCrouching)
+            {
+                if (CanStandUp())
                 {
-                    // 일어서려고 할 때 머리 위 공간 확인
-                    if (CanStandUp())
-                    {
-                        IsCrouching = false;
-                    }
-                    else
-                    {
-                        Debug.Log("[SimpleNetworkPlayerController] 머리 위 공간이 부족하여 일어설 수 없습니다.");
-                    }
-                }
-                else
-                {
-                    IsCrouching = true;
+                    IsCrouching = false;
                 }
             }
 
-            // 상태에 따른 캐릭터 컨트롤러 높이 및 중심점 갱신
             var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
             if (m_controller != null)
             {
@@ -412,8 +400,6 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 캐릭터 상단에 충돌체가 있는지 확인하여 일어날 수 있는지 판단합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         /// <returns>일어설 수 있으면 true, 아니면 false</returns>
         private bool CanStandUp()
@@ -426,8 +412,6 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 발차기 입력을 처리하고 공격 판정 및 애니메이션을 실행합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         /// <param name="data">네트워크 입력 데이터</param>
         private void ProcessKick(NetworkInputData data)
@@ -441,8 +425,8 @@ namespace GW_Devpirot.Player
             {
                 if (HasStateAuthority)
                 {
-                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
-                    if (hasHit && MissionManagerInjected != null)
+                    int hitCount = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
+                    if (hitCount > 0 && MissionManagerInjected != null)
                     {
                         MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
                     }
@@ -457,8 +441,8 @@ namespace GW_Devpirot.Player
             {
                 if (HasStateAuthority)
                 {
-                    bool hasHit = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
-                    if (hasHit && MissionManagerInjected != null)
+                    int hitCount = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
+                    if (hitCount > 0 && MissionManagerInjected != null)
                     {
                         MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
                     }
