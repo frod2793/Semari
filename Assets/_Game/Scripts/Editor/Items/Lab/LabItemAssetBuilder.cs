@@ -763,7 +763,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 SetSerialized(gravity, "m_initialGravityScale", entry.GravityScale);
                 ItemPickup pickup = root.AddComponent<ItemPickup>();
                 SetReference(pickup, "m_itemData", data);
-                
+
                 InteractableProp prop = root.AddComponent<InteractableProp>();
                 SetSerialized(prop, "m_gravityRatio", entry.GravityScale);
                 SetSerialized(prop, "m_useCollision", entry.UsesCollision);

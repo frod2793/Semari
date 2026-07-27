@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
-using UnityEngine;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace GW_Devpirot.Props
 {
@@ -9,11 +11,22 @@ namespace GW_Devpirot.Props
     /// </summary>
     public static class PropDropRules
     {
+        private static readonly HashSet<string> AllowedDropEntryFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "item",
+            "probability",
+            "quantity"
+        };
+
+        private static readonly HashSet<string> AllowedRootWrapperFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "drops"
+        };
+
         /// <summary>
-        /// 드롭 테이블 JSON을 검증 및 파싱합니다.
-        /// 전체 문자열이 null/empty이거나, JSON 문법 오류가 있거나, 
-        /// 단 하나라도 유효하지 않은 드롭 항목(item <= 0, probability < 0 || > 1, quantity <= 0)이 있으면
-        /// 전체 테이블을 거부(fail-closed)하고 false를 반환합니다.
+        /// 드롭 테이블 JSON을 엄격하게(strict) 검증 및 파싱합니다.
+        /// Newtonsoft.Json을 사용하여 문법 오류, trailing content, missing/empty drops,
+        /// unknown 필드, missing 필드, 잘못된 타입/범위를 엄격하게 배척(fail-closed)합니다.
         /// </summary>
         public static bool TryParse(string json, out IReadOnlyList<DropEntry> entries)
         {
@@ -23,58 +36,136 @@ namespace GW_Devpirot.Props
                 return false;
             }
 
-            string trimmed = json.Trim();
-            string wrappedJson;
-
-            if (trimmed.StartsWith("["))
-            {
-                wrappedJson = "{\"drops\":" + trimmed + "}";
-            }
-            else if (trimmed.StartsWith("{"))
-            {
-                wrappedJson = trimmed;
-            }
-            else
-            {
-                return false;
-            }
-
-            DropTableWrapper table = null;
+            JToken token;
             try
             {
-                table = JsonUtility.FromJson<DropTableWrapper>(wrappedJson);
+                using (var stringReader = new System.IO.StringReader(json))
+                using (var jsonReader = new JsonTextReader(stringReader))
+                {
+                    jsonReader.DateParseHandling = DateParseHandling.None;
+                    token = JToken.ReadFrom(jsonReader);
+
+                    if (jsonReader.Read())
+                    {
+                        return false;
+                    }
+                }
             }
             catch
             {
                 return false;
             }
 
-            if (table == null || table.drops == null)
+            if (token == null)
             {
                 return false;
             }
 
-            foreach (var entry in table.drops)
+            JArray array;
+
+            if (token.Type == JTokenType.Array)
             {
-                if (entry == null)
+                array = (JArray)token;
+            }
+            else if (token.Type == JTokenType.Object)
+            {
+                JObject rootObj = (JObject)token;
+                foreach (var prop in rootObj.Properties())
+                {
+                    if (!AllowedRootWrapperFields.Contains(prop.Name))
+                    {
+                        return false;
+                    }
+                }
+
+                JToken dropsToken = rootObj["drops"];
+                if (dropsToken == null || dropsToken.Type != JTokenType.Array)
                 {
                     return false;
                 }
-                if (entry.item <= 0)
-                {
-                    return false;
-                }
-                if (entry.probability < 0f || entry.probability > 1f)
-                {
-                    return false;
-                }
-                if (entry.quantity <= 0)
-                {
-                    return false;
-                }
+                array = (JArray)dropsToken;
+            }
+            else
+            {
+                return false;
             }
 
-            entries = table.drops.AsReadOnly();
+            if (array.Count == 0)
+            {
+                return false;
+            }
+
+            List<DropEntry> list = new List<DropEntry>(array.Count);
+
+            foreach (JToken itemToken in array)
+            {
+                if (itemToken == null || itemToken.Type != JTokenType.Object)
+                {
+                    return false;
+                }
+
+                JObject entryObj = (JObject)itemToken;
+
+                foreach (var prop in entryObj.Properties())
+                {
+                    if (!AllowedDropEntryFields.Contains(prop.Name))
+                    {
+                        return false;
+                    }
+                }
+
+                JToken itemProp = entryObj["item"];
+                JToken probProp = entryObj["probability"];
+                JToken quantProp = entryObj["quantity"];
+
+                if (itemProp == null || probProp == null || quantProp == null)
+                {
+                    return false;
+                }
+
+                if (itemProp.Type != JTokenType.Integer)
+                {
+                    return false;
+                }
+
+                if (probProp.Type != JTokenType.Float && probProp.Type != JTokenType.Integer)
+                {
+                    return false;
+                }
+
+                if (quantProp.Type != JTokenType.Integer)
+                {
+                    return false;
+                }
+
+                int item = itemProp.Value<int>();
+                float probability = probProp.Value<float>();
+                int quantity = quantProp.Value<int>();
+
+                if (item <= 0)
+                {
+                    return false;
+                }
+
+                if (probability < 0f || probability > 1f)
+                {
+                    return false;
+                }
+
+                if (quantity <= 0)
+                {
+                    return false;
+                }
+
+                list.Add(new DropEntry
+                {
+                    item = item,
+                    probability = probability,
+                    quantity = quantity
+                });
+            }
+
+            entries = list.AsReadOnly();
             return true;
         }
 

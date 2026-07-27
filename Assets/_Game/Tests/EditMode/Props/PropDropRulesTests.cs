@@ -27,6 +27,64 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void TryParse_TrailingGarbage_ReturnsFalse()
+        {
+            string json = "[{\"item\":101,\"probability\":0.5,\"quantity\":1}] trailing_garbage";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
+        public void TryParse_MissingDropsFieldInRootObject_ReturnsFalse()
+        {
+            string json = "{}";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
+        public void TryParse_EmptyDropsArray_ReturnsFalse()
+        {
+            Assert.IsFalse(PropDropRules.TryParse("[]", out var entries1));
+            Assert.IsNull(entries1);
+
+            Assert.IsFalse(PropDropRules.TryParse("{\"drops\":[]}", out var entries2));
+            Assert.IsNull(entries2);
+        }
+
+        [Test]
+        public void TryParse_UnknownFieldInRootObject_ReturnsFalse()
+        {
+            string json = "{\"drops\":[{\"item\":101,\"probability\":0.5,\"quantity\":1}],\"extra_field\":123}";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
+        public void TryParse_UnknownFieldInEntry_ReturnsFalse()
+        {
+            string json = "[{\"item\":101,\"probability\":0.5,\"quantity\":1,\"unknown_field\":123}]";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
+        public void TryParse_MissingFieldInEntry_ReturnsFalse()
+        {
+            string json = "[{\"item\":101,\"probability\":0.5}]";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
+        public void TryParse_InvalidFieldType_ReturnsFalse()
+        {
+            string json = "[{\"item\":\"101\",\"probability\":0.5,\"quantity\":1}]";
+            Assert.IsFalse(PropDropRules.TryParse(json, out var entries));
+            Assert.IsNull(entries);
+        }
+
+        [Test]
         public void TryParse_InvalidItemNumber_ReturnsFalse()
         {
             string json = "[{\"item\":0,\"probability\":0.5,\"quantity\":1}]";

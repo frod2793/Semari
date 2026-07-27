@@ -262,10 +262,10 @@ namespace GW_Devpirot.Props
             // 상태 동기화를 위해 즉시 제거하지 않고 IsExploded를 true로 설정합니다.
             ExplosionPoint = point;
             IsExploded = true;
-            
+
             // 서버 권위에서 즉시 아이템 스폰 (네트워크 시뮬레이션 타이밍)
             SpawnDrops();
-            
+
             // 모든 클라이언트가 Render에서 변화를 감지할 시간을 줍니다. (0.2초면 충분)
             DespawnTimer = TickTimer.CreateFromSeconds(Runner, 0.2f);
         }
