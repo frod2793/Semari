@@ -165,6 +165,7 @@ namespace GW_Devpirot.Editor.Items.Lab
         {
             public int Id { get; }
             public int LogicalRowId { get; }
+            public string VariantId { get; }
             public string AssetName { get; }
             public string DisplayName { get; }
             public string SourceAssetPath { get; }
@@ -187,6 +188,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             public Entry(
                 int id,
                 int logicalRowId,
+                string variantId,
                 string assetName,
                 string displayName,
                 string sourceAssetPath,
@@ -204,6 +206,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             {
                 Id = id;
                 LogicalRowId = logicalRowId;
+                VariantId = variantId;
                 AssetName = assetName;
                 DisplayName = displayName;
                 SourceAssetPath = sourceAssetPath;
@@ -256,35 +259,36 @@ namespace GW_Devpirot.Editor.Items.Lab
 
         public static IReadOnlyList<Entry> Entries { get; } = new[]
         {
-            E(1101, 1, "LabLaptopBlack", "검은색 노트북", $"{Toon}/Prop_Notebook_00.prefab", 2000, 100, true, 1f, true, true, true),
-            E(1102, 1, "LabLaptopBlue", "파란색 노트북", $"{Toon}/Prop_Notebook_02.prefab", 2000, 100, true, 1f, true, true, true),
-            K(1111, 2, "LabCardKeyRed", "빨간색 카드 키", $"{Horror}/Card/Prefabs/Card_GateRed.prefab", LabKeyIdentity.CardRed),
-            K(1112, 2, "LabCardKeyBlue", "파란색 카드 키", $"{Horror}/Card/Prefabs/Card_GateBlue.prefab", LabKeyIdentity.CardBlue),
-            K(1113, 2, "LabCardKeyYellow", "노란색 카드 키", $"{Horror}/Card/Prefabs/Card_GateYellow.prefab", LabKeyIdentity.CardYellow),
-            K(1121, 3, "LabFloppyRed", "빨간색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Red.prefab", LabKeyIdentity.FloppyRed),
-            K(1122, 3, "LabFloppyBlue", "파란색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Blue.prefab", LabKeyIdentity.FloppyBlue),
-            K(1123, 3, "LabFloppyYellow", "노란색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Yellow.prefab", LabKeyIdentity.FloppyYellow),
-            K(1131, 4, "LabSmallKeyRed", "빨간색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyRed),
-            K(1132, 4, "LabSmallKeyBlue", "파란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyBlue),
-            K(1133, 4, "LabSmallKeyYellow", "노란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyYellow),
-            E(1141, 5, "LabSuspiciousCrate", "수상한 상자", $"{Stuff}/box_A.fbx", 0, 1, false, 1f, true, true, true, 100, 4),
-            E(1142, 6, "LabCrate", "상자", $"{Stuff}/Pickup_Crate.fbx", 0, 1, false, 0.7f, true, true, true, 100, 2),
-            E(1151, 7, "LabRadio", "라디오", $"{Stuff}/Radio.fbx", 40, 40, true, 1f, true, true, true),
-            E(1152, 8, "LabPistol", "권총", $"{Stuff}/Pistol_3.fbx", 500, 10, true, 1f, false, true, false),
-            E(1153, 9, "LabRobotHead", "로봇 머리", $"{Stuff}/Robot Kit v.1 by Jarlan Perez - 9L2Lt-sxzdp/model.obj", 3000, 200, true, 1.3f, true, true, true),
-            E(1154, 10, "LabFryingPan", "후라이팬", $"{Stuff}/Pan.fbx", 10, 20, true, 1f, true, true, false),
-            E(1155, 11, "LabDeskLight", "전등", $"{Stuff}/Light_Desk.fbx", 20, 10, true, 1f, true, true, true),
-            E(1156, 12, "LabRadar", "레이더", $"{Stuff}/Roof_Radar.fbx", 3000, 600, true, 1f, true, true, false),
-            E(1157, 13, "LabGraphicsCard", "그래픽 카드", $"{Stuff}/43--winrar-3.rar", 3000, 100, true, 1f, true, true, true, availability: LabItemAvailability.AfterVaultOpened),
-            E(1158, 14, "LabDDR5Ram", "DDR5 RAM", $"{Stuff}/RAM by iPoly3D - obBMPOGYvy/RAM.fbx", 2000, 20, true, 1f, true, true, true, availability: LabItemAvailability.AfterVaultOpened),
+            E(1101, 1, "black", "LabLaptopBlack", "검은색 노트북", $"{Toon}/Prop_Notebook_00.prefab", 2000, 100, true, 1f, true, true, true),
+            E(1102, 1, "blue", "LabLaptopBlue", "파란색 노트북", $"{Toon}/Prop_Notebook_02.prefab", 2000, 100, true, 1f, true, true, true),
+            K(1111, 2, "red", "LabCardKeyRed", "빨간색 카드 키", $"{Horror}/Card/Prefabs/Card_GateRed.prefab", LabKeyIdentity.CardRed),
+            K(1112, 2, "blue", "LabCardKeyBlue", "파란색 카드 키", $"{Horror}/Card/Prefabs/Card_GateBlue.prefab", LabKeyIdentity.CardBlue),
+            K(1113, 2, "yellow", "LabCardKeyYellow", "노란색 카드 키", $"{Horror}/Card/Prefabs/Card_GateYellow.prefab", LabKeyIdentity.CardYellow),
+            K(1121, 3, "red", "LabFloppyRed", "빨간색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Red.prefab", LabKeyIdentity.FloppyRed),
+            K(1122, 3, "blue", "LabFloppyBlue", "파란색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Blue.prefab", LabKeyIdentity.FloppyBlue),
+            K(1123, 3, "yellow", "LabFloppyYellow", "노란색 플로피 디스크", $"{Horror}/Floppy/Prefabs/Floppy_Yellow.prefab", LabKeyIdentity.FloppyYellow),
+            K(1131, 4, "red", "LabSmallKeyRed", "빨간색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyRed),
+            K(1132, 4, "blue", "LabSmallKeyBlue", "파란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyBlue),
+            K(1133, 4, "yellow", "LabSmallKeyYellow", "노란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyYellow),
+            E(1141, 5, "default", "LabSuspiciousCrate", "수상한 상자", $"{Stuff}/box_A.fbx", 0, 1, false, 1f, true, true, true, 100, 4),
+            E(1142, 6, "default", "LabCrate", "상자", $"{Stuff}/Pickup_Crate.fbx", 0, 1, false, 0.7f, true, true, true, 100, 2),
+            E(1151, 7, "default", "LabRadio", "라디오", $"{Stuff}/Radio.fbx", 40, 40, true, 1f, true, true, true),
+            E(1152, 8, "default", "LabPistol", "권총", $"{Stuff}/Pistol_3.fbx", 500, 10, true, 1f, false, true, false),
+            E(1153, 9, "default", "LabRobotHead", "로봇 머리", $"{Stuff}/Robot Kit v.1 by Jarlan Perez - 9L2Lt-sxzdp/model.obj", 3000, 200, true, 1.3f, true, true, true),
+            E(1154, 10, "default", "LabFryingPan", "후라이팬", $"{Stuff}/Pan.fbx", 10, 20, true, 1f, true, true, false),
+            E(1155, 11, "default", "LabDeskLight", "전등", $"{Stuff}/Light_Desk.fbx", 20, 10, true, 1f, true, true, true),
+            E(1156, 12, "default", "LabRadar", "레이더", $"{Stuff}/Roof_Radar.fbx", 3000, 600, true, 1f, true, true, false),
+            E(1157, 13, "default", "LabGraphicsCard", "그래픽 카드", $"{Stuff}/43--winrar-3.rar", 3000, 100, true, 1f, true, true, true, availability: LabItemAvailability.AfterVaultOpened),
+            E(1158, 14, "default", "LabDDR5Ram", "DDR5 RAM", $"{Stuff}/RAM by iPoly3D - obBMPOGYvy/RAM.fbx", 2000, 20, true, 1f, true, true, true, availability: LabItemAvailability.AfterVaultOpened),
         };
 
-        private static Entry K(int id, int logicalRowId, string assetName, string displayName, string source, LabKeyIdentity identity)
-            => E(id, logicalRowId, assetName, displayName, source, 0, 1, false, 1f, false, true, false, labKeyIdentity: identity);
+        private static Entry K(int id, int logicalRowId, string variantId, string assetName, string displayName, string source, LabKeyIdentity identity)
+            => E(id, logicalRowId, variantId, assetName, displayName, source, 0, 1, false, 1f, false, true, false, labKeyIdentity: identity);
 
         private static Entry E(
             int id,
             int logicalRowId,
+            string variantId,
             string assetName,
             string displayName,
             string source,
@@ -302,6 +306,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             => new Entry(
                 id,
                 logicalRowId,
+                variantId,
                 assetName,
                 displayName,
                 source,

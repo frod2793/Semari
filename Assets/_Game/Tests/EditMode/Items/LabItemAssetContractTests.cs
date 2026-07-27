@@ -197,6 +197,35 @@ namespace GW_Devpirot.Tests.Items
         }
 
         [Test]
+        public void Manifest_EntriesHaveExplicitNonEmptyAndUniqueVariantIds()
+        {
+            IReadOnlyList<LabItemAssetManifest.Entry> entries = LabItemAssetManifest.Entries;
+
+            Assert.That(entries, Has.Count.EqualTo(21));
+            Assert.That(entries, Has.All.Matches<LabItemAssetManifest.Entry>(e => !string.IsNullOrWhiteSpace(e.VariantId)));
+
+            List<(int LogicalRowId, string VariantId)> identityPairs = entries
+                .Select(e => (e.LogicalRowId, e.VariantId))
+                .ToList();
+            CollectionAssert.AllItemsAreUnique(identityPairs);
+            Assert.That(identityPairs, Has.Count.EqualTo(21));
+
+            Assert.That(entries.Where(e => e.LogicalRowId == 1).Select(e => e.VariantId), Is.EquivalentTo(new[] { "black", "blue" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 2).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 3).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 4).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+
+            for (int rowId = 5; rowId <= 14; rowId++)
+            {
+                int current = rowId;
+                Assert.That(
+                    entries.Where(e => e.LogicalRowId == current).Select(e => e.VariantId),
+                    Is.EquivalentTo(new[] { "default" }),
+                    $"Row {current}");
+            }
+        }
+
+        [Test]
         public void Manifest_KeysHaveUniqueIdentitiesAndAreNonStorable()
         {
             List<LabItemAssetManifest.Entry> keyEntries = LabItemAssetManifest.Entries
