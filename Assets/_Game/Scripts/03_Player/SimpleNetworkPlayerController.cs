@@ -251,12 +251,36 @@ namespace GW_Devpirot.Player
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        public void RPC_PlayPickUpAnimation()
+        [Inject]
+        public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
+
+        /// <summary>
+        /// [기능]: 애니메이션 이벤트 발소리 콜백입니다. 지면 접지(IsGrounded) 상태일 때만 재생합니다.
+        /// </summary>
+        public void OnFootstep()
         {
-            if (m_animationController != null)
+            if (IsGrounded)
             {
-                m_animationController.PlayPickUp();
+                if (AudioServiceInjected == null)
+                {
+                    TryRecoverAudioService();
+                }
+                if (AudioServiceInjected != null)
+                {
+                    AudioServiceInjected.PlayFootstep(transform.position);
+                }
+            }
+        }
+
+        private void TryRecoverAudioService()
+        {
+            var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+            if (scope != null && scope.Container != null)
+            {
+                if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService service))
+                {
+                    AudioServiceInjected = service;
+                }
             }
         }
         #endregion

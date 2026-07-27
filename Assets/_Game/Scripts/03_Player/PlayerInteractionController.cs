@@ -152,6 +152,7 @@ namespace GW_Devpirot.Player
         [Inject] public IObjectResolver Resolver { get; set; }
         [Inject] public MissionManager MissionManagerInjected { get; set; }
         [Inject] public GW_Devpirot.Managers.GameManager GameManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
 
         private GW_Devpirot.Managers.GameManager GetGameManager()
         {
@@ -946,6 +947,10 @@ namespace GW_Devpirot.Player
 
             RPC_PlayInteractAnimation();
             m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayBagStore(transform.position);
+            }
         }
 
         /// <summary>
@@ -1090,6 +1095,10 @@ namespace GW_Devpirot.Player
                                 m_heldObject = pickable;
                                 pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
                                 RPC_PlayInteractAnimation();
+                                if (AudioServiceInjected != null)
+                                {
+                                    AudioServiceInjected.PlayPickup(transform.position);
+                                }
                             }
                         }
                     }

@@ -98,6 +98,7 @@ namespace GW_Devpirot.Projectiles
         private bool m_lastSyncedStuckState = false;
 
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
 
         private static readonly System.Collections.Generic.HashSet<EmojiProjectile> s_stuckProjectiles = new System.Collections.Generic.HashSet<EmojiProjectile>();
 
@@ -110,12 +111,22 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void TryRecoverDependency()
         {
-            if (NetworkManagerInjected == null)
+            if (NetworkManagerInjected == null || AudioServiceInjected == null)
             {
                 var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
                 if (scope != null && scope.Container != null)
                 {
-                    scope.Container.Inject(this);
+                    if (NetworkManagerInjected == null)
+                    {
+                        scope.Container.Inject(this);
+                    }
+                    if (AudioServiceInjected == null)
+                    {
+                        if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService audioService))
+                        {
+                            AudioServiceInjected = audioService;
+                        }
+                    }
                 }
             }
         }
@@ -747,6 +758,15 @@ namespace GW_Devpirot.Projectiles
                 {
                     pickup.SetItemID(CardItemID);
                     pickup.RecoveryCount = RecoveryCount;
+                }
+
+                if (AudioServiceInjected == null)
+                {
+                    TryRecoverDependency();
+                }
+                if (AudioServiceInjected != null)
+                {
+                    AudioServiceInjected.PlayEmojiAttach(transform.position);
                 }
             }
             else if (m_rb != null)
