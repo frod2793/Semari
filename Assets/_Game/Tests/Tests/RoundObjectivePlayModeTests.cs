@@ -255,10 +255,18 @@ namespace GW_Devpirot.Tests
             InvokeEscapeTrigger(zone, "OnTriggerExit", secondCollider);
             Assert.That(zone.PlayersInside, Is.Empty);
             zone.FixedUpdateNetwork();
+            Assert.That(zone.IsEscapeCountdownActive, Is.False);
+            Assert.That(zone.EscapeCountdownRemainingSeconds, Is.EqualTo(0));
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened), "이탈 후에는 완료되지 않아야 합니다.");
 
             InvokeEscapeTrigger(zone, "OnTriggerEnter", firstCollider);
             zone.FixedUpdateNetwork();
+            Assert.That(zone.IsEscapeCountdownActive, Is.True);
+            Assert.That(zone.EscapeCountdownRemainingSeconds, Is.GreaterThan(0));
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened), "집결 직후에는 10초 카운트다운이 시작되고 즉시 완료되지 않아야 합니다.");
+
+            await UniTask.WaitUntil(() => gameManager.ObjectivePhase == RoundObjectivePhase.Cleared)
+                .Timeout(System.TimeSpan.FromSeconds(12));
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared));
         });
 

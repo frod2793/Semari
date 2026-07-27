@@ -232,6 +232,9 @@ namespace GW_Devpirot.Props
         private void RefreshActiveState()
         {
             bool shouldBeActive = m_gameManager != null
+                && m_gameManager.Object != null
+                && m_gameManager.Object.IsValid
+                && m_gameManager.Runner != null
                 && m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened;
             ApplyActiveState(shouldBeActive);
         }

@@ -147,7 +147,7 @@ namespace GW_Devpirot.Props
                     handled = false;
                 }
             }
-            else if (pickup.ItemData is VaultKeyData key)
+            else if (pickup.ItemData is VaultKeyData)
             {
                 handled = false;
             }

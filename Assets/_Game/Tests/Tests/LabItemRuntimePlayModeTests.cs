@@ -235,7 +235,7 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator LegacyVaultKey_StillUsesColorFlow() => UniTask.ToCoroutine(async () =>
+        public IEnumerator LegacyVaultKey_DoesNotOpenVaultOrDespawnKey() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
@@ -245,8 +245,8 @@ namespace GW_Devpirot.Tests
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(3);
 
-            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
-            Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
+            Assert.That(keyObject.IsValid, Is.True);
         });
 
         [UnityTest]

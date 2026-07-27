@@ -6757,7 +6757,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Managers.GameManager
   m_roundTime: 180
-  m_isTestMode: 1
+  m_isTestMode: 0
   m_testStartHour: 16
   m_testStartMinute: 30
   m_testArrestDeadlineElapsedMinutes: 180
