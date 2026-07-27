@@ -48,6 +48,8 @@ namespace GW_Devpirot
                    .As<IGameAudioService>()
                    .AsSelf();
 
+            builder.RegisterEntryPoint<MainThemeLifetimeHandler>();
+
             // [Network]: 전역에서 공유되는 NetworkManager를 등록합니다.
             if (m_networkManager != null)
             {
