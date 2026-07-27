@@ -51,6 +51,11 @@ namespace GW_Devpirot.UI
             }
         }
 
+        public static string FormatEscapeCountdown(int seconds)
+        {
+            return seconds > 0 ? $"탈출까지 {seconds}초" : string.Empty;
+        }
+
         /// <summary>
         /// [기능]: 개인 라운드 단서를 우선 배치하고 기존 행동 미션 문구를 함께 보존합니다.
         /// [작성자]: 윤승종
@@ -58,9 +63,15 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 개인 정보가 없는 클라이언트에 마감을 합성하지 않는 우선 표시를 추가했습니다.
         /// </summary>
-        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue)
+        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue, int escapeCountdownSeconds = 0)
         {
             var builder = new StringBuilder();
+            string countdownText = FormatEscapeCountdown(escapeCountdownSeconds);
+            if (!string.IsNullOrEmpty(countdownText))
+            {
+                builder.Append(countdownText);
+            }
+
             if (roundClues != null)
             {
                 for (int index = 0; index < roundClues.Count; index++)

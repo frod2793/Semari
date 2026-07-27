@@ -8,6 +8,7 @@ using GW_Devpirot.Minimap;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
+using GW_Devpirot.Props;
 using UnityEngine;
 using VContainer.Unity;
 using GW_Devpirot.Systems;
@@ -64,6 +65,7 @@ namespace GW_Devpirot.UI
             new MinimapWorldPlayerState[k_MaxMinimapMarkers];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
+        private EscapeZone m_escapeZone;
         private PlayerInventory m_inventory;
         private PlayerRoundClueHandler m_roundClueHandler;
         private IReadOnlyList<RoundClueDTO> m_roundClues;
@@ -220,7 +222,18 @@ namespace GW_Devpirot.UI
         private void UpdateClue()
         {
             string missionClue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
-            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue);
+            int escapeCountdownSeconds = 0;
+            if (m_escapeZone == null)
+            {
+                m_escapeZone = UnityEngine.Object.FindFirstObjectByType<EscapeZone>();
+            }
+
+            if (m_escapeZone != null)
+            {
+                escapeCountdownSeconds = m_escapeZone.EscapeCountdownRemainingSeconds;
+            }
+
+            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue, escapeCountdownSeconds);
             if (clue == m_lastClue)
             {
                 return;
