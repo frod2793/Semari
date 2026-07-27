@@ -6761,9 +6761,7 @@ MonoBehaviour:
   m_testStartHour: 16
   m_testStartMinute: 30
   m_testArrestDeadlineElapsedMinutes: 180
-  m_testCorrectKeyColor: 1
   m_testTrapKeyColor: 2
-  m_testCorrectLabKeyIdentity: 1
   m_realSecondsPerGameMinute: 2
   m_lobbyReturnRetryDelaySeconds: 1
   m_startingEmojiLoadout: {fileID: 11400000, guid: f209a3b4821c45689104b7e8d69281f3, type: 2}
@@ -6782,7 +6780,6 @@ MonoBehaviour:
   _ElapsedGameMinutes: 0
   _StartMinuteOfDay: 0
   _ArrestDeadlineElapsedMinutes: 0
-  _CorrectKeyColor: 0
   _CorrectLabKeyIdentity: 0
   _TrapKeyColor: 0
   _ObjectivePhase: 0
