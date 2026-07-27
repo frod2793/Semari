@@ -311,9 +311,12 @@ namespace GW_Devpirot.Player
             CurrentGravity = currentGravity;
             HandleCrouch(data);
 
+            var interactionController = GetComponentInChildren<PlayerInteractionController>();
+            bool isMovementLocked = interactionController != null && interactionController.IsMovementLocked;
+
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
-            if (data.Move == Vector2.zero)
+            if (data.Move == Vector2.zero || isMovementLocked)
             {
                 targetSpeed = 0.0f;
             }
@@ -416,43 +419,7 @@ namespace GW_Devpirot.Player
         /// <param name="data">네트워크 입력 데이터</param>
         private void ProcessKick(NetworkInputData data)
         {
-            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime))
-            {
-                return;
-            }
-
-            if (data.Buttons.WasPressed(PreviousButtons, MyButtons.StrongKick))
-            {
-                if (HasStateAuthority)
-                {
-                    int hitCount = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, true);
-                    if (hitCount > 0 && MissionManagerInjected != null)
-                    {
-                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
-                    }
-                }
-
-                if (Object.HasInputAuthority)
-                {
-                    RPC_PlayStrongKickAnimation();
-                }
-            }
-            else if (data.Buttons.WasPressed(PreviousButtons, MyButtons.Kick))
-            {
-                if (HasStateAuthority)
-                {
-                    int hitCount = m_kickLogic.ExecuteKick(transform.position + Vector3.up * 0.5f, transform.forward, Runner.SimulationTime, Runner, transform, false);
-                    if (hitCount > 0 && MissionManagerInjected != null)
-                    {
-                        MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
-                    }
-                }
-
-                if (Object.HasInputAuthority)
-                {
-                    RPC_PlayKickAnimation();
-                }
-            }
+            // 발차기는 PlayerInteractionStateLogic의 250ms windup 후 PlayerInteractionController.ApplyKick에서 단일 실행됩니다.
         }
 
         /// <summary>
@@ -523,7 +490,7 @@ namespace GW_Devpirot.Player
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayStrongKickAnimation()
+        public void RPC_PlayStrongKickAnimation()
         {
             if (m_animationController != null)
             {
@@ -538,7 +505,7 @@ namespace GW_Devpirot.Player
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
         [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        private void RPC_PlayKickAnimation()
+        public void RPC_PlayKickAnimation()
         {
             if (m_animationController != null)
             {

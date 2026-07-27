@@ -297,8 +297,11 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 물리 시뮬레이션 및 갱신 (Fusion)
-        private static readonly System.Collections.Generic.List<GrabCandidate> s_candidateBuffer = new System.Collections.Generic.List<GrabCandidate>(16);
+        private static readonly GrabCandidate[] s_candidateArrayBuffer = new GrabCandidate[16];
         private InteractionActionState m_actionState = new InteractionActionState(PlayerInteractionMode.Idle);
+        private bool m_isMovementLocked = false;
+
+        public bool IsMovementLocked => m_isMovementLocked;
 
         public override void FixedUpdateNetwork()
         {
@@ -335,6 +338,7 @@ namespace GW_Devpirot.Player
                 {
                     var transition = PlayerInteractionStateLogic.Evaluate(m_actionState, inputFrame, Runner.DeltaTime);
                     m_actionState = transition.NextState;
+                    m_isMovementLocked = transition.MovementLocked;
 
                     Vector3 lookDir = input.GetNormalizedCameraForward();
                     Vector3 origin = GetInteractionOrigin();
@@ -347,6 +351,10 @@ namespace GW_Devpirot.Player
 
                         case InteractionStateCommand.ReleaseHeld:
                             ReleaseHeldObject(lookDir);
+                            break;
+
+                        case InteractionStateCommand.ApplyKick:
+                            ExecuteKickFromState(origin, lookDir, input);
                             break;
                     }
                 }
@@ -374,25 +382,6 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void ProcessPressedInput(NetworkInputData input, NetworkButtons pressed)
         {
-            bool hadHeldItem = m_heldObjectId.IsValid;
-
-            if (pressed.IsSet(MyButtons.Interact))
-            {
-                if (hadHeldItem)
-                {
-                    HandleThrow(input);
-                }
-                else
-                {
-                    HandleInteract(input);
-                }
-            }
-
-            if (pressed.IsSet(MyButtons.Throw) && !hadHeldItem)
-            {
-                HandleThrow(input);
-            }
-
             bool isStoreInBagPressed = input.Buttons.IsSet(MyButtons.StoreInBag);
             bool storeInBagPressedThisTick = pressed.IsSet(MyButtons.StoreInBag);
             BagStoreInputDecision bagStoreInput = BagStoreInputGate.Evaluate(
@@ -1541,14 +1530,14 @@ namespace GW_Devpirot.Player
         {
             if (m_heldObjectId.IsValid || m_heldObject != null) return false;
 
-            s_candidateBuffer.Clear();
             float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
             LayerMask interactionMask = m_interactionLayer;
             int hitCount = Runner != null && Runner.IsRunning
                 ? Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore)
                 : Physics.SphereCastNonAlloc(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore);
 
-            for (int i = 0; i < hitCount; i++)
+            int candidateCount = 0;
+            for (int i = 0; i < hitCount && candidateCount < s_candidateArrayBuffer.Length; i++)
             {
                 var currentHit = s_hitBuffer[i];
                 var currentObj = currentHit.collider.gameObject;
@@ -1562,12 +1551,16 @@ namespace GW_Devpirot.Player
 
                     bool isValid = pickable.CanPick;
                     bool isBusy = pickable.IsPicked;
-                    s_candidateBuffer.Add(new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy));
+                    s_candidateArrayBuffer[candidateCount++] = new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy);
                 }
             }
 
-            bool found = PlayerGrabTargetRules.TrySelectNearest(origin, s_candidateBuffer, out var selected);
-            s_candidateBuffer.Clear();
+            bool found = PlayerGrabTargetRules.TrySelectNearest(origin, s_candidateArrayBuffer, candidateCount, out var selected);
+
+            for (int i = 0; i < candidateCount; i++)
+            {
+                s_candidateArrayBuffer[i] = default;
+            }
 
             if (found)
             {
@@ -1606,6 +1599,33 @@ namespace GW_Devpirot.Player
             }
 
             m_heldObjectId = default;
+        }
+
+        private void ExecuteKickFromState(Vector3 origin, Vector3 lookDir, NetworkInputData input)
+        {
+            if (!HasStateAuthority) return;
+
+            if (m_playerController == null)
+            {
+                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
+            }
+
+            bool isStrong = input.Buttons.IsSet(MyButtons.StrongKick);
+            LayerMask kickLayer = LayerMask.GetMask("Default", "Interaction");
+            var kickLogic = new PlayerKickLogic(kickLayer, 5.0f, 12.0f, 25.0f, 50.0f);
+            Transform rootTransform = m_playerController != null ? m_playerController.transform : transform.root;
+
+            int hitCount = kickLogic.ExecuteKick(origin, lookDir, Runner.SimulationTime, Runner, rootTransform, isStrong);
+            if (hitCount > 0 && MissionManagerInjected != null)
+            {
+                MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
+            }
+
+            if (Object.HasInputAuthority && m_playerController != null)
+            {
+                if (isStrong) m_playerController.RPC_PlayStrongKickAnimation();
+                else m_playerController.RPC_PlayKickAnimation();
+            }
         }
         #endregion
     }
@@ -1648,6 +1668,39 @@ namespace GW_Devpirot.Player
             bool found = false;
 
             for (int i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!candidate.IsValid || candidate.IsBusy || candidate.Target == null)
+                {
+                    continue;
+                }
+
+                float sqDist = (candidate.Position - origin).sqrMagnitude;
+                if (sqDist < minSqDistance)
+                {
+                    minSqDistance = sqDist;
+                    selected = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        public static bool TrySelectNearest(
+            Vector3 origin,
+            GrabCandidate[] candidates,
+            int candidateCount,
+            out GrabCandidate selected)
+        {
+            selected = default;
+            if (candidates == null || candidateCount <= 0) return false;
+
+            float minSqDistance = float.MaxValue;
+            bool found = false;
+
+            int limit = Mathf.Min(candidateCount, candidates.Length);
+            for (int i = 0; i < limit; i++)
             {
                 var candidate = candidates[i];
                 if (!candidate.IsValid || candidate.IsBusy || candidate.Target == null)

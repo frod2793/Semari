@@ -116,11 +116,50 @@ namespace GW_Devpirot.Items
         #endregion
 
         #region IPickable 구현
-        public bool CanPick => Object != null && Object.IsValid && !IsPicked;
+        private bool m_isGrabLocked = false;
+        private bool m_wasKinematicBeforeGrab = false;
+        private bool m_wasUseGravityBeforeGrab = false;
+
+        public bool CanPick => (Object != null && Object.IsValid) ? (!IsPicked && !m_isGrabLocked) : !m_isGrabLocked;
+
+        public void LockForGrab(Transform parent)
+        {
+            if (m_isGrabLocked) return;
+            m_isGrabLocked = true;
+
+            if (m_rigidbody != null)
+            {
+                m_wasKinematicBeforeGrab = m_rigidbody.isKinematic;
+                m_wasUseGravityBeforeGrab = m_rigidbody.useGravity;
+            }
+
+            OnPickedUp(parent);
+        }
+
+        public void ReleaseFromGrab(Vector3 dropPosition)
+        {
+            if (!m_isGrabLocked && (Object != null && Object.IsValid ? !IsPicked : true)) return;
+
+            m_isGrabLocked = false;
+            if (transform != null && dropPosition != Vector3.zero)
+            {
+                transform.position = dropPosition;
+            }
+
+            OnDropped(Vector3.zero);
+
+            if (m_rigidbody != null)
+            {
+                m_rigidbody.isKinematic = m_wasKinematicBeforeGrab;
+                m_rigidbody.useGravity = m_wasUseGravityBeforeGrab;
+                m_rigidbody.linearVelocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+            }
+        }
 
         public void OnPickedUp(Transform parent)
         {
-            if (!HasStateAuthority)
+            if (Object != null && Object.IsValid && !HasStateAuthority)
             {
                 return;
             }
@@ -143,7 +182,7 @@ namespace GW_Devpirot.Items
 
         public void OnDropped(Vector3 force)
         {
-            if (!HasStateAuthority)
+            if (Object != null && Object.IsValid && !HasStateAuthority)
             {
                 return;
             }

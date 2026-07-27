@@ -26,7 +26,7 @@ namespace GW_Devpirot.Player
         private float m_lastKickTime;
         private const float k_KickCooldown = 0.5f;
         private readonly Collider[] m_hitBuffer = new Collider[10];
-        private readonly System.Collections.Generic.HashSet<Transform> m_processedRoots = new System.Collections.Generic.HashSet<Transform>();
+        private readonly Transform[] m_processedRootsBuffer = new Transform[10];
         #endregion
 
         #region 초기화
@@ -84,7 +84,7 @@ namespace GW_Devpirot.Player
                 ? runner.GetPhysicsScene().OverlapSphere(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore)
                 : Physics.OverlapSphereNonAlloc(hitCenter, k_KickRadius, m_hitBuffer, m_kickLayer, QueryTriggerInteraction.Ignore);
 
-            m_processedRoots.Clear();
+            int processedRootCount = 0;
             int processedTargetCount = 0;
 
             for (int i = 0; i < hitCount; i++)
@@ -103,9 +103,23 @@ namespace GW_Devpirot.Player
                     continue;
                 }
 
-                if (!m_processedRoots.Add(root))
+                bool alreadyProcessed = false;
+                for (int r = 0; r < processedRootCount; r++)
+                {
+                    if (m_processedRootsBuffer[r] == root)
+                    {
+                        alreadyProcessed = true;
+                        break;
+                    }
+                }
+                if (alreadyProcessed)
                 {
                     continue;
+                }
+
+                if (processedRootCount < m_processedRootsBuffer.Length)
+                {
+                    m_processedRootsBuffer[processedRootCount++] = root;
                 }
 
                 processedTargetCount++;
@@ -139,6 +153,11 @@ namespace GW_Devpirot.Player
                 {
                     destructible.OnDamage(damageAmount, hit.ClosestPoint(hitCenter), normalizedDir);
                 }
+            }
+
+            for (int r = 0; r < processedRootCount; r++)
+            {
+                m_processedRootsBuffer[r] = null;
             }
 
             return processedTargetCount;
