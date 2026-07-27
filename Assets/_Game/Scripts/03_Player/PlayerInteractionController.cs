@@ -302,6 +302,7 @@ namespace GW_Devpirot.Player
         private bool m_isMovementLocked = false;
 
         public bool IsMovementLocked => m_isMovementLocked;
+        public bool IsCrouchingState => m_actionState.Mode == PlayerInteractionMode.Crouching;
 
         public override void FixedUpdateNetwork()
         {
@@ -1223,45 +1224,19 @@ namespace GW_Devpirot.Player
                 return;
             }
 
+            if (m_heldObjectId.IsValid || m_heldObject != null)
+            {
+                // [계약]: 들고 있는 가치 아이템(held item)이 존재할 때는 Throw(좌클릭) 입력으로 던지지 않습니다.
+                return;
+            }
+
             if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
             {
                 Debug.LogWarning($"[PlayerInteractionController] 투척 쿨다운이 경과하지 않아 투사체 입력을 스킵합니다.");
                 return;
             }
 
-            if (m_heldObjectId.IsValid)
-            {
-                if (Runner.TryFindObject(m_heldObjectId, out var no))
-                {
-                    var pickable = no.GetComponentInChildren<IPickable>(true);
-                    if (pickable != null)
-                    {
-                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0f);
-                        Vector3 throwDir = lookRotation * Vector3.forward;
-
-                        float forwardForce = Mathf.Max(0f, m_throwForce);
-                        Vector3 force = throwDir * forwardForce;
-                        if (force.sqrMagnitude < 0.0001f)
-                        {
-                            force = throwDir;
-                        }
-
-                        pickable.OnDropped(force);
-                        if (MissionManagerInjected != null)
-                        {
-                            MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Put);
-                        }
-                    }
-                }
-
-                m_heldObjectId = default;
-                m_heldObject = null;
-                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-            }
-            else
-            {
-                TryThrowEmojiCard(data);
-            }
+            TryThrowEmojiCard(data);
         }
 
         /// <summary>
@@ -1549,6 +1524,17 @@ namespace GW_Devpirot.Player
                     var pickup = currentObj.GetComponentInParent<ItemPickup>();
                     if (pickup != null && pickup.ItemData is EmojiCardData) continue;
 
+                    bool isDuplicate = false;
+                    for (int c = 0; c < candidateCount; c++)
+                    {
+                        if (s_candidateArrayBuffer[c].Target == pickable)
+                        {
+                            isDuplicate = true;
+                            break;
+                        }
+                    }
+                    if (isDuplicate) continue;
+
                     bool isValid = pickable.CanPick;
                     bool isBusy = pickable.IsPicked;
                     s_candidateArrayBuffer[candidateCount++] = new GrabCandidate(pickable, currentHit.point != Vector3.zero ? currentHit.point : currentObj.transform.position, isValid, isBusy);
@@ -1601,6 +1587,8 @@ namespace GW_Devpirot.Player
             m_heldObjectId = default;
         }
 
+        private PlayerKickLogic m_kickLogic;
+
         private void ExecuteKickFromState(Vector3 origin, Vector3 lookDir, NetworkInputData input)
         {
             if (!HasStateAuthority) return;
@@ -1610,12 +1598,16 @@ namespace GW_Devpirot.Player
                 m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
             }
 
+            if (m_kickLogic == null)
+            {
+                LayerMask kickLayer = LayerMask.GetMask("Default", "Interaction");
+                m_kickLogic = new PlayerKickLogic(kickLayer, 5.0f, 12.0f, 25.0f, 50.0f);
+            }
+
             bool isStrong = input.Buttons.IsSet(MyButtons.StrongKick);
-            LayerMask kickLayer = LayerMask.GetMask("Default", "Interaction");
-            var kickLogic = new PlayerKickLogic(kickLayer, 5.0f, 12.0f, 25.0f, 50.0f);
             Transform rootTransform = m_playerController != null ? m_playerController.transform : transform.root;
 
-            int hitCount = kickLogic.ExecuteKick(origin, lookDir, Runner.SimulationTime, Runner, rootTransform, isStrong);
+            int hitCount = m_kickLogic.ExecuteKick(origin, lookDir, Runner.SimulationTime, Runner, rootTransform, isStrong);
             if (hitCount > 0 && MissionManagerInjected != null)
             {
                 MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);

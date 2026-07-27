@@ -144,9 +144,6 @@ namespace GW_Devpirot.Props
             {
                 m_rigidbody.useGravity = false;
             }
-
-            // 초기 상태 동기화
-            UpdateColliderState(IsPicked);
         }
 
         public override void FixedUpdateNetwork()
@@ -169,15 +166,15 @@ namespace GW_Devpirot.Props
         private bool m_isGrabLocked = false;
         private bool m_wasKinematicBeforeGrab = false;
         private bool m_wasUseGravityBeforeGrab = false;
+        private bool[] m_cachedColliderStates;
 
         public bool CanPick 
         {
             get
             {
-                // [Safety]: 네트워크 속성 접근 전 스폰 여부 확인 (InvalidOperationException 방지)
-                if (Object == null || !Object.IsValid)
+                if (Object == null || !Object.IsValid || !HasStateAuthority)
                 {
-                    return m_isGrabbable && !m_isGrabLocked;
+                    return false;
                 }
                 return CanGrab && !IsPicked && !IsExploded && !m_isGrabLocked;
             }
@@ -185,7 +182,9 @@ namespace GW_Devpirot.Props
 
         public void LockForGrab(Transform parent)
         {
-            if (m_isGrabLocked) return;
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (m_isGrabLocked || IsPicked) return;
+
             m_isGrabLocked = true;
 
             if (m_rigidbody != null)
@@ -194,12 +193,14 @@ namespace GW_Devpirot.Props
                 m_wasUseGravityBeforeGrab = m_rigidbody.useGravity;
             }
 
+            CacheAndDisableColliders();
             OnPickedUp(parent);
         }
 
         public void ReleaseFromGrab(Vector3 dropPosition)
         {
-            if (!m_isGrabLocked && (Object != null && Object.IsValid ? !IsPicked : true)) return;
+            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (!m_isGrabLocked && !IsPicked) return;
 
             m_isGrabLocked = false;
             if (transform != null && dropPosition != Vector3.zero)
@@ -216,23 +217,70 @@ namespace GW_Devpirot.Props
                 m_rigidbody.linearVelocity = Vector3.zero;
                 m_rigidbody.angularVelocity = Vector3.zero;
             }
+
+            RestoreColliders();
         }
 
-        /// <summary>
-        /// [기능]: 사물이 들어올려졌을 때의 처리 및 Rigidbody 물리 중지
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: kinematic 상태 전환 전에 속도 초기화를 수행하여 유니티 물리 콘솔 경고 방지
-        /// </summary>
+        private void OnIsPickedChanged()
+        {
+            if (IsPicked)
+            {
+                CacheAndDisableColliders();
+            }
+            else
+            {
+                RestoreColliders();
+            }
+        }
+
+        private void CacheAndDisableColliders()
+        {
+            if (m_colliders == null || m_colliders.Length == 0)
+            {
+                m_colliders = GetComponentsInChildren<Collider>(true);
+            }
+
+            m_cachedColliderStates = new bool[m_colliders.Length];
+            for (int index = 0; index < m_colliders.Length; index++)
+            {
+                if (m_colliders[index] != null)
+                {
+                    m_cachedColliderStates[index] = m_colliders[index].enabled;
+                    m_colliders[index].enabled = false;
+                }
+            }
+        }
+
+        private void RestoreColliders()
+        {
+            if (m_colliders == null)
+            {
+                m_colliders = GetComponentsInChildren<Collider>(true);
+            }
+
+            if (m_cachedColliderStates != null)
+            {
+                for (int index = 0; index < m_colliders.Length; index++)
+                {
+                    if (m_colliders[index] != null && index < m_cachedColliderStates.Length)
+                    {
+                        m_colliders[index].enabled = m_cachedColliderStates[index];
+                    }
+                }
+            }
+        }
+
         public void OnPickedUp(Transform parent)
         {
-            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+            if (Object == null || !Object.IsValid || !HasStateAuthority)
+            {
+                return;
+            }
 
             IsPicked = true;
+
             if (m_rigidbody != null)
             {
-                // NetworkRigidbody3D가 StateAuthority에서 kinematic 전환을 감지하고 동기화합니다.
                 if (!m_rigidbody.isKinematic)
                 {
                     m_rigidbody.linearVelocity = Vector3.zero;
@@ -312,41 +360,6 @@ namespace GW_Devpirot.Props
             DespawnTimer = TickTimer.CreateFromSeconds(Runner, 0.2f);
         }
 
-        /// <summary>
-        /// [설명]: IsPicked 상태가 변경될 때 모든 클라이언트에서 실행됩니다.
-        /// </summary>
-        private void OnIsPickedChanged()
-        {
-            UpdateColliderState(IsPicked);
-        }
-
-        private void UpdateColliderState(bool isPicked)
-        {
-            if (m_colliders == null) m_colliders = GetComponentsInChildren<Collider>(true);
-            
-            foreach (var col in m_colliders)
-            {
-                if (col != null)
-                {
-                    // 들고 있을 때는 물리 충돌을 끕니다.
-                    col.enabled = !isPicked;
-                    
-                    // 들고 있지 않을 때, 충돌 설정에 따라 트리거 여부를 결정합니다.
-                    // 트리거(Trigger) 모드면 다른 물체는 통과하지만 Raycast(상호작용)은 감지할 수 있습니다.
-                    if (!isPicked)
-                    {
-                        col.isTrigger = !CanCollide;
-                    }
-                }
-            }
-
-            // [Extra Safety]: 레이어를 Interaction으로 변경하여 충돌 매트릭스에서도 제외됨을 보장 (필요 시)
-            if (isPicked)
-            {
-                int interactionLayer = LayerMask.NameToLayer("Interaction");
-                if (interactionLayer != -1) gameObject.layer = interactionLayer;
-            }
-        }
 
         /// <summary>
         /// [설명]: IsExploded 속성이 변경될 때 모든 클라이언트에서 실행됩니다. (Fusion 2 OnChangedRender 표준)
@@ -452,7 +465,14 @@ namespace GW_Devpirot.Props
 
         private void OnCollisionSettingsChanged()
         {
-            UpdateColliderState(IsPicked);
+            if (IsPicked)
+            {
+                CacheAndDisableColliders();
+            }
+            else
+            {
+                RestoreColliders();
+            }
         }
         #endregion
     }

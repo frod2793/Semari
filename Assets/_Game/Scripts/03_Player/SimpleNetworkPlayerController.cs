@@ -326,7 +326,7 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching)
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching && !isMovementLocked)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
@@ -378,7 +378,10 @@ namespace GW_Devpirot.Player
         /// <param name="data">네트워크 입력 데이터</param>
         private void HandleCrouch(NetworkInputData data)
         {
-            bool crouchHeld = data.Buttons.IsSet(MyButtons.Crouch);
+            var interactionController = GetComponentInChildren<PlayerInteractionController>();
+            bool crouchHeld = interactionController != null
+                ? interactionController.IsCrouchingState
+                : data.Buttons.IsSet(MyButtons.Crouch);
 
             if (crouchHeld)
             {
