@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
 using Fusion;
@@ -72,7 +73,11 @@ namespace GW_Devpirot.Tests
             return new[]
             {
                 new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = 30 },
-                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = 2 },
+                new RoundClueDTO
+                {
+                    Kind = RoundClueKind.CorrectKey,
+                    IntegerValue = (int)LabKeyIdentity.SmallKeyRed
+                },
                 new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = 4 }
             };
         }

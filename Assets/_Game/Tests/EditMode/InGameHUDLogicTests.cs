@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Minimap;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
@@ -218,15 +219,35 @@ namespace GW_Devpirot.Tests
             }), Is.EqualTo(expected));
         }
 
-        [TestCase(VaultKeyColor.Purple, false, "보라색 열쇠를 가져다 대면 금고가 열림")]
-        [TestCase(VaultKeyColor.Red, true, "빨간색 열쇠를 가져다 대면 함정이 작동함")]
-        public void FormatKeyClue_UsesCorrectMeaning(VaultKeyColor color, bool trap, string expected)
+        [Test]
+        public void FormatCorrectKeyClue_UsesLabKeyIdentity()
         {
             Assert.That(RoundClueFormatter.Format(new RoundClueDTO
             {
-                Kind = trap ? RoundClueKind.TrapKey : RoundClueKind.CorrectKey,
-                IntegerValue = (int)color
-            }), Is.EqualTo(expected));
+                Kind = RoundClueKind.CorrectKey,
+                IntegerValue = (int)LabKeyIdentity.SmallKeyRed
+            }), Is.EqualTo("빨간 소형 열쇠를 가져다 대면 금고가 열림"));
+        }
+
+        [TestCase(LabKeyIdentity.None)]
+        [TestCase((LabKeyIdentity)999)]
+        public void FormatCorrectKeyClue_InvalidIdentity_ReturnsEmpty(LabKeyIdentity identity)
+        {
+            Assert.That(RoundClueFormatter.Format(new RoundClueDTO
+            {
+                Kind = RoundClueKind.CorrectKey,
+                IntegerValue = (int)identity
+            }), Is.Empty);
+        }
+
+        [Test]
+        public void FormatTrapKeyClue_StillUsesVaultKeyColor()
+        {
+            Assert.That(RoundClueFormatter.Format(new RoundClueDTO
+            {
+                Kind = RoundClueKind.TrapKey,
+                IntegerValue = (int)VaultKeyColor.Red
+            }), Is.EqualTo("빨간색 열쇠를 가져다 대면 함정이 작동함"));
         }
 
         [Test]
@@ -234,12 +255,18 @@ namespace GW_Devpirot.Tests
         {
             var clues = new List<RoundClueDTO>
             {
-                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)VaultKeyColor.Blue }
+                new RoundClueDTO
+                {
+                    Kind = RoundClueKind.CorrectKey,
+                    IntegerValue = (int)LabKeyIdentity.SmallKeyRed
+                }
             };
 
-            string text = RoundClueFormatter.ResolvePriorityText(clues, "행동 미션: 카드를 수집하세요");
+            string text = RoundClueFormatter.ResolvePriorityText(
+                clues,
+                "행동 미션: 카드를 수집하세요");
 
-            Assert.That(text, Does.StartWith("파란색 열쇠를 가져다 대면 금고가 열림"));
+            Assert.That(text, Does.StartWith("빨간 소형 열쇠를 가져다 대면 금고가 열림"));
             Assert.That(text, Does.Contain("행동 미션: 카드를 수집하세요"));
         }
 

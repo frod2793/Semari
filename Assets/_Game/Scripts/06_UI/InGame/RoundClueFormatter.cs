@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Text;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 개인 라운드 단서와 목표 단계의 HUD 표현을 순수 로직으로 변환합니다.
+    /// [기능]: 개인 라운드 단서를 순수 로직으로 한국어 문장으로 변환합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public static class RoundClueFormatter
@@ -13,9 +14,9 @@ namespace GW_Devpirot.UI
         /// <summary>
         /// [기능]: 단일 개인 라운드 단서를 한국어 문장으로 변환합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
+        /// [수정 날짜]: 2026-07-27
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 시간, 정답 열쇠와 함정 열쇠 표현을 추가했습니다.
+        /// [수정 내용]: CorrectKey를 LabKeyIdentity로 포맷하도록 수정했습니다.
         /// </summary>
         public static string Format(RoundClueDTO clue)
         {
@@ -25,7 +26,10 @@ namespace GW_Devpirot.UI
                     int minuteOfDay = ((clue.IntegerValue % (24 * 60)) + (24 * 60)) % (24 * 60);
                     return $"경찰은 {minuteOfDay / 60:00}:{minuteOfDay % 60:00}에 도착함";
                 case RoundClueKind.CorrectKey:
-                    return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 금고가 열림";
+                    LabKeyIdentity identity = (LabKeyIdentity)clue.IntegerValue;
+                    return LabKeyRules.IsConcrete(identity)
+                        ? $"{LabKeyRules.Format(identity)}를 가져다 대면 금고가 열림"
+                        : string.Empty;
                 case RoundClueKind.TrapKey:
                     return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 함정이 작동함";
                 default:

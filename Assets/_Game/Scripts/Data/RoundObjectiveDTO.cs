@@ -27,8 +27,10 @@ namespace GW_Devpirot.Data
     }
 
     /// <summary>
-    /// [기능]: 네트워크로 전달할 라운드 단서 종류와 정수 값을 담습니다.
+    /// [기능]: 네트워크 라운드 단서 종류와 정수 값을 전달합니다.
     /// [작성자]: 윤승종
+    /// [비고]: ArrestTime은 하루 중 분, CorrectKey는 LabKeyIdentity,
+    /// TrapKey는 VaultKeyColor 값을 IntegerValue에 저장합니다.
     /// </summary>
     public struct RoundClueDTO : INetworkStruct
     {
