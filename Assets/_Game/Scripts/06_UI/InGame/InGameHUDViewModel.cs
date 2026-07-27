@@ -8,6 +8,7 @@ using GW_Devpirot.Minimap;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
 using GW_Devpirot.Projectiles;
+using GW_Devpirot.Props;
 using UnityEngine;
 using VContainer.Unity;
 using GW_Devpirot.Systems;
@@ -59,6 +60,7 @@ namespace GW_Devpirot.UI
         private readonly InGameClockLogic m_clockLogic;
         private readonly IBagCapacityPolicy m_bagCapacityPolicy;
         private readonly IMinimapWorldStateSource m_minimapWorldStateSource;
+        private readonly EscapeZone m_escapeZone;
         private readonly MinimapMarkerDTO[] m_markerBuffer = new MinimapMarkerDTO[k_MaxMinimapMarkers];
         private readonly MinimapWorldPlayerState[] m_worldPlayerBuffer =
             new MinimapWorldPlayerState[k_MaxMinimapMarkers];
@@ -83,11 +85,11 @@ namespace GW_Devpirot.UI
 
         #region 초기화
         /// <summary>
-        /// [기능]: HUD가 사용하는 네트워크 모델과 미션 뷰모델을 주입받습니다.
+        /// [기능]: HUD가 사용하는 네트워크 모델과 미션 뷰모델, 탈출 구역을 주입받습니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
+        /// [수정 날짜]: 2026-07-27
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: PDF HUD 통합 상태 가공기를 생성했습니다.
+        /// [수정 내용]: 탈출 구역 카운트다운 바인딩을 위해 EscapeZone 주입을 추가했습니다.
         /// </summary>
         public InGameHUDViewModel(
             NetworkManager networkManager,
@@ -95,7 +97,8 @@ namespace GW_Devpirot.UI
             MissionViewModel missionViewModel,
             InGameClockLogic clockLogic,
             IBagCapacityPolicy bagCapacityPolicy,
-            IMinimapWorldStateSource minimapWorldStateSource)
+            IMinimapWorldStateSource minimapWorldStateSource,
+            EscapeZone escapeZone = null)
         {
             m_networkManager = networkManager;
             m_gameManager = gameManager;
@@ -103,6 +106,7 @@ namespace GW_Devpirot.UI
             m_clockLogic = clockLogic;
             m_bagCapacityPolicy = bagCapacityPolicy;
             m_minimapWorldStateSource = minimapWorldStateSource;
+            m_escapeZone = escapeZone;
             EmojiProjectile.OnEmojiUsed += HandleEmojiUsed;
             if (m_gameManager != null)
             {
@@ -197,16 +201,19 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 미션 단서 변경 여부를 검사하여 View에 전달합니다.
+        /// [기능]: 미션 단서 변경 여부 및 활성 탈출 카운트다운을 검사하여 View에 전달합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
+        /// [수정 날짜]: 2026-07-27
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 동일 문자열의 중복 UI 갱신을 방지합니다.
+        /// [수정 내용]: 활성 탈출 카운트다운 발생 시 남은 초 및 취소 상태를 최고 우선순위 단서로 반영하도록 추가했습니다.
         /// </summary>
         private void UpdateClue()
         {
             string missionClue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
-            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue);
+            int countdownSeconds = (m_escapeZone != null && m_escapeZone.IsEscapeCountdownActive)
+                ? m_escapeZone.EscapeCountdownRemainingSeconds
+                : 0;
+            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue, countdownSeconds);
             if (clue == m_lastClue)
             {
                 return;

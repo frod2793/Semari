@@ -38,15 +38,33 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 개인 라운드 단서를 우선 배치하고 기존 행동 미션 문구를 함께 보존합니다.
+        /// [기능]: 탈출 카운트다운 남은 초를 한국어 문장으로 변환합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 개인 정보가 없는 클라이언트에 마감을 합성하지 않는 우선 표시를 추가했습니다.
         /// </summary>
-        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue)
+        public static string FormatEscapeCountdown(int remainingSeconds)
+        {
+            return remainingSeconds > 0 ? $"탈출까지 {remainingSeconds}초" : string.Empty;
+        }
+
+        /// <summary>
+        /// [기능]: 탈출 카운트다운, 개인 라운드 단서, 기존 행동 미션 순으로 우선 배치합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 활성 탈출 카운트다운을 가장 높은 우선순위로 배치하도록 연동했습니다.
+        /// </summary>
+        public static string ResolvePriorityText(
+            IReadOnlyList<RoundClueDTO> roundClues,
+            string missionClue,
+            int escapeCountdownSeconds = 0)
         {
             var builder = new StringBuilder();
+            string countdownText = FormatEscapeCountdown(escapeCountdownSeconds);
+            if (!string.IsNullOrEmpty(countdownText))
+            {
+                builder.Append(countdownText);
+            }
+
             if (roundClues != null)
             {
                 for (int index = 0; index < roundClues.Count; index++)

@@ -618,6 +618,7 @@ namespace GW_Devpirot.Tests
                 null,
                 new InGameClockLogic(),
                 new LinearBagCapacityPolicy(),
+                null,
                 null);
             BagCapacityHudState latestState = default;
             int changeCount = 0;
