@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
 
@@ -36,7 +37,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void ApplyTrapPenalty_WhenPenaltyReachesNow_IsImmediatelyExpired()
         {
-            int deadline = RoundClockRules.ApplyTrapPenalty(70, 45);
+            int deadline = RoundClockRules.ApplyTrapPenalty(60, 45);
 
             Assert.That(deadline, Is.EqualTo(45));
             Assert.That(RoundClockRules.HasArrestDeadlinePassed(45, deadline), Is.True);
@@ -79,14 +80,20 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void DrawDistinct_ReturnsDifferentValidColors()
+        public void DrawDistinct_ReturnsUniqueIdentitiesFromNineKeySet()
         {
             int callCount = 0;
+            RoundKeySelection selection = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
 
-            (VaultKeyColor correct, VaultKeyColor trap) = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
+            Assert.That(selection.Correct, Is.EqualTo(LabKeyIdentity.CardRed));
+            Assert.That(selection.Trap, Is.EqualTo(LabKeyIdentity.CardBlue));
+            Assert.That(selection.Correct, Is.Not.EqualTo(selection.Trap));
+        }
 
-            Assert.That(correct, Is.EqualTo(VaultKeyColor.Red));
-            Assert.That(trap, Is.EqualTo(VaultKeyColor.Blue));
+        [Test]
+        public void DrawStartMinuteOfDay_ReturnsHourlyMinutes()
+        {
+            Assert.That(RoundClockRules.DrawStartMinuteOfDay((min, max) => 14), Is.EqualTo(840));
         }
 
         [Test]
