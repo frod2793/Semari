@@ -21,7 +21,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(held.ReleaseRequired);
 
             BagStoreInputDecision released = BagStoreInputGate.Evaluate(held.ReleaseRequired, false, false);
-            Assert.IsTrue(released.BlockInput);
+            Assert.IsFalse(released.BlockInput);
             Assert.IsFalse(released.ReleaseRequired);
 
             BagStoreInputDecision secondPress = BagStoreInputGate.Evaluate(released.ReleaseRequired, true, true);
@@ -40,6 +40,22 @@ namespace GW_Devpirot.Tests
 
             Assert.IsFalse(decision.BlockInput);
             Assert.IsFalse(decision.AllowStore);
+        }
+
+        /// <summary>
+        /// [기능]: B입력 해제(Release) 시 래치가 즉시 해제되어 다음 press 준비 상태가 되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void BRelease_ClearsLatch_Immediately()
+        {
+            // Initial store success -> releaseRequired = true
+            var decisionHeld = BagStoreInputGate.Evaluate(true, true, false);
+            Assert.IsTrue(decisionHeld.ReleaseRequired);
+
+            // Player releases B button
+            var decisionReleased = BagStoreInputGate.Evaluate(true, false, false);
+            Assert.IsFalse(decisionReleased.ReleaseRequired);
+            Assert.IsFalse(decisionReleased.BlockInput);
         }
     }
 }

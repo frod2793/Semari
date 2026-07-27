@@ -232,5 +232,32 @@ namespace GW_Devpirot.Tests.EditMode
             Assert.IsFalse(BagStorageRules.TryCreate(slots, 0f, 100f, 0f, 100f, 0, 101, 1, 1f, -1f, 10, out _));
             Assert.IsFalse(BagStorageRules.TryCreate(slots, 0f, 100f, 0f, 100f, 0, 101, 1, 1f, 1f, -5, out _));
         }
+
+        /// <summary>
+        /// [기능]: 가방 보관 수율 및 용량 계산 시 단위 부피/중량이 올바르게 누적되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void Test_TryCreate_AccumulatesWeightAndVolume_Correctly()
+        {
+            var slots = new BagSlotState[] { new BagSlotState(0, 0) };
+
+            bool success = BagStorageRules.TryCreate(
+                slots: slots,
+                currentWeight: 50f,
+                maxWeight: 100f,
+                currentVolume: 50f,
+                maxVolume: 100f,
+                currentStageCurrency: 0,
+                itemId: 202,
+                amount: 5,
+                unitWeight: 2f,
+                unitVolume: 3f,
+                unitPrice: 10,
+                out BagStoragePlan plan);
+
+            Assert.IsTrue(success);
+            Assert.AreEqual(60f, plan.FinalWeight);
+            Assert.AreEqual(65f, plan.FinalVolume);
+        }
     }
 }

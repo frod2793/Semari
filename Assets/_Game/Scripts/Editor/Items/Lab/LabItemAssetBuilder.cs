@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
+using GW_Devpirot.Props;
 using GW_Devpirot.Systems;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -762,6 +763,16 @@ namespace GW_Devpirot.Editor.Items.Lab
                 SetSerialized(gravity, "m_initialGravityScale", entry.GravityScale);
                 ItemPickup pickup = root.AddComponent<ItemPickup>();
                 SetReference(pickup, "m_itemData", data);
+
+                InteractableProp prop = root.AddComponent<InteractableProp>();
+                SetSerialized(prop, "m_gravityRatio", entry.GravityScale);
+                SetSerialized(prop, "m_useCollision", entry.UsesCollision);
+                SetSerialized(prop, "m_isGrabbable", entry.IsPickable);
+                SetSerialized(prop, "m_isBreakable", entry.IsDestructible);
+                SetSerialized(prop, "m_maxHealth", (float)entry.MaxHealth);
+                SetSerialized(prop, "m_objectNameKey", entry.DisplayName);
+                SetSerialized(prop, "m_objectDescKey", entry.DisplayName);
+
                 if (entry.IsDestructible)
                 {
                     root.AddComponent<LabItemDestructible>();
@@ -1163,16 +1174,28 @@ namespace GW_Devpirot.Editor.Items.Lab
                         $"생성 자산 또는 ID 계약 실패: {entry.AssetName} "
                         + $"(data={data != null}, prefab={prefab != null}, icon={icon != null}, id={(data == null ? -1 : data.ID)})");
                 }
+                InteractableProp prop = prefab.GetComponent<InteractableProp>();
                 if (data.WorldPrefab != prefab || data.Icon != icon
                     || prefab.GetComponent<NetworkObject>() == null
                     || prefab.GetComponent<Rigidbody>() == null
                     || prefab.GetComponent("NetworkRigidbody3D") == null
                     || prefab.GetComponent<NetworkObjectGravity>() == null
                     || prefab.GetComponent<ItemPickup>() == null
+                    || prop == null
                     || prefab.GetComponent<Collider>() == null
                     || !AssetDatabase.GetLabels(prefab).Contains("FusionPrefab"))
                 {
                     throw new InvalidOperationException($"프리팹 계약 실패: {entry.AssetName}");
+                }
+                SerializedObject propSO = new SerializedObject(prop);
+                if (Mathf.Abs(propSO.FindProperty("m_gravityRatio").floatValue - entry.GravityScale) > 0.001f
+                    || propSO.FindProperty("m_useCollision").boolValue != entry.UsesCollision
+                    || propSO.FindProperty("m_isGrabbable").boolValue != entry.IsPickable
+                    || propSO.FindProperty("m_isBreakable").boolValue != entry.IsDestructible
+                    || propSO.FindProperty("m_objectNameKey").stringValue != entry.DisplayName
+                    || propSO.FindProperty("m_objectDescKey").stringValue != entry.DisplayName)
+                {
+                    throw new InvalidOperationException($"InteractableProp 직렬화 필드 계약 실패: {entry.AssetName}");
                 }
                 Bounds bounds = CalculateBounds(prefab);
                 float maxDimension = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
@@ -1254,6 +1277,24 @@ namespace GW_Devpirot.Editor.Items.Lab
             SerializedProperty property = serialized.FindProperty(field)
                 ?? throw new InvalidOperationException($"직렬화 필드를 찾을 수 없습니다: {target.GetType().Name}.{field}");
             property.floatValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetSerialized(Object target, string field, bool value)
+        {
+            SerializedObject serialized = new SerializedObject(target);
+            SerializedProperty property = serialized.FindProperty(field)
+                ?? throw new InvalidOperationException($"직렬화 필드를 찾을 수 없습니다: {target.GetType().Name}.{field}");
+            property.boolValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetSerialized(Object target, string field, string value)
+        {
+            SerializedObject serialized = new SerializedObject(target);
+            SerializedProperty property = serialized.FindProperty(field)
+                ?? throw new InvalidOperationException($"직렬화 필드를 찾을 수 없습니다: {target.GetType().Name}.{field}");
+            property.stringValue = value;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Fusion;
 using GW_Devpirot.Editor.Items;
+using GW_Devpirot.Editor.Items.Lab;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Systems;
@@ -167,6 +168,75 @@ namespace GW_Devpirot.Tests.Items
                 ["LabGraphicsCard_Material.007"] = "e1d3876ea75244760965e02449ffa090",
                 ["LabGraphicsCard_Material.008"] = "e1d3876ea75244760965e02449ffa090",
             };
+
+        [Test]
+        public void Manifest_FourteenLogicalRowsExpandToTwentyOneEntries()
+        {
+            IReadOnlyList<LabItemAssetManifest.Entry> entries = LabItemAssetManifest.Entries;
+
+            Assert.That(entries, Has.Count.EqualTo(21));
+            CollectionAssert.AllItemsAreUnique(entries.Select(entry => entry.Id).ToArray());
+
+            int[] logicalRowIds = entries.Select(entry => entry.LogicalRowId).Distinct().OrderBy(id => id).ToArray();
+            Assert.That(logicalRowIds, Has.Length.EqualTo(14));
+            CollectionAssert.AreEqual(Enumerable.Range(1, 14), logicalRowIds);
+
+            Assert.That(entries.Where(e => e.LogicalRowId == 1).Select(e => e.Id), Is.EquivalentTo(new[] { 1101, 1102 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 2).Select(e => e.Id), Is.EquivalentTo(new[] { 1111, 1112, 1113 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 3).Select(e => e.Id), Is.EquivalentTo(new[] { 1121, 1122, 1123 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 4).Select(e => e.Id), Is.EquivalentTo(new[] { 1131, 1132, 1133 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 5).Select(e => e.Id), Is.EquivalentTo(new[] { 1141 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 6).Select(e => e.Id), Is.EquivalentTo(new[] { 1142 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 7).Select(e => e.Id), Is.EquivalentTo(new[] { 1151 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 8).Select(e => e.Id), Is.EquivalentTo(new[] { 1152 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 9).Select(e => e.Id), Is.EquivalentTo(new[] { 1153 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 10).Select(e => e.Id), Is.EquivalentTo(new[] { 1154 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 11).Select(e => e.Id), Is.EquivalentTo(new[] { 1155 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 12).Select(e => e.Id), Is.EquivalentTo(new[] { 1156 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 13).Select(e => e.Id), Is.EquivalentTo(new[] { 1157 }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 14).Select(e => e.Id), Is.EquivalentTo(new[] { 1158 }));
+        }
+
+        [Test]
+        public void Manifest_EntriesHaveExplicitNonEmptyAndUniqueVariantIds()
+        {
+            IReadOnlyList<LabItemAssetManifest.Entry> entries = LabItemAssetManifest.Entries;
+
+            Assert.That(entries, Has.Count.EqualTo(21));
+            Assert.That(entries, Has.All.Matches<LabItemAssetManifest.Entry>(e => !string.IsNullOrWhiteSpace(e.VariantId)));
+
+            List<(int LogicalRowId, string VariantId)> identityPairs = entries
+                .Select(e => (e.LogicalRowId, e.VariantId))
+                .ToList();
+            CollectionAssert.AllItemsAreUnique(identityPairs);
+            Assert.That(identityPairs, Has.Count.EqualTo(21));
+
+            Assert.That(entries.Where(e => e.LogicalRowId == 1).Select(e => e.VariantId), Is.EquivalentTo(new[] { "black", "blue" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 2).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 3).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+            Assert.That(entries.Where(e => e.LogicalRowId == 4).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
+
+            for (int rowId = 5; rowId <= 14; rowId++)
+            {
+                int current = rowId;
+                Assert.That(
+                    entries.Where(e => e.LogicalRowId == current).Select(e => e.VariantId),
+                    Is.EquivalentTo(new[] { "default" }),
+                    $"Row {current}");
+            }
+        }
+
+        [Test]
+        public void Manifest_KeysHaveUniqueIdentitiesAndAreNonStorable()
+        {
+            List<LabItemAssetManifest.Entry> keyEntries = LabItemAssetManifest.Entries
+                .Where(e => e.LabKeyIdentity != LabKeyIdentity.None)
+                .ToList();
+            Assert.That(keyEntries, Has.Count.EqualTo(9));
+            CollectionAssert.AllItemsAreUnique(keyEntries.Select(e => e.LabKeyIdentity).ToArray());
+            Assert.That(keyEntries, Has.All.Matches<LabItemAssetManifest.Entry>(e =>
+                !e.CanStoreInBag && !e.IsDestructible && e.SellPrice == 0 && e.DropCount == 0 && !e.UsesCollision));
+        }
 
         [Test]
         public void LabData_HasTwentyOneApprovedUniqueEntries()

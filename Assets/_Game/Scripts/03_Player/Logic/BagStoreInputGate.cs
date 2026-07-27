@@ -39,9 +39,13 @@ namespace GW_Devpirot.Player
         {
             if (releaseRequired)
             {
-                return isPressed
-                    ? new BagStoreInputDecision(true, true, false)
-                    : new BagStoreInputDecision(false, true, false);
+                if (isPressed)
+                {
+                    return new BagStoreInputDecision(true, true, false);
+                }
+
+                // 버튼을 떼는 순간 latch 해제 및 다음 press 허용
+                return new BagStoreInputDecision(false, false, false);
             }
 
             return new BagStoreInputDecision(false, false, isPressed && wasPressed);

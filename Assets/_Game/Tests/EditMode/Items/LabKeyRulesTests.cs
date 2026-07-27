@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using GW_Devpirot.Editor.Items.Lab;
 using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
 using NUnit.Framework;
@@ -18,6 +19,18 @@ namespace GW_Devpirot.Tests.Items
             Assert.That(identities, Has.Count.EqualTo(9));
             Assert.That(identities, Has.None.EqualTo(LabKeyIdentity.None));
             Assert.That(identities.Distinct(), Has.Count.EqualTo(9));
+        }
+
+        [Test]
+        public void All_MatchesManifestKeyIdentities()
+        {
+            List<LabKeyIdentity> manifestKeys = LabItemAssetManifest.Entries
+                .Where(entry => entry.LabKeyIdentity != LabKeyIdentity.None)
+                .Select(entry => entry.LabKeyIdentity)
+                .ToList();
+
+            Assert.That(manifestKeys, Has.Count.EqualTo(9));
+            CollectionAssert.AreEquivalent(LabKeyRules.All, manifestKeys);
         }
 
         [Test]
