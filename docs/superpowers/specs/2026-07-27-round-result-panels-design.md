@@ -8,8 +8,9 @@
 - 실패 연출: `Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Mockups/게임 오버 시 연출.mp4`
 - 성공 패널: `Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Mockups/Mockup_Success.png`
 - 실패 패널: `Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Mockups/Mockup_Arrest.png`
+- 실제 패널 리소스: `Assets/_Game/Art_2D/Demo_TemporaryUIAndMockups/Resources`
 
-MP4는 런타임에 재생하지 않고 화면 구성과 타이밍의 기준으로 사용한다.
+MP4와 목업 PNG는 런타임에 사용하지 않고 화면 구성과 타이밍의 기준으로만 사용한다. 실제 결과 패널은 `Resources` 내부의 배경, 카드, 금액 및 버튼 스프라이트를 각각 독립된 Unity UI 요소로 조립한다.
 
 ## 사용자 흐름
 
@@ -42,26 +43,37 @@ MP4는 런타임에 재생하지 않고 화면 구성과 타이밍의 기준으�
 
 ## 결과 패널
 
-현재 목업은 배경, 캐릭터, 카드, 텍스트와 버튼이 합성된 PNG다. 첫 구현은 PNG를 전체 화면 이미지로 사용하고, 이미지에 그려진 버튼 위에 투명한 Unity `Button` 클릭 영역을 겹친다.
+목업 합성 PNG를 실제 패널에 직접 배치하는 것은 금지한다. 실제 패널은 `Resources` 내부의 분리된 리소스를 사용해 Unity `Image`와 `Button`으로 조립한다.
 
 ### 성공
 
-- `Mockup_Success.png`를 표시한다.
-- `LOBBY` 클릭 영역을 활성화한다.
-- `Next Stage`는 다음 스테이지 전환 계약이 없으므로 표시 상태를 유지하되 상호작용은 비활성화한다.
+- 배경은 `Resources/Background_2.png`를 사용한다.
+- 플레이어 카드와 금액 표시는 `Resources/Nickname 1 Container.png`, `Nickname 2 Container.png`, `Nickname 3 Container.png`, `Resources/ingame/$620.png`를 개별 UI 요소로 배치한다.
+- 네 번째 전용 카드 리소스가 없으므로 네 번째 슬롯은 `Nickname 3 Container.png`를 임시 재사용한다. 슬롯은 독립된 `Image`로 유지해 전용 리소스가 추가되면 참조만 교체할 수 있게 한다.
+- 로비 버튼은 `Resources/Back Container.png`를 사용한다.
+- 우측 진행 버튼은 `Resources/Go Container.png`를 사용한다.
+- 현재 단계에서는 로비 버튼과 진행 버튼 모두 동일한 기존 로비 복귀 경로를 호출한다.
 
 ### 실패
 
-- `Mockup_Arrest.png`를 표시한다.
-- `LOBBY` 클릭 영역만 활성화한다.
-- 성공 전용 `Next Stage` 클릭 영역은 숨긴다.
+- 배경은 `Resources/Background_3.png`를 사용한다.
+- 플레이어 카드와 금액 표시는 성공 패널과 동일한 개별 리소스 조립 방식을 사용한다.
+- `Resources/Back Container.png` 로비 버튼만 활성화한다.
+- 성공 전용 `Resources/Go Container.png` 버튼은 숨긴다.
+
+### 버튼 동작
+
+- 두 성공 버튼은 모두 `RoundResultView`의 단일 로비 요청 이벤트를 발생시킨다.
+- 최초 클릭 즉시 로비 버튼과 진행 버튼을 모두 비활성화해 중복 요청을 막는다.
+- `RoundResultViewModel`은 기존 `GameManager.RequestReturnToLobby()` 경로를 사용한다.
+- 씬에 영구 `OnClick` 이벤트를 중복 등록하지 않고 런타임 리스너만 사용한다.
 
 ### 해상도
 
 - 기준은 `1920x1080`, `16:9`다.
-- 이미지를 비균일하게 늘리거나 자르지 않고 전체가 보이도록 비율을 유지한다.
+- 배경 이미지를 비균일하게 늘리거나 자르지 않고 전체가 보이도록 비율을 유지한다.
 - 남는 영역은 검은색으로 채운다.
-- 버튼 클릭 영역은 이미지와 동일한 기준 RectTransform 아래에 배치한다.
+- 카드, 금액 및 버튼은 동일한 `ResultAspectFrame` 기준 RectTransform 아래에 배치한다.
 
 ## 씬 배치
 
@@ -78,8 +90,14 @@ Canvas
         ├── LetterboxBackground
         └── ResultAspectFrame
             ├── ResultBackground
-            ├── LobbyButtonHitArea
-            └── NextStageButtonHitArea
+            ├── PlayerCards
+            │   ├── PlayerCard1
+            │   ├── PlayerCard2
+            │   ├── PlayerCard3
+            │   └── PlayerCard4
+            ├── RewardAmounts
+            ├── LobbyButton
+            └── GoButton
 ```
 
 - 초기에는 보이지 않고 레이캐스트를 차단하지 않는다.
@@ -93,9 +111,9 @@ Canvas
 
 - 직렬화된 UI 참조와 성공·실패별 연출 설정을 보유한다.
 - DOTween 시퀀스로 오버레이, 문구, 결과 패널 전환을 수행한다.
-- 성공·실패 문구와 배경을 선택한다.
+- 성공·실패 문구와 조립형 패널 배경을 선택한다.
 - 비활성화 또는 파괴 시 실행 중인 시퀀스를 정리한다.
-- 버튼 입력을 ViewModel에 이벤트로 전달한다.
+- 두 로비 복귀 버튼 입력을 하나의 ViewModel 이벤트로 전달한다.
 
 ### `RoundResultViewModel`
 
@@ -122,19 +140,19 @@ Canvas
   → RoundResultViewModel이 terminal phase 감지
   → 입력 차단
   → 결과별 Intro 연출
-  → 결과별 PNG 패널 표시
-  → Lobby 요청
+  → Resources 기반 조립형 결과 패널 표시
+  → Back 또는 Go 버튼의 Lobby 요청
   → 서버 권한 네트워크 종료 및 로비 전환
 ```
 
-플레이어 이름, 캐릭터 이미지와 획득 금액은 이번 범위에서는 합성 PNG의 목업 값으로 표시한다. 동적 결과 데이터와 개별 카드 UI는 포함하지 않는다.
+플레이어 카드와 획득 금액은 이번 범위에서 제공된 개별 리소스를 배치해 표시한다. 실제 플레이어별 닉네임, 캐릭터 및 획득 금액 데이터 바인딩은 별도 범위로 둔다.
 
 ## 예외 처리
 
 - 중복 결과 이벤트에서는 새 시퀀스를 시작하지 않는다.
 - View 수명 종료 시 DOTween 시퀀스를 Kill하고 이벤트를 해제한다.
 - 필수 UI 참조 또는 결과 자산이 누락되면 오류를 기록하고 입력 차단을 안전하게 해제한다.
-- 로비 버튼은 첫 클릭 즉시 비활성화하여 중복 요청을 막는다.
+- 로비 또는 진행 버튼은 첫 클릭 즉시 두 버튼 모두 비활성화하여 중복 요청을 막는다.
 - 세션 종료 또는 네트워크 연결 해제 중 추가 씬 전환을 요청하지 않는다.
 
 ## 범위
@@ -142,10 +160,9 @@ Canvas
 포함:
 
 - 영상 기준 성공·실패 인게임 오버레이 연출
-- 성공·실패 PNG 결과 패널
+- `Resources` 기반 성공·실패 조립형 결과 패널
 - 결과 UI 씬 배치와 입력 차단
-- 로비 버튼의 기존 네트워크 복귀 흐름 연결
-- 성공 `Next Stage` 버튼의 비활성 표시
+- 성공 화면의 두 버튼과 실패 화면의 로비 버튼을 기존 네트워크 복귀 흐름에 연결
 - 성공·실패별 Inspector 타이밍 설정
 
 제외:
@@ -153,11 +170,11 @@ Canvas
 - MP4의 런타임 `VideoPlayer` 재생
 - 플레이어 카드와 획득 금액의 동적 표시
 - 다음 스테이지 선택 및 진행 시스템
-- 신규 아트 제작, 합성 PNG 분해, 사운드, 진동 및 파티클
+- 신규 아트 제작, 목업 PNG 직접 사용, 사운드, 진동 및 파티클
 - 관련 없는 HUD 또는 게임 규칙 리팩터링
 
 ## 검증 경계
 
 구현 시 C# 변경은 대상 Unity Editor에서 컴파일 오류가 없는지 확인한다. 하네스 린트, EditMode·PlayMode 테스트, 런타임·시각 검증, Player Build 및 외부 CI는 사용자가 별도로 요청하지 않으면 `not_run`이다.
 
-시각 검증을 요청받으면 성공 `2.03초`, 실패 `4.03초`, 암전 아래 인게임 화면 유지, 문구 색상·배치·확대·페이드, 올바른 결과 패널 전환, 화면 비율과 버튼 영역, 네트워크 로비 복귀를 확인한다.
+시각 검증을 요청받으면 성공 `2.03초`, 실패 `4.03초`, 암전 아래 인게임 화면 유지, 문구 색상·배치·확대·페이드, `Resources` 기반 결과 패널 조립 상태, 화면 비율과 버튼 영역, 모든 활성 버튼의 네트워크 로비 복귀를 확인한다.

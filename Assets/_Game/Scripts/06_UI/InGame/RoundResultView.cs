@@ -9,49 +9,49 @@ using UnityEngine.UI;
 namespace GW_Devpirot.UI
 {
     /// <summary>
-    /// [기능]: 결과 연출(성공/실패)별 애니메이션 타이밍 및 트윈 설정을 저장하는 구조체입니다.
-    /// [작성자]: 윤승종
-    /// </summary>
-    [Serializable]
-    public struct RoundResultAnimationSettings
-    {
-        /// <summary>
-        /// [기능]: 딤드 배경 오버레이 페이드인 시간 (초 단위)
-        /// </summary>
-        [Min(0f)] public float OverlayFadeDuration;
-
-        /// <summary>
-        /// [기능]: 연출 텍스트 등장 페이드 및 스케일 애니메이션 시간 (초 단위)
-        /// </summary>
-        [Min(0f)] public float TextEnterDuration;
-
-        /// <summary>
-        /// [기능]: 연출 텍스트 화면 유지 시간 (초 단위)
-        /// </summary>
-        [Min(0f)] public float HoldDuration;
-
-        /// <summary>
-        /// [기능]: 딤드 배경의 최종 알파 불투명도 (0~1 범위)
-        /// </summary>
-        [Range(0f, 1f)] public float OverlayAlpha;
-
-        /// <summary>
-        /// [기능]: 텍스트 애니메이션 시작 시점의 스케일 비율
-        /// </summary>
-        [Min(0.01f)] public float StartScale;
-
-        /// <summary>
-        /// [기능]: 텍스트 등장 시 적용할 DOTween 이징 효과 종류
-        /// </summary>
-        public Ease TextEnterEase;
-    }
-
-    /// <summary>
     /// [기능]: 인게임 라운드 결과(탈출 성공/체포 실패) 연출 재생 및 결과 패널 표시를 담당하는 UI 뷰입니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class RoundResultView : MonoBehaviour
     {
+        /// <summary>
+        /// [기능]: 결과 연출(성공/실패)별 애니메이션 타이밍 및 트윈 설정을 저장하는 구조체입니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Serializable]
+        private struct RoundResultAnimationSettings
+        {
+            /// <summary>
+            /// [기능]: 딤드 배경 오버레이 페이드인 시간 (초 단위)
+            /// </summary>
+            [Min(0f)] public float OverlayFadeDuration;
+
+            /// <summary>
+            /// [기능]: 연출 텍스트 등장 페이드 및 스케일 애니메이션 시간 (초 단위)
+            /// </summary>
+            [Min(0f)] public float TextEnterDuration;
+
+            /// <summary>
+            /// [기능]: 연출 텍스트 화면 유지 시간 (초 단위)
+            /// </summary>
+            [Min(0f)] public float HoldDuration;
+
+            /// <summary>
+            /// [기능]: 딤드 배경의 최종 알파 불투명도 (0~1 범위)
+            /// </summary>
+            [Range(0f, 1f)] public float OverlayAlpha;
+
+            /// <summary>
+            /// [기능]: 텍스트 애니메이션 시작 시점의 스케일 비율
+            /// </summary>
+            [Min(0.01f)] public float StartScale;
+
+            /// <summary>
+            /// [기능]: 텍스트 등장 시 적용할 DOTween 이징 효과 종류
+            /// </summary>
+            public Ease TextEnterEase;
+        }
+
         #region 에디터 설정 (Inspector)
         [Header("결과 애니메이션 설정")]
         [Tooltip("탈출 성공 연출 설정 (총 2.03초: Fade 0.3s + Enter 0.5s + Hold 1.23s)")]
@@ -61,7 +61,7 @@ namespace GW_Devpirot.UI
             TextEnterDuration = 0.5f,
             HoldDuration = 1.23f,
             OverlayAlpha = 0.5f,
-            StartScale = 1.5f,
+            StartScale = 0.8f,
             TextEnterEase = Ease.OutBack
         };
 
@@ -72,7 +72,7 @@ namespace GW_Devpirot.UI
             TextEnterDuration = 0.7f,
             HoldDuration = 2.83f,
             OverlayAlpha = 0.7f,
-            StartScale = 1.5f,
+            StartScale = 0.8f,
             TextEnterEase = Ease.OutBack
         };
 
@@ -87,9 +87,14 @@ namespace GW_Devpirot.UI
         [SerializeField] private TMP_Text m_outcomeText;
         [SerializeField] private CanvasGroup m_resultCanvasGroup;
         [SerializeField] private Image m_resultBackground;
+        [Tooltip("최종 결과 패널 전용 제목 텍스트 (TMPro)")]
+        [SerializeField] private TMP_Text m_resultTitle;
+        [SerializeField] private GameObject m_letterboxBackground;
 
         [Header("스프라이트 설정")]
+        [Tooltip("탈출 성공 결과 배경 스프라이트 (Background_2.png 전용)")]
         [SerializeField] private Sprite m_successSprite;
+        [Tooltip("체포 실패 결과 배경 스프라이트 (Background_3.png 전용)")]
         [SerializeField] private Sprite m_arrestSprite;
 
         [Header("버튼 설정")]
@@ -125,6 +130,29 @@ namespace GW_Devpirot.UI
         {
             InitializeInitialState();
             BindButtonEvents();
+        }
+
+        /// <summary>
+        /// [기능]: 컴포넌트 비활성화 시 실행 중인 시퀀스를 정지하고 입력/레이캐스트 상태를 안전하게 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDisable()
+        {
+            KillActiveSequence();
+            if (m_layerCanvasGroup != null)
+            {
+                m_layerCanvasGroup.interactable = false;
+                m_layerCanvasGroup.blocksRaycasts = false;
+            }
+            if (m_resultCanvasGroup != null)
+            {
+                m_resultCanvasGroup.interactable = false;
+                m_resultCanvasGroup.blocksRaycasts = false;
+            }
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
+            }
         }
 
         /// <summary>
@@ -195,7 +223,14 @@ namespace GW_Devpirot.UI
             m_outcomeTextRect.localScale = Vector3.one * settings.StartScale;
 
             m_resultCanvasGroup.alpha = 0f;
+            m_resultCanvasGroup.interactable = false;
+            m_resultCanvasGroup.blocksRaycasts = false;
             m_resultCanvasGroup.gameObject.SetActive(false);
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
+            }
 
             // DOTween Sequence 작성 (unscaled time 사용)
             KillActiveSequence();
@@ -204,22 +239,41 @@ namespace GW_Devpirot.UI
             m_sequence
                 .Append(DOTween.To(
                     () => m_dimmedBackground.color.a,
-                    alpha =>
+                    x =>
                     {
-                        Color color = m_dimmedBackground.color;
-                        color.a = alpha;
-                        m_dimmedBackground.color = color;
+                        Color c = m_dimmedBackground.color;
+                        c.a = x;
+                        m_dimmedBackground.color = c;
                     },
                     settings.OverlayAlpha,
-                    settings.OverlayFadeDuration).SetUpdate(true))
-                .Join(DOTween.To(
+                    settings.OverlayFadeDuration))
+                .Append(DOTween.To(
                     () => m_introCanvasGroup.alpha,
-                    alpha => m_introCanvasGroup.alpha = alpha,
+                    x => m_introCanvasGroup.alpha = x,
                     1f,
-                    settings.TextEnterDuration).SetUpdate(true))
+                    settings.TextEnterDuration))
                 .Join(m_outcomeTextRect.DOScale(1f, settings.TextEnterDuration).SetEase(settings.TextEnterEase))
                 .AppendInterval(settings.HoldDuration)
                 .AppendCallback(ShowResultPanel);
+
+            if (m_resultCanvasGroup != null && m_panelFadeDuration > 0f)
+            {
+                m_sequence.Append(DOTween.To(
+                    () => m_resultCanvasGroup.alpha,
+                    x => m_resultCanvasGroup.alpha = x,
+                    1f,
+                    m_panelFadeDuration));
+            }
+            else
+            {
+                m_sequence.AppendCallback(() =>
+                {
+                    if (m_resultCanvasGroup != null)
+                    {
+                        m_resultCanvasGroup.alpha = 1f;
+                    }
+                });
+            }
         }
         #endregion
 
@@ -239,14 +293,28 @@ namespace GW_Devpirot.UI
             }
 
             m_hasRequestedLobby = true;
-
-            if (m_lobbyButton != null)
-            {
-                m_lobbyButton.interactable = false;
-            }
+            SetResultButtonsInteractable(false);
 
             Debug.Log("[RoundResultView] 로비 돌아가기 요청 버튼이 클릭되었습니다.");
             OnLobbyRequested?.Invoke();
+        }
+
+        /// <summary>
+        /// [기능]: 결과 패널의 로비 돌아가기 버튼과 다음 스테이지 진행 버튼의 클릭 상호작용 가능 여부(interactable)를 설정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="interactable">버튼 상호작용 가능 여부</param>
+        private void SetResultButtonsInteractable(bool interactable)
+        {
+            if (m_lobbyButton != null)
+            {
+                m_lobbyButton.interactable = interactable;
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.interactable = interactable;
+            }
         }
         #endregion
 
@@ -273,12 +341,19 @@ namespace GW_Devpirot.UI
             if (m_resultCanvasGroup != null)
             {
                 m_resultCanvasGroup.alpha = 0f;
+                m_resultCanvasGroup.interactable = false;
+                m_resultCanvasGroup.blocksRaycasts = false;
                 m_resultCanvasGroup.gameObject.SetActive(false);
+            }
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(false);
             }
         }
 
         /// <summary>
-        /// [기능]: 로비 버튼의 클릭 이벤트를 등록합니다.
+        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트를 등록합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void BindButtonEvents()
@@ -287,10 +362,15 @@ namespace GW_Devpirot.UI
             {
                 m_lobbyButton.onClick.AddListener(func_OnLobbyClicked);
             }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.onClick.AddListener(func_OnLobbyClicked);
+            }
         }
 
         /// <summary>
-        /// [기능]: 로비 버튼의 클릭 이벤트를 해제합니다.
+        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트 연결을 해제합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void UnbindButtonEvents()
@@ -298,6 +378,11 @@ namespace GW_Devpirot.UI
             if (m_lobbyButton != null)
             {
                 m_lobbyButton.onClick.RemoveListener(func_OnLobbyClicked);
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.onClick.RemoveListener(func_OnLobbyClicked);
             }
         }
 
@@ -321,10 +406,17 @@ namespace GW_Devpirot.UI
         /// <param name="isSuccess">탈출 성공(Cleared) 여부</param>
         private void ApplyVisualPreset(bool isSuccess)
         {
+            string title = isSuccess ? m_successText : m_arrestText;
+
             if (m_outcomeText != null)
             {
-                m_outcomeText.text = isSuccess ? m_successText : m_arrestText;
+                m_outcomeText.text = title;
                 m_outcomeText.color = isSuccess ? m_successTextColor : m_arrestTextColor;
+            }
+
+            if (m_resultTitle != null)
+            {
+                m_resultTitle.text = title;
             }
 
             if (m_resultBackground != null)
@@ -332,27 +424,23 @@ namespace GW_Devpirot.UI
                 m_resultBackground.sprite = isSuccess ? m_successSprite : m_arrestSprite;
             }
 
-            if (m_nextStageButton != null)
-            {
-                if (isSuccess)
-                {
-                    m_nextStageButton.gameObject.SetActive(true);
-                    m_nextStageButton.interactable = false;
-                }
-                else
-                {
-                    m_nextStageButton.gameObject.SetActive(false);
-                }
-            }
+            bool showGoButton = isSuccess;
 
             if (m_lobbyButton != null)
             {
+                m_lobbyButton.gameObject.SetActive(true);
                 m_lobbyButton.interactable = true;
+            }
+
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.gameObject.SetActive(showGoButton);
+                m_nextStageButton.interactable = showGoButton;
             }
         }
 
         /// <summary>
-        /// [기능]: 인트로 연출 종료 후 결과 목업 패널을 표시합니다.
+        /// [기능]: 인트로 연출 종료 후 결과 패널을 표시합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void ShowResultPanel()
@@ -370,19 +458,14 @@ namespace GW_Devpirot.UI
             if (m_resultCanvasGroup != null)
             {
                 m_resultCanvasGroup.gameObject.SetActive(true);
-                if (m_panelFadeDuration > 0f)
-                {
-                    m_resultCanvasGroup.alpha = 0f;
-                    DOTween.To(
-                        () => m_resultCanvasGroup.alpha,
-                        alpha => m_resultCanvasGroup.alpha = alpha,
-                        1f,
-                        m_panelFadeDuration).SetUpdate(true);
-                }
-                else
-                {
-                    m_resultCanvasGroup.alpha = 1f;
-                }
+                m_resultCanvasGroup.alpha = 0f;
+                m_resultCanvasGroup.interactable = true;
+                m_resultCanvasGroup.blocksRaycasts = true;
+            }
+
+            if (m_letterboxBackground != null)
+            {
+                m_letterboxBackground.SetActive(true);
             }
         }
 
@@ -426,15 +509,38 @@ namespace GW_Devpirot.UI
                 Debug.LogError("[RoundResultView] m_resultCanvasGroup 이(가) 할당되지 않았습니다.");
                 isValid = false;
             }
+            if (m_resultTitle == null)
+            {
+                Debug.LogError("[RoundResultView] m_resultTitle 이(가) 할당되지 않았습니다.");
+                isValid = false;
+            }
+            if (m_letterboxBackground == null)
+            {
+                Debug.LogError("[RoundResultView] m_letterboxBackground 이(가) 할당되지 않았습니다.");
+                isValid = false;
+            }
             if (m_resultBackground == null)
             {
                 Debug.LogError("[RoundResultView] m_resultBackground 이(가) 할당되지 않았습니다.");
                 isValid = false;
             }
-            if (phase == RoundObjectivePhase.Cleared && m_successSprite == null)
+            if (m_lobbyButton == null)
             {
-                Debug.LogError("[RoundResultView] m_successSprite 이(가) 할당되지 않았습니다.");
+                Debug.LogError("[RoundResultView] m_lobbyButton 이(가) 할당되지 않았습니다.");
                 isValid = false;
+            }
+            if (phase == RoundObjectivePhase.Cleared)
+            {
+                if (m_successSprite == null)
+                {
+                    Debug.LogError("[RoundResultView] m_successSprite 이(가) 할당되지 않았습니다.");
+                    isValid = false;
+                }
+                if (m_nextStageButton == null)
+                {
+                    Debug.LogError("[RoundResultView] m_nextStageButton 이(가) 할당되지 않았습니다.");
+                    isValid = false;
+                }
             }
             if (phase == RoundObjectivePhase.Arrested && m_arrestSprite == null)
             {

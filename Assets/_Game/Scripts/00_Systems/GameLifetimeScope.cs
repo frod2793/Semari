@@ -74,6 +74,7 @@ namespace GW_Devpirot.Systems
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
             builder.RegisterComponentInHierarchy<MissionUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<InGameHUDView>().AsSelf();
+            builder.RegisterComponentInHierarchy<RoundResultView>().AsSelf();
             builder.RegisterComponentInHierarchy<GameManager>().AsSelf();
             builder.RegisterComponentInHierarchy<MissionManager>().AsSelf();
             builder.RegisterComponentInHierarchy<StageManager>().AsSelf();
@@ -89,6 +90,7 @@ namespace GW_Devpirot.Systems
             builder.Register<LinearBagCapacityPolicy>(Lifetime.Scoped).As<IBagCapacityPolicy>();
             builder.Register<FusionMinimapWorldStateSource>(Lifetime.Scoped).As<IMinimapWorldStateSource>();
             builder.RegisterEntryPoint<InGameHUDViewModel>().AsSelf();
+            builder.RegisterEntryPoint<RoundResultViewModel>().AsSelf();
 
             // [Common UI]: 설정 매니저
             if (m_settingsManager == null)

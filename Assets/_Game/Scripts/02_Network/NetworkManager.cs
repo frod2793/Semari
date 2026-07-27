@@ -9,6 +9,7 @@ using Fusion.Sockets;
 using Cysharp.Threading.Tasks;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
+using GW_Devpirot.Managers;
 using VContainer;
 using VContainer.Unity;
 using Random = UnityEngine.Random;
@@ -60,6 +61,11 @@ namespace GW_Devpirot.Network
         /// [설명]: VContainer 의존성 해소를위한 컨테이너 참조입니다.
         /// </summary>
         private IObjectResolver m_container;
+
+        /// <summary>
+        /// [설명]: 게임 상태 및 라운드 흐름 확인을 위한 GameManager 참조입니다.
+        /// </summary>
+        private GameManager m_gameManager;
 
         /// <summary>
         /// [설명]: OnInput 경고 로그 중복 출력 방지를 위한 플래그입니다.
@@ -164,30 +170,41 @@ namespace GW_Devpirot.Network
         /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
         /// </summary>
         [Inject]
-        public void Construct(SessionContextService sessionContext, IObjectResolver container)
+        public void Construct(SessionContextService sessionContext, IObjectResolver container, GameManager gameManager = null)
         {
             m_sessionContext = sessionContext;
             m_container = container;
+            m_gameManager = gameManager;
 
-            if (m_container != null && m_container.TryResolve(out NetworkConnectionStateModel connectionState))
+            if (m_container != null)
             {
-                ConnectionState = connectionState;
+                if (m_container.TryResolve(out NetworkConnectionStateModel connectionState))
+                {
+                    ConnectionState = connectionState;
+                }
+
+                if (m_container.TryResolve(out IRoomAccessValidator roomAccessValidator))
+                {
+                    RoomAccessValidator = roomAccessValidator;
+                }
+
+                if (m_gameManager == null && m_container.TryResolve(out GameManager resolvedGameManager))
+                {
+                    m_gameManager = resolvedGameManager;
+                }
             }
-            else if (ConnectionState == null)
+
+            if (ConnectionState == null)
             {
                 ConnectionState = new NetworkConnectionStateModel();
             }
 
-            if (m_container != null && m_container.TryResolve(out IRoomAccessValidator roomAccessValidator))
-            {
-                RoomAccessValidator = roomAccessValidator;
-            }
-            else if (RoomAccessValidator == null)
+            if (RoomAccessValidator == null)
             {
                 RoomAccessValidator = new RoomAccessValidator();
             }
 
-            Debug.Log($"[NetworkManager] 의존성 주입 완료: SessionContextService={(m_sessionContext != null)}, IObjectResolver={(m_container != null)}");
+            Debug.Log($"[NetworkManager] 의존성 주입 완료: SessionContextService={(m_sessionContext != null)}, IObjectResolver={(m_container != null)}, GameManager={(m_gameManager != null)}");
         }
         #endregion
 
@@ -859,6 +876,23 @@ namespace GW_Devpirot.Network
             }
         }
 
+        private GameManager GetGameManager()
+        {
+            if (m_gameManager != null)
+            {
+                return m_gameManager;
+            }
+
+            if (m_container != null && m_container.TryResolve(out GameManager gameManager))
+            {
+                m_gameManager = gameManager;
+                return m_gameManager;
+            }
+
+            m_gameManager = FindFirstObjectByType<GameManager>();
+            return m_gameManager;
+        }
+
         private INetworkSceneManager GetOrCreateSceneManager()
         {
             if (m_runner == null) return null;
@@ -992,6 +1026,16 @@ namespace GW_Devpirot.Network
             if (LocalInput != null)
             {
                 m_hasLoggedInputNull = false;
+
+                GameManager gameManager = GetGameManager();
+                if (gameManager != null && gameManager.CurrentState == GameState.Ending)
+                {
+                    var emptyData = new NetworkInputData();
+                    input.Set(emptyData);
+                    LocalInput.ResetOneShotInputs();
+                    return;
+                }
+
                 var data = new NetworkInputData();
                 PopulateInputData(ref data);
                 input.Set(data);
