@@ -84,6 +84,7 @@ namespace GW_Devpirot.Player
         [Networked] private NetworkId m_pendingBagTargetId { get; set; }
         [Networked] private TickTimer m_pendingBagStoreTimer { get; set; }
         [Networked] private NetworkBool m_pendingBagTargetWasHeld { get; set; }
+        [Networked] private NetworkBool m_storeInBagReleaseRequired { get; set; }
 
         private static readonly RaycastHit[] s_hitBuffer = new RaycastHit[8];
         private static readonly Collider[] s_autoPickupBuffer = new Collider[16];
@@ -332,9 +333,11 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void ProcessPressedInput(NetworkInputData input, NetworkButtons pressed)
         {
+            bool hadHeldItem = m_heldObjectId.IsValid;
+
             if (pressed.IsSet(MyButtons.Interact))
             {
-                if (m_heldObjectId.IsValid)
+                if (hadHeldItem)
                 {
                     HandleThrow(input);
                 }
@@ -344,15 +347,30 @@ namespace GW_Devpirot.Player
                 }
             }
 
-            if (pressed.IsSet(MyButtons.Throw))
+            if (pressed.IsSet(MyButtons.Throw) && !hadHeldItem)
             {
                 HandleThrow(input);
             }
 
+            bool isStoreInBagPressed = input.Buttons.IsSet(MyButtons.StoreInBag);
+            bool storeInBagPressedThisTick = pressed.IsSet(MyButtons.StoreInBag);
+            BagStoreInputDecision bagStoreInput = BagStoreInputGate.Evaluate(
+                m_storeInBagReleaseRequired,
+                isStoreInBagPressed,
+                storeInBagPressedThisTick);
+            m_storeInBagReleaseRequired = bagStoreInput.ReleaseRequired;
+
+            if (bagStoreInput.BlockInput)
+            {
+                ResetPendingBagStore();
+                return;
+            }
+
             if (m_heldObjectId.IsValid)
             {
-                if (pressed.IsSet(MyButtons.StoreInBag))
+                if (bagStoreInput.AllowStore)
                 {
+                    m_storeInBagReleaseRequired = true;
                     HandleStoreInBag(input);
                 }
 
@@ -360,7 +378,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (input.Buttons.IsSet(MyButtons.StoreInBag))
+            if (isStoreInBagPressed)
             {
                 ProcessBagStoreHoldServer(input);
             }
@@ -433,24 +451,30 @@ namespace GW_Devpirot.Player
                     continue;
                 }
 
-                if (!(pickup.ItemData is EmojiCardData emojiCard))
-                {
-                    continue;
-                }
-
                 if (pickup.Object == null || !pickup.Object.IsValid || pickup.IsPicked)
                 {
                     continue;
                 }
 
-                int finalID = (pickup.ItemData != null) ? pickup.ItemData.ID : pickup.ItemID;
+                EmojiProjectile projectile = pickup.GetComponentInParent<EmojiProjectile>();
+                if (projectile != null && (projectile.Object == null || !projectile.Object.IsValid))
+                {
+                    continue;
+                }
+
+                ItemData itemData = pickup.ItemData;
+                if (!(itemData is EmojiCardData emojiCard))
+                {
+                    continue;
+                }
+
+                int finalID = itemData.ID;
                 if (finalID == 0)
                 {
                     continue;
                 }
 
                 int attachmentCount = pickup.RecoveryCount;
-                var projectile = pickup.GetComponentInParent<EmojiProjectile>();
                 if (projectile != null)
                 {
                     if (!projectile.IsRecoverableByAutoPickup)
@@ -883,13 +907,9 @@ namespace GW_Devpirot.Player
 
                             if (success)
                             {
-                                if (m_pendingBagTargetWasHeld && m_heldObjectId == m_pendingBagTargetId)
-                                {
-                                    m_heldObjectId = default;
-                                    m_heldObject = null;
-                                }
-                                RPC_PlayInteractAnimation();
-                                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+                                CompleteSuccessfulBagStore(
+                                    m_pendingBagTargetId,
+                                    m_pendingBagTargetWasHeld);
                             }
                             ResetPendingBagStore();
                         }
@@ -906,6 +926,26 @@ namespace GW_Devpirot.Player
             {
                 ResetPendingBagStore();
             }
+        }
+
+        /// <summary>
+        /// [기능]: 성공한 가방 저장의 소지 상태를 정리하고 B release 전 재수집을 차단합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미소지 B 홀드 저장 성공도 release latch를 활성화하도록 공통 후처리를 분리했습니다.
+        /// </summary>
+        private void CompleteSuccessfulBagStore(NetworkId storedTargetId, bool targetWasHeld)
+        {
+            m_storeInBagReleaseRequired = true;
+            if (targetWasHeld && m_heldObjectId == storedTargetId)
+            {
+                m_heldObjectId = default;
+                m_heldObject = null;
+            }
+
+            RPC_PlayInteractAnimation();
+            m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
         /// <summary>
@@ -1081,7 +1121,7 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner) || !m_heldObjectId.IsValid)
+            if (!m_heldObjectId.IsValid)
             {
                 return;
             }
@@ -1166,24 +1206,11 @@ namespace GW_Devpirot.Player
                     var pickable = no.GetComponentInChildren<IPickable>(true);
                     if (pickable != null)
                     {
-                        if (m_playerController == null)
-                        {
-                            m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
-                        }
-
-                        Transform playerTransform = m_playerController != null
-                            ? m_playerController.transform
-                            : transform.root;
-                        Vector3 throwDir = Vector3.ProjectOnPlane(playerTransform.forward, Vector3.up);
-                        if (throwDir.sqrMagnitude < 0.0001f)
-                        {
-                            throwDir = Quaternion.Euler(0f, data.Yaw, 0f) * Vector3.forward;
-                        }
-                        throwDir.Normalize();
+                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0f);
+                        Vector3 throwDir = lookRotation * Vector3.forward;
 
                         float forwardForce = Mathf.Max(0f, m_throwForce);
-                        float upwardForce = Mathf.Max(0f, m_throwUpwardForce);
-                        Vector3 force = (throwDir * forwardForce) + (Vector3.up * upwardForce);
+                        Vector3 force = throwDir * forwardForce;
                         if (force.sqrMagnitude < 0.0001f)
                         {
                             force = throwDir;

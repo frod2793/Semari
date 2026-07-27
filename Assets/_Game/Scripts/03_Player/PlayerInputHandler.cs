@@ -96,6 +96,15 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>
+        /// [기능]: 입력 핸들러가 비활성화될 때 유지 입력을 fail-closed로 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDisable()
+        {
+            StoreInBagInput = false;
+        }
+
         private void OnApplicationFocus(bool hasFocus)
         {
             // [설명]: 퍼즈 상태가 아닐 때만 커서 상태 강제 설정
@@ -146,6 +155,39 @@ namespace GW_Devpirot.Player
 
         #region 입력 콜백
         private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsPaused;
+
+        /// <summary>
+        /// [기능]: Fusion 입력 틱에서 현재 가방 보관 액션의 눌림 상태를 읽습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 프레임 Update 동기화 대신 입력 생성 시점의 액션 상태를 샘플링합니다.
+        /// </summary>
+        public bool TryReadStoreInBagPressed(out bool isPressed)
+        {
+            isPressed = false;
+            if (m_playerInput == null)
+            {
+                return false;
+            }
+
+            if (IsInputBlocked()
+                || !isActiveAndEnabled
+                || !m_playerInput.isActiveAndEnabled
+                || m_playerInput.currentActionMap == null)
+            {
+                return true;
+            }
+
+            InputAction action = m_playerInput.currentActionMap.FindAction("StoreInBag", false);
+            if (action == null || !action.enabled)
+            {
+                return true;
+            }
+
+            isPressed = action.IsPressed();
+            return true;
+        }
 
         public void OnMove(InputValue value)
         {

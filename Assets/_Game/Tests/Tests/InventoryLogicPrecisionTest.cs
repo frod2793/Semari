@@ -62,6 +62,20 @@ namespace GW_Devpirot.Tests
         {
             yield return RunUnityTestAsync(async () =>
         {
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
+            if (gameScene.isLoaded)
+            {
+                Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
+                if (!titleScene.isLoaded)
+                {
+                    await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                    titleScene = SceneManager.GetSceneByBuildIndex(0);
+                }
+
+                SceneManager.SetActiveScene(titleScene);
+                await SceneManager.UnloadSceneAsync(gameScene);
+            }
+
             m_env = new GameObject("TestEnv");
             
             // 1. Mock NetworkManager & VContainer Setup
@@ -213,6 +227,19 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void NetworkInputEndingGate_Source_RequiresSpawnedSameRunnerGameManager()
+        {
+            string sourcePath = System.IO.Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/02_Network/NetworkManager.cs");
+            string source = System.IO.File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("gameManager.Object != null", source);
+            StringAssert.Contains("gameManager.Object.IsValid", source);
+            StringAssert.Contains("gameManager.Runner == runner", source);
+        }
+
+        [Test]
         public void Test_08_12_StageEndTransition_EndsPlayingStageAndClearsExactlyOnce()
         {
             GameState state = GameState.Playing;
@@ -350,7 +377,12 @@ namespace GW_Devpirot.Tests
 
             m_runner.SetPlayerObject(m_runner.LocalPlayer, m_inventory.GetComponentInParent<NetworkObject>());
 
-            GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+            GameManager gameManager = null;
+            await UniTask.WaitUntil(() =>
+            {
+                gameManager = FindSpawnedGameManagerForRunner();
+                return gameManager != null;
+            }).Timeout(System.TimeSpan.FromSeconds(k_NetworkConditionTimeoutSeconds));
             Assert.IsNotNull(gameManager, "GameScene의 baked GameManager를 찾지 못했습니다.");
             Assert.IsNotNull(gameManager.Object, "GameManager의 baked NetworkObject가 Runner에 등록되지 않았습니다.");
             Assert.IsTrue(gameManager.Object.IsValid, "GameManager의 baked NetworkObject가 유효하지 않습니다.");
@@ -495,7 +527,7 @@ namespace GW_Devpirot.Tests
                     SceneManager.sceneLoaded -= suppressAutomaticPlayerSpawn;
                 }
 
-                GameManager gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
+                GameManager gameManager = FindSpawnedGameManagerForRunner();
                 MissionManager missionManager = Object.FindFirstObjectByType<MissionManager>(FindObjectsInactive.Include);
                 Assert.IsNotNull(gameManager, "GameScene의 baked GameManager가 필요합니다.");
                 Assert.IsNotNull(missionManager, "GameScene의 baked MissionManager가 필요합니다.");
@@ -733,7 +765,12 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid);
             Assert.IsTrue(pickupObject.IsValid);
             Assert.IsFalse(pickupBody.isKinematic);
-            Assert.IsTrue(pickupBody.useGravity, "Thrown ItemPickup must restore Rigidbody gravity after being held.");
+            NetworkObjectGravity customGravity =
+                pickupObject.GetComponentInChildren<NetworkObjectGravity>(true);
+            Assert.AreEqual(
+                customGravity == null,
+                pickupBody.useGravity,
+                "Dropped ItemPickup must use either built-in gravity or NetworkObjectGravity, but not both.");
             Assert.Greater(pickupBody.linearVelocity.sqrMagnitude, 0.0f);
             for (int index = 0; index < pickupColliders.Length; index++)
             {
@@ -1179,8 +1216,8 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
-            Assert.IsNotNull(emojiCard, "GameScene emoji interaction test requires Emoji_04_Good.asset.");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
+            Assert.IsNotNull(emojiCard, "GameScene emoji interaction test requires Emoji_207_Good.asset.");
             InstallItemDatabase(emojiCard);
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
@@ -1230,7 +1267,7 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
             Assert.IsNotNull(emojiCard);
             InstallItemDatabase(emojiCard);
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
@@ -1270,7 +1307,7 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
             Assert.IsNotNull(emojiCard);
             InstallItemDatabase(emojiCard);
 
@@ -1432,7 +1469,7 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
             Assert.IsNotNull(emojiCard);
             InstallItemDatabase(emojiCard);
             NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
@@ -1463,7 +1500,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator Test_09_09_EmojiCardWorldVisuals_AppliesSelectedSpriteAtlasUv()
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/world_card.prefab");
             Assert.IsNotNull(emojiCard);
             Assert.IsNotNull(prefab);
@@ -1514,9 +1551,9 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
             EmojiCardData secondCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_05_Bad.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_200_Bad.asset");
             Assert.IsNotNull(firstCard);
             Assert.IsNotNull(secondCard);
             InstallItemDatabase(firstCard, secondCard);
@@ -1812,9 +1849,29 @@ namespace GW_Devpirot.Tests
         private EmojiCardData LoadEmojiCardForHandInventory()
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
-            NUnit.Framework.Assert.IsNotNull(emojiCard, "핫바 계약 테스트에는 Emoji_04_Good 이모지 카드가 필요합니다.");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
+            NUnit.Framework.Assert.IsNotNull(emojiCard, "핫바 계약 테스트에는 Emoji_207_Good 이모지 카드가 필요합니다.");
             return emojiCard;
+        }
+
+        private GameManager FindSpawnedGameManagerForRunner()
+        {
+            GameManager[] candidates = Object.FindObjectsByType<GameManager>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            for (int index = 0; index < candidates.Length; index++)
+            {
+                GameManager candidate = candidates[index];
+                if (candidate != null
+                    && candidate.Object != null
+                    && candidate.Object.IsValid
+                    && candidate.Runner == m_runner)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
 
         private async UniTask<GameManager> LoadSpawnedGameManagerForBagStoreAsync()
@@ -1857,16 +1914,20 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = null;
             await UniTask.WaitUntil(() =>
             {
-                gameManager = Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include);
-                return gameManager != null
-                    && gameManager.Object != null
-                    && gameManager.Object.IsValid
-                    && gameManager.Runner == m_runner;
+                gameManager = FindSpawnedGameManagerForRunner();
+                return gameManager != null;
             }).Timeout(System.TimeSpan.FromSeconds(k_NetworkConditionTimeoutSeconds));
 
             m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
             gameManager.NetworkManagerInjected = m_networkManager;
-            SetPrivateField(m_networkManager, "m_gameManager", gameManager);
+            NetworkManager[] networkManagers = Object.FindObjectsByType<NetworkManager>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            for (int index = 0; index < networkManagers.Length; index++)
+            {
+                SetPrivateField(networkManagers[index], "m_gameManager", gameManager);
+            }
+
             return gameManager;
         }
 
@@ -1958,8 +2019,8 @@ namespace GW_Devpirot.Tests
         private EmojiCardData LoadEmojiCardWithProjectile()
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_04_Good.asset");
-            Assert.IsNotNull(emojiCard, "자동 획득 투사체 테스트에는 Emoji_04_Good 카드가 필요합니다.");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_207_Good.asset");
+            Assert.IsNotNull(emojiCard, "자동 획득 투사체 테스트에는 Emoji_207_Good 카드가 필요합니다.");
             Assert.IsNotNull(emojiCard.ProjectilePrefab, "이모지 카드에는 EmojiProjectile 프리팹이 필요합니다.");
             return emojiCard;
         }
@@ -2119,8 +2180,14 @@ namespace GW_Devpirot.Tests
             SetPrivateField(inputHandler, "<StoreInBagInput>k__BackingField", true);
             SetPrivateField(inputHandler, "<ViewYaw>k__BackingField", yaw);
             SetPrivateField(inputHandler, "<ViewPitch>k__BackingField", 0f);
-            m_networkManager.LocalInput = inputHandler;
-            m_runner.AddCallbacks(m_networkManager);
+            NetworkManager[] networkManagers = Object.FindObjectsByType<NetworkManager>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            for (int index = 0; index < networkManagers.Length; index++)
+            {
+                networkManagers[index].LocalInput = inputHandler;
+            }
+
             return inputHandler;
         }
 
@@ -2617,9 +2684,9 @@ namespace GW_Devpirot.Tests
             yield return RunUnityTestAsync(async () =>
         {
             EmojiCardData firstCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_00_Exclamation.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_200_Bad.asset");
             EmojiCardData secondCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
-                "Assets/_Game/Data/Items/EmojiCards/Emoji_01_Question.asset");
+                "Assets/_Game/Data/Items/EmojiCards/Emoji_201_Bell.asset");
             Assert.IsNotNull(firstCard);
             Assert.IsNotNull(secondCard);
             InstallItemDatabase(firstCard, secondCard);
