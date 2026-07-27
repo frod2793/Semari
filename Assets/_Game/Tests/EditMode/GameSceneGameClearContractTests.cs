@@ -190,5 +190,60 @@ namespace GW_Devpirot.Tests
             }
             return null;
         }
+
+        /// <summary>
+        /// [기능]: GameScene GameManager가 고정 연구소 정답 계약의 직렬화 상태만 유지하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 제거된 색상·테스트 정답 필드가 없고 고정 LabKeyIdentity.SmallKeyRed 계약임을 검증합니다.
+        /// </summary>
+        [Test]
+        public void GameScene_GameManagerSerialization_UsesFixedLabKeyContract()
+        {
+            Scene gameScene = default;
+            bool isLoaded = false;
+
+            try
+            {
+                gameScene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+                isLoaded = gameScene.IsValid() && gameScene.isLoaded;
+                Assert.IsTrue(isLoaded, "GameScene이 정상 로드되어야 합니다.");
+
+                GameManager gameManager = FindGameManagerInScene(gameScene);
+                Assert.IsNotNull(gameManager, "GameScene 내 GameManager가 존재해야 합니다.");
+
+                SerializedObject serialized = new SerializedObject(gameManager);
+
+                Assert.IsNull(serialized.FindProperty("m_testCorrectKeyColor"), "제거된 m_testCorrectKeyColor 직렬화 필드가 존재하지 않아야 합니다.");
+                Assert.IsNull(serialized.FindProperty("m_testCorrectLabKeyIdentity"), "제거된 m_testCorrectLabKeyIdentity 직렬화 필드가 존재하지 않아야 합니다.");
+                Assert.IsNotNull(serialized.FindProperty("m_testTrapKeyColor"), "m_testTrapKeyColor 함정 설정 필드가 존재해야 합니다.");
+            }
+            finally
+            {
+                if (isLoaded)
+                {
+                    EditorSceneManager.CloseScene(gameScene, true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: GameScene YAML 파일 원본 텍스트에 제거된 정답 필드가 없고 필수 필드가 포함되어 있는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void GameScene_Yaml_HasNoRemovedCorrectKeyFields()
+        {
+            string yaml = System.IO.File.ReadAllText(ScenePath);
+
+            Assert.That(yaml, Does.Not.Contain("m_testCorrectKeyColor:"));
+            Assert.That(yaml, Does.Not.Contain("m_testCorrectLabKeyIdentity:"));
+            Assert.That(yaml, Does.Not.Contain("_CorrectKeyColor:"));
+            Assert.That(yaml, Does.Contain("m_testTrapKeyColor:"));
+            Assert.That(yaml, Does.Contain("_CorrectLabKeyIdentity:"));
+            Assert.That(yaml, Does.Contain("_TrapKeyColor:"));
+        }
     }
 }
+
+

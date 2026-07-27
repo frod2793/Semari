@@ -155,27 +155,6 @@ namespace GW_Devpirot.Tests
             Assert.That(RoundTimeoutPolicy.ShouldCreateLegacyTimer(true), Is.True);
         }
 
-        [Test]
-        public void TryOpenVault_RejectsNoAuthorityWrongColorDuplicateAndTerminalWithoutMutation()
-        {
-            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 10, 100);
-            RoundObjectiveState state = initial;
-
-            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, false, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
-            Assert.That(state, Is.EqualTo(initial));
-            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Blue, VaultKeyColor.Red), Is.False);
-            Assert.That(state, Is.EqualTo(initial));
-
-            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.True);
-            RoundObjectiveState opened = state;
-            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
-            Assert.That(state, Is.EqualTo(opened));
-
-            state = new RoundObjectiveState(RoundObjectivePhase.Cleared, 10, 100);
-            RoundObjectiveState terminal = state;
-            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, VaultKeyColor.Red, VaultKeyColor.Red), Is.False);
-            Assert.That(state, Is.EqualTo(terminal));
-        }
 
         [Test]
         public void TryApplyTrapPenalty_RejectsInvalidRequestsWithoutMutation()
