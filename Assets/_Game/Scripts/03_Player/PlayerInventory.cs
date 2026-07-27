@@ -152,6 +152,14 @@ namespace GW_Devpirot.Player
         /// </summary>
         public override void Spawned()
         {
+            if (HasStateAuthority && !HasGrantedStartingLoadout)
+            {
+                GameManager manager = Object.FindFirstObjectByType<GameManager>();
+                if (manager != null && manager.StartingEmojiLoadout != null)
+                {
+                    Internal_TryGrantStartingLoadout(manager.StartingEmojiLoadout);
+                }
+            }
         }
 
         public override void FixedUpdateNetwork()

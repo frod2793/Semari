@@ -307,11 +307,11 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateInventoryState()
         {
-            if (m_gameManager != null && m_gameManager.Object != null && m_gameManager.Object.IsValid)
+            if (m_inventory != null)
             {
-                if (m_gameManager.StageCurrency != m_lastWallet)
+                if (m_inventory.StageCurrency != m_lastWallet)
                 {
-                    m_lastWallet = m_gameManager.StageCurrency;
+                    m_lastWallet = m_inventory.StageCurrency;
                     OnWalletChanged?.Invoke($"${m_lastWallet}");
                 }
             }

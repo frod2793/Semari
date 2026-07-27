@@ -182,6 +182,32 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void TryOpenVault_WithLabKeyIdentity_RequiresExactKeyMatch()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 10, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, LabKeyIdentity.CardBlue, LabKeyIdentity.CardRed), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, LabKeyIdentity.CardRed, LabKeyIdentity.CardRed), Is.True);
+            Assert.That(state.Phase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+        }
+
+        [Test]
+        public void TryApplyTrapPenalty_WithLabKeyIdentity_RequiresExactKeyMatch()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 45, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, LabKeyIdentity.FloppyRed, LabKeyIdentity.FloppyBlue), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, LabKeyIdentity.FloppyBlue, LabKeyIdentity.FloppyBlue), Is.True);
+            Assert.That(state.ArrestDeadlineMinutes, Is.EqualTo(85));
+        }
+
+        [Test]
         public void TryComplete_WhenDeadlineAlsoPassed_ArrestWins()
         {
             var state = new RoundObjectiveState(RoundObjectivePhase.VaultOpened, 30, 30);

@@ -147,6 +147,24 @@ namespace GW_Devpirot.Systems
             return true;
         }
 
+        public static bool TryOpenVault(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            LabKeyIdentity usedKey,
+            LabKeyIdentity correctKey)
+        {
+            if (!hasAuthority || state.Phase != RoundObjectivePhase.Locked || usedKey == LabKeyIdentity.None || usedKey != correctKey)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                RoundObjectivePhase.VaultOpened,
+                state.ElapsedMinutes,
+                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
         public static bool TryApplyTrapPenalty(
             ref RoundObjectiveState state,
             bool hasAuthority,
@@ -154,6 +172,24 @@ namespace GW_Devpirot.Systems
             VaultKeyColor trapColor)
         {
             if (!hasAuthority || IsTerminal(state.Phase) || usedColor != trapColor)
+            {
+                return false;
+            }
+
+            state = new RoundObjectiveState(
+                state.Phase,
+                state.ElapsedMinutes,
+                RoundClockRules.ApplyTrapPenalty(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            return true;
+        }
+
+        public static bool TryApplyTrapPenalty(
+            ref RoundObjectiveState state,
+            bool hasAuthority,
+            LabKeyIdentity usedKey,
+            LabKeyIdentity trapKey)
+        {
+            if (!hasAuthority || IsTerminal(state.Phase) || usedKey == LabKeyIdentity.None || usedKey != trapKey)
             {
                 return false;
             }

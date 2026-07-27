@@ -461,26 +461,52 @@ namespace GW_Devpirot.Managers
         }
 
         /// <summary>
+        /// [설명]: 게임 시작 시 지급할 초기 이모지 카드 로드아웃 데이터입니다.
+        /// </summary>
+        public EmojiStartingLoadoutData StartingEmojiLoadout => m_startingEmojiLoadout;
+
+        /// <summary>
         /// 서버가 올바른 연구소 열쇠로 잠긴 금고를 한 번 개방합니다.
         /// </summary>
         /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
         /// <returns>금고 상태가 변경됐으면 true입니다.</returns>
         public bool TryOpenVault(LabKeyIdentity usedIdentity)
         {
-            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase)
-                || ObjectivePhase != RoundObjectivePhase.Locked
-                || usedIdentity == LabKeyIdentity.None
-                || usedIdentity != CorrectLabKeyIdentity)
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
             {
                 return false;
             }
 
             RoundObjectiveState state = CreateObjectiveState();
-            state = new RoundObjectiveState(
-                RoundObjectivePhase.VaultOpened,
-                state.ElapsedMinutes,
-                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
+            if (!RoundObjectiveTransition.TryOpenVault(ref state, true, usedIdentity, CorrectLabKeyIdentity))
+            {
+                return false;
+            }
+
             ApplyObjectiveState(state);
+            return true;
+        }
+
+        /// <summary>
+        /// 서버가 함정 연구소 열쇠 페널티를 현재 체포 마감에 적용합니다.
+        /// </summary>
+        /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
+        /// <returns>체포 마감이 갱신됐으면 true입니다.</returns>
+        public bool TryApplyTrapPenalty(LabKeyIdentity usedIdentity)
+        {
+            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
+            {
+                return false;
+            }
+
+            RoundObjectiveState state = CreateObjectiveState();
+            if (!RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, usedIdentity, TrapLabKeyIdentity))
+            {
+                return false;
+            }
+
+            ApplyObjectiveState(state);
+            ResolveObjectiveTick(false);
             return true;
         }
 
@@ -766,6 +792,7 @@ namespace GW_Devpirot.Managers
                     break;
                 case GameState.Playing:
                     ResolveObjectiveTick(false);
+                    TryGrantStartingEmojiLoadout();
                     if (m_isTestMode && StateTimer.Expired(Runner))
                     {
                         EndGame(RoundObjectivePhase.Arrested);
@@ -934,6 +961,27 @@ namespace GW_Devpirot.Managers
             }
 
             m_hasDistributedRoundClues = true;
+        }
+
+        private void TryGrantStartingEmojiLoadout()
+        {
+            if (m_startingEmojiLoadout == null || !HasStateAuthority || CurrentState != GameState.Playing)
+            {
+                return;
+            }
+
+            foreach (PlayerRef player in Runner.ActivePlayers)
+            {
+                NetworkObject playerObj = Runner.GetPlayerObject(player);
+                if (playerObj != null)
+                {
+                    PlayerInventory inventory = playerObj.GetComponentInChildren<PlayerInventory>();
+                    if (inventory != null && !inventory.HasGrantedStartingLoadout)
+                    {
+                        inventory.Internal_TryGrantStartingLoadout(m_startingEmojiLoadout);
+                    }
+                }
+            }
         }
 
         private void CaptureInitialRoundPlayers()
