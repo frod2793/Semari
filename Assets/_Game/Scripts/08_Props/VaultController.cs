@@ -18,6 +18,7 @@ namespace GW_Devpirot.Props
         [SerializeField] private GameManager m_gameManager;
         [SerializeField] private Collider m_doorCollider;
         [SerializeField] private Animator m_animator;
+        [SerializeField] private DoorTweenController m_doorTween;
 
         private readonly HashSet<NetworkId> m_handledKeyIds = new HashSet<NetworkId>();
 
@@ -58,7 +59,7 @@ namespace GW_Devpirot.Props
                 m_gameManager.OnObjectivePhaseChanged += HandleObjectivePhaseChanged;
             }
 
-            OpenVisuals();
+            OpenVisuals(true);
         }
 
         /// <summary>
@@ -85,7 +86,7 @@ namespace GW_Devpirot.Props
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: Animator 유무와 무관하게 collider 상태를 반영합니다.
         /// </summary>
-        public void OpenVisuals()
+        public void OpenVisuals(bool immediate = false)
         {
             ResolveReferences();
             if (!ValidateDoorCollider())
@@ -99,6 +100,11 @@ namespace GW_Devpirot.Props
             if (m_animator != null)
             {
                 m_animator.SetBool("Open", isOpen);
+            }
+
+            if (m_doorTween != null)
+            {
+                m_doorTween.SetOpen(isOpen, immediate);
             }
         }
 
@@ -202,6 +208,11 @@ namespace GW_Devpirot.Props
             if (m_animator == null)
             {
                 m_animator = GetComponent<Animator>();
+            }
+
+            if (m_doorTween == null)
+            {
+                m_doorTween = GetComponentInChildren<DoorTweenController>(true);
             }
         }
 
