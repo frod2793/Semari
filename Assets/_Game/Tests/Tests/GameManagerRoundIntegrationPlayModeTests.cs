@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using Fusion;
@@ -8,7 +9,9 @@ using GW_Devpirot.Items;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
+using GW_Devpirot.UI;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -22,33 +25,80 @@ namespace GW_Devpirot.Tests
         private ClueSubscriptionProbe m_clueProbe;
 
         [UnityTearDown]
-        public IEnumerator TearDown() => UniTask.ToCoroutine(async () =>
+        public IEnumerator TearDown()
         {
-            if (m_runner != null && m_runner.IsRunning)
-            {
-                await m_runner.Shutdown();
-            }
+            System.Exception shutdownException = null;
 
             if (m_runner != null)
             {
-                Object.DestroyImmediate(m_runner.gameObject);
+                if (m_runner.IsRunning)
+                {
+                    System.Threading.Tasks.Task shutdownTask = null;
+                    try
+                    {
+                        shutdownTask = m_runner.Shutdown();
+                    }
+                    catch (System.Exception ex)
+                    {
+                        shutdownException = ex;
+                    }
+
+                    if (shutdownTask != null)
+                    {
+                        while (!shutdownTask.IsCompleted)
+                        {
+                            yield return null;
+                        }
+
+                        if (shutdownTask.IsFaulted)
+                        {
+                            shutdownException = shutdownTask.Exception?.InnerException ?? shutdownTask.Exception;
+                        }
+                        else if (shutdownTask.IsCanceled)
+                        {
+                            shutdownException = new System.Threading.Tasks.TaskCanceledException(shutdownTask);
+                        }
+                    }
+                }
+
+                if (m_runner != null && m_runner.gameObject != null)
+                {
+                    Object.DestroyImmediate(m_runner.gameObject);
+                }
                 m_runner = null;
             }
 
             Scene titleScene = SceneManager.GetSceneByBuildIndex(0);
             if (!titleScene.isLoaded)
             {
-                await SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                AsyncOperation loadOp = SceneManager.LoadSceneAsync(0, LoadSceneMode.Additive);
+                if (loadOp != null)
+                {
+                    yield return loadOp;
+                }
                 titleScene = SceneManager.GetSceneByBuildIndex(0);
             }
 
-            SceneManager.SetActiveScene(titleScene);
-            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
-            if (gameScene.isLoaded)
+            if (titleScene.IsValid() && titleScene.isLoaded)
             {
-                await SceneManager.UnloadSceneAsync(gameScene);
+                SceneManager.SetActiveScene(titleScene);
             }
-        });
+
+            Scene gameScene = SceneManager.GetSceneByBuildIndex(1);
+            if (gameScene.IsValid() && gameScene.isLoaded)
+            {
+                AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(gameScene);
+                if (unloadOp != null)
+                {
+                    yield return unloadOp;
+                }
+            }
+
+            if (shutdownException != null)
+            {
+                throw shutdownException;
+            }
+        }
 
         [UnityTest]
         public IEnumerator ProductionRound_UsesActualGameManagerBoundaries() => UniTask.ToCoroutine(async () =>
@@ -168,11 +218,27 @@ namespace GW_Devpirot.Tests
             float initialVolume = inventory.CurrentBagVolume;
 
             bool storeSuccess = gameManager.TryStoreLoot(inventory, pickup, default);
+
+            // 1.1 정상 루프 아이템 저장 및 상태 어서션
             Assert.That(storeSuccess, Is.True, "정상 루프 아이템 저장은 성공해야 합니다.");
             Assert.That(gameManager.StageCurrency, Is.EqualTo(initialCurrency + storableItem.SellPrice * pickup.Amount));
             Assert.That(inventory.CurrentBagWeight, Is.EqualTo(initialWeight + storableItem.Weight * pickup.Amount));
             Assert.That(inventory.CurrentBagVolume, Is.EqualTo(initialVolume + storableItem.Volume * pickup.Amount));
             Assert.That(pickupNetObj.IsValid, Is.False, "저장 성공 시 월드 아이템은 Despawn 되어야 합니다.");
+
+            // 1.2 GameScene UI (InGameHUDView) Reflection 검증 어서션
+            InGameHUDView hudView = Object.FindFirstObjectByType<InGameHUDView>();
+            Assert.That(hudView, Is.Not.Null, "GameScene 씬 내에 InGameHUDView가 존재해야 합니다.");
+
+            FieldInfo fieldInfo = typeof(InGameHUDView).GetField("m_walletText", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(fieldInfo, Is.Not.Null, "InGameHUDView에 m_walletText 필드가 존재해야 합니다.");
+
+            TMP_Text walletText = fieldInfo.GetValue(hudView) as TMP_Text;
+            Assert.That(walletText, Is.Not.Null, "InGameHUDView의 m_walletText(TMP_Text) 참조가 할당되어 있어야 합니다.");
+
+            await UniTask.DelayFrame(2);
+            string expectedWalletText = "$" + gameManager.StageCurrency;
+            Assert.That(walletText.text, Is.EqualTo(expectedWalletText), "HUD walletText가 $" + gameManager.StageCurrency + " 형태로 갱신되어야 합니다.");
 
             // 2. 중복 요청 거부 테스트 (Duplicate Request Rejection)
             int currencyAfterValid = gameManager.StageCurrency;
