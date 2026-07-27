@@ -148,7 +148,9 @@ namespace GW_Devpirot.Player
             var animationView = GetComponentInChildren<PlayerAnimationView>();
             if (animationView == null)
             {
-                animationView = gameObject.AddComponent<PlayerAnimationView>();
+                var animator = GetComponentInChildren<Animator>();
+                var targetGo = animator != null ? animator.gameObject : gameObject;
+                animationView = targetGo.AddComponent<PlayerAnimationView>();
             }
             
             var animationViewModel = new PlayerAnimationViewModel();
