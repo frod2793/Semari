@@ -39,19 +39,6 @@ namespace GW_Devpirot.Systems
     {
         private const int k_ColorCount = 5;
 
-        public static (VaultKeyColor Correct, VaultKeyColor Trap) DrawDistinct(Func<int, int, int> range)
-        {
-            if (range == null)
-            {
-                throw new ArgumentNullException(nameof(range));
-            }
-
-            int correctIndex = range(0, k_ColorCount);
-            int trapOffset = range(0, k_ColorCount - 1);
-            int trapIndex = trapOffset >= correctIndex ? trapOffset + 1 : trapOffset;
-            return ((VaultKeyColor)(correctIndex + 1), (VaultKeyColor)(trapIndex + 1));
-        }
-
         /// <summary>
         /// [기능]: [0, 5) 범위 공급자를 사용해 legacy 함정 열쇠 색상 하나를 선택합니다.
         /// [작성자]: 윤승종
@@ -145,23 +132,6 @@ namespace GW_Devpirot.Systems
 
     public static class RoundObjectiveTransition
     {
-        public static bool TryOpenVault(
-            ref RoundObjectiveState state,
-            bool hasAuthority,
-            VaultKeyColor usedColor,
-            VaultKeyColor correctColor)
-        {
-            if (!hasAuthority || state.Phase != RoundObjectivePhase.Locked || usedColor != correctColor)
-            {
-                return false;
-            }
-
-            state = new RoundObjectiveState(
-                RoundObjectivePhase.VaultOpened,
-                state.ElapsedMinutes,
-                RoundClockRules.ResolveVaultDeadline(state.ArrestDeadlineMinutes, state.ElapsedMinutes));
-            return true;
-        }
 
         public static bool TryApplyTrapPenalty(
             ref RoundObjectiveState state,

@@ -1,11 +1,13 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
@@ -141,16 +143,24 @@ namespace GW_Devpirot.Tests
             await UniTask.DelayFrame(5);
             Assert.That(clueHandler.ReceivedCluesRevision, Is.EqualTo(1), "초기 참가자 단서는 정확히 한 번만 전달돼야 합니다.");
 
+            Assert.That(
+                gameManager.CorrectLabKeyIdentity,
+                Is.EqualTo(LabKeyIdentity.SmallKeyRed));
+            RoundClueDTO correctKeyClue = clueHandler.Clues.Single(
+                clue => clue.Kind == RoundClueKind.CorrectKey);
+            Assert.That(
+                correctKeyClue.IntegerValue,
+                Is.EqualTo((int)LabKeyIdentity.SmallKeyRed));
+
             RoundObjectivePhase phase = gameManager.ObjectivePhase;
             int deadline = gameManager.ArrestDeadlineElapsedMinutes;
-            VaultKeyColor wrongColor = gameManager.CorrectKeyColor == VaultKeyColor.Red ? VaultKeyColor.Blue : VaultKeyColor.Red;
-            Assert.That(gameManager.TryOpenVault(wrongColor), Is.False);
-            Assert.That(gameManager.TryApplyTrapPenalty(wrongColor == gameManager.TrapKeyColor ? gameManager.CorrectKeyColor : wrongColor), Is.False);
+            Assert.That(gameManager.TryOpenVault(LabKeyIdentity.CardRed), Is.False);
+            Assert.That(gameManager.TryApplyTrapPenalty(gameManager.TrapKeyColor == VaultKeyColor.Red ? VaultKeyColor.Blue : VaultKeyColor.Red), Is.False);
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(phase));
             Assert.That(gameManager.ArrestDeadlineElapsedMinutes, Is.EqualTo(deadline));
 
             gameManager.CurrentState = GameState.Waiting;
-            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.False);
+            Assert.That(gameManager.TryOpenVault(LabKeyIdentity.SmallKeyRed), Is.False);
             Assert.That(gameManager.TryApplyTrapPenalty(gameManager.TrapKeyColor), Is.False);
             Assert.That(gameManager.TryCompleteEscape(new[] { localPlayer.RawEncoded }), Is.False);
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(phase));
@@ -158,7 +168,7 @@ namespace GW_Devpirot.Tests
 
             gameManager.CurrentState = GameState.Playing;
             gameManager.ObjectivePhase = RoundObjectivePhase.Cleared;
-            Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.False);
+            Assert.That(gameManager.TryOpenVault(LabKeyIdentity.SmallKeyRed), Is.False);
             Assert.That(gameManager.TryApplyTrapPenalty(gameManager.TrapKeyColor), Is.False);
             Assert.That(gameManager.TryCompleteEscape(new[] { localPlayer.RawEncoded }), Is.False);
 

@@ -153,9 +153,7 @@ namespace GW_Devpirot.Managers
         [FormerlySerializedAs("m_startMinute")]
         [SerializeField, Range(0, 59)] private int m_testStartMinute = 30;
         [SerializeField, Min(0)] private int m_testArrestDeadlineElapsedMinutes = 180;
-        [SerializeField] private VaultKeyColor m_testCorrectKeyColor = VaultKeyColor.Red;
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
-        [SerializeField] private LabKeyIdentity m_testCorrectLabKeyIdentity = LabKeyIdentity.CardRed;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
@@ -213,10 +211,6 @@ namespace GW_Devpirot.Managers
         /// <summary>게임 시작 이후 체포가 확정되는 경과 분을 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnArrestDeadlineNetworkChanged))]
         public int ArrestDeadlineElapsedMinutes { get; set; }
-
-        /// <summary>금고를 여는 올바른 열쇠 색상을 반환합니다.</summary>
-        [Networked]
-        public VaultKeyColor CorrectKeyColor { get; set; }
 
         /// <summary>금고를 여는 올바른 연구소 열쇠 식별자를 반환합니다.</summary>
         [Networked]
@@ -367,12 +361,6 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
-            if (!ValidateRoundObjectiveConfiguration(out string roundObjectiveError))
-            {
-                Debug.LogError($"[GameManager] 라운드 목표 설정 검증 실패로 게임 시작 중단: {roundObjectiveError}");
-                return;
-            }
-
             CurrentState = GameState.Playing;
             StageCurrency = 0;
             StateTimer = RoundTimeoutPolicy.ShouldCreateLegacyTimer(m_isTestMode)
@@ -434,28 +422,6 @@ namespace GW_Devpirot.Managers
         }
 
         /// <summary>
-        /// 서버가 올바른 색상의 열쇠로 잠긴 금고를 한 번 개방합니다.
-        /// </summary>
-        /// <param name="usedColor">사용한 금고 열쇠 색상입니다.</param>
-        /// <returns>금고 상태가 변경됐으면 true입니다.</returns>
-        public bool TryOpenVault(VaultKeyColor usedColor)
-        {
-            if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase))
-            {
-                return false;
-            }
-
-            RoundObjectiveState state = CreateObjectiveState();
-            if (!RoundObjectiveTransition.TryOpenVault(ref state, true, usedColor, CorrectKeyColor))
-            {
-                return false;
-            }
-
-            ApplyObjectiveState(state);
-            return true;
-        }
-
-        /// <summary>
         /// 서버가 올바른 연구소 열쇠로 잠긴 금고를 한 번 개방합니다.
         /// </summary>
         /// <param name="usedIdentity">사용한 연구소 열쇠 식별자입니다.</param>
@@ -464,8 +430,8 @@ namespace GW_Devpirot.Managers
         {
             if (!RoundRequestPolicy.CanMutate(Runner.IsServer, CurrentState == GameState.Playing, ObjectivePhase)
                 || ObjectivePhase != RoundObjectivePhase.Locked
-                || usedIdentity == LabKeyIdentity.None
-                || usedIdentity != CorrectLabKeyIdentity)
+                || CorrectLabKeyIdentity != LabKeyIdentity.SmallKeyRed
+                || usedIdentity != LabKeyIdentity.SmallKeyRed)
             {
                 return false;
             }
@@ -804,36 +770,20 @@ namespace GW_Devpirot.Managers
                 StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
                 ElapsedGameMinutes = 0;
                 ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
-                CorrectKeyColor = m_testCorrectKeyColor;
-                CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
-                TrapKeyColor = m_testTrapKeyColor == m_testCorrectKeyColor
-                    ? (VaultKeyColor)(((int)m_testCorrectKeyColor % 5) + 1)
-                    : m_testTrapKeyColor;
+                TrapKeyColor = m_testTrapKeyColor;
             }
             else
             {
                 StartMinuteOfDay = UnityEngine.Random.Range(0, 24) * 60;
                 ElapsedGameMinutes = 0;
                 IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
-                ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
-                (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
-                CorrectLabKeyIdentity = LabKeyRules.Draw(UnityEngine.Random.Range);
+                ArrestDeadlineElapsedMinutes =
+                    deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
+                TrapKeyColor = RoundKeyRules.DrawTrapColor(UnityEngine.Random.Range);
             }
 
+            CorrectLabKeyIdentity = LabKeyIdentity.SmallKeyRed;
             ObjectivePhase = RoundObjectivePhase.Locked;
-        }
-
-        private bool ValidateRoundObjectiveConfiguration(out string validationError)
-        {
-            if (!m_isTestMode || LabKeyRules.IsConcrete(m_testCorrectLabKeyIdentity))
-            {
-                validationError = null;
-                return true;
-            }
-
-            validationError =
-                $"테스트 모드 연구소 정답 열쇠가 유효하지 않습니다: {m_testCorrectLabKeyIdentity}";
-            return false;
         }
 
         private RoundObjectiveState CreateObjectiveState()
@@ -910,7 +860,7 @@ namespace GW_Devpirot.Managers
             var clues = new[]
             {
                 new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes) },
-                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)CorrectKeyColor },
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)CorrectLabKeyIdentity },
                 new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)TrapKeyColor }
             };
             IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(playerIds, clues);
