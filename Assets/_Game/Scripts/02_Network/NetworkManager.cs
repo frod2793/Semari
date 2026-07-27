@@ -170,11 +170,10 @@ namespace GW_Devpirot.Network
         /// [기능]: VContainer를 통한 의존성 주입 메서드입니다.
         /// </summary>
         [Inject]
-        public void Construct(SessionContextService sessionContext, IObjectResolver container, GameManager gameManager = null)
+        public void Construct(SessionContextService sessionContext, IObjectResolver container)
         {
             m_sessionContext = sessionContext;
             m_container = container;
-            m_gameManager = gameManager;
 
             if (m_container != null)
             {

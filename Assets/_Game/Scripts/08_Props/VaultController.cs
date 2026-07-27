@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
 using UnityEngine;
 
@@ -117,15 +118,28 @@ namespace GW_Devpirot.Props
                 return;
             }
 
-            VaultKeyData key = ResolveSpawnedKey(other, out NetworkObject keyObject);
-            if (key == null || keyObject == null || !keyObject.IsValid || !m_handledKeyIds.Add(keyObject.Id))
+            ItemPickup pickup = ResolveSpawnedPickup(other, out NetworkObject keyObject);
+            if (pickup == null || keyObject == null || !keyObject.IsValid || !m_handledKeyIds.Add(keyObject.Id))
             {
                 return;
             }
 
-            bool handled = key.Color == m_gameManager.CorrectKeyColor
-                ? m_gameManager.TryOpenVault(key.Color)
-                : key.Color == m_gameManager.TrapKeyColor && m_gameManager.TryApplyTrapPenalty(key.Color);
+            bool handled;
+            if (pickup.ItemData is LabItemData labItemData
+                && labItemData.LabKeyIdentity != LabKeyIdentity.None)
+            {
+                handled = m_gameManager.TryOpenVault(labItemData.LabKeyIdentity);
+            }
+            else if (pickup.ItemData is VaultKeyData key)
+            {
+                handled = key.Color == m_gameManager.CorrectKeyColor
+                    ? m_gameManager.TryOpenVault(key.Color)
+                    : key.Color == m_gameManager.TrapKeyColor && m_gameManager.TryApplyTrapPenalty(key.Color);
+            }
+            else
+            {
+                handled = false;
+            }
 
             if (!handled)
             {
@@ -144,7 +158,7 @@ namespace GW_Devpirot.Props
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 자식 collider와 상위 ItemPickup 구조를 모두 지원합니다.
         /// </summary>
-        private static VaultKeyData ResolveSpawnedKey(Collider other, out NetworkObject keyObject)
+        private static ItemPickup ResolveSpawnedPickup(Collider other, out NetworkObject keyObject)
         {
             keyObject = null;
             if (other == null)
@@ -159,7 +173,7 @@ namespace GW_Devpirot.Props
             }
 
             keyObject = pickup.GetComponentInParent<NetworkObject>();
-            return pickup.ItemData as VaultKeyData;
+            return pickup;
         }
 
         /// <summary>
@@ -219,6 +233,11 @@ namespace GW_Devpirot.Props
         /// </summary>
         private void HandleObjectivePhaseChanged(RoundObjectivePhase phase)
         {
+            if (phase == RoundObjectivePhase.Locked)
+            {
+                m_handledKeyIds.Clear();
+            }
+
             OpenVisuals();
         }
     }
