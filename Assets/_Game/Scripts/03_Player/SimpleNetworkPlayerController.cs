@@ -199,7 +199,6 @@ namespace GW_Devpirot.Player
             if (GetInput(out NetworkInputData data))
             {
                 ProcessMovement(data);
-                ProcessKick(data);
                 PreviousButtons = data.Buttons;
             }
         }
@@ -312,7 +311,8 @@ namespace GW_Devpirot.Player
             HandleCrouch(data);
 
             var interactionController = GetComponentInChildren<PlayerInteractionController>();
-            bool isMovementLocked = interactionController != null && interactionController.IsMovementLocked;
+            bool isKickPressedOrHeld = data.Buttons.IsSet(MyButtons.Kick) || data.Buttons.IsSet(MyButtons.StrongKick);
+            bool isMovementLocked = (interactionController != null && interactionController.IsMovementLocked) || isKickPressedOrHeld;
 
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
@@ -416,13 +416,35 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 발차기 입력을 처리하고 공격 판정 및 애니메이션을 실행합니다.
-        /// [작성자]: 윤승종
+        /// [기능]: PlayerInteractionStateLogic의 ApplyKick 커맨드 발생 시 실행되는 발차기 어댑터 메서드입니다.
         /// </summary>
-        /// <param name="data">네트워크 입력 데이터</param>
-        private void ProcessKick(NetworkInputData data)
+        public void ExecuteKickFromState(Vector3 origin, Vector3 direction, bool isStrongKick)
         {
-            // 발차기는 PlayerInteractionStateLogic의 250ms windup 후 PlayerInteractionController.ApplyKick에서 단일 실행됩니다.
+            if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime))
+            {
+                return;
+            }
+
+            if (HasStateAuthority)
+            {
+                int hitCount = m_kickLogic.ExecuteKick(origin, direction, Runner.SimulationTime, Runner, transform, isStrongKick);
+                if (hitCount > 0 && MissionManagerInjected != null)
+                {
+                    MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
+                }
+            }
+
+            if (Object.HasInputAuthority)
+            {
+                if (isStrongKick)
+                {
+                    RPC_PlayStrongKickAnimation();
+                }
+                else
+                {
+                    RPC_PlayKickAnimation();
+                }
+            }
         }
 
         /// <summary>

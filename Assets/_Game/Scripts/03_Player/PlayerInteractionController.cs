@@ -1587,8 +1587,6 @@ namespace GW_Devpirot.Player
             m_heldObjectId = default;
         }
 
-        private PlayerKickLogic m_kickLogic;
-
         private void ExecuteKickFromState(Vector3 origin, Vector3 lookDir, NetworkInputData input)
         {
             if (!HasStateAuthority) return;
@@ -1598,25 +1596,10 @@ namespace GW_Devpirot.Player
                 m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
             }
 
-            if (m_kickLogic == null)
+            if (m_playerController != null)
             {
-                LayerMask kickLayer = LayerMask.GetMask("Default", "Interaction");
-                m_kickLogic = new PlayerKickLogic(kickLayer, 5.0f, 12.0f, 25.0f, 50.0f);
-            }
-
-            bool isStrong = input.Buttons.IsSet(MyButtons.StrongKick);
-            Transform rootTransform = m_playerController != null ? m_playerController.transform : transform.root;
-
-            int hitCount = m_kickLogic.ExecuteKick(origin, lookDir, Runner.SimulationTime, Runner, rootTransform, isStrong);
-            if (hitCount > 0 && MissionManagerInjected != null)
-            {
-                MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
-            }
-
-            if (Object.HasInputAuthority && m_playerController != null)
-            {
-                if (isStrong) m_playerController.RPC_PlayStrongKickAnimation();
-                else m_playerController.RPC_PlayKickAnimation();
+                bool isStrong = input.Buttons.IsSet(MyButtons.StrongKick);
+                m_playerController.ExecuteKickFromState(origin, lookDir, isStrong);
             }
         }
         #endregion

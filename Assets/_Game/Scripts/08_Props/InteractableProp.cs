@@ -166,7 +166,6 @@ namespace GW_Devpirot.Props
         private bool m_isGrabLocked = false;
         private bool m_wasKinematicBeforeGrab = false;
         private bool m_wasUseGravityBeforeGrab = false;
-        private bool[] m_cachedColliderStates;
 
         public bool CanPick 
         {
@@ -233,14 +232,24 @@ namespace GW_Devpirot.Props
             }
         }
 
+        private bool m_isSnapshotActive = false;
+        private bool[] m_cachedColliderStates;
+
         private void CacheAndDisableColliders()
         {
+            if (m_isSnapshotActive) return;
+            m_isSnapshotActive = true;
+
             if (m_colliders == null || m_colliders.Length == 0)
             {
                 m_colliders = GetComponentsInChildren<Collider>(true);
             }
 
-            m_cachedColliderStates = new bool[m_colliders.Length];
+            if (m_cachedColliderStates == null || m_cachedColliderStates.Length != m_colliders.Length)
+            {
+                m_cachedColliderStates = new bool[m_colliders.Length];
+            }
+
             for (int index = 0; index < m_colliders.Length; index++)
             {
                 if (m_colliders[index] != null)
@@ -253,6 +262,9 @@ namespace GW_Devpirot.Props
 
         private void RestoreColliders()
         {
+            if (!m_isSnapshotActive) return;
+            m_isSnapshotActive = false;
+
             if (m_colliders == null)
             {
                 m_colliders = GetComponentsInChildren<Collider>(true);
