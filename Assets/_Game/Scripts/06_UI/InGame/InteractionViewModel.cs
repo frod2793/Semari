@@ -14,6 +14,9 @@ namespace GW_Devpirot.UI
         private float m_bagStoreHoldProgress = 0f;
         private bool m_isBagStoreHolding = false;
         private string m_bagStoreTargetItemName = string.Empty;
+        private string m_targetItemName = string.Empty;
+        private int m_targetItemPrice = 0;
+        private bool m_hasItemDetails = false;
         #endregion
 
         #region 초기화
@@ -48,6 +51,11 @@ namespace GW_Devpirot.UI
         /// [설명]: 가방 보관 차징 타겟 아이템 이름이 변경되었을 때 발생합니다.
         /// </summary>
         public event Action<string> OnBagStoreTargetItemNameChanged;
+
+        /// <summary>
+        /// [설명]: 접근 중인 아이템의 이름 또는 가격 정보가 변경되었을 때 발생합니다.
+        /// </summary>
+        public event Action OnItemDetailsChanged;
         #endregion
 
         #region 공개 프로퍼티 (Public Properties)
@@ -132,6 +140,21 @@ namespace GW_Devpirot.UI
                 }
             }
         }
+
+        /// <summary>
+        /// [설명]: 접근 중인 아이템 이름입니다.
+        /// </summary>
+        public string TargetItemName => m_targetItemName;
+
+        /// <summary>
+        /// [설명]: 접근 중인 아이템의 판매 가격입니다.
+        /// </summary>
+        public int TargetItemPrice => m_targetItemPrice;
+
+        /// <summary>
+        /// [설명]: 아이템 전용 접근 안내를 표시할 수 있는지 여부입니다.
+        /// </summary>
+        public bool HasItemDetails => m_hasItemDetails;
         #endregion
 
         #region 공개 메서드 (Public Methods)
@@ -141,7 +164,34 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void Show(string text)
         {
+            ClearItemDetails();
             InteractionText = text;
+            IsVisible = true;
+        }
+
+        /// <summary>
+        /// [기능]: 아이템명, 가격 및 현재 입력 계약이 포함된 접근 안내를 표시합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 아이템 접근 패널용 구조화 데이터를 추가했습니다.
+        /// </summary>
+        public void ShowItem(string text, string itemName, int itemPrice)
+        {
+            bool hasChanged = !m_hasItemDetails
+                || m_targetItemName != itemName
+                || m_targetItemPrice != itemPrice;
+
+            m_targetItemName = itemName ?? string.Empty;
+            m_targetItemPrice = Math.Max(0, itemPrice);
+            m_hasItemDetails = true;
+            InteractionText = text;
+
+            if (hasChanged)
+            {
+                OnItemDetailsChanged?.Invoke();
+            }
+
             IsVisible = true;
         }
 
@@ -152,6 +202,28 @@ namespace GW_Devpirot.UI
         public void Hide()
         {
             IsVisible = false;
+        }
+
+        /// <summary>
+        /// [기능]: 일반 상호작용 안내로 전환하기 위해 아이템 상세 정보를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 아이템 전용 표시 상태가 남지 않도록 정리합니다.
+        /// </summary>
+        private void ClearItemDetails()
+        {
+            if (!m_hasItemDetails
+                && string.IsNullOrEmpty(m_targetItemName)
+                && m_targetItemPrice == 0)
+            {
+                return;
+            }
+
+            m_targetItemName = string.Empty;
+            m_targetItemPrice = 0;
+            m_hasItemDetails = false;
+            OnItemDetailsChanged?.Invoke();
         }
 
         /// <summary>

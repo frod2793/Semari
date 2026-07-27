@@ -16,7 +16,9 @@ namespace GW_Devpirot.UI
         #region 내부 필드 (Private Fields)
         private CanvasGroup m_canvasGroup;
         private RectTransform m_rectTransform;
-        private TMP_Text m_promptText;
+
+        [Header("접근 안내 UI 참조")]
+        [SerializeField] private TMP_Text m_promptText;
 
         [Header("가방 보관 차징 UI 참조")]
         [SerializeField] private Image m_holdProgressFill;
@@ -31,11 +33,13 @@ namespace GW_Devpirot.UI
         {
             m_canvasGroup = GetComponent<CanvasGroup>();
             m_rectTransform = GetComponent<RectTransform>();
-            m_promptText = GetComponentInChildren<TMP_Text>(true);
+            ResolvePromptText();
 
-            if (m_holdProgressFill == null || m_holdTargetText == null)
+            if (m_promptText == null
+                || m_holdProgressFill == null
+                || m_holdTargetText == null)
             {
-                Debug.LogError($"[InteractionUI] {gameObject.name}: m_holdProgressFill or m_holdTargetText is unassigned in Inspector.");
+                Debug.LogError($"[InteractionUI] {gameObject.name}: 필수 UI 참조가 Inspector에 할당되지 않았습니다.");
             }
 
             // UI 레이아웃 및 상호작용 방해 금지 설정
@@ -65,6 +69,7 @@ namespace GW_Devpirot.UI
             if (m_viewModel != null)
             {
                 m_viewModel.OnTextChanged += UpdateText;
+                m_viewModel.OnItemDetailsChanged += RefreshPromptText;
                 m_viewModel.OnVisibilityChanged += OnVisibilityChangedHandler;
                 m_viewModel.OnBagStoreHoldProgressChanged += UpdateHoldProgress;
                 m_viewModel.OnBagStoreHoldingStateChanged += OnBagStoreHoldingStateChangedHandler;
@@ -77,6 +82,7 @@ namespace GW_Devpirot.UI
             if (m_viewModel != null)
             {
                 m_viewModel.OnTextChanged -= UpdateText;
+                m_viewModel.OnItemDetailsChanged -= RefreshPromptText;
                 m_viewModel.OnVisibilityChanged -= OnVisibilityChangedHandler;
                 m_viewModel.OnBagStoreHoldProgressChanged -= UpdateHoldProgress;
                 m_viewModel.OnBagStoreHoldingStateChanged -= OnBagStoreHoldingStateChangedHandler;
@@ -85,6 +91,39 @@ namespace GW_Devpirot.UI
 
             m_fadeTween?.Kill();
             m_scaleTween?.Kill();
+        }
+
+        /// <summary>
+        /// [기능]: 명시적 프롬프트 참조를 우선하고 가방 홀드 텍스트를 제외한 안전한 대상을 찾습니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 홀드 대상 텍스트가 일반 프롬프트로 잘못 선택되는 문제를 방지했습니다.
+        /// </summary>
+        private void ResolvePromptText()
+        {
+            if (m_promptText != null)
+            {
+                return;
+            }
+
+            TMP_Text ownText = GetComponent<TMP_Text>();
+            if (ownText != null && ownText != m_holdTargetText)
+            {
+                m_promptText = ownText;
+                return;
+            }
+
+            TMP_Text[] candidates = GetComponentsInChildren<TMP_Text>(true);
+            for (int index = 0; index < candidates.Length; index++)
+            {
+                if (candidates[index] != null
+                    && candidates[index] != m_holdTargetText)
+                {
+                    m_promptText = candidates[index];
+                    return;
+                }
+            }
         }
 
         /// <summary>
@@ -162,8 +201,35 @@ namespace GW_Devpirot.UI
         {
             if (m_promptText != null && (m_viewModel == null || !m_viewModel.IsBagStoreHolding))
             {
-                m_promptText.text = newText;
+                RefreshPromptText();
             }
+        }
+
+        /// <summary>
+        /// [기능]: 일반 프롬프트 또는 아이템명·가격·조작 안내를 현재 상태에 맞춰 표시합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 목업의 우하단 아이템 접근 정보 구성을 실제 텍스트 요소로 구현했습니다.
+        /// </summary>
+        private void RefreshPromptText()
+        {
+            if (m_promptText == null || m_viewModel == null)
+            {
+                return;
+            }
+
+            if (!m_viewModel.HasItemDetails)
+            {
+                m_promptText.text = m_viewModel.InteractionText;
+                return;
+            }
+
+            m_promptText.text =
+                $"<size=24>{m_viewModel.TargetItemName}</size>\n"
+                + $"<size=30><b>${m_viewModel.TargetItemPrice:N0}</b></size>\n"
+                + "<size=19><b><color=#F24870>[E]</color></b> 손에 들기\n"
+                + "<b><color=#F24870>[B]</color></b> 1.5초 유지 · 가방 보관</size>";
         }
 
         private void UpdateHoldProgress(float progress)

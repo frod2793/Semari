@@ -52,20 +52,8 @@ namespace GW_Devpirot.Minimap
 
             int count = 0;
             int capacity = destination != null ? destination.Length : 0;
-            for (int index = 0;
-                 index < NetworkPlayerInfo.SpawnedInstances.Count;
-                 index++)
+            foreach (PlayerRef player in runner.ActivePlayers)
             {
-                NetworkPlayerInfo playerInfo =
-                    NetworkPlayerInfo.SpawnedInstances[index];
-                if (playerInfo == null
-                    || playerInfo.Runner != runner
-                    || playerInfo.Object == null)
-                {
-                    continue;
-                }
-
-                PlayerRef player = playerInfo.Object.InputAuthority;
                 NetworkObject playerObject = runner.GetPlayerObject(player);
                 if (playerObject == null || !playerObject.IsValid)
                 {

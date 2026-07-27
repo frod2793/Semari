@@ -153,6 +153,9 @@ namespace GW_Devpirot.Items
             {
                 m_rigidbody.isKinematic = false;
                 m_rigidbody.useGravity = GetComponentInParent<GW_Devpirot.Systems.NetworkObjectGravity>() == null;
+                m_rigidbody.linearVelocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+                m_rigidbody.WakeUp();
                 m_rigidbody.AddForce(force, ForceMode.Impulse);
             }
 
@@ -277,6 +280,12 @@ namespace GW_Devpirot.Items
                 return;
             }
 
+            var targetData = ItemData;
+            if (!(targetData is EmojiCardData))
+            {
+                return;
+            }
+
             bool shouldDespawn = false;
             bool wasAddedToHotbar = false;
             // 1. 발신자(플레이어) 식별
@@ -287,30 +296,20 @@ namespace GW_Devpirot.Items
                 if (inventory != null)
                 {
                     // 2. 최종 아이템 ID 및 데이터 확정
-                    var targetData = ItemData;
                     int finalID = (targetData != null) ? targetData.ID : ItemID;
 
                     if (finalID != 0)
                     {
                         // 3. 이모지 카드는 표면 부착 시 누적된 횟수를 그대로 보존합니다.
-                        if (targetData is EmojiCardData)
+                        int attachmentCount = RecoveryCount;
+                        var projectile = GetComponentInParent<EmojiProjectile>();
+                        if (projectile != null)
                         {
-                            int attachmentCount = RecoveryCount;
-                            var projectile = GetComponentInParent<EmojiProjectile>();
-                            if (projectile != null)
-                            {
-                                attachmentCount = projectile.RecoveryCount;
-                            }
-
-                            wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, attachmentCount);
-                            shouldDespawn = wasAddedToHotbar;
-                        }
-                        else
-                        {
-                            wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, RecoveryCount);
-                            shouldDespawn = wasAddedToHotbar;
+                            attachmentCount = projectile.RecoveryCount;
                         }
 
+                        wasAddedToHotbar = inventory.Internal_TryAddItem(finalID, m_amount, attachmentCount);
+                        shouldDespawn = wasAddedToHotbar;
                     }
                     else
                     {

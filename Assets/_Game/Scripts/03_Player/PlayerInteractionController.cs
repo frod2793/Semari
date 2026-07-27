@@ -564,7 +564,18 @@ namespace GW_Devpirot.Player
                 // 안내 텍스트가 유효하면 표시
                 if (!string.IsNullOrEmpty(promptText))
                 {
-                    InteractionViewModel.Show(promptText);
+                    if (pickable is ItemPickup itemPickup
+                        && itemPickup.ItemData is ItemData itemData)
+                    {
+                        InteractionViewModel.ShowItem(
+                            promptText,
+                            itemData.ItemName,
+                            itemData.SellPrice);
+                    }
+                    else
+                    {
+                        InteractionViewModel.Show(promptText);
+                    }
                     m_lastHitObject = hitObj;
                     ProcessBagStoreHoldLocal();
                     return;
@@ -1128,9 +1139,28 @@ namespace GW_Devpirot.Player
                     var pickable = no.GetComponentInChildren<IPickable>(true);
                     if (pickable != null)
                     {
-                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
-                        Vector3 throwDir = lookRotation * Vector3.forward;
-                        Vector3 force = (throwDir * m_throwForce) + (Vector3.up * m_throwUpwardForce);
+                        if (m_playerController == null)
+                        {
+                            m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
+                        }
+
+                        Transform playerTransform = m_playerController != null
+                            ? m_playerController.transform
+                            : transform.root;
+                        Vector3 throwDir = Vector3.ProjectOnPlane(playerTransform.forward, Vector3.up);
+                        if (throwDir.sqrMagnitude < 0.0001f)
+                        {
+                            throwDir = Quaternion.Euler(0f, data.Yaw, 0f) * Vector3.forward;
+                        }
+                        throwDir.Normalize();
+
+                        float forwardForce = Mathf.Max(0f, m_throwForce);
+                        float upwardForce = Mathf.Max(0f, m_throwUpwardForce);
+                        Vector3 force = (throwDir * forwardForce) + (Vector3.up * upwardForce);
+                        if (force.sqrMagnitude < 0.0001f)
+                        {
+                            force = throwDir;
+                        }
 
                         pickable.OnDropped(force);
                         if (MissionManagerInjected != null)
