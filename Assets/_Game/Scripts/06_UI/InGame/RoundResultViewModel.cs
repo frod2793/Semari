@@ -121,7 +121,7 @@ namespace GW_Devpirot.UI
 
             if (m_view != null)
             {
-                m_view.Play(phase);
+                m_view.Play(CurrentResultDTO);
             }
         }
 

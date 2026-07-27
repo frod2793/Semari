@@ -843,21 +843,33 @@ namespace GW_Devpirot.Managers
 
         private void InitializeRoundObjective()
         {
+            InitializeRoundObjective(UnityEngine.Random.Range);
+        }
+
+        public void InitializeRoundObjective(Func<int, int, int> rng)
+        {
+            if (rng == null)
+            {
+                rng = UnityEngine.Random.Range;
+            }
+
             if (m_isTestMode)
             {
                 StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
                 ElapsedGameMinutes = 0;
                 ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
                 CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
-                TrapLabKeyIdentity = m_testTrapLabKeyIdentity != LabKeyIdentity.None ? m_testTrapLabKeyIdentity : RoundKeyRules.DrawDistinct(UnityEngine.Random.Range).Trap;
+                TrapLabKeyIdentity = m_testTrapLabKeyIdentity != LabKeyIdentity.None
+                    ? m_testTrapLabKeyIdentity
+                    : RoundKeyRules.DrawDistinct(rng).Trap;
             }
             else
             {
-                StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(UnityEngine.Random.Range);
+                StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(rng);
                 ElapsedGameMinutes = 0;
                 IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
-                ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
-                RoundKeySelection selection = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
+                ArrestDeadlineElapsedMinutes = deadlineCandidates[rng(0, deadlineCandidates.Count)];
+                RoundKeySelection selection = RoundKeyRules.DrawDistinct(rng);
                 CorrectLabKeyIdentity = selection.Correct;
                 TrapLabKeyIdentity = selection.Trap;
             }

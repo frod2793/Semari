@@ -81,8 +81,8 @@ namespace GW_Devpirot.Tests
         }
 
         [TestCase(2)]
-        [TestCase(4)]
-        public void Distribute_NonThreeCoreClues_ThrowsArgumentException(int clueCount)
+        [TestCase(5)]
+        public void Distribute_InvalidClueCount_ThrowsArgumentException(int clueCount)
         {
             RoundClueDTO[] clues = Enumerable.Range(0, clueCount)
                 .Select(index => new RoundClueDTO { Kind = (RoundClueKind)((index % 3) + 1), IntegerValue = index })

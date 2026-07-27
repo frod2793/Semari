@@ -37,7 +37,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void ApplyTrapPenalty_WhenPenaltyReachesNow_IsImmediatelyExpired()
         {
-            int deadline = RoundClockRules.ApplyTrapPenalty(60, 45);
+            int deadline = RoundClockRules.ApplyTrapPenalty(45, 45);
 
             Assert.That(deadline, Is.EqualTo(45));
             Assert.That(RoundClockRules.HasArrestDeadlinePassed(45, deadline), Is.True);
@@ -204,7 +204,7 @@ namespace GW_Devpirot.Tests
             Assert.That(state, Is.EqualTo(initial));
 
             Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, LabKeyIdentity.FloppyBlue, LabKeyIdentity.FloppyBlue), Is.True);
-            Assert.That(state.ArrestDeadlineMinutes, Is.EqualTo(85));
+            Assert.That(state.ArrestDeadlineMinutes, Is.EqualTo(60));
         }
 
         [Test]

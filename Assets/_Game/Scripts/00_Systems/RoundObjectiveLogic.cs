@@ -270,7 +270,7 @@ namespace GW_Devpirot.Systems
         /// </summary>
         public static int ApplyTrapPenalty(int currentDeadline, int elapsedMinutes)
         {
-            return Math.Max(elapsedMinutes, currentDeadline - TrapPenaltyMinutes);
+            return Math.Min(currentDeadline, elapsedMinutes + TrapPenaltyMinutes);
         }
 
         /// <summary>

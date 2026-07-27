@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e82a39f1c7d24e12b4501a9b83e49120, type: 3}
   m_Name: EmojiStartingLoadout
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Items.EmojiStartingLoadoutData
-  m_card1: {fileID: 11400000, guid: bd08c9f8a40014345bac46dc04e0a4d0, type: 2}
+  m_card1: {fileID: 11400000, guid: 47ed46c8421714682a9cf3167bb7b127, type: 2}
   m_card1Count: 5
-  m_card2: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
+  m_card2: {fileID: 11400000, guid: ddf82be169c57400a968ffea0f0aa97f, type: 2}
   m_card2Count: 5
-  m_card3: {fileID: 11400000, guid: ddf82be169c57400a968ffea0f0aa97f, type: 2}
+  m_card3: {fileID: 11400000, guid: f4e3d982fb84e4c19a0723d0a8def4a6, type: 2}
   m_card3Count: 5
