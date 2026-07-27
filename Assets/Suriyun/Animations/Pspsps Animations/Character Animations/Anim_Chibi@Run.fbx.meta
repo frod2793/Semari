@@ -18,10 +18,10 @@ ModelImporter:
     resampleCurves: 1
     optimizeGameObjects: 0
     removeConstantScaleCurves: 0
-    motionNodeName:
-    rigImportErrors:
-    rigImportWarnings:
-    animationImportErrors:
+    motionNodeName: 
+    rigImportErrors: 
+    rigImportWarnings: 
+    animationImportErrors: 
     animationImportWarnings: "\nClip 'Anim_Chibi@Run' has import animation warnings
       that might lower retargeting quality:\nNote: Activate translation DOF on avatar
       to improve retargeting quality.\n\t'calf_r' has translation animation that
@@ -29,7 +29,7 @@ ModelImporter:
       animation that will be discarded.\n\t'lowerarm_l' has translation animation
       that will be discarded.\n\t'calf_l' has translation animation that will be
       discarded.\n"
-    animationRetargetingWarnings:
+    animationRetargetingWarnings: 
     animationDoRetargetingWarnings: 0
     importAnimatedCustomProperties: 0
     importConstraints: 0
@@ -65,21 +65,9 @@ ModelImporter:
       mirror: 0
       bodyMask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
       curves: []
-      events:
-      - time: 0.25
-        functionName: OnFootstep
-        data:
-        objectReferenceParameter: {fileID: 0}
-        floatParameter: 0
-        intParameter: 0
-      - time: 0.75
-        functionName: OnFootstep
-        data:
-        objectReferenceParameter: {fileID: 0}
-        floatParameter: 0
-        intParameter: 0
+      events: []
       transformMask:
-      - path:
+      - path: 
         weight: 1
       - path: root
         weight: 1
@@ -792,7 +780,7 @@ ModelImporter:
         modified: 0
     skeleton:
     - name: Chibi_Humanoid_Avatar(Clone)
-      parentName:
+      parentName: 
       position: {x: 0, y: 0, z: 0}
       rotation: {x: 0, y: 0, z: 0, w: 1}
       scale: {x: 1, y: 1, z: 1}
@@ -1344,7 +1332,7 @@ ModelImporter:
     legStretch: 0.05
     feetSpacing: 0
     globalScale: 1
-    rootMotionBoneName:
+    rootMotionBoneName: 
     hasTranslationDoF: 0
     hasExtraRoot: 1
     skeletonHasParents: 1
@@ -1358,9 +1346,9 @@ ModelImporter:
   importBlendShapeDeformPercent: 0
   remapMaterialsIfMaterialImportModeIsNone: 1
   additionalBone: 0
-  userData:
-  assetBundleName:
-  assetBundleVariant:
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
 AssetOrigin:
   serializedVersion: 1
   productId: 226721
