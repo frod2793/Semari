@@ -156,6 +156,7 @@ namespace GW_Devpirot.Managers
         [SerializeField] private VaultKeyColor m_testCorrectKeyColor = VaultKeyColor.Red;
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
         [SerializeField] private LabKeyIdentity m_testCorrectLabKeyIdentity = LabKeyIdentity.CardRed;
+        [SerializeField] private LabKeyIdentity m_testTrapLabKeyIdentity = LabKeyIdentity.FloppyBlue;
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
@@ -225,6 +226,10 @@ namespace GW_Devpirot.Managers
         /// <summary>체포 마감을 앞당기는 함정 열쇠 색상을 반환합니다.</summary>
         [Networked]
         public VaultKeyColor TrapKeyColor { get; set; }
+
+        /// <summary>체포 마감을 앞당기는 함정 연구소 열쇠 식별자를 반환합니다.</summary>
+        [Networked]
+        public LabKeyIdentity TrapLabKeyIdentity { get; set; }
 
         /// <summary>현재 라운드 목표 단계를 반환합니다.</summary>
         [Networked, OnChangedRender(nameof(OnObjectivePhaseNetworkChanged))]
@@ -804,21 +809,24 @@ namespace GW_Devpirot.Managers
                 StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
                 ElapsedGameMinutes = 0;
                 ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
-                CorrectKeyColor = m_testCorrectKeyColor;
                 CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
-                TrapKeyColor = m_testTrapKeyColor == m_testCorrectKeyColor
-                    ? (VaultKeyColor)(((int)m_testCorrectKeyColor % 5) + 1)
-                    : m_testTrapKeyColor;
+                TrapLabKeyIdentity = m_testTrapLabKeyIdentity != LabKeyIdentity.None ? m_testTrapLabKeyIdentity : RoundKeyRules.DrawDistinct(UnityEngine.Random.Range).Trap;
             }
             else
             {
-                StartMinuteOfDay = UnityEngine.Random.Range(0, 24) * 60;
+                StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(UnityEngine.Random.Range);
                 ElapsedGameMinutes = 0;
                 IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
                 ArrestDeadlineElapsedMinutes = deadlineCandidates[UnityEngine.Random.Range(0, deadlineCandidates.Count)];
-                (CorrectKeyColor, TrapKeyColor) = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
-                CorrectLabKeyIdentity = LabKeyRules.Draw(UnityEngine.Random.Range);
+                RoundKeySelection selection = RoundKeyRules.DrawDistinct(UnityEngine.Random.Range);
+                CorrectLabKeyIdentity = selection.Correct;
+                TrapLabKeyIdentity = selection.Trap;
             }
+
+            (LabKeyKind _, VaultKeyColor correctColor) = RoundClueDistributor.ExtractKindAndColor(CorrectLabKeyIdentity);
+            (LabKeyKind _, VaultKeyColor trapColor) = RoundClueDistributor.ExtractKindAndColor(TrapLabKeyIdentity);
+            CorrectKeyColor = correctColor;
+            TrapKeyColor = trapColor;
 
             ObjectivePhase = RoundObjectivePhase.Locked;
         }
@@ -907,13 +915,12 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
-            var clues = new[]
-            {
-                new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes) },
-                new RoundClueDTO { Kind = RoundClueKind.CorrectKey, IntegerValue = (int)CorrectKeyColor },
-                new RoundClueDTO { Kind = RoundClueKind.TrapKey, IntegerValue = (int)TrapKeyColor }
-            };
-            IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(playerIds, clues);
+            int arrestMinuteOfDay = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes);
+            IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(
+                playerIds,
+                CorrectLabKeyIdentity,
+                TrapLabKeyIdentity,
+                arrestMinuteOfDay);
             for (int index = 0; index < m_initialRoundPlayers.Count; index++)
             {
                 var assignedClues = assignments[m_initialRoundPlayers[index].RawEncoded];
