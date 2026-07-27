@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Fusion;
 using GW_Devpirot.Editor.Items;
+using GW_Devpirot.Editor.Items.Lab;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Systems;
