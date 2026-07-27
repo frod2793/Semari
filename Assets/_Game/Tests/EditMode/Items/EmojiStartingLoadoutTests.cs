@@ -77,5 +77,19 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(errorMessage.Contains("중복"));
             Object.DestroyImmediate(duplicateInstance);
         }
+
+        [Test]
+        public void EmojiStartingLoadoutAsset_ConfiguresThreeCardTypesWithFiveCardsEach()
+        {
+            var loadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(AssetPath);
+            Assert.IsNotNull(loadout);
+
+            Assert.That(loadout.Card1Count, Is.EqualTo(5));
+            Assert.That(loadout.Card2Count, Is.EqualTo(5));
+            Assert.That(loadout.Card3Count, Is.EqualTo(5));
+
+            var cardIds = new System.Collections.Generic.HashSet<int> { loadout.Card1.ID, loadout.Card2.ID, loadout.Card3.ID };
+            Assert.That(cardIds.Count, Is.EqualTo(3));
+        }
     }
 }

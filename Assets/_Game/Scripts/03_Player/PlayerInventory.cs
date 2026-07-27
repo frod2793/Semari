@@ -473,6 +473,72 @@ namespace GW_Devpirot.Player
             return true;
         }
 
+        [Networked]
+        public NetworkBool HasGrantedStartingLoadout { get; set; }
+
+        /// <summary>
+        /// [기능]: 서버 권한으로 초기 이모지 3종(각 5장)을 원자적으로 1회 지급합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool Internal_TryGrantStartingLoadout(EmojiStartingLoadoutData loadout)
+        {
+            if (!HasStateAuthority || HasGrantedStartingLoadout || loadout == null)
+            {
+                return false;
+            }
+
+            if (!Internal_CanGrantStartingLoadout(loadout))
+            {
+                return false;
+            }
+
+            EmojiCardData[] cards = { loadout.Card1, loadout.Card2, loadout.Card3 };
+            int[] counts = { loadout.Card1Count, loadout.Card2Count, loadout.Card3Count };
+
+            for (int c = 0; c < cards.Length; c++)
+            {
+                EmojiCardData card = cards[c];
+                if (card == null)
+                {
+                    return false;
+                }
+
+                int itemId = card.ID;
+                int remaining = counts[c];
+                int maxStack = HotbarItemPolicy.ResolveMaxStack(card);
+
+                for (int i = 0; i < HandSlotCount && remaining > 0; i++)
+                {
+                    InventoryItem item = Items[i];
+                    if (item.ItemID == itemId && item.Amount < maxStack)
+                    {
+                        int add = Mathf.Min(remaining, maxStack - item.Amount);
+                        Items.Set(i, new InventoryItem { ItemID = itemId, Amount = item.Amount + add });
+                        remaining -= add;
+                    }
+                }
+
+                for (int i = 0; i < HandSlotCount && remaining > 0; i++)
+                {
+                    InventoryItem item = Items[i];
+                    if (item.IsEmpty || item.Amount == 0)
+                    {
+                        int add = Mathf.Min(remaining, maxStack);
+                        Items.Set(i, new InventoryItem { ItemID = itemId, Amount = add });
+                        remaining -= add;
+                    }
+                }
+
+                if (remaining > 0)
+                {
+                    return false;
+                }
+            }
+
+            HasGrantedStartingLoadout = true;
+            return true;
+        }
+
         /// <summary>
         /// [기능]: 서버 권한으로 가방 저장을 위한 순수 도메인 계획(BagStoragePlan)을 생성합니다.
         /// [작성자]: 윤승종
