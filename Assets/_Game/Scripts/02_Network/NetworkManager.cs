@@ -921,7 +921,13 @@ namespace GW_Devpirot.Network
             data.Buttons.Set(MyButtons.Kick, LocalInput.KickInput);
             data.Buttons.Set(MyButtons.StrongKick, LocalInput.StrongKickInput);
             data.Buttons.Set(MyButtons.Crouch, LocalInput.CrouchInput);
-            data.Buttons.Set(MyButtons.StoreInBag, LocalInput.StoreInBagInput);
+            bool storeInBagPressed = LocalInput.StoreInBagInput;
+            if (LocalInput.TryReadStoreInBagPressed(out bool sampledStoreInBag))
+            {
+                storeInBagPressed = sampledStoreInBag;
+            }
+
+            data.Buttons.Set(MyButtons.StoreInBag, storeInBagPressed);
 
             data.Yaw = LocalInput.ViewYaw;
             data.Pitch = LocalInput.ViewPitch;
@@ -1027,7 +1033,11 @@ namespace GW_Devpirot.Network
                 m_hasLoggedInputNull = false;
 
                 GameManager gameManager = GetGameManager();
-                if (gameManager != null && gameManager.CurrentState == GameState.Ending)
+                if (gameManager != null
+                    && gameManager.Object != null
+                    && gameManager.Object.IsValid
+                    && gameManager.Runner == runner
+                    && gameManager.CurrentState == GameState.Ending)
                 {
                     var emptyData = new NetworkInputData();
                     input.Set(emptyData);
