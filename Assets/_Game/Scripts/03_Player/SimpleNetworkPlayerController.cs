@@ -432,10 +432,7 @@ namespace GW_Devpirot.Player
                 {
                     MissionManagerInjected.ReportBehavior(Object.InputAuthority, EMissionBehavior.Kick);
                 }
-            }
 
-            if (Object.HasInputAuthority)
-            {
                 if (isStrongKick)
                 {
                     RPC_PlayStrongKickAnimation();
@@ -514,7 +511,7 @@ namespace GW_Devpirot.Player
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         public void RPC_PlayStrongKickAnimation()
         {
             if (m_animationController != null)
@@ -529,7 +526,7 @@ namespace GW_Devpirot.Player
         /// [수정 날짜]: 2026-06-20
         /// [마지막 수정 작성자]: 윤승종
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         public void RPC_PlayKickAnimation()
         {
             if (m_animationController != null)
