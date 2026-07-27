@@ -14,6 +14,15 @@ namespace GW_Devpirot.Systems
         public float MasterVolume = 1.0f;
         public float BGMVolume = 0.8f;
         public float SFXVolume = 0.8f;
+
+        public AudioSettingsDTO() { }
+
+        public AudioSettingsDTO(float masterVolume, float bgmVolume, float sfxVolume)
+        {
+            MasterVolume = masterVolume;
+            BGMVolume = bgmVolume;
+            SFXVolume = sfxVolume;
+        }
     }
 
     /// <summary>

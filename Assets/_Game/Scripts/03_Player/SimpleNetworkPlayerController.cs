@@ -148,7 +148,9 @@ namespace GW_Devpirot.Player
             var animationView = GetComponentInChildren<PlayerAnimationView>();
             if (animationView == null)
             {
-                animationView = gameObject.AddComponent<PlayerAnimationView>();
+                var animator = GetComponentInChildren<Animator>();
+                var targetGo = animator != null ? animator.gameObject : gameObject;
+                animationView = targetGo.AddComponent<PlayerAnimationView>();
             }
             
             var animationViewModel = new PlayerAnimationViewModel();
@@ -245,18 +247,23 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
+        /// [기능]: 로컬 플레이어 애니메이션 컨트롤러에서 아이템 획득 연출을 직접 재생합니다. (RPC 내부 및 로컬 전용)
         /// </summary>
-        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
-        public void RPC_PlayPickUpAnimation()
+        public void PlayPickUpAnimationLocal()
         {
             if (m_animationController != null)
             {
                 m_animationController.PlayPickUp();
             }
+        }
+
+        /// <summary>
+        /// [기능]: 아이템 획득 애니메이션을 모든 클라이언트에서 재생하는 RPC 진입점입니다.
+        /// </summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+        public void RPC_PlayPickUpAnimation()
+        {
+            PlayPickUpAnimationLocal();
         }
         #endregion
 

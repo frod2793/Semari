@@ -1,6 +1,7 @@
 using VContainer;
 using VContainer.Unity;
 using GW_Devpirot.Systems;
+using GW_Devpirot.Systems.Audio;
 using GW_Devpirot.Network;
 using GW_Devpirot.UI;
 using GW_Devpirot.Player;
@@ -50,10 +51,11 @@ namespace GW_Devpirot.Systems
                 builder.RegisterComponent(physicsManager).AsSelf().AsImplementedInterfaces();
             }
 
-            // [NetworkManager]: 상위 스코프가 없을 때만 폴백 등록
+            // [NetworkManager & AudioService]: 상위 스코프가 없을 때만 폴백 등록
             if (Parent == null)
             {
                 RegisterNetworkManagerFallback(builder);
+                RegisterAudioServiceFallback(builder);
             }
 
             // [PlayerSpawner]: 플레이어 생성 관리
@@ -107,11 +109,11 @@ namespace GW_Devpirot.Systems
             // [Fix]: 빌드 콜백 내 무거운 수동 룩업 및 해소를 진입점 클래스(GameSceneLifecycleHandler)로 이관
             builder.RegisterEntryPoint<GameSceneLifecycleHandler>();
 
-            // ----- 4. 명시적 주입 제어 (Build Callback 경량화) -----
+            // ----- 4. 명시적 주입 제어 및 오디오 설정 바인딩 (Build Callback) -----
             builder.RegisterBuildCallback(resolver =>
             {
                 Debug.Log("[GameLifetimeScope] 명시적 주입 시작 (경량화 모드)");
-                
+
                 // 매니저 주입
                 if (m_playerSpawner != null)
                 {
@@ -122,7 +124,28 @@ namespace GW_Devpirot.Systems
                 {
                     resolver.Inject(m_settingsManager);
                 }
+
+                // 오디오 서비스에 현재 씬의 GameSettingsManager 바인딩
+                var settingsMgr = m_settingsManager;
+                if (settingsMgr == null)
+                {
+                    resolver.TryResolve<GameSettingsManager>(out settingsMgr);
+                }
+
+                if (resolver.TryResolve<GameAudioService>(out var audioService) && settingsMgr != null)
+                {
+                    audioService.AttachSettings(settingsMgr);
+                }
             });
+        }
+
+        protected override void OnDestroy()
+        {
+            if (Container != null && Container.TryResolve<GameAudioService>(out var audioService))
+            {
+                audioService.AttachSettings(null);
+            }
+            base.OnDestroy();
         }
         #endregion
 
@@ -169,6 +192,17 @@ namespace GW_Devpirot.Systems
                 builder.RegisterComponent(target).AsSelf().AsImplementedInterfaces();
                 Debug.Log($"[GameLifetimeScope] NetworkManager 폴백 등록 완료: {target.name}");
             }
+        }
+
+        /// <summary>
+        /// [기능]: RootLifetimeScope 없이 단독으로 씬 진입 시 오디오 서비스 폴백을 등록합니다.
+        /// </summary>
+        private void RegisterAudioServiceFallback(IContainerBuilder builder)
+        {
+            builder.Register<GameAudioService>(resolver => new GameAudioService(null), Lifetime.Singleton)
+                   .As<IGameAudioService>()
+                   .AsSelf();
+            Debug.Log("[GameLifetimeScope] AudioService 폴백 등록 완료 (Catalog null)");
         }
         #endregion
     }

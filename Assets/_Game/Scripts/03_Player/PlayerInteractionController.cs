@@ -152,6 +152,7 @@ namespace GW_Devpirot.Player
         [Inject] public IObjectResolver Resolver { get; set; }
         [Inject] public MissionManager MissionManagerInjected { get; set; }
         [Inject] public GW_Devpirot.Managers.GameManager GameManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
 
         private GW_Devpirot.Managers.GameManager GetGameManager()
         {
@@ -976,6 +977,7 @@ namespace GW_Devpirot.Player
             }
 
             RPC_PlayInteractAnimation();
+            RPC_PlayBagStoreSFX(transform.position);
             m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
         }
 
@@ -1121,6 +1123,7 @@ namespace GW_Devpirot.Player
                                 m_heldObject = pickable;
                                 pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
                                 RPC_PlayInteractAnimation();
+                                RPC_PlayPickupSFX(transform.position);
                             }
                         }
                     }
@@ -1424,7 +1427,48 @@ namespace GW_Devpirot.Player
         {
             if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
             {
-                pc.RPC_PlayPickUpAnimation();
+                pc.PlayPickUpAnimationLocal();
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayPickupSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayPickup(position);
+            }
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayBagStoreSFX(Vector3 position)
+        {
+            if (AudioServiceInjected == null)
+            {
+                TryRecoverAudioService();
+            }
+            if (AudioServiceInjected != null)
+            {
+                AudioServiceInjected.PlayBagStore(position);
+            }
+        }
+
+        private void TryRecoverAudioService()
+        {
+            if (AudioServiceInjected == null)
+            {
+                var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
+                if (scope != null && scope.Container != null)
+                {
+                    if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService audioService))
+                    {
+                        AudioServiceInjected = audioService;
+                    }
+                }
             }
         }
         #endregion

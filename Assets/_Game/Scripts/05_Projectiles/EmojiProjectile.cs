@@ -96,8 +96,10 @@ namespace GW_Devpirot.Projectiles
         private Vector3 m_flyingGraphicInitialScale = Vector3.one;
         private int m_lastSyncedItemID = -1;
         private bool m_lastSyncedStuckState = false;
+        private bool m_hasPlayedAttachAudio = false;
 
         [Inject] public NetworkManager NetworkManagerInjected { get; set; }
+        [Inject] public GW_Devpirot.Systems.Audio.IGameAudioService AudioServiceInjected { get; set; }
 
         private static readonly System.Collections.Generic.HashSet<EmojiProjectile> s_stuckProjectiles = new System.Collections.Generic.HashSet<EmojiProjectile>();
 
@@ -110,12 +112,22 @@ namespace GW_Devpirot.Projectiles
         /// </summary>
         private void TryRecoverDependency()
         {
-            if (NetworkManagerInjected == null)
+            if (NetworkManagerInjected == null || AudioServiceInjected == null)
             {
                 var scope = VContainer.Unity.LifetimeScope.Find<VContainer.Unity.LifetimeScope>(gameObject.scene);
                 if (scope != null && scope.Container != null)
                 {
-                    scope.Container.Inject(this);
+                    if (NetworkManagerInjected == null)
+                    {
+                        scope.Container.Inject(this);
+                    }
+                    if (AudioServiceInjected == null)
+                    {
+                        if (scope.Container.TryResolve(out GW_Devpirot.Systems.Audio.IGameAudioService audioService))
+                        {
+                            AudioServiceInjected = audioService;
+                        }
+                    }
                 }
             }
         }
@@ -442,6 +454,19 @@ namespace GW_Devpirot.Projectiles
                 if (interactionLayer != -1)
                 {
                     gameObject.layer = interactionLayer;
+                }
+
+                if (!isExploding && !m_hasPlayedAttachAudio)
+                {
+                    m_hasPlayedAttachAudio = true;
+                    if (AudioServiceInjected == null)
+                    {
+                        TryRecoverDependency();
+                    }
+                    if (AudioServiceInjected != null)
+                    {
+                        AudioServiceInjected.PlayEmojiAttach(transform.position);
+                    }
                 }
             }
 
