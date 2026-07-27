@@ -682,6 +682,124 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
+        public IEnumerator Test_09_07A_HeldItem_InteractPressed_ThrowsHeldItem() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8208, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Interact, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await WaitForThrownPhysicsAsync(pickupBody);
+
+            Assert.IsFalse(((IPickable)pickup).IsPicked, "소지 중 E 입력은 아이템을 손에서 놓아야 합니다.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "소지 중 E 입력은 held 상태를 해제해야 합니다.");
+            Assert.Greater(pickupBody.linearVelocity.sqrMagnitude, 0.0f, "소지 중 E 입력은 아이템을 전방으로 투척해야 합니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_07B_HeldItem_StoreInBagPressed_StoresImmediately() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8209, 10, 10);
+            InstallItemDatabase(item);
+            try
+            {
+                GameManager gameManager = await LoadGameSceneForAuthoritativeBagStoreAsync();
+                PlayerInteractionController interaction = GetInteractionController();
+                interaction.GameManagerInjected = gameManager;
+                SetPrivateField(m_networkManager, "m_gameManager", gameManager);
+                SetPrivateField(interaction, "m_cooldown", 0.0f);
+                Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+                NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+                Physics.SyncTransforms();
+
+                InvokeInteractionHandler(interaction, "HandleInteract", default);
+                await UniTask.DelayFrame(1);
+                Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+                NetworkInputData input = default;
+                input.Buttons.Set(MyButtons.StoreInBag, true);
+                NetworkButtons pressed = default;
+                pressed.Set(MyButtons.StoreInBag, true);
+                InvokePressedInputHandler(interaction, input, pressed);
+                await UniTask.DelayFrame(1);
+
+                Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "소지 중 B 입력은 홀드 없이 즉시 가방에 저장해야 합니다.");
+                Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "즉시 가방 저장 성공 후 held 상태를 해제해야 합니다.");
+                Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");
+            }
+            finally
+            {
+                await UnloadAdditiveGameSceneAsync();
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_07C_AimedItem_StoreInBagPressed_DoesNotStoreImmediately() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8210, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            input.Buttons.Set(MyButtons.StoreInBag, true);
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await WaitForFixedFramesAsync(1);
+
+            Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "미소지 가치 아이템은 B 최초 입력만으로 가방에 저장되면 안 됩니다.");
+            Assert.IsTrue(pickupObject != null && pickupObject.IsValid, "조준과 B 최초 입력만으로 월드 아이템이 제거되면 안 됩니다.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "조준만으로 가치 아이템이 held 상태가 되면 안 됩니다.");
+        });
+
+        [UnityTest]
+        public IEnumerator Test_09_07D_HeldItem_StoreInBagHeldWithoutPressed_DoesNotStartHoldTimer() => UniTask.ToCoroutine(async () =>
+        {
+            ItemData item = CreateBagItem(8211, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            Physics.SyncTransforms();
+
+            InvokeInteractionHandler(interaction, "HandleInteract", default);
+            await UniTask.DelayFrame(1);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
+
+            NetworkInputData heldInput = default;
+            heldInput.Buttons.Set(MyButtons.StoreInBag, true);
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.StoreInBag, true);
+            InvokePressedInputHandler(interaction, heldInput, pressed);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "즉시 저장 실패 시 아이템은 계속 손에 있어야 합니다.");
+
+            InvokePressedInputHandler(interaction, heldInput, default);
+
+            NetworkId pendingTargetId = GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId");
+            TickTimer pendingTimer = GetPrivateProperty<TickTimer>(interaction, "m_pendingBagStoreTimer");
+            Assert.IsFalse(pendingTargetId.IsValid, "소지 중 B 후속 틱은 조준 홀드 타겟을 시작하면 안 됩니다.");
+            Assert.AreEqual(TickTimer.None, pendingTimer, "소지 중 B 후속 틱은 1.5초 홀드 타이머를 시작하면 안 됩니다.");
+        });
+
+        [UnityTest]
         public IEnumerator Test_09_08_EmojiCardInteractCollectsIntoHotbarInsteadOfHoldingWorldObject() => UniTask.ToCoroutine(async () =>
         {
             EmojiCardData emojiCard = AssetDatabase.LoadAssetAtPath<EmojiCardData>(
@@ -1506,6 +1624,18 @@ namespace GW_Devpirot.Tests
             }
         }
 
+        private static void InvokePressedInputHandler(
+            PlayerInteractionController interaction,
+            NetworkInputData input,
+            NetworkButtons pressed)
+        {
+            System.Reflection.MethodInfo method = typeof(PlayerInteractionController).GetMethod(
+                "ProcessPressedInput",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, "PlayerInteractionController에는 입력 edge를 소지 상태에 따라 라우팅하는 ProcessPressedInput이 필요합니다.");
+            method.Invoke(interaction, new object[] { input, pressed });
+        }
+
         private static void AssertBagStoreTarget(
             PlayerInteractionController interaction,
             NetworkInputData input,
@@ -1578,6 +1708,15 @@ namespace GW_Devpirot.Tests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.IsNotNull(property);
             return (NetworkId)property.GetValue(interaction);
+        }
+
+        private static T GetPrivateProperty<T>(object target, string propertyName)
+        {
+            System.Reflection.PropertyInfo property = target.GetType().GetProperty(
+                propertyName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(property, $"Expected private property {propertyName} on {target.GetType().Name}.");
+            return (T)property.GetValue(target);
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)
