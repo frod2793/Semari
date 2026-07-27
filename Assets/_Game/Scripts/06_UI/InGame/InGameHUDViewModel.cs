@@ -108,7 +108,6 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged += HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged += HandleArrestDeadlineChanged;
-                m_gameManager.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
             }
         }
 
@@ -126,12 +125,16 @@ namespace GW_Devpirot.UI
             {
                 m_gameManager.OnObjectivePhaseChanged -= HandleObjectivePhaseChanged;
                 m_gameManager.OnArrestDeadlineChanged -= HandleArrestDeadlineChanged;
-                m_gameManager.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
             }
 
             if (m_roundClueHandler != null)
             {
                 m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
+            }
+
+            if (m_inventory != null)
+            {
+                m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
             }
         }
         #endregion
@@ -180,7 +183,18 @@ namespace GW_Devpirot.UI
             NetworkObject playerObject = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
             if (playerObject != null)
             {
-                m_inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+                PlayerInventory inv = playerObject.GetComponentInChildren<PlayerInventory>();
+                if (inv != null && inv != m_inventory)
+                {
+                    if (m_inventory != null)
+                    {
+                        m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
+                    }
+                    m_inventory = inv;
+                    m_inventory.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
+                    HandleStageCurrencyChanged(m_inventory.StageCurrency);
+                }
+
                 PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
                 if (handler != null && handler != m_roundClueHandler)
                 {
@@ -307,11 +321,11 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateInventoryState()
         {
-            if (m_gameManager != null && m_gameManager.Object != null && m_gameManager.Object.IsValid)
+            if (m_inventory != null)
             {
-                if (m_gameManager.StageCurrency != m_lastWallet)
+                if (m_inventory.StageCurrency != m_lastWallet)
                 {
-                    m_lastWallet = m_gameManager.StageCurrency;
+                    m_lastWallet = m_inventory.StageCurrency;
                     OnWalletChanged?.Invoke($"${m_lastWallet}");
                 }
             }

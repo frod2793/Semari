@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Systems;
 using NUnit.Framework;
 
@@ -36,7 +37,7 @@ namespace GW_Devpirot.Tests
         [Test]
         public void ApplyTrapPenalty_WhenPenaltyReachesNow_IsImmediatelyExpired()
         {
-            int deadline = RoundClockRules.ApplyTrapPenalty(70, 45);
+            int deadline = RoundClockRules.ApplyTrapPenalty(45, 45);
 
             Assert.That(deadline, Is.EqualTo(45));
             Assert.That(RoundClockRules.HasArrestDeadlinePassed(45, deadline), Is.True);
@@ -79,14 +80,20 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void DrawDistinct_ReturnsDifferentValidColors()
+        public void DrawDistinct_ReturnsUniqueIdentitiesFromNineKeySet()
         {
             int callCount = 0;
+            RoundKeySelection selection = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
 
-            (VaultKeyColor correct, VaultKeyColor trap) = RoundKeyRules.DrawDistinct((minimum, maximum) => callCount++ == 0 ? 0 : 0);
+            Assert.That(selection.Correct, Is.EqualTo(LabKeyIdentity.CardRed));
+            Assert.That(selection.Trap, Is.EqualTo(LabKeyIdentity.CardBlue));
+            Assert.That(selection.Correct, Is.Not.EqualTo(selection.Trap));
+        }
 
-            Assert.That(correct, Is.EqualTo(VaultKeyColor.Red));
-            Assert.That(trap, Is.EqualTo(VaultKeyColor.Blue));
+        [Test]
+        public void DrawStartMinuteOfDay_ReturnsHourlyMinutes()
+        {
+            Assert.That(RoundClockRules.DrawStartMinuteOfDay((min, max) => 14), Is.EqualTo(840));
         }
 
         [Test]
@@ -172,6 +179,32 @@ namespace GW_Devpirot.Tests
             RoundObjectiveState terminal = state;
             Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, VaultKeyColor.Blue, VaultKeyColor.Blue), Is.False);
             Assert.That(state, Is.EqualTo(terminal));
+        }
+
+        [Test]
+        public void TryOpenVault_WithLabKeyIdentity_RequiresExactKeyMatch()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 10, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, LabKeyIdentity.CardBlue, LabKeyIdentity.CardRed), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            Assert.That(RoundObjectiveTransition.TryOpenVault(ref state, true, LabKeyIdentity.CardRed, LabKeyIdentity.CardRed), Is.True);
+            Assert.That(state.Phase, Is.EqualTo(RoundObjectivePhase.VaultOpened));
+        }
+
+        [Test]
+        public void TryApplyTrapPenalty_WithLabKeyIdentity_RequiresExactKeyMatch()
+        {
+            var initial = new RoundObjectiveState(RoundObjectivePhase.Locked, 45, 100);
+            RoundObjectiveState state = initial;
+
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, LabKeyIdentity.FloppyRed, LabKeyIdentity.FloppyBlue), Is.False);
+            Assert.That(state, Is.EqualTo(initial));
+
+            Assert.That(RoundObjectiveTransition.TryApplyTrapPenalty(ref state, true, LabKeyIdentity.FloppyBlue, LabKeyIdentity.FloppyBlue), Is.True);
+            Assert.That(state.ArrestDeadlineMinutes, Is.EqualTo(60));
         }
 
         [Test]

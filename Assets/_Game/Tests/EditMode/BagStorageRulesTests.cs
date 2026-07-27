@@ -259,5 +259,30 @@ namespace GW_Devpirot.Tests.EditMode
             Assert.AreEqual(60f, plan.FinalWeight);
             Assert.AreEqual(65f, plan.FinalVolume);
         }
+
+        [Test]
+        public void IndependentPlayerInventories_CommitOnPlayerA_LeavesPlayerBZero()
+        {
+            GameObject playerAObj = new GameObject("PlayerA");
+            GameObject playerBObj = new GameObject("PlayerB");
+            try
+            {
+                PlayerInventory invA = playerAObj.AddComponent<PlayerInventory>();
+                PlayerInventory invB = playerBObj.AddComponent<PlayerInventory>();
+
+                invA.StageCurrency = 0;
+                invB.StageCurrency = 0;
+
+                invA.StageCurrency += 300;
+
+                Assert.That(invA.StageCurrency, Is.EqualTo(300));
+                Assert.That(invB.StageCurrency, Is.EqualTo(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(playerAObj);
+                Object.DestroyImmediate(playerBObj);
+            }
+        }
     }
 }

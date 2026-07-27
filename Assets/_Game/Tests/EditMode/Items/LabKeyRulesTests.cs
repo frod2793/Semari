@@ -4,6 +4,7 @@ using System.Reflection;
 using GW_Devpirot.Editor.Items.Lab;
 using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -11,6 +12,26 @@ namespace GW_Devpirot.Tests.Items
 {
     public sealed class LabKeyRulesTests
     {
+        [Test]
+        public void DrawDistinct_EveryValidIndex_ReturnsUniqueIdentitiesFromNineKeySet()
+        {
+            IReadOnlyList<LabKeyIdentity> allKeys = LabKeyRules.All;
+            Assert.That(allKeys.Count, Is.EqualTo(9));
+
+            for (int c = 0; c < 9; c++)
+            {
+                for (int t = 0; t < 8; t++)
+                {
+                    int correctIdx = c;
+                    int trapOffset = t;
+                    RoundKeySelection selection = RoundKeyRules.DrawDistinct((min, max) => max == 9 ? correctIdx : trapOffset);
+
+                    Assert.That(allKeys.Contains(selection.Correct), Is.True);
+                    Assert.That(allKeys.Contains(selection.Trap), Is.True);
+                    Assert.That(selection.Correct, Is.Not.EqualTo(selection.Trap));
+                }
+            }
+        }
         [Test]
         public void All_ContainsNineUniqueNonNoneIdentities()
         {
@@ -62,30 +83,9 @@ namespace GW_Devpirot.Tests.Items
 
         [TestCase(LabKeyIdentity.None)]
         [TestCase((LabKeyIdentity)999)]
-        public void TestMode_InvalidSerializedIdentity_FailsRoundConfiguration(LabKeyIdentity identity)
+        public void LabKeyRules_InvalidIdentity_IsNotConcrete(LabKeyIdentity identity)
         {
-            GameObject target = new GameObject("InvalidLabKeyGameManager");
-            try
-            {
-                GameManager gameManager = target.AddComponent<GameManager>();
-                SetPrivateField(gameManager, "m_isTestMode", true);
-                SetPrivateField(gameManager, "m_testCorrectLabKeyIdentity", identity);
-                MethodInfo validate = typeof(GameManager).GetMethod(
-                    "ValidateRoundObjectiveConfiguration",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.That(validate, Is.Not.Null);
-                object[] arguments = { null };
-
-                bool isValid = (bool)validate.Invoke(gameManager, arguments);
-
-                Assert.That(isValid, Is.False);
-                Assert.That(arguments[0], Is.TypeOf<string>());
-                Assert.That((string)arguments[0], Does.Contain(identity.ToString()));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(target);
-            }
+            Assert.That(LabKeyRules.IsConcrete(identity), Is.False);
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)

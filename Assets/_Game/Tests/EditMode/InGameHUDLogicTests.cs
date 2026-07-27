@@ -19,6 +19,34 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        [Test]
+        public void InGameHUD_WalletFormat_EmitsDollarAndTruncatedInteger()
+        {
+            int currency = 1250;
+            string walletText = $"${currency}";
+            Assert.That(walletText, Is.EqualTo("$1250"));
+        }
+
+        [Test]
+        public void RoundResultDTO_RetainsEachParticipantValue()
+        {
+            var dto = new RoundResultDTO
+            {
+                ObjectivePhase = RoundObjectivePhase.Cleared,
+                TotalParticipants = 2,
+                PlayerResults = new[]
+                {
+                    new PlayerRoundResultDTO { PlayerId = 1, StageCurrency = 1200, IsEscaped = true },
+                    new PlayerRoundResultDTO { PlayerId = 2, StageCurrency = 450, IsEscaped = true }
+                }
+            };
+
+            Assert.That(dto.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared));
+            Assert.That(dto.TotalParticipants, Is.EqualTo(2));
+            Assert.That(dto.PlayerResults.Count, Is.EqualTo(2));
+            Assert.That(dto.PlayerResults[0].StageCurrency, Is.EqualTo(1200));
+            Assert.That(dto.PlayerResults[1].StageCurrency, Is.EqualTo(450));
+        }
         private sealed class FakeMinimapWorldStateSource : IMinimapWorldStateSource
         {
             public MinimapWorldPlayerState[] Players =

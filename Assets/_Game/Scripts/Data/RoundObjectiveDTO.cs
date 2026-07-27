@@ -23,7 +23,9 @@ namespace GW_Devpirot.Data
     {
         ArrestTime = 1,
         CorrectKey,
-        TrapKey
+        TrapKey,
+        CorrectKeyKind,
+        CorrectKeyColor
     }
 
     /// <summary>

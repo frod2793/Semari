@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GW_Devpirot.Data;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Player;
 using GW_Devpirot.Systems;
+using GW_Devpirot.UI;
 using Fusion;
 using NUnit.Framework;
 using UnityEngine;
@@ -17,6 +19,28 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public sealed class RoundClueDistributorTests
     {
+        [Test]
+        public void Distribute_FourPlayers_AssignsFourDistinctCluesInOrder()
+        {
+            var result = RoundClueDistributor.Distribute(
+                new[] { 8, 1, 5, 3 },
+                LabKeyIdentity.CardRed,
+                LabKeyIdentity.FloppyBlue,
+                17 * 60 + 30);
+
+            Assert.That(result[1].Single().Kind, Is.EqualTo(RoundClueKind.CorrectKeyKind));
+            Assert.That(result[1].Single().IntegerValue, Is.EqualTo((int)LabKeyKind.Card));
+
+            Assert.That(result[3].Single().Kind, Is.EqualTo(RoundClueKind.CorrectKeyColor));
+            Assert.That(result[3].Single().IntegerValue, Is.EqualTo((int)VaultKeyColor.Red));
+
+            Assert.That(result[5].Single().Kind, Is.EqualTo(RoundClueKind.TrapKey));
+            Assert.That(result[5].Single().IntegerValue, Is.EqualTo((int)LabKeyIdentity.FloppyBlue));
+
+            Assert.That(result[8].Single().Kind, Is.EqualTo(RoundClueKind.ArrestTime));
+            Assert.That(result[8].Single().IntegerValue, Is.EqualTo(1050));
+            Assert.That(RoundClueFormatter.Format(result[8].Single()), Is.EqualTo("경찰은 17:30에 도착함"));
+        }
         [Test]
         public void Distribute_ThreePlayers_GivesOneUniqueCoreClueEach()
         {
@@ -57,8 +81,8 @@ namespace GW_Devpirot.Tests
         }
 
         [TestCase(2)]
-        [TestCase(4)]
-        public void Distribute_NonThreeCoreClues_ThrowsArgumentException(int clueCount)
+        [TestCase(5)]
+        public void Distribute_InvalidClueCount_ThrowsArgumentException(int clueCount)
         {
             RoundClueDTO[] clues = Enumerable.Range(0, clueCount)
                 .Select(index => new RoundClueDTO { Kind = (RoundClueKind)((index % 3) + 1), IntegerValue = index })
