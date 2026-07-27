@@ -1,6 +1,7 @@
 using VContainer;
 using VContainer.Unity;
 using GW_Devpirot.Systems;
+using GW_Devpirot.Systems.Audio;
 using GW_Devpirot.Network;
 using GW_Devpirot.UI;
 using GW_Devpirot.Player;
@@ -50,10 +51,11 @@ namespace GW_Devpirot.Systems
                 builder.RegisterComponent(physicsManager).AsSelf().AsImplementedInterfaces();
             }
 
-            // [NetworkManager]: 상위 스코프가 없을 때만 폴백 등록
+            // [NetworkManager & AudioService]: 상위 스코프가 없을 때만 폴백 등록
             if (Parent == null)
             {
                 RegisterNetworkManagerFallback(builder);
+                RegisterAudioServiceFallback(builder);
             }
 
             // [PlayerSpawner]: 플레이어 생성 관리
@@ -169,6 +171,17 @@ namespace GW_Devpirot.Systems
                 builder.RegisterComponent(target).AsSelf().AsImplementedInterfaces();
                 Debug.Log($"[GameLifetimeScope] NetworkManager 폴백 등록 완료: {target.name}");
             }
+        }
+
+        /// <summary>
+        /// [기능]: RootLifetimeScope 없이 단독으로 씬 진입 시 오디오 서비스 폴백을 등록합니다.
+        /// </summary>
+        private void RegisterAudioServiceFallback(IContainerBuilder builder)
+        {
+            var catalog = ScriptableObject.CreateInstance<GameAudioCatalog>();
+            builder.RegisterInstance(catalog);
+            builder.Register<GameAudioService>(Lifetime.Singleton).As<IGameAudioService>().AsSelf();
+            Debug.Log("[GameLifetimeScope] AudioService 폴백 등록 완료");
         }
         #endregion
     }

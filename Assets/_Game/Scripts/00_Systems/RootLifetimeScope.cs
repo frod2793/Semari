@@ -1,5 +1,6 @@
 using VContainer;
 using GW_Devpirot.Systems;
+using GW_Devpirot.Systems.Audio;
 using GW_Devpirot.Network;
 using GW_Devpirot.UI;
 using UnityEngine;
@@ -16,15 +17,16 @@ namespace GW_Devpirot
         #region UI 참조 (Inspector)
         [Header("전역 서비스")]
         [SerializeField] private Network.NetworkManager m_networkManager;
+        [SerializeField] private GameAudioCatalog m_audioCatalog;
         #endregion
 
         #region 의존성 구성 (Dependency Configuration)
         /// <summary>
         /// [기능]: 전역 컨테이너에 공통 서비스 및 네트워크 매니저를 등록합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-06-20
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 초기 구현 및 XML 주석, 리전 구조화
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: GW_Devpirot Audio Sub-agent
+        /// [수정 내용]: 게임 오디오 서비스 및 카탈로그 의존성 등록 추가
         /// </summary>
         /// <param name="builder">VContainer 빌더 객체</param>
         protected override void Configure(IContainerBuilder builder)
@@ -34,6 +36,19 @@ namespace GW_Devpirot
             builder.Register<NetworkConnectionStateModel>(Lifetime.Singleton);
             builder.Register<RoomAccessValidator>(Lifetime.Singleton).As<IRoomAccessValidator>();
             builder.Register<SplashSessionState>(Lifetime.Singleton);
+
+            // [Audio]: Audio Catalog 및 Audio Service 등록
+            var catalog = m_audioCatalog;
+            if (catalog == null)
+            {
+                catalog = Resources.Load<GameAudioCatalog>("Audio/GameAudioCatalog");
+                if (catalog == null)
+                {
+                    catalog = ScriptableObject.CreateInstance<GameAudioCatalog>();
+                }
+            }
+            builder.RegisterInstance(catalog);
+            builder.Register<GameAudioService>(Lifetime.Singleton).As<IGameAudioService>().AsSelf();
 
             // [Network]: 전역에서 공유되는 NetworkManager를 등록합니다.
             if (m_networkManager != null)
