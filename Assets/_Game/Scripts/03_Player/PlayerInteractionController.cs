@@ -309,27 +309,7 @@ namespace GW_Devpirot.Player
                 // 입력 상태 변화 감지
                 var pressed = input.Buttons.GetPressed(m_prevButtons);
                 m_prevButtons = input.Buttons;
-
-                // 1. 상호작용 (E키 등)
-                if (pressed.IsSet(MyButtons.Interact))
-                {
-                    HandleInteract(input);
-                }
-
-                // 2. 투척/사용 (마우스 우클릭 등)
-                if (pressed.IsSet(MyButtons.Throw))
-                {
-                    HandleThrow(input);
-                }
-
-                if (input.Buttons.IsSet(MyButtons.StoreInBag))
-                {
-                    ProcessBagStoreHoldServer(input);
-                }
-                else
-                {
-                    ResetPendingBagStore();
-                }
+                ProcessPressedInput(input, pressed);
             }
             else
             {
@@ -340,6 +320,53 @@ namespace GW_Devpirot.Player
             if (Runner.IsServer && m_heldObjectId.IsValid)
             {
                 UpdateHeldObjectPosition();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 입력 edge를 현재 소지 상태에 따라 상호작용, 투척, 가방 저장 경로로 분기합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-07-27
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 소지 중 E 투척과 B 즉시 저장, 미소지 B 홀드 저장 계약을 분리했습니다.
+        /// </summary>
+        private void ProcessPressedInput(NetworkInputData input, NetworkButtons pressed)
+        {
+            if (pressed.IsSet(MyButtons.Interact))
+            {
+                if (m_heldObjectId.IsValid)
+                {
+                    HandleThrow(input);
+                }
+                else
+                {
+                    HandleInteract(input);
+                }
+            }
+
+            if (pressed.IsSet(MyButtons.Throw))
+            {
+                HandleThrow(input);
+            }
+
+            if (m_heldObjectId.IsValid)
+            {
+                if (pressed.IsSet(MyButtons.StoreInBag))
+                {
+                    HandleStoreInBag(input);
+                }
+
+                ResetPendingBagStore();
+                return;
+            }
+
+            if (input.Buttons.IsSet(MyButtons.StoreInBag))
+            {
+                ProcessBagStoreHoldServer(input);
+            }
+            else
+            {
+                ResetPendingBagStore();
             }
         }
 
