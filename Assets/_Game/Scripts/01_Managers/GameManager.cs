@@ -853,26 +853,31 @@ namespace GW_Devpirot.Managers
                 rng = UnityEngine.Random.Range;
             }
 
-            if (m_isTestMode)
-            {
-                StartMinuteOfDay = (m_testStartHour * 60) + m_testStartMinute;
-                ElapsedGameMinutes = 0;
-                ArrestDeadlineElapsedMinutes = m_testArrestDeadlineElapsedMinutes;
-                CorrectLabKeyIdentity = m_testCorrectLabKeyIdentity;
-                TrapLabKeyIdentity = m_testTrapLabKeyIdentity != LabKeyIdentity.None
-                    ? m_testTrapLabKeyIdentity
-                    : RoundKeyRules.DrawDistinct(rng).Trap;
-            }
-            else
-            {
-                StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(rng);
-                ElapsedGameMinutes = 0;
-                IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
-                ArrestDeadlineElapsedMinutes = deadlineCandidates[rng(0, deadlineCandidates.Count)];
-                RoundKeySelection selection = RoundKeyRules.DrawDistinct(rng);
-                CorrectLabKeyIdentity = selection.Correct;
-                TrapLabKeyIdentity = selection.Trap;
-            }
+            StartMinuteOfDay = RoundClockRules.DrawStartMinuteOfDay(rng);
+            ElapsedGameMinutes = 0;
+            IReadOnlyList<int> deadlineCandidates = RoundClockRules.ArrestDeadlineCandidates;
+            ArrestDeadlineElapsedMinutes = deadlineCandidates[rng(0, deadlineCandidates.Count)];
+            RoundKeySelection selection = RoundKeyRules.DrawDistinct(rng);
+            CorrectLabKeyIdentity = selection.Correct;
+            TrapLabKeyIdentity = selection.Trap;
+
+            (LabKeyKind _, VaultKeyColor correctColor) = RoundClueDistributor.ExtractKindAndColor(CorrectLabKeyIdentity);
+            (LabKeyKind _, VaultKeyColor trapColor) = RoundClueDistributor.ExtractKindAndColor(TrapLabKeyIdentity);
+            CorrectKeyColor = correctColor;
+            TrapKeyColor = trapColor;
+
+            ObjectivePhase = RoundObjectivePhase.Locked;
+        }
+
+        public void InitializeRoundObjectiveForTest(int startMinuteOfDay, int arrestDeadlineElapsedMinutes, LabKeyIdentity correctKey, LabKeyIdentity trapKey)
+        {
+            StartMinuteOfDay = startMinuteOfDay;
+            ElapsedGameMinutes = 0;
+            ArrestDeadlineElapsedMinutes = arrestDeadlineElapsedMinutes;
+            CorrectLabKeyIdentity = correctKey;
+            TrapLabKeyIdentity = trapKey != LabKeyIdentity.None
+                ? trapKey
+                : RoundKeyRules.DrawDistinct(UnityEngine.Random.Range).Trap;
 
             (LabKeyKind _, VaultKeyColor correctColor) = RoundClueDistributor.ExtractKindAndColor(CorrectLabKeyIdentity);
             (LabKeyKind _, VaultKeyColor trapColor) = RoundClueDistributor.ExtractKindAndColor(TrapLabKeyIdentity);
@@ -884,15 +889,8 @@ namespace GW_Devpirot.Managers
 
         private bool ValidateRoundObjectiveConfiguration(out string validationError)
         {
-            if (!m_isTestMode || LabKeyRules.IsConcrete(m_testCorrectLabKeyIdentity))
-            {
-                validationError = null;
-                return true;
-            }
-
-            validationError =
-                $"테스트 모드 연구소 정답 열쇠가 유효하지 않습니다: {m_testCorrectLabKeyIdentity}";
-            return false;
+            validationError = null;
+            return true;
         }
 
         private RoundObjectiveState CreateObjectiveState()

@@ -83,30 +83,9 @@ namespace GW_Devpirot.Tests.Items
 
         [TestCase(LabKeyIdentity.None)]
         [TestCase((LabKeyIdentity)999)]
-        public void TestMode_InvalidSerializedIdentity_FailsRoundConfiguration(LabKeyIdentity identity)
+        public void LabKeyRules_InvalidIdentity_IsNotConcrete(LabKeyIdentity identity)
         {
-            GameObject target = new GameObject("InvalidLabKeyGameManager");
-            try
-            {
-                GameManager gameManager = target.AddComponent<GameManager>();
-                SetPrivateField(gameManager, "m_isTestMode", true);
-                SetPrivateField(gameManager, "m_testCorrectLabKeyIdentity", identity);
-                MethodInfo validate = typeof(GameManager).GetMethod(
-                    "ValidateRoundObjectiveConfiguration",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.That(validate, Is.Not.Null);
-                object[] arguments = { null };
-
-                bool isValid = (bool)validate.Invoke(gameManager, arguments);
-
-                Assert.That(isValid, Is.False);
-                Assert.That(arguments[0], Is.TypeOf<string>());
-                Assert.That((string)arguments[0], Does.Contain(identity.ToString()));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(target);
-            }
+            Assert.That(LabKeyRules.IsConcrete(identity), Is.False);
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)
