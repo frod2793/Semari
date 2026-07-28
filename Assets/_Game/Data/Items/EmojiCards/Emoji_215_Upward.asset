@@ -15,7 +15,7 @@ MonoBehaviour:
   m_id: 215
   m_itemName: Upward
   m_icon: {fileID: 21300000, guid: 03069622d57ca41178889282472baf6b, type: 3}
-  m_maxStack: 9
+  m_maxStack: 1
   m_canStoreInBag: 0
   m_bagCapacityCost: 65
   m_sellPrice: 325

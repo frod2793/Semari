@@ -258,7 +258,7 @@ namespace GW_Devpirot.Tests
                 Name = name;
                 Png = png;
                 Weight = weight;
-                MaxStack = 9;
+                MaxStack = 1;
                 BagCapacityCost = bagCapacityCost;
                 SellPrice = sellPrice;
             }

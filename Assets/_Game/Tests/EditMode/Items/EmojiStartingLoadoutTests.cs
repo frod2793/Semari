@@ -36,9 +36,9 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(202, loadout.Card3.ID);
             Assert.AreEqual("Check", loadout.Card3.ItemName);
 
-            Assert.AreEqual(5, loadout.Card1Count);
-            Assert.AreEqual(5, loadout.Card2Count);
-            Assert.AreEqual(5, loadout.Card3Count);
+            Assert.AreEqual(1, loadout.Card1Count);
+            Assert.AreEqual(1, loadout.Card2Count);
+            Assert.AreEqual(1, loadout.Card3Count);
         }
 
         /// <summary>
@@ -79,14 +79,14 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void EmojiStartingLoadoutAsset_ConfiguresThreeCardTypesWithFiveCardsEach()
+        public void EmojiStartingLoadoutAsset_ConfiguresThreeCardTypesWithOneCardEach()
         {
             var loadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(AssetPath);
             Assert.IsNotNull(loadout);
 
-            Assert.That(loadout.Card1Count, Is.EqualTo(5));
-            Assert.That(loadout.Card2Count, Is.EqualTo(5));
-            Assert.That(loadout.Card3Count, Is.EqualTo(5));
+            Assert.That(loadout.Card1Count, Is.EqualTo(1));
+            Assert.That(loadout.Card2Count, Is.EqualTo(1));
+            Assert.That(loadout.Card3Count, Is.EqualTo(1));
 
             var cardIds = new System.Collections.Generic.HashSet<int> { loadout.Card1.ID, loadout.Card2.ID, loadout.Card3.ID };
             Assert.That(cardIds.Count, Is.EqualTo(3));

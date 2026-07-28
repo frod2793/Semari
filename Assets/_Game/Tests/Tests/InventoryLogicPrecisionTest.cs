@@ -1365,20 +1365,112 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(pickupObject.IsValid, "수동 E 키 상호작용 시 월드 이모지 카드가 Despawn되면 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "이모지 카드는 들기(Held) 상태가 될 수 없습니다.");
 
-            // 3. 검증: 전용 자동 근접 수집(TryCollectNearbyEmojiCards) 시 원자적 수집 및 Despawn
+            // 3. 검증: 전용 자동 근접 수집(TryCollectNearbyEmojiCards) 시 원자적 수집 및 Despawn (MaxStack=1에 따라 빈 슬롯 0에 추가)
             InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
             await UniTask.DelayFrame(1);
 
-            Assert.AreEqual(emojiCard.ID, m_inventory.Items[4].ItemID,
-                "근접 자동 수집 경로는 핫바 인벤토리에 이모지 카드를 등록해야 합니다.");
-            Assert.AreEqual(2, m_inventory.Items[4].Amount,
-                "수집된 이모지 카드는 동일 슬롯에 원자적으로 중첩되어야 합니다.");
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
+                "MaxStack=1 규칙에 따라 수집된 이모지 카드는 가장 낮은 빈 슬롯(0)에 등록되어야 합니다.");
+            Assert.AreEqual(1, m_inventory.Items[0].Amount,
+                "빈 슬롯 0에 수집된 이모지 카드의 Amount는 1이어야 합니다.");
+            Assert.AreEqual(1, m_inventory.Items[4].Amount,
+                "기존 슬롯 4는 MaxStack=1로 이미 채워져 있으므로 수량이 변경되지 않아야 합니다.");
             Assert.AreEqual(1, m_inventory.SelectedSlotIndex,
                 "이모지 카드 수집은 선택된 슬롯 인덱스(SelectedSlotIndex)를 변경해서는 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid,
                 "이모지 카드는 일반 들기(Held) 경로를 점유해서는 안 됩니다.");
             Assert.IsTrue(pickupObject == null || !pickupObject.IsValid,
                 "핫바 보관에 성공한 이모지 카드는 월드에서 Despawn되어야 합니다.");
+        });
+        }
+
+        /// <summary>
+        /// [기능]: 핫바의 Amount=1 이모지 카드를 성공적으로 투척 시 해당 슬롯이 Empty(Amount=0)로 완전 소비되는지 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08F_EmojiCardThrowSuccess_ConsumesAmount1AndMakesSlotEmpty()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            m_inventory.Items.Set(0, new InventoryItem { ItemID = emojiCard.ID, Amount = 1, RecoveryCount = 0 });
+            m_inventory.SelectedSlotIndex = 0;
+
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+
+            var input = new NetworkInputData
+            {
+                Pitch = 0,
+                Yaw = 0
+            };
+
+            InvokeInteractionHandler(interaction, "TryThrowEmojiCard", input);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(m_inventory.Items[0].IsEmpty, "투척 성공 후 Amount=1 슬롯은 Empty 상태가 되어야 합니다.");
+            Assert.AreEqual(0, m_inventory.Items[0].Amount, "투척 성공 후 해당 슬롯의 수량은 0이어야 합니다.");
+        });
+        }
+
+        /// <summary>
+        /// [기능]: 5번째 표면 부착 시(MaxRecoveryCount=5 도달) 실제 이모지 투사체가 폭발(IsExploding=true)하여 회수 불가(IsRecoverableByAutoPickup=false) 상태가 되는지 검증합니다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_08G_EmojiProjectile_FifthAttachmentExplodesAndIsNotRecoverable()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+            PlayerInteractionController interaction = GetInteractionController();
+
+            // 4회 부착된 이모지 투사체 스폰 후 부착(Stuck) 상태 설정
+            NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
+                emojiCard,
+                4,
+                playerObject.transform.position + Vector3.right * 1.0f,
+                out EmojiProjectile projectile);
+            ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
+            pickup.NetworkManagerInjected = m_networkManager;
+            SetProjectileStuckForAutoPickup(projectile);
+            Physics.SyncTransforms();
+
+            Assert.IsTrue(projectile.IsRecoverableByAutoPickup, "폭발 전 4회 부착 카드는 자동 회수 가능 상태여야 합니다.");
+
+            // 5번째 부착 시 수명 규칙(ResolveNextAttachment)에 의해 ShouldExplode = true 판정
+            EmojiAttachmentLifetimeResult lifetime =
+                EmojiAttachmentLifetimeRules.ResolveNextAttachment(projectile.RecoveryCount, emojiCard.MaxRecoveryCount);
+            Assert.AreEqual(5, lifetime.NextAttachmentCount);
+            Assert.IsTrue(lifetime.ShouldExplode, "5번째 부착 시 MaxRecoveryCount=5에 도달하여 폭발 판정이 발생해야 합니다.");
+
+            // 실제 EmojiProjectile의 폭발(BeginExplosion) 처리 실행
+            System.Reflection.MethodInfo beginExplosion = typeof(EmojiProjectile).GetMethod(
+                "BeginExplosion",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(beginExplosion, "EmojiProjectile에는 BeginExplosion 메서드가 존재해야 합니다.");
+            beginExplosion.Invoke(projectile, null);
+
+            // IsExploding = true 및 IsRecoverableByAutoPickup = false 검증
+            System.Reflection.PropertyInfo isExplodingProp = typeof(EmojiProjectile).GetProperty(
+                "IsExploding",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(isExplodingProp, "EmojiProjectile에는 IsExploding 네트워크 속성이 존재해야 합니다.");
+            Assert.IsTrue((NetworkBool)isExplodingProp.GetValue(projectile), "BeginExplosion 호출 후 IsExploding은 true여야 합니다.");
+            Assert.IsFalse(projectile.IsRecoverableByAutoPickup, "폭발(IsExploding=true) 중인 투사체는 IsRecoverableByAutoPickup이 false여야 합니다.");
+
+            // 근접 자동 수집(TryCollectNearbyEmojiCards) 시도 시 폭발 투사체는 핫바에 추가되지 않음을 검증
+            InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreNotEqual(emojiCard.ID, m_inventory.Items[0].ItemID, "폭발한 이모지 투사체는 핫바에 회수되면 안 됩니다.");
         });
         }
 

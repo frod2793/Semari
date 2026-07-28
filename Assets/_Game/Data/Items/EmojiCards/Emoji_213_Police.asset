@@ -15,7 +15,7 @@ MonoBehaviour:
   m_id: 213
   m_itemName: Police
   m_icon: {fileID: 21300000, guid: 6df112ef50ce84175be458d66cd76409, type: 3}
-  m_maxStack: 9
+  m_maxStack: 1
   m_canStoreInBag: 0
   m_bagCapacityCost: 1
   m_sellPrice: 10
