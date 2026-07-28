@@ -384,6 +384,8 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void ProcessPressedInput(NetworkInputData input, NetworkButtons pressed)
         {
+            bool wasHeldAtFrameStart = m_heldObjectId.IsValid || m_heldObject != null;
+
             bool isStoreInBagPressed = input.Buttons.IsSet(MyButtons.StoreInBag);
             bool storeInBagPressedThisTick = pressed.IsSet(MyButtons.StoreInBag);
             BagStoreInputDecision bagStoreInput = BagStoreInputGate.Evaluate(
@@ -398,25 +400,47 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (m_heldObjectId.IsValid)
+            if (wasHeldAtFrameStart)
             {
                 if (bagStoreInput.AllowStore)
                 {
                     m_storeInBagReleaseRequired = true;
                     HandleStoreInBag(input);
+                    ResetPendingBagStore();
+                    return;
                 }
 
                 ResetPendingBagStore();
-                return;
-            }
-
-            if (isStoreInBagPressed)
-            {
-                ProcessBagStoreHoldServer(input);
             }
             else
             {
-                ResetPendingBagStore();
+                if (isStoreInBagPressed)
+                {
+                    ProcessBagStoreHoldServer(input);
+                }
+                else
+                {
+                    ResetPendingBagStore();
+                }
+            }
+
+            if (pressed.IsSet(MyButtons.Interact))
+            {
+                if (wasHeldAtFrameStart)
+                {
+                    HandleThrow(input);
+                }
+                else
+                {
+                    HandleInteract(input);
+                }
+            }
+            else if (pressed.IsSet(MyButtons.Throw))
+            {
+                if (!wasHeldAtFrameStart)
+                {
+                    HandleThrow(input);
+                }
             }
         }
 
@@ -1229,7 +1253,32 @@ namespace GW_Devpirot.Player
 
             if (m_heldObjectId.IsValid || m_heldObject != null)
             {
-                // [계약]: 들고 있는 가치 아이템(held item)이 존재할 때는 Throw(좌클릭) 입력으로 던지지 않습니다.
+                if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
+                {
+                    return;
+                }
+
+                if (Runner.IsServer)
+                {
+                    IPickable pickable = m_heldObject;
+                    if (pickable == null && Runner.TryFindObject(m_heldObjectId, out var no))
+                    {
+                        pickable = no.GetComponentInChildren<IPickable>(true);
+                    }
+
+                    if (pickable != null)
+                    {
+                        Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
+                        Vector3 throwDir = lookRotation * Vector3.forward;
+                        Vector3 force = throwDir * m_throwForce;
+                        pickable.OnDropped(force);
+                    }
+
+                    m_heldObjectId = default;
+                    m_heldObject = null;
+                }
+
+                m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
                 return;
             }
 
