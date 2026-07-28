@@ -848,6 +848,127 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
+        public IEnumerator Test_09_07J_NoHeldItem_InteractPressed_PicksUpValuableItem()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8220, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Physics.SyncTransforms();
+
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "초기 상태에서는 손에 아이템을 들고 있지 않아야 합니다.");
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Interact, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "손에 아이템이 없을 때 E 탭 입력은 아이템을 집어야 합니다.");
+            Assert.IsTrue(((IPickable)pickup).IsPicked, "집은 아이템은 IsPicked 상태가 되어야 합니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07K_NoHeldItem_ThrowPressed_ThrowsSelectedEmojiCard()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+            InstallItemDatabase(emojiCard);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+
+            m_inventory.Items.Set(0, new InventoryItem { ItemID = emojiCard.ID, Amount = 1 });
+            m_inventory.SelectedSlotIndex = 0;
+
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "초기 상태에서는 가치 아이템을 들고 있지 않아야 합니다.");
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Throw, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+
+            Assert.AreEqual(0, m_inventory.Items[0].Amount, "아이템을 들고 있지 않을 때 좌클릭 Throw 입력은 선택된 이모지 카드를 던져 핫바에서 소비해야 합니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07L_ThrownValuableItem_CanBeRePickedUpWithE()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8221, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Interact, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "1. 아이템을 손에 들어야 합니다.");
+
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await WaitForThrownPhysicsAsync(pickupBody);
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "2. 아이템을 던져 손에서 놓아야 합니다.");
+
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            pickupObject.transform.position = InvokeGetInteractionOrigin(interaction) + Vector3.forward * 1.25f;
+            Physics.SyncTransforms();
+
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "3. 던진 아이템에 E를 눌러 재회수(pickup)할 수 있어야 합니다.");
+            Assert.IsTrue(((IPickable)pickup).IsPicked, "재회수된 아이템은 IsPicked 상태가 되어야 합니다.");
+        });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_09_07M_SimultaneousInteractAndThrow_PicksUpWithoutThrowing()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            ItemData item = CreateBagItem(8222, 10, 10);
+            InstallItemDatabase(item);
+            PlayerInteractionController interaction = GetInteractionController();
+            SetPrivateField(interaction, "m_cooldown", 0.0f);
+            Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            ItemPickup pickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            Rigidbody pickupBody = pickupObject.GetComponentInChildren<Rigidbody>(true);
+            Physics.SyncTransforms();
+
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "초기 상태에서는 손에 아이템을 들고 있지 않아야 합니다.");
+
+            NetworkInputData input = default;
+            NetworkButtons pressed = default;
+            pressed.Set(MyButtons.Interact, true);
+            pressed.Set(MyButtons.Throw, true);
+            InvokePressedInputHandler(interaction, input, pressed);
+            await UniTask.DelayFrame(1);
+
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "E와 Throw가 동시 입력되었을 때 E 상호작용(집기)이 우선 적용되어 아이템을 손에 들어야 합니다.");
+            Assert.IsTrue(((IPickable)pickup).IsPicked, "동시 입력 시 집은 아이템은 바로 던져지지 않고 IsPicked 상태로 손에 유지되어야 합니다.");
+            Assert.AreEqual(Vector3.zero, pickupBody.linearVelocity, "동시 입력 시 집은 아이템에 투척 속도가 적용되면 안 됩니다.");
+        });
+        }
+
+        [UnityTest]
         public IEnumerator BagStoreFixture_DoesNotReadGameManagerBeforeSpawned()
         {
             yield return RunUnityTestAsync(async () =>
