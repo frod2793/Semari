@@ -279,4 +279,54 @@ namespace GW_Devpirot.Network
     }
 
     #endregion
+
+    #region 서버 참가 승인 정책 (Server Join Acceptance Policy)
+
+    /// <summary>
+    /// [기능]: 서버 권한에서 세션 진행 상태, 씬 전환 게이트 및 비밀번호를 통합 검증하여 신규 연결 요청 수락 여부를 판정합니다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public static class RoomSessionPolicy
+    {
+        /// <summary>
+        /// [기능]: 서버 권위 상태와 전환 게이트를 검사하여 신규 참가를 수락할 수 있는 세션 상태인지 판정합니다.
+        /// </summary>
+        public static bool CanAcceptConnection(
+            bool isCurrentRunner,
+            bool isServer,
+            bool isSceneTransitionInProgress,
+            RoomPhase authoritativeRoomPhase)
+        {
+            if (!isCurrentRunner || !isServer || isSceneTransitionInProgress)
+            {
+                return false;
+            }
+
+            return authoritativeRoomPhase == RoomPhase.Waiting;
+        }
+
+        /// <summary>
+        /// [기능]: 권위 세션 상태와 비밀번호 검증을 결합하여 참가 요청의 최종 수락 여부를 결정합니다.
+        /// </summary>
+        public static bool CanAcceptConnectRequest(
+            bool isCurrentRunner,
+            bool isServer,
+            bool isSceneTransitionInProgress,
+            RoomPhase authoritativeRoomPhase,
+            byte[] token,
+            string expectedPasswordHash,
+            IRoomAccessValidator validator)
+        {
+            if (!CanAcceptConnection(isCurrentRunner, isServer, isSceneTransitionInProgress, authoritativeRoomPhase))
+            {
+                return false;
+            }
+
+            return validator == null
+                ? string.IsNullOrEmpty(expectedPasswordHash)
+                : validator.Validate(token, expectedPasswordHash);
+        }
+    }
+
+    #endregion
 }

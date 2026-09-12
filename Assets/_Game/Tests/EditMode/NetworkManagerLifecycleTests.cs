@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using Fusion;
@@ -10,6 +12,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
 using LogType = UnityEngine.LogType;
+using Object = UnityEngine.Object;
 
 namespace GW_Devpirot.Tests
 {
@@ -645,6 +648,298 @@ namespace GW_Devpirot.Tests
             object result = mapMethod.Invoke(null, new object[] { shutdownReason });
 
             Assert.AreEqual(expectedReason, result);
+        }
+
+        #endregion
+
+        #region 신규 참가 승인 경계 검증 (Join Acceptance Boundary Validation)
+
+        /// <summary>
+        /// [기능]: 대기 상태에서 전환 게이트가 없고 비밀번호가 일치하면 연결 요청이 승인되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void RoomSessionPolicy_WhenWaitingAndNoGate_WithValidPassword_AllowsConnection()
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash("Secret123");
+            byte[] validToken = validator.CreateConnectionToken("Secret123");
+
+            bool result = RoomSessionPolicy.CanAcceptConnectRequest(
+                isCurrentRunner: true,
+                isServer: true,
+                isSceneTransitionInProgress: false,
+                authoritativeRoomPhase: RoomPhase.Waiting,
+                token: validToken,
+                expectedPasswordHash: passwordHash,
+                validator: validator);
+
+            Assert.IsTrue(result);
+        }
+
+        /// <summary>
+        /// [기능]: 대기 상태여도 비밀번호가 불일치하면 연결 요청이 거부되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void RoomSessionPolicy_WhenWaiting_WithWrongPassword_RefusesConnection()
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash("Secret123");
+            byte[] wrongToken = validator.CreateConnectionToken("WrongPassword");
+
+            bool result = RoomSessionPolicy.CanAcceptConnectRequest(
+                isCurrentRunner: true,
+                isServer: true,
+                isSceneTransitionInProgress: false,
+                authoritativeRoomPhase: RoomPhase.Waiting,
+                token: wrongToken,
+                expectedPasswordHash: passwordHash,
+                validator: validator);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 게이트가 점유되어 있으면 올바른 비밀번호라도 연결 요청이 거부되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void RoomSessionPolicy_WhenSceneTransitionGateAcquired_RefusesConnection()
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash("Secret123");
+            byte[] validToken = validator.CreateConnectionToken("Secret123");
+
+            bool result = RoomSessionPolicy.CanAcceptConnectRequest(
+                isCurrentRunner: true,
+                isServer: true,
+                isSceneTransitionInProgress: true,
+                authoritativeRoomPhase: RoomPhase.Waiting,
+                token: validToken,
+                expectedPasswordHash: passwordHash,
+                validator: validator);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: LoadingGame 또는 InGame 진행 상태일 때 연결 요청이 즉시 거부되는지 검증합니다.
+        /// </summary>
+        [TestCase(RoomPhase.LoadingGame)]
+        [TestCase(RoomPhase.InGame)]
+        public void RoomSessionPolicy_WhenNotWaitingPhase_RefusesConnection(RoomPhase phase)
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+            string passwordHash = validator.CreatePasswordHash("Secret123");
+            byte[] validToken = validator.CreateConnectionToken("Secret123");
+
+            bool result = RoomSessionPolicy.CanAcceptConnectRequest(
+                isCurrentRunner: true,
+                isServer: true,
+                isSceneTransitionInProgress: false,
+                authoritativeRoomPhase: phase,
+                token: validToken,
+                expectedPasswordHash: passwordHash,
+                validator: validator);
+
+            Assert.IsFalse(result);
+        }
+
+        /// <summary>
+        /// [기능]: 오래된(stale) Runner이거나 서버 권한이 없으면 연결 요청이 거부되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void RoomSessionPolicy_WhenRunnerIsStaleOrNotServer_RefusesConnection()
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+
+            // Stale runner (isCurrentRunner = false)
+            Assert.IsFalse(RoomSessionPolicy.CanAcceptConnection(
+                isCurrentRunner: false,
+                isServer: true,
+                isSceneTransitionInProgress: false,
+                authoritativeRoomPhase: RoomPhase.Waiting));
+
+            // Not server (isServer = false)
+            Assert.IsFalse(RoomSessionPolicy.CanAcceptConnection(
+                isCurrentRunner: true,
+                isServer: false,
+                isSceneTransitionInProgress: false,
+                authoritativeRoomPhase: RoomPhase.Waiting));
+        }
+
+        /// <summary>
+        /// [기능]: UpdateRoomPhase가 권위 진행 상태를 갱신하고, ClearSessionState가 대기 상태로 재설정하여 복귀 후 재허용되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void NetworkManager_UpdateRoomPhase_UpdatesAuthoritativePhaseAndClearSessionResets()
+        {
+            InvokePrivateMethod("UpdateRoomPhase", RoomPhase.LoadingGame);
+            Assert.AreEqual(RoomPhase.LoadingGame, GetPrivateField<RoomPhase>("m_authoritativeRoomPhase"));
+
+            InvokePrivateMethod("UpdateRoomPhase", RoomPhase.InGame);
+            Assert.AreEqual(RoomPhase.InGame, GetPrivateField<RoomPhase>("m_authoritativeRoomPhase"));
+
+            InvokePrivateMethod("ClearSessionState");
+            Assert.AreEqual(RoomPhase.Waiting, GetPrivateField<RoomPhase>("m_authoritativeRoomPhase"));
+        }
+
+        /// <summary>
+        /// [기능]: NetworkManager의 CanAcceptConnectRequest가 stale Runner를 거절하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void NetworkManager_CanAcceptConnectRequest_RejectsStaleRunner()
+        {
+            GameObject staleRunnerObject = new GameObject("StaleRunnerForConnect");
+            NetworkRunner staleRunner = staleRunnerObject.AddComponent<NetworkRunner>();
+
+            try
+            {
+                bool result = (bool)InvokePrivateMethod("CanAcceptConnectRequest", staleRunner, (byte[])null);
+                Assert.IsFalse(result, "현재 등록된 Runner와 다른 stale Runner의 요청은 거절되어야 합니다.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(staleRunnerObject);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: NetworkManager에 CanAcceptConnectRequest 승인 메서드가 정의되어 있고 private으로 보호되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void NetworkManager_HasCanAcceptConnectRequestPrivateMethod()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "CanAcceptConnectRequest",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            Assert.IsNotNull(method, "OnConnectRequest 승인 로직을 전담하는 CanAcceptConnectRequest 메서드가 존재해야 합니다.");
+            Assert.AreEqual(typeof(bool), method.ReturnType);
+        }
+
+        #endregion
+
+        #region 씬 전환 동기 실패 복원 검증 (Scene Transition Failure Recovery Validation)
+
+        /// <summary>
+        /// [기능]: Runner가 유효할 때 동기 씬 로드 실패 복원이 이전 RoomPhase, 세션 IsOpen, 연결 상태를 복원하는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryRestoreSceneTransitionFailure_WhenRunnerValid_RestoresPreviousStates()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "TryRestoreSceneTransitionFailure",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+
+            RoomPhase restoredRoomPhase = RoomPhase.LoadingGame;
+            NetworkConnectionState restoredConnectionState = NetworkConnectionState.LoadingGame;
+            bool restoredIsOpen = false;
+
+            bool result = (bool)method.Invoke(null, new object[]
+            {
+                true, // isCurrentRunnerValid
+                RoomPhase.Waiting, // previousRoomPhase
+                true, // previousIsOpen
+                NetworkConnectionState.RoomWaiting, // previousConnectionState
+                null, // playerSnapshots
+                new Action<RoomPhase>(phase => restoredRoomPhase = phase),
+                new Action<NetworkConnectionState>(state => restoredConnectionState = state),
+                new Action<bool>(open => restoredIsOpen = open)
+            });
+
+            Assert.IsTrue(result);
+            Assert.AreEqual(RoomPhase.Waiting, restoredRoomPhase);
+            Assert.AreEqual(NetworkConnectionState.RoomWaiting, restoredConnectionState);
+            Assert.IsTrue(restoredIsOpen);
+        }
+
+        /// <summary>
+        /// [기능]: Runner가 유효하지 않을 때 동기 씬 로드 실패 복원이 실패(false)를 반환하고 복원 액션을 실행하지 않는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryRestoreSceneTransitionFailure_WhenRunnerInvalid_ReturnsFalseWithoutOpeningSession()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "TryRestoreSceneTransitionFailure",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+
+            bool wasSessionOpened = false;
+
+            bool result = (bool)method.Invoke(null, new object[]
+            {
+                false, // isCurrentRunnerValid
+                RoomPhase.Waiting,
+                true,
+                NetworkConnectionState.RoomWaiting,
+                null,
+                new Action<RoomPhase>(_ => { }),
+                new Action<NetworkConnectionState>(_ => { }),
+                new Action<bool>(open => wasSessionOpened = open)
+            });
+
+            Assert.IsFalse(result);
+            Assert.IsFalse(wasSessionOpened);
+        }
+
+        /// <summary>
+        /// [기능]: 씬 전환 게이트 획득 후 해제 시 다시 게이트를 정상 재획득할 수 있는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void SceneTransitionGate_WhenReleased_CanBeReacquired()
+        {
+            MethodInfo tryAcquire = typeof(NetworkManager).GetMethod("TryAcquireSceneTransitionGate", BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo release = typeof(NetworkManager).GetMethod("ReleaseSceneTransitionGate", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(tryAcquire);
+            Assert.IsNotNull(release);
+
+            // 첫 획득 성공
+            bool firstAcquire = (bool)tryAcquire.Invoke(m_networkManager, null);
+            Assert.IsTrue(firstAcquire);
+
+            // 중복 획득 불가
+            bool duplicateAcquire = (bool)tryAcquire.Invoke(m_networkManager, null);
+            Assert.IsFalse(duplicateAcquire);
+
+            // 해제
+            release.Invoke(m_networkManager, null);
+
+            // 재획득 성공
+            bool reacquire = (bool)tryAcquire.Invoke(m_networkManager, null);
+            Assert.IsTrue(reacquire);
+
+            release.Invoke(m_networkManager, null);
+        }
+
+        /// <summary>
+        /// [기능]: null이거나 despawn된 stale 플레이어는 복원 시 안전하게 무시되는지 검증합니다.
+        /// </summary>
+        [Test]
+        public void TryRestoreSceneTransitionFailure_ExcludesStaleOrNullPlayers()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "TryRestoreSceneTransitionFailure",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+
+            var snapshots = new List<KeyValuePair<NetworkPlayerInfo, PlayerRoomState>>
+            {
+                new KeyValuePair<NetworkPlayerInfo, PlayerRoomState>(null, PlayerRoomState.Ready)
+            };
+
+            bool result = (bool)method.Invoke(null, new object[]
+            {
+                true,
+                RoomPhase.Waiting,
+                true,
+                NetworkConnectionState.RoomWaiting,
+                snapshots,
+                new Action<RoomPhase>(_ => { }),
+                new Action<NetworkConnectionState>(_ => { }),
+                new Action<bool>(_ => { })
+            });
+
+            Assert.IsTrue(result, "null/stale 플레이어 스냅샷이 있어도 예외 없이 안전하게 완료되어야 합니다.");
         }
 
         #endregion

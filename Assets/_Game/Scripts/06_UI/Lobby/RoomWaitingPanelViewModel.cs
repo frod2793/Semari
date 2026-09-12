@@ -162,7 +162,20 @@ namespace GW_Devpirot.UI
                 return;
             }
 
-            m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
+            NetworkOperationResult result = m_networkManager.LoadGameScene(m_networkManager.GameSceneIndex);
+            if (result.IsSuccess)
+            {
+                return;
+            }
+
+            if (result.Status == NetworkOperationStatus.Rejected)
+            {
+                Debug.LogWarning($"[RoomWaitingPanelViewModel] 게임 시작 요청이 거절되었습니다: {result.Message}");
+                return;
+            }
+
+            Debug.LogError($"[RoomWaitingPanelViewModel] 게임 시작 요청에 실패했습니다: {result.Message}");
+            UpdateRoomState();
         }
 
         /// <summary>

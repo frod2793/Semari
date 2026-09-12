@@ -96,6 +96,16 @@ namespace GW_Devpirot.Network
         /// [설명]: 비정상 종료와 호스트 마이그레이션 콜백이 중복 복구를 시작하지 않도록 보호합니다.
         /// </summary>
         private int m_recoveryOperationState = 0;
+
+        /// <summary>
+        /// [설명]: 서버 권한에서 관리하는 로컬 권위 세션 진행 상태입니다.
+        /// </summary>
+        private RoomPhase m_authoritativeRoomPhase = RoomPhase.Waiting;
+
+        /// <summary>
+        /// [설명]: 현재 씬 전환 또는 게임 시작 작업이 진행 중인지 여부입니다.
+        /// </summary>
+        private bool IsSceneTransitionInProgress => Volatile.Read(ref m_gameStartOperationState) != 0;
         #endregion
 
         #region 프로퍼티
@@ -507,6 +517,28 @@ namespace GW_Devpirot.Network
                 return NetworkOperationResult.Rejected("네트워크 씬 전환이 이미 진행 중입니다.");
             }
 
+            // 동기 예외 발생 시 복원할 상태 스냅샷
+            NetworkRunner targetRunner = m_runner;
+            RoomPhase previousRoomPhase = m_authoritativeRoomPhase;
+            bool previousIsOpen = targetRunner.SessionInfo != null && targetRunner.SessionInfo.IsOpen;
+            NetworkConnectionState previousConnectionState = ConnectionState != null
+                ? ConnectionState.CurrentState
+                : NetworkConnectionState.RoomWaiting;
+
+            List<KeyValuePair<NetworkPlayerInfo, PlayerRoomState>> playerSnapshots =
+                new List<KeyValuePair<NetworkPlayerInfo, PlayerRoomState>>();
+
+            List<NetworkPlayerInfo> playerInfos = NetworkPlayerInfo.SpawnedInstances;
+            for (int index = 0; index < playerInfos.Count; index++)
+            {
+                NetworkPlayerInfo playerInfo = playerInfos[index];
+                if (playerInfo != null && playerInfo.Runner == targetRunner && playerInfo.Object != null && playerInfo.Object.IsValid)
+                {
+                    playerSnapshots.Add(new KeyValuePair<NetworkPlayerInfo, PlayerRoomState>(playerInfo, playerInfo.RoomState));
+                }
+            }
+
+            bool isTransitionStarted = false;
             try
             {
                 UpdateRoomPhase(RoomPhase.LoadingGame);
@@ -514,13 +546,98 @@ namespace GW_Devpirot.Network
                 ChangeConnectionState(NetworkConnectionState.LoadingGame);
                 Debug.Log($"[NetworkManager] 방을 잠그고 씬 로드를 시작합니다. 인덱스: {sceneIndex}");
                 m_runner.LoadScene(SceneRef.FromIndex(sceneIndex));
+                isTransitionStarted = true;
                 return NetworkOperationResult.Success("네트워크 씬 전환을 시작했습니다.");
             }
             catch (Exception exception)
             {
-                ReleaseSceneTransitionGate();
                 Debug.LogError($"[NetworkManager] 씬 로드 요청 중 예외가 발생했습니다: {exception.Message}");
+
+                bool isRunnerValid = m_runner != null && m_runner == targetRunner && m_runner.IsRunning && m_runner.IsServer;
+
+                bool restorationSucceeded = TryRestoreSceneTransitionFailure(
+                    isRunnerValid,
+                    previousRoomPhase,
+                    previousIsOpen,
+                    previousConnectionState,
+                    playerSnapshots,
+                    UpdateRoomPhase,
+                    ChangeConnectionState,
+                    isOpen =>
+                    {
+                        if (m_runner != null && m_runner.SessionInfo != null)
+                        {
+                            m_runner.SessionInfo.IsOpen = isOpen;
+                        }
+                    });
+
+                if (!restorationSucceeded)
+                {
+                    if (m_runner != null && m_runner.SessionInfo != null)
+                    {
+                        try { m_runner.SessionInfo.IsOpen = false; } catch { }
+                    }
+
+                    if (m_runner != null && m_runner.IsRunning)
+                    {
+                        RecoverToLobbyAsync(m_runner, ShutdownReason.Error).Forget();
+                    }
+                }
+
                 return NetworkOperationResult.Failed(exception.Message);
+            }
+            finally
+            {
+                if (!isTransitionStarted)
+                {
+                    ReleaseSceneTransitionGate();
+                }
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 동기 씬 로드 요청 실패 시 이전 방 진행 상태, 플레이어 상태 및 세션 열림 상태를 안전하게 복원합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool TryRestoreSceneTransitionFailure(
+            bool isCurrentRunnerValid,
+            RoomPhase previousRoomPhase,
+            bool previousIsOpen,
+            NetworkConnectionState previousConnectionState,
+            IReadOnlyList<KeyValuePair<NetworkPlayerInfo, PlayerRoomState>> playerSnapshots,
+            Action<RoomPhase> updateRoomPhase,
+            Action<NetworkConnectionState> changeConnectionState,
+            Action<bool> setSessionIsOpen)
+        {
+            if (!isCurrentRunnerValid)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (playerSnapshots != null)
+                {
+                    for (int i = 0; i < playerSnapshots.Count; i++)
+                    {
+                        var pair = playerSnapshots[i];
+                        NetworkPlayerInfo player = pair.Key;
+                        if (player != null && player.Object != null && player.Object.IsValid)
+                        {
+                            player.SetRoomStateByAuthority(pair.Value);
+                        }
+                    }
+                }
+
+                updateRoomPhase?.Invoke(previousRoomPhase);
+                changeConnectionState?.Invoke(previousConnectionState);
+                setSessionIsOpen?.Invoke(previousIsOpen);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError($"[NetworkManager] 동기 씬 로드 실패 복원 중 예외 발생: {exception.Message}");
+                return false;
             }
         }
         #endregion
@@ -602,10 +719,14 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void UpdateRoomPhase(RoomPhase roomPhase)
         {
+            m_authoritativeRoomPhase = roomPhase;
+
             if (m_runner == null || !m_runner.IsRunning || !m_runner.IsServer || m_runner.SessionInfo == null)
             {
                 return;
             }
+
+            m_runner.SessionInfo.IsOpen = (roomPhase == RoomPhase.Waiting);
 
             Dictionary<string, SessionProperty> properties = new Dictionary<string, SessionProperty>
             {
@@ -757,6 +878,7 @@ namespace GW_Devpirot.Network
         private void ClearSessionState()
         {
             ReleaseSceneTransitionGate();
+            m_authoritativeRoomPhase = RoomPhase.Waiting;
 
             if (m_sessionContext != null)
             {
@@ -1120,11 +1242,7 @@ namespace GW_Devpirot.Network
         }
         public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token)
         {
-            bool isAccepted = RoomAccessValidator == null
-                ? string.IsNullOrEmpty(m_roomPasswordHash)
-                : RoomAccessValidator.Validate(token, m_roomPasswordHash);
-
-            if (isAccepted)
+            if (CanAcceptConnectRequest(runner, token))
             {
                 request.Accept();
                 Debug.Log($"[NetworkManager] 참가 요청을 승인했습니다: {request.RemoteAddress}");
@@ -1132,8 +1250,27 @@ namespace GW_Devpirot.Network
             else
             {
                 request.Refuse();
-                Debug.LogWarning($"[NetworkManager] 잠금방 인증 실패로 참가 요청을 거부했습니다: {request.RemoteAddress}");
+                Debug.LogWarning($"[NetworkManager] 세션 진행 상태, 게이트 또는 잠금방 인증 실패로 참가 요청을 거부했습니다: {request.RemoteAddress}");
             }
+        }
+
+        /// <summary>
+        /// [기능]: 신규 연결 요청이 현재 권위 세션 상태, 전환 게이트 및 비밀번호 조건을 만족하는지 판정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private bool CanAcceptConnectRequest(NetworkRunner runner, byte[] token)
+        {
+            bool isCurrentRunner = runner != null && runner == m_runner;
+            bool isServer = runner != null && runner.IsServer;
+
+            return RoomSessionPolicy.CanAcceptConnectRequest(
+                isCurrentRunner,
+                isServer,
+                IsSceneTransitionInProgress,
+                m_authoritativeRoomPhase,
+                token,
+                m_roomPasswordHash,
+                RoomAccessValidator);
         }
         public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
         public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
