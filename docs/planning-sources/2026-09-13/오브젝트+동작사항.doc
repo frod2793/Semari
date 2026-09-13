@@ -1,0 +1,1053 @@
+Date: Sun, 13 Sep 2026 12:44:31 +0000 (UTC)
+Message-ID: <1597574585.41.1789303471208@7cb18c6bbba1>
+Subject: Exported From Confluence
+MIME-Version: 1.0
+Content-Type: multipart/related; 
+	boundary="----=_Part_40_194406545.1789303471207"
+
+------=_Part_40_194406545.1789303471207
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+Content-Location: file:///C:/exported.html
+
+<html xmlns:o=3D'urn:schemas-microsoft-com:office:office'
+      xmlns:w=3D'urn:schemas-microsoft-com:office:word'
+      xmlns:v=3D'urn:schemas-microsoft-com:vml'
+      xmlns=3D'urn:w3-org-ns:HTML'>
+<head>
+    <meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3Dutf-8=
+">
+    <title>=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8 =EB=8F=99=EC=9E=91=EC=82=AC=
+=ED=95=AD</title>
+    <!--[if gte mso 9]>
+    <xml>
+        <o:OfficeDocumentSettings>
+            <o:TargetScreenSize>1024x640</o:TargetScreenSize>
+            <o:PixelsPerInch>72</o:PixelsPerInch>
+            <o:AllowPNG/>
+        </o:OfficeDocumentSettings>
+        <w:WordDocument>
+            <w:View>Print</w:View>
+            <w:Zoom>90</w:Zoom>
+            <w:DoNotOptimizeForBrowser/>
+        </w:WordDocument>
+    </xml>
+    <![endif]-->
+    <style>
+                <!--
+        @page Section1 {
+            size: 8.5in 11.0in;
+            margin: 1.0in;
+            mso-header-margin: .5in;
+            mso-footer-margin: .5in;
+            mso-paper-source: 0;
+        }
+
+        table {
+            border: solid 1px;
+            border-collapse: collapse;
+        }
+
+        table td, table th {
+            border: solid 1px;
+            padding: 5px;
+        }
+
+        td {
+            page-break-inside: avoid;
+        }
+
+        tr {
+            page-break-after: avoid;
+        }
+
+        div.Section1 {
+            page: Section1;
+        }
+
+        /* Confluence print stylesheet. Common to all themes for print medi=
+a */
+/* Full of !important until we improve batching for print CSS */
+
+@media print {
+    #main {
+        padding-bottom: 1em !important; /* The default padding of 6em is to=
+o much for printouts */
+    }
+
+    body {
+        font: var(--ds-font-body-small, Arial, Helvetica, FreeSans, sans-se=
+rif);
+    }
+
+    body, #full-height-container, #main, #page, #content, .has-personal-sid=
+ebar #content {
+        background: var(--ds-surface, #fff) !important;
+        color: var(--ds-text, #000) !important;
+        border: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+
+    a, a:link, a:visited, a:focus, a:hover, a:active {
+        color: var(--ds-text, #000);
+    }
+
+    #content h1,
+    #content h2,
+    #content h3,
+    #content h4,
+    #content h5,
+    #content h6 {
+        page-break-after: avoid;
+    }
+
+    pre {
+        font: var(--ds-font-code, Monaco, "Courier New", monospace);
+    }
+
+    #header,
+    .aui-header-inner,
+    #navigation,
+    #sidebar,
+    .sidebar,
+    #personal-info-sidebar,
+    .ia-fixed-sidebar,
+    .page-actions,
+    .navmenu,
+    .ajs-menu-bar,
+    .noprint,
+    .inline-control-link,
+    .inline-control-link a,
+    a.show-labels-editor,
+    .global-comment-actions,
+    .comment-actions,
+    .quick-comment-container,
+    #addcomment {
+        display: none !important;
+    }
+
+    /* CONF-28544 cannot print multiple pages in IE */
+    #splitter-content {
+        position: relative !important;
+    }
+
+    .comment .date::before {
+        content: none !important; /* remove middot for print view */
+    }
+
+    h1.pagetitle img {
+        height: auto;
+        width: auto;
+    }
+
+    .print-only {
+        display: block;
+    }
+
+    #footer {
+        position: relative !important; /* CONF-17506 Place the footer at en=
+d of the content */
+        margin: 0;
+        padding: 0;
+        background: none;
+        clear: both;
+    }
+
+    #poweredby {
+        border-top: none;
+        background: none;
+    }
+
+    #poweredby li.print-only {
+        display: list-item;
+        font-style: italic;
+    }
+
+    #poweredby li.noprint {
+        display: none;
+    }
+
+    /* no width controls in print */
+    .wiki-content .table-wrap,
+    .wiki-content p,
+    .panel .codeContent,
+    .panel .codeContent pre,
+    .image-wrap {
+        overflow: visible !important;
+    }
+
+    /* TODO - should this work? */
+    #children-section,
+    #comments-section .comment,
+    #comments-section .comment .comment-body,
+    #comments-section .comment .comment-content,
+    #comments-section .comment p {
+        page-break-inside: avoid;
+    }
+
+    #page-children a {
+        text-decoration: none;
+    }
+
+    /**
+     hide twixies
+
+     the specificity here is a hack because print styles
+     are getting loaded before the base styles. */
+    #comments-section.pageSection .section-header,
+    #comments-section.pageSection .section-title,
+    #children-section.pageSection .section-header,
+    #children-section.pageSection .section-title,
+    .children-show-hide {
+        padding-left: 0;
+        margin-left: 0;
+    }
+
+    .children-show-hide.icon {
+        display: none;
+    }
+
+    /* personal sidebar */
+    .has-personal-sidebar #content {
+        margin-right: 0px;
+    }
+
+    .has-personal-sidebar #content .pageSection {
+        margin-right: 0px;
+    }
+
+    .no-print, .no-print * {
+        display: none !important;
+    }
+}
+-->
+    </style>
+</head>
+<body>
+    <h1>=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8 =EB=8F=99=EC=9E=91=EC=82=AC=ED=
+=95=AD</h1>
+    <div class=3D"Section1">
+        <div class=3D"contentLayout2">
+<div class=3D"columnLayout fixed-width" data-layout=3D"fixed-width">
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h2 local-id=3D"f7cb079e-14eb-46a3-9d99-9c1c0994708d" id=3D"id-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EB=AC=B8=EC=
+=84=9C=EA=B0=9C=EC=9A=94"><img class=3D"emoticon emoticon-documents" data-e=
+moji-id=3D"1f4c4" data-emoji-shortname=3D":page_facing_up:" data-emoji-fall=
+back=3D"=F0=9F=93=84" src=3D"a1455466fad83fdd863a62d913e423508c0d5bf8db7bd8=
+c8bef458556562dee4" width=3D"16" height=3D"16" data-emoticon-name=3D"docume=
+nts" alt=3D"content.emoticon.documents"> =EB=AC=B8=EC=84=9C =EA=B0=9C=EC=9A=
+=94</h2>
+<ul local-id=3D"809278c3-7cb9-47ad-b35a-97175e17de82">
+<li local-id=3D"49093825-aff3-42f2-93e6-17ba2b459b33">
+<p local-id=3D"fc498c886d87">=ED=94=84=EB=A1=9C=EC=A0=9D=ED=8A=B8 LC=EC=9D=
+=98 =EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8 =EB=8F=99=EC=9E=91=EC=82=AC=ED=95=
+=AD=EC=97=90 =EA=B4=80=ED=95=9C =EB=82=B4=EC=9A=A9</p></li>
+</ul>
+<h2 local-id=3D"72dae451-71f3-49fd-97e0-00ff26902c43" id=3D"id-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EC=9D=98=EA=B5=AC=EC=84=B1=EC=9A=94=EC=86=8C"><img=
+ class=3D"emoticon emoticon-blue-star" data-emoji-id=3D"1f31f" data-emoji-s=
+hortname=3D":star2:" data-emoji-fallback=3D"=F0=9F=8C=9F" src=3D"90807180e1=
+2b3b96b7e19dba314f9b0339d68a4cceda5c496b365458515b83e0" width=3D"16" height=
+=3D"16" data-emoticon-name=3D"blue-star" alt=3D"(=ED=8C=8C=EB=9E=80=EB=B3=
+=84)"> =EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=EC=9D=98 =EA=B5=AC=EC=84=B1 =EC=
+=9A=94=EC=86=8C</h2>
+<ul local-id=3D"6d33fbf8fcf1">
+<li local-id=3D"cf2aae9bf5bd">
+<p local-id=3D"749ba504754a">=EC=A4=91=EB=A0=A5 =EA=B3=84=EC=88=98 (gravity=
+_ratio)</p></li>
+<li local-id=3D"af19acadbceb">
+<p local-id=3D"6d091e431e3c">=EC=B6=A9=EB=8F=8C =EC=97=AC=EB=B6=80 (collisi=
+on)</p></li>
+<li local-id=3D"2692dc25ce59">
+<p local-id=3D"125ce25f756a">=EC=9E=A1=EC=9D=84 =EC=88=98 =EC=9E=88=EB=8A=
+=94=EC=A7=80 (grabable)</p></li>
+<li local-id=3D"04ac4abe0d55">
+<p local-id=3D"4fff76b4f6f1">=ED=8C=8C=EA=B4=B4 =EC=97=AC=EB=B6=80 (breakab=
+le)</p></li>
+<li local-id=3D"c2478f59a64c">
+<p local-id=3D"f7c1fa313c18">=ED=8C=8C=EA=B4=B4 =EC=8B=9C =EC=95=84=EC=9D=
+=B4=ED=85=9C (drop)</p></li>
+<li local-id=3D"7635ffe5dc90">
+<p local-id=3D"e7af7d8f7bd8">=EC=9D=B4=EB=A6=84 (object_name)</p></li>
+<li local-id=3D"5dc66ba89138">
+<p local-id=3D"bee726e8e734">=EC=84=A4=EB=AA=85 (object_desc)</p></li>
+<li local-id=3D"c09436974d4f">
+<p local-id=3D"0b0ad512e0e3">=EA=B7=B8 =EC=99=B8 =ED=8A=B9=EC=84=B1 (spec)<=
+/p></li>
+</ul>
+</div>
+</div>
+</div>
+<div class=3D"columnLayout three-equal" data-layout=3D"three-equal">
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"cde006fe-2783-4a05-b4a8-44d86a97adc3" id=3D"id-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=A4=91=EB=
+=A0=A5=EA=B3=84=EC=88=98(gravity_ratio)">=EC=A4=91=EB=A0=A5 =EA=B3=84=EC=88=
+=98 <code>(gravity_ratio)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"9b9004f8-fb36-441a-b8e4-e82f09b6b9de" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"35a42363-7c4d-4c83-af55-470ca9e6e5d7">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"00f678d1-0f93-4cc5-8=
+21c-9ff17d380236" class=3D"confluenceTd">
+<p local-id=3D"c936ba37b588"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"74f0484c-3769-4f1c-851b-4a8a95c06dbf">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"239cfc3f-c832-4754-a=
+2ac-348ca7dc54c6" class=3D"confluenceTd">
+<ul local-id=3D"dc794f43-d109-4f1b-b26d-9d951cb0a302">
+<li local-id=3D"c0e66cf120c4">
+<p local-id=3D"a64f50e36b35">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EA=B0=80 =EC=A4=91=EB=A0=A5=EC=9D=84 =EC=96=BC=EB=A7=88=EB=82=98 =
+=EC=A0=81=EC=9A=A9=EB=B0=9B=EB=8A=94=EC=A7=80 =EC=97=AC=EB=B6=80</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"e2458158-9b78-4b9d-a785-bdbf08425d3c">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"de61b908-5925-40cd-a=
+16a-6eea8622e3dd" class=3D"confluenceTd">
+<p local-id=3D"a5004e3113d6"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"40df8e93-48e4-497d-9004-96bde32a5242">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"ab8125a6-372e-415d-8=
+dc0-827665f0fba2" class=3D"confluenceTd">
+<ul local-id=3D"af259876-1ed0-41c2-8996-69b70e4a0b90">
+<li local-id=3D"c06380ee-f5e2-49f3-81f0-40fc3a1123ae">
+<p local-id=3D"7cf019b30552">=EC=A4=91=EB=A0=A5=EC=97=90 =ED=95=B4=EB=8B=B9=
+ =EA=B0=92=EC=9D=84 =EA=B3=B1=EC=97=B0=EC=82=B0=ED=95=98=EC=97=AC =EB=8F=99=
+=EC=9E=91</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"f06f1192-a452-4406-9abe-1c8ac0804717">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"e5db6c17-4130-4190-9=
+f3a-e68a142f763f" class=3D"confluenceTd">
+<p local-id=3D"878aee2af15c"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"cc7dbeb1-7155-45e2-8260-d2a9dbe91622">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"ba5e75ba-42d6-442c-8=
+df6-90cb673b9a4b" class=3D"confluenceTd">
+<ul local-id=3D"7232cf6b-558f-4b30-ba0e-e2ff672c8a10">
+<li local-id=3D"3a97b6f9-766a-405f-a9ee-7ca324bcdd55">
+<p local-id=3D"5aacde4f47d4">=EC=A4=91=EB=A0=A5=EC=9D=B4 30=EC=9D=B8 =EC=A7=
+=80=EC=97=AD=EC=97=90=EC=84=9C =EC=A4=91=EB=A0=A5 =EA=B3=84=EC=88=98=EA=B0=
+=80 1.3=EC=9D=B8 =EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=EC=9D=B8 =EA=B2=BD=EC=
+=9A=B0</p></li>
+<li local-id=3D"eff037e9e4e5">
+<p local-id=3D"833adf31c082">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EC=97=90 30 x 1.3 =3D 39=EC=9D=98 =EC=A4=91=EB=A0=A5 =EC=A0=81=EC=
+=9A=A9</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"f7ca41643723">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"4738e344-ca79-44b1-9=
+39a-571b8f43193b" class=3D"confluenceTd">
+<p local-id=3D"563ccd7eb608"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"cd0ef057a92b">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"3b08eb2f0a47" class=
+=3D"confluenceTd">
+<ul local-id=3D"95b21adfa439">
+<li local-id=3D"fa02b1acce98">
+<p local-id=3D"fb17196bccb6">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4=EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0 =
+1</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"958107dffdb0">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"75f60fb3-2038-476d-b=
+c9f-2c16d697a324" class=3D"confluenceTd">
+<p local-id=3D"e061818fd614"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"00b83def2c38">
+<td data-local-id=3D"27dbc960-595a-4c33-892b-6b2598fdc224" class=3D"conflue=
+nceTd">
+<ul local-id=3D"8298faed-75a1-4fac-bd37-2af22bef62f8">
+<li local-id=3D"d0e9a038-5e34-4fb5-9a26-40b71ac97cfb">
+<p local-id=3D"057d9fcfe4c4">=EC=B5=9C=EC=86=8C 0~=EC=B5=9C=EB=8C=80 100=EC=
+=9D=98 =EC=8B=A4=EC=88=98</p></li>
+</ul></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"6f5f5596-5f60-4b36-b104-176b55d8ec90" id=3D"id-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=B6=A9=EB=
+=8F=8C=EC=97=AC=EB=B6=80(collision)">=EC=B6=A9=EB=8F=8C =EC=97=AC=EB=B6=80 =
+<code>(collision)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"5bb6c044-4d63-40dd-8afa-bc17dd5efa97" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"06b878a6-b2ba-47a6-9d22-7d1d10823ceb">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"c736e5fc-2590-48e0-9=
+706-80d1b0de1900" class=3D"confluenceTd">
+<p local-id=3D"904231deaced"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"3b161e36-b925-4053-8e61-09062ae63600">
+<td data-local-id=3D"c49dfd41-cc64-4d9f-812e-c1f8d10db805" class=3D"conflue=
+nceTd">
+<ul local-id=3D"3f30600b-14c2-4ad9-a559-dcc2874e38c0">
+<li local-id=3D"2ba74d7920ca">
+<p local-id=3D"62ebec3fab71">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EA=B0=80 =ED=94=8C=EB=A0=88=EC=9D=B4=EC=96=B4=EB=82=98 =EC=98=A4=
+=EB=B8=8C=EC=A0=9D=ED=8A=B8=EC=97=90 =EB=8C=80=ED=95=B4 =EC=B6=A9=EB=8F=8C=
+=EC=9D=84 =EC=A0=81=EC=9A=A9=EB=B0=9B=EC=95=84 =EB=B0=80=EB=A0=A4=EB=82=98=
+=EB=8A=94=EC=A7=80 =EC=97=AC=EB=B6=80</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"7051ee6b-eec8-413e-b658-454060151f86">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"adc68536-feea-43cd-b=
+b8d-674222a846b8" class=3D"confluenceTd">
+<p local-id=3D"7f13d6950cad"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"9e5538f3-a077-4eb8-a959-dccf38620419">
+<td data-local-id=3D"aa459a56-9338-41ae-994f-da8a25516303" class=3D"conflue=
+nceTd">
+<ul local-id=3D"1b79360b-65e3-45c2-8881-b9412b3a7dce">
+<li local-id=3D"4bfb7509-bb51-47c3-9520-45af48b04e8e">
+<p local-id=3D"0e92fbdda2fc">0 (false)=EC=9D=BC =EA=B2=BD=EC=9A=B0 =EC=B6=
+=A9=EB=8F=8C=ED=95=98=EC=A7=80 =EC=95=8A=EC=9D=8C, 1 (true)=EC=9D=BC =EA=B2=
+=BD=EC=9A=B0 =EC=B6=A9=EB=8F=8C</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"9197a6a2-4542-4a1c-bb1d-4912c3424a01">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"358c4ee1-26f4-4e12-b=
+eab-f6c98bda50d5" class=3D"confluenceTd">
+<p local-id=3D"b72dd524babc"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"ddc57a6b-5fcb-426c-a3e1-6ba6cdf79dde">
+<td data-local-id=3D"ff41444e-3d90-4923-bae2-69c36b8f433e" class=3D"conflue=
+nceTd">
+<p local-id=3D"9ef8b84652ef">-</p></td>
+</tr>
+<tr data-local-id=3D"aa8437d49af9">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"fbd0e619-3096-435a-a=
+188-0cb0a5574b20" class=3D"confluenceTd">
+<p local-id=3D"bf975cf5f330"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"0bcff57becaf">
+<td data-local-id=3D"1896ba25-7341-4b0e-838b-e41a487a319d" class=3D"conflue=
+nceTd">
+<ul local-id=3D"b3ab4ec6-e203-46c9-9e8c-5315f914c330">
+<li local-id=3D"2c2fd666-cfeb-4b3e-8491-2eade269ad42">
+<p local-id=3D"ed521631f73d">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4=EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0 =
+1</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"ca96c247b507">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"cc7e6fbd-a824-40bd-9=
+02b-e9436a85e9ac" class=3D"confluenceTd">
+<p local-id=3D"b314431d2c75"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"17823c66587e">
+<td data-local-id=3D"d94bacf0-3712-499d-b340-786b2507b324" class=3D"conflue=
+nceTd">
+<ul local-id=3D"82076cfa-c387-42a2-bf38-3e4867325fb5">
+<li local-id=3D"e00178ed-8133-4bfc-a07b-48e7e8c7b19a">
+<p local-id=3D"158d07ce655f">0 =EB=98=90=EB=8A=94 1 (boolean)</p></li>
+</ul></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"3bc02f25-6c6e-4dd4-b233-b3439aa8bb9c" id=3D"id-=EC=98=A4=EB=
+=B8=8C=EC=A0=9D=ED=8A=B8=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=9E=A1=EC=
+=9D=84=EC=88=98=EC=9E=88=EB=8A=94=EC=A7=80(grabable)">=EC=9E=A1=EC=9D=84 =
+=EC=88=98 =EC=9E=88=EB=8A=94=EC=A7=80 <code>(grabable)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"6c180ed8-b634-4979-8f16-a7e504204b04" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"05c390fb-25a9-4754-8916-53d4948b0f1f">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"5d992c3d-8028-4d1c-b=
+e37-bc2a58ff589d" class=3D"confluenceTd">
+<p local-id=3D"abab48a34f4a"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"8460075c-ba52-4923-a39f-6e4d4bf30120">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"c8c75870-5638-4852-a=
+0be-4f4b2d576bc2" class=3D"confluenceTd">
+<ul local-id=3D"a63591c8-02d2-4c71-8d34-8dc0cdc54e38">
+<li local-id=3D"721e3135beaa">
+<p local-id=3D"3b6a4a5f0527">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EB=A5=BC =ED=94=8C=EB=A0=88=EC=9D=B4=EC=96=B4=EC=9D=98 =EC=9E=A1=
+=EA=B8=B0 =EC=83=81=ED=98=B8=EC=9E=91=EC=9A=A9=EC=9C=BC=EB=A1=9C =EC=9E=A1=
+=EC=9D=84 =EC=88=98 =EC=9E=88=EB=8A=94=EC=A7=80 =EC=97=AC=EB=B6=80</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"29837b47-fd07-4573-89cf-ce7c6d3036ce">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"5f432391-e589-49e2-8=
+6b0-532016a219e2" class=3D"confluenceTd">
+<p local-id=3D"ecf687d23667"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"816f357d-5d52-4743-b1f8-4354fe9d130c">
+<td data-highlight-colour=3D"#ffffff" data-local-id=3D"ecb78905-aadb-49bb-9=
+dde-e7a187332fd8" class=3D"confluenceTd">
+<ul local-id=3D"1de5b6f3-da76-43ed-8f91-3e766681f005">
+<li local-id=3D"eadb4b68-64a5-4c2b-ab50-4526e9d7bad8">
+<p local-id=3D"f57dc64b5cbe">0 (false)=EC=9D=BC =EA=B2=BD=EC=9A=B0 =EC=9E=
+=A1=ED=9E=88=EC=A7=80 =EC=95=8A=EC=9D=8C, 1 (true)=EC=9D=BC =EA=B2=BD=EC=9A=
+=B0 =EC=9E=A1=ED=9E=98</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"e5e3b90e-8e51-4abf-846b-b1f26d3fd89c">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"a1fb2221-15c0-4096-b=
+8ce-b16ab4855651" class=3D"confluenceTd">
+<p local-id=3D"978fdc6b94a4"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"73309d77-d7bd-4992-87b3-dc25ad2b0d3c">
+<td data-local-id=3D"05855d4f-61f5-4648-9d06-e3a550b1b4f8" class=3D"conflue=
+nceTd">
+<p local-id=3D"6dd5b524bd92">-</p></td>
+</tr>
+<tr data-local-id=3D"f9fb312bfb6e">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"f809960d-f8df-4aca-8=
+a0d-cdfd44d51be0" class=3D"confluenceTd">
+<p local-id=3D"1b9ce3498f4c"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"f137964fb765">
+<td data-local-id=3D"a8749135-648a-452c-a938-8e1184a643c2" class=3D"conflue=
+nceTd">
+<ul local-id=3D"387e6013-2257-4f0a-8a77-c019c008f9c3">
+<li local-id=3D"c20d68c4-0a69-4d7f-a6b5-24058b395f28">
+<p local-id=3D"0892a0f45dcc">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4=EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0 =
+0</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"a124ba540b74">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"9d8cfbb8-0f5c-4c0c-8=
+79d-507fd6a9ec7f" class=3D"confluenceTd">
+<p local-id=3D"10450a7942c7"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"791bb2b5df08">
+<td data-local-id=3D"95bb2eb0-c5b2-4187-9e69-6ba13c654e10" class=3D"conflue=
+nceTd">
+<ul local-id=3D"0db577c6-fd3f-4fa5-81db-4c34106f9abf">
+<li local-id=3D"98efa69f-b699-49a4-a530-b942ca7e9fb1">
+<p local-id=3D"94b22d4ebdfa">0 =EB=98=90=EB=8A=94 1 (boolean)</p></li>
+</ul></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class=3D"columnLayout two-left-sidebar" data-layout=3D"two-left-sideba=
+r">
+<div class=3D"cell aside" data-type=3D"aside">
+<div class=3D"innerCell">
+<h3 local-id=3D"aeb757581b37" id=3D"id-=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=ED=8C=8C=EA=B4=B4=EC=97=AC=EB=B6=80(b=
+reakable)">=ED=8C=8C=EA=B4=B4 =EC=97=AC=EB=B6=80 <code>(breakable)</code></=
+h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"8e0b54b4c24c" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"ad427052-4dd9-47e2-afcd-8a777b83df77">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"98d0e8e6-ff31-466c-9=
+175-06d94ae8266c" class=3D"confluenceTd">
+<p local-id=3D"77ba175459ec"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"cd425ca9-efc1-4063-ba84-c8f86c4a461b">
+<td data-local-id=3D"495e5c15-edc1-4748-a3bb-e2d4334ac7e1" class=3D"conflue=
+nceTd">
+<ul local-id=3D"8ad55ad6-9c34-4a24-80de-34ead2bd6975">
+<li local-id=3D"61fea1aa-abe1-42aa-b627-e7ee44f03448">
+<p local-id=3D"2cffe89806f2">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EA=B0=80 =ED=94=8C=EB=A0=88=EC=9D=B4=EC=96=B4=EC=9D=98 =EB=B0=9C=
+=EC=B0=A8=EA=B8=B0=EB=82=98 <strong>=ED=8C=8C=EA=B4=B4 =EC=86=8D=EC=84=B1</=
+strong>=EC=9D=84 =EA=B0=80=EC=A7=84 =EC=83=81=ED=98=B8=EC=9E=91=EC=9A=A9 =
+=EC=9A=94=EC=86=8C=EC=97=90 =EC=9D=98=ED=95=B4 =ED=8C=8C=EA=B4=B4=EB=90=98=
+=EB=8A=94=EC=A7=80 =EC=97=AC=EB=B6=80</p></li>
+<li local-id=3D"3cd11ac49a52">
+<p local-id=3D"2324761f5e24">=EB=B3=84=EB=8F=84=EC=9D=98 HP=EB=82=98 =EB=82=
+=B4=EA=B5=AC=EB=8F=84 =EA=B0=9C=EB=85=90=EC=9D=80 =EC=97=86=EC=9C=BC=EB=A9=
+=B0,</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"69cec999-26cd-46b0-9f88-16d2f05a2330">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"e026afa6-d1bb-4d25-b=
+da2-ba31804d5b15" class=3D"confluenceTd">
+<p local-id=3D"b021ffbf6fd6"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"0ebf14fd-9647-43a9-9297-b1ba2636aa71">
+<td data-local-id=3D"eda734f2-3cc3-4dcb-8000-11dab1c6dc6a" class=3D"conflue=
+nceTd">
+<ul local-id=3D"d16c525c-67fb-4db3-bf1d-ad94f452405c">
+<li local-id=3D"279f56d9-905d-4e3c-ad45-f960e6ed678c">
+<p local-id=3D"27dc51ad845e">0 (false)=EC=9D=BC =EA=B2=BD=EC=9A=B0 =ED=8C=
+=8C=EA=B4=B4=EB=90=98=EC=A7=80 =EC=95=8A=EC=9D=8C, 1 (true)=EC=9D=BC =EA=B2=
+=BD=EC=9A=B0 =EC=B6=A9=EB=8F=8C</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"a9af7f80-caaf-401c-b7ef-2d63a9e5c7b2">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"266373e1-62cb-49c4-9=
+d4f-ca7225596c5d" class=3D"confluenceTd">
+<p local-id=3D"850bd4065bb1"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"52312b18-f11d-4f87-aaf8-04abac7e4b53">
+<td data-local-id=3D"2ba3aba5-590e-4022-80b3-9c19b4082d4e" class=3D"conflue=
+nceTd">
+<p local-id=3D"19d86367f58e">-</p></td>
+</tr>
+<tr data-local-id=3D"1e2e70c8-f66f-493e-b635-f3b771ac7943">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"ce724fc3-40b1-4040-9=
+04e-4588a0e9f281" class=3D"confluenceTd">
+<p local-id=3D"e7580c5937b4"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"6d134225-8d6a-40a2-b984-51b9f0cdfb8b">
+<td data-local-id=3D"1adf5e99-9d74-451b-9627-833cfec8a40f" class=3D"conflue=
+nceTd">
+<ul local-id=3D"5e4977a2-db32-4bb6-a3d3-05943c66a847">
+<li local-id=3D"38fe14b0-2c44-492b-9120-70659e79d96b">
+<p local-id=3D"a6207dfe85a6">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4=EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0 =
+0</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"d477fda9-bff0-4b29-8869-05765dbc39c1">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"9d85a811-2bd4-4782-9=
+415-19b083cc2ca0" class=3D"confluenceTd">
+<p local-id=3D"306b9756c725"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"1a8f42ee-8031-4031-8e12-9dc2152b3fb9">
+<td data-local-id=3D"b78342a6-1ca3-47ae-a5c2-d93101d3821d" class=3D"conflue=
+nceTd">
+<ul local-id=3D"58bc61a7-eb74-4f44-b189-0da88a5b1e14">
+<li local-id=3D"cf4c0705-70b3-4f8a-88fc-f9ace9e21ade">
+<p local-id=3D"10ac2113ed63">0 =EB=98=90=EB=8A=94 1 (boolean)</p></li>
+</ul></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"6621a5be7e5b" id=3D"id-=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=ED=8C=8C=EA=B4=B4=EC=8B=9C=EC=95=84=
+=EC=9D=B4=ED=85=9C(drops)">=ED=8C=8C=EA=B4=B4 =EC=8B=9C =EC=95=84=EC=9D=B4=
+=ED=85=9C <code>(drops)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"668de0981eca" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"ae0b1a86-eedf-4449-a588-b392bd5eeb3f">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"54bd8533-ab23-4a58-9=
+54d-3ab4f830adc7" class=3D"confluenceTd">
+<p local-id=3D"fdfcc21d4781"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"b5a46058-473c-4e9c-91ed-dc28a29f6ded">
+<td data-local-id=3D"e4b669b1-93e4-4263-ade6-5078c2f3d577" class=3D"conflue=
+nceTd">
+<ul local-id=3D"93c15baa-ab17-47d9-b58a-ac3c7ce8bd24">
+<li local-id=3D"992cdc9b-892e-40fe-9806-bf9048fd67aa">
+<p local-id=3D"24830748ae4d">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EA=B0=80 =ED=8C=8C=EA=B4=B4=EB=90=A0 =EA=B2=BD=EC=9A=B0 =EC=96=B4=
+=EB=96=A4 =EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=84 =EB=93=9C=EB=A1=AD=ED=95=A0 =
+=EA=B2=83=EC=9D=B8=EC=A7=80=EC=97=90 =EB=8C=80=ED=95=9C =EB=82=B4=EC=9A=A9=
+=EC=9D=84 =EB=8B=B4=EC=9D=80 string</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"0b236083-a36e-422e-98b9-c94c56632ab6">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"6842c92e-4288-45be-a=
+fa0-98f3dda047ae" class=3D"confluenceTd">
+<p local-id=3D"cd8dbe3a48d5"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"ae349258-fbfc-4ee9-a5a2-6ff8f3141b80">
+<td data-local-id=3D"48218f3a-e68a-4392-ae76-38c652376ac5" class=3D"conflue=
+nceTd">
+<ul local-id=3D"38a425f4-a5ec-42ce-8f24-abf1aa22ae06">
+<li local-id=3D"cae6a6ba-cee3-4658-93ce-41a130c722a9">
+<p local-id=3D"1bede5745d60">JSON =ED=98=95=EC=8B=9D=EC=9C=BC=EB=A1=9C =EA=
+=B4=80=EB=A6=AC</p>
+<ul local-id=3D"ba8f487236e6">
+<li local-id=3D"fc4c8a349444">
+<p local-id=3D"dae67b547dde">item (=EB=8C=80=EC=83=81 =EC=95=84=EC=9D=B4=ED=
+=85=9C), probability (=ED=99=95=EB=A5=A0), quantity (=EC=88=98=EB=9F=89) 3=
+=EA=B0=80=EC=A7=80 =EC=A0=95=EB=B3=B4 =ED=95=84=EC=88=98=EC=A0=81=EC=9C=BC=
+=EB=A1=9C =ED=8F=AC=ED=95=A8</p></li>
+<li local-id=3D"22043a3fe620">
+<p local-id=3D"3cfe2dd2094c">=E2=80=9Citem=E2=80=9D : =EB=8C=80=EC=83=81 =
+=EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=98 =EC=BD=94=EB=93=9C</p></li>
+<li local-id=3D"43234c384fc3">
+<p local-id=3D"6ba36d48d938">=E2=80=9Cprobability=E2=80=9D : =ED=95=B4=EB=
+=8B=B9 =EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=98 =EB=93=B1=EC=9E=A5 =ED=99=95=EB=
+=A5=A0 (0~1 =EC=8B=A4=EC=88=98)</p></li>
+<li local-id=3D"755321f28766">
+<p local-id=3D"302bc535788e">=E2=80=9Cquaintity=E2=80=9D : =ED=95=B4=EB=8B=
+=B9 =EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=98 =EB=93=B1=EC=9E=A5 =EC=88=98=EB=9F=
+=89</p></li>
+<li local-id=3D"010ac2843943">
+<p local-id=3D"efc6d6c0ae57">[{=E2=80=9Citem=E2=80=9D: 2, =E2=80=9Cprobabil=
+ity=E2=80=9D: 0.3, =E2=80=9Cquantity=E2=80=9D: 3}]</p></li>
+</ul></li>
+<li local-id=3D"7158f42dc5e7">
+<p local-id=3D"c07a92ae11c0">=EC=97=AC=EB=9F=AC =EB=B8=94=EB=A1=9D=EC=9D=B4=
+ =ED=8F=AC=ED=95=A8=EB=90=A0 =EC=88=98 =EC=9E=88=EC=9C=BC=EB=A9=B0, [{=EB=
+=82=B4=EC=9A=A9},{=EB=82=B4=EC=9A=A9}] =EA=B3=BC =EA=B0=99=EC=9D=B4 =EB=8C=
+=80=EA=B4=84=ED=98=B8=EB=A5=BC =EC=82=AC=EC=9A=A9=ED=95=B4 =EC=97=B0=EA=B2=
+=B0</p></li>
+<li local-id=3D"285e2d0c53c7">
+<p local-id=3D"b1a3759ced44">null =EA=B0=92 =ED=97=88=EC=9A=A9</p></li>
+<li local-id=3D"2e360e509774">
+<p local-id=3D"4ffdb8bf91ab">=EC=9E=98=EB=AA=BB=EB=90=9C =ED=98=95=EC=8B=9D=
+=EC=9D=98 =EA=B0=92=EC=9D=B4 =EC=9E=91=EC=84=B1=EB=90=9C =EA=B2=BD=EC=9A=B0=
+ null=EB=A1=9C =EA=B0=84=EC=A3=BC</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"a466631f-9af7-4bcf-b4ba-84d06ebd14bc">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"148d3017-10f1-4a0b-8=
+d6d-5606d73f325c" class=3D"confluenceTd">
+<p local-id=3D"fb1ec6d0f00c"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"9d4b08cb-0604-425f-b4f8-bd6c582acc50">
+<td data-local-id=3D"73ddec81-746b-436e-96fb-369ada12e512" class=3D"conflue=
+nceTd">
+<ul local-id=3D"e58f0a3e3ab2">
+<li local-id=3D"7eba5f10de73">
+<p local-id=3D"d556dfb4adbd">[{=E2=80=9Citem=E2=80=9D: 2, =E2=80=9Cprobabil=
+ity=E2=80=9D: 0.3, =E2=80=9Cquantity=E2=80=9D: 3},{=E2=80=9Citem=E2=80=9D: =
+4, =E2=80=9Cprobability=E2=80=9D: 0.6, =E2=80=9Cquantity=E2=80=9D: 5}]</p><=
+/li>
+<li local-id=3D"8acfe579839c">
+<p local-id=3D"0d682dd37b0c">2=EB=B2=88 =EC=BD=94=EB=93=9C=EB=A5=BC =EA=B0=
+=80=EC=A7=84 =EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=B4 30% =ED=99=95=EB=A5=A0=EB=
+=A1=9C 3=EA=B0=9C =EB=93=B1=EC=9E=A5, 4=EB=B2=88 =EC=BD=94=EB=93=9C=EB=A5=
+=BC =EA=B0=80=EC=A7=84 =EC=95=84=EC=9D=B4=ED=85=9C=EC=9D=B4 60% =ED=99=95=
+=EB=A5=A0=EB=A1=9C 5=EA=B0=9C =EB=93=B1=EC=9E=A5</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"4e62da34-e8f9-4dbf-9284-9bab193d7087">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"0b945d2f-544b-4772-a=
+29b-874d22e90121" class=3D"confluenceTd">
+<p local-id=3D"aaa2aa67a0c7"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"e2cd0b94-12b9-4a28-8b51-f6332eb02689">
+<td data-local-id=3D"aba24426-2e66-44fd-85c0-bf2b23aa16d5" class=3D"conflue=
+nceTd">
+<ul local-id=3D"29f2bcc4-06ea-4afd-a62a-2f02d2b34224">
+<li local-id=3D"abff47b4-7e7f-4fc8-8e6e-0a34529490fc">
+<p local-id=3D"5fd02cfc6c14">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4=EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0 =
+null</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"1915a507-a81e-4c2f-8952-a32b72c3b157">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"a701c4c3-e9b9-4b5d-b=
+29b-6aac73d9279d" class=3D"confluenceTd">
+<p local-id=3D"028ed5caad75"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"8fd0d684-d23d-47fc-bd98-1b318cae5ccb">
+<td data-local-id=3D"11025b08-a284-4b61-af57-078e8c8b26b3" class=3D"conflue=
+nceTd">
+<p local-id=3D"1e1e369435b1">-</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class=3D"columnLayout two-equal" data-layout=3D"two-equal">
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"6cd34e243832" id=3D"id-=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=9D=B4=EB=A6=84(object_name)">=EC=
+=9D=B4=EB=A6=84 <code>(object_name)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"c16af64499df" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"7ed8a0dc-ceba-45d0-a530-2d427f23ac91">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"8e0cdd41-c6ab-4c64-a=
+8a9-a1b3c1d460df" class=3D"confluenceTd">
+<p local-id=3D"4742af57819e"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"cf5dda94-fea9-4471-bff3-d16f62eb00dd">
+<td data-local-id=3D"e342a7ed-fee4-4c9f-a3c5-25641453f28e" class=3D"conflue=
+nceTd">
+<ul local-id=3D"d6c2bc5c-2734-4381-bf49-f3e71286a874">
+<li local-id=3D"460a2fe4-f27b-42c1-8da4-861b805a5062">
+<p local-id=3D"ad530d986415">=EC=9C=A0=EC=A0=80=EC=97=90=EA=B2=8C =EB=85=B8=
+=EC=B6=9C=EB=90=A0 =ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EC=9D=98 =EC=9D=B4=EB=A6=84 string=EC=9D=84 =ED=91=9C=EC=8B=9C=ED=95=A0 =
+=EB=A1=9C=EC=BB=AC=EB=9D=BC=EC=9D=B4=EC=A7=95 =ED=82=A4 =EA=B0=92</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"d1d03421-4293-419a-8dd7-1d66c1fc9d70">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"e2f565ac-d139-4033-9=
+c02-0290f49bb82a" class=3D"confluenceTd">
+<p local-id=3D"4c889455e2c3"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"2081cb0f-e506-4bde-9f57-c70642d6df34">
+<td data-local-id=3D"fe1a5334-1e1e-4f37-8e64-694e016033e5" class=3D"conflue=
+nceTd">
+<ul local-id=3D"64a0b9df-43c3-4e89-9a59-5085fbe1797a">
+<li local-id=3D"a18d89f2-9db4-4167-972f-25cdf19d1e4a">
+<p local-id=3D"799c0655c3e5">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EC=9D=98 =EC=9D=B4=EB=A6=84=EC=97=90 =ED=95=B4=EB=8B=B9=ED=95=98=
+=EB=8A=94 string=EC=9D=84 =ED=91=9C=EC=8B=9C=ED=95=A0 =EB=A1=9C=EC=BB=AC=EB=
+=9D=BC=EC=9D=B4=EC=A7=95 =ED=82=A4 =EA=B0=92 =EA=B8=B0=EC=9E=AC</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"ac75a692-590d-4c84-8425-72f8593c84dd">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"df8d8cb8-8b7b-46f8-8=
+b19-894bc577d095" class=3D"confluenceTd">
+<p local-id=3D"6262ce5255d4"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"1c1593a2-80ca-4eb4-bcf0-7573c8650f8d">
+<td data-local-id=3D"99de3033-bda9-4b4c-82db-44d24cc8e730" class=3D"conflue=
+nceTd">
+<ul local-id=3D"da5a280c9883">
+<li local-id=3D"6e900d52afb4">
+<p local-id=3D"7667b556eebc">=E2=80=9C{object_name_box}=E2=80=9D =EA=B8=B0=
+=EC=9E=AC =EC=8B=9C, =EB=A1=9C=EC=BB=AC=EB=9D=BC=EC=9D=B4=EC=A7=95 =EA=B0=
+=92 =ED=85=8C=EC=9D=B4=EB=B8=94=EC=97=90=EC=84=9C {object_name_box} =ED=82=
+=A4 =EA=B0=92=EC=9D=84 =EC=B0=BE=EC=95=84 =ED=95=B4=EB=8B=B9=ED=95=98=EB=8A=
+=94 =ED=85=8D=EC=8A=A4=ED=8A=B8=EC=9D=B8 =E2=80=9C=EB=B0=95=EC=8A=A4=E2=80=
+=9D, =E2=80=9Cbox=E2=80=9D =E2=80=A6 =EB=93=B1=EC=9D=84 =EC=82=AC=EC=9A=A9=
+=EC=9E=90 =EC=96=B8=EC=96=B4=EA=B0=92=EC=97=90 =EB=A7=9E=EC=B6=B0 =ED=91=9C=
+=EC=8B=9C</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"a93d4a65-c9fb-4fc4-9873-0deb713c551c">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"a7fb2f6e-6c17-485e-9=
+6aa-f05e5d4793f2" class=3D"confluenceTd">
+<p local-id=3D"8c2a9543946a"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"a8d29c9d-6725-4cf8-a44f-62eeec6b798a">
+<td data-local-id=3D"1fc739f9-0a27-494b-b322-f10a4ecacbc8" class=3D"conflue=
+nceTd">
+<ul local-id=3D"08024bc74b34">
+<li local-id=3D"bce58a423526">
+<p local-id=3D"6261ea4a83f6">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4 =EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0=
+ null</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"f9c84c05-a781-4471-b818-0ed392334958">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"47784301-9662-4972-a=
+9a0-8b4c1b80a89d" class=3D"confluenceTd">
+<p local-id=3D"07aadaef4285"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"10a183fb-aaf8-423c-984f-71ad980caf42">
+<td data-local-id=3D"e1f9c0d0-4895-4314-80f6-7311f9514937" class=3D"conflue=
+nceTd">
+<p local-id=3D"a5fd09844d3f">-</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h3 local-id=3D"a9f33d5d69d6" id=3D"id-=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EC=84=A4=EB=AA=85(object_desc)">=EC=
+=84=A4=EB=AA=85 <code>(object_desc)</code></h3>
+<div class=3D"table-wrap">
+<table data-table-width=3D"1800" data-layout=3D"align-start" data-local-id=
+=3D"a1d670c5238a" class=3D"confluenceTable">
+<tbody>
+<tr data-local-id=3D"135de523-89bd-435c-97f5-b7a4a7547533">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"e00998fc-cb5a-43ce-b=
+9f1-4801319370e4" class=3D"confluenceTd">
+<p local-id=3D"cb929175dac2"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B0=9C=EC=9A=94</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"f4f95076-5baf-4ad0-adc8-06999e98beae">
+<td data-local-id=3D"444fc343-efd4-49de-88ed-7cfdb7476cbc" class=3D"conflue=
+nceTd">
+<ul local-id=3D"1d95ff75-8086-4cfe-b0f3-46920cccb654">
+<li local-id=3D"33327eb1-a57f-44d7-a135-2d2e9027d0d4">
+<p local-id=3D"b077c8174a84">=EC=9C=A0=EC=A0=80=EC=97=90=EA=B2=8C =EB=85=B8=
+=EC=B6=9C=EB=90=A0 =ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EC=9D=98 =EC=84=A4=EB=AA=85 string=EC=9D=84 =ED=91=9C=EC=8B=9C=ED=95=A0 =
+=EB=A1=9C=EC=BB=AC=EB=9D=BC=EC=9D=B4=EC=A7=95 =ED=82=A4 =EA=B0=92</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"ba2d42e6-e198-4705-b34c-a569f597d4bb">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"929a946d-3d35-46e4-b=
+d0c-4237230253cb" class=3D"confluenceTd">
+<p local-id=3D"4d8acdcfbc40"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EB=8F=99=EC=9E=91</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"606b26af-dc2b-4c62-ac0d-e6e822e24551">
+<td data-local-id=3D"5d43c1bc-afea-4256-b0f8-7750c91bb578" class=3D"conflue=
+nceTd">
+<ul local-id=3D"e5400fd6-6ae6-4e20-8dfc-4bf7917a98f0">
+<li local-id=3D"4ae186cb-e7ab-41e8-8d1d-417cd2d94911">
+<p local-id=3D"cfd2136328c7">=ED=95=B4=EB=8B=B9 =EC=98=A4=EB=B8=8C=EC=A0=9D=
+=ED=8A=B8=EC=9D=98 =EC=9D=B4=EB=A6=84=EC=97=90 =ED=95=B4=EB=8B=B9=ED=95=98=
+=EB=8A=94 string=EC=9D=84 =ED=91=9C=EC=8B=9C=ED=95=A0 =EB=A1=9C=EC=BB=AC=EB=
+=9D=BC=EC=9D=B4=EC=A7=95 =ED=82=A4 =EA=B0=92 =EA=B8=B0=EC=9E=AC</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"593955d5-7019-42b4-a7ac-89327a851783">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"a2f10fa2-f972-4de6-9=
+168-00daa0cc0973" class=3D"confluenceTd">
+<p local-id=3D"4ede7642f4d2"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=8B=9C</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"966ae217-49d0-4d7f-8d5a-27c87744301e">
+<td data-local-id=3D"fab3b557-e079-461f-aade-46ad00973b27" class=3D"conflue=
+nceTd">
+<ul local-id=3D"cbd4351d-ac07-4fac-87b7-0b45967f0460">
+<li local-id=3D"a84c3cfb-d433-4450-8567-cd69add07484">
+<p local-id=3D"a2b434e40a43">=E2=80=9C{object_desc_box}=E2=80=9D =EA=B8=B0=
+=EC=9E=AC =EC=8B=9C, =EB=A1=9C=EC=BB=AC=EB=9D=BC=EC=9D=B4=EC=A7=95 =EA=B0=
+=92 =ED=85=8C=EC=9D=B4=EB=B8=94=EC=97=90=EC=84=9C {object_desc_box} =ED=82=
+=A4 =EA=B0=92=EC=9D=84 =EC=B0=BE=EC=95=84 =ED=95=B4=EB=8B=B9=ED=95=98=EB=8A=
+=94 =ED=85=8D=EC=8A=A4=ED=8A=B8=EC=9D=B8 =E2=80=9C=ED=8A=BC=ED=8A=BC=ED=95=
+=9C =EC=83=81=EC=9E=90=EC=9D=B4=EB=8B=A4.=E2=80=9D, =E2=80=9CIt is nice box=
+.=E2=80=9D =E2=80=A6 =EB=93=B1=EC=9D=84 =EC=82=AC=EC=9A=A9=EC=9E=90 =EC=96=
+=B8=EC=96=B4=EA=B0=92=EC=97=90 =EB=A7=9E=EC=B6=B0 =ED=91=9C=EC=8B=9C</p></l=
+i>
+</ul></td>
+</tr>
+<tr data-local-id=3D"7a4c3fe9-b0b1-457c-a008-188f3091a91d">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"1f42d7bc-188f-4412-b=
+746-2ffb725beb02" class=3D"confluenceTd">
+<p local-id=3D"748642d95169"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EA=B8=B0=EB=B3=B8=EA=B0=92</span></strong></p></td>
+</tr>
+<tr data-local-id=3D"813e6d49-e18d-45fd-a598-d339e16bb816">
+<td data-local-id=3D"24313bca-bed6-4f7e-a115-0482ce5a66b6" class=3D"conflue=
+nceTd">
+<ul local-id=3D"1767de08-9068-4838-8066-5a6c2133408a">
+<li local-id=3D"4c54befa-4523-4c29-b8fd-cc47299f1913">
+<p local-id=3D"7ad8acd055d2">=EB=B3=84=EB=8F=84=EB=A1=9C =EC=84=A4=EC=A0=95=
+=EB=90=98=EC=96=B4 =EC=9E=88=EC=A7=80 =EC=95=8A=EC=9D=84 =EA=B2=BD=EC=9A=B0=
+ null</p></li>
+</ul></td>
+</tr>
+<tr data-local-id=3D"22e1396f-a452-4f53-adf4-51f22613ac07">
+<td data-highlight-colour=3D"#000000" data-local-id=3D"97886119-3e74-46e2-9=
+bc2-5f879b1c94be" class=3D"confluenceTd">
+<p local-id=3D"f0e9975e5b26"><strong><span style=3D"color: rgb(255,255,255)=
+;">=EC=98=88=EC=83=81=EB=90=98=EB=8A=94 =EA=B0=92 =EB=B2=94=EC=9C=84</span>=
+</strong></p></td>
+</tr>
+<tr data-local-id=3D"faca94ea-741a-43e0-bcbd-20b4c8c1254c">
+<td data-local-id=3D"ea85a5c2-76d7-43be-98d0-37edb2ae81a6" class=3D"conflue=
+nceTd">
+<p local-id=3D"127e2424a4b1">-</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class=3D"columnLayout fixed-width" data-layout=3D"fixed-width">
+<div class=3D"cell normal" data-type=3D"normal">
+<div class=3D"innerCell">
+<h2 local-id=3D"87029075b5cf" id=3D"id-=EC=98=A4=EB=B8=8C=EC=A0=9D=ED=8A=B8=
+=EB=8F=99=EC=9E=91=EC=82=AC=ED=95=AD-=EA=B7=B8=EC=99=B8=ED=8A=B9=EC=84=B1">=
+=EA=B7=B8 =EC=99=B8 =ED=8A=B9=EC=84=B1</h2>
+<ul local-id=3D"47d7d292c31b">
+<li local-id=3D"d172713dc4d1">
+<p local-id=3D"fca3f7e1d860">=EA=B7=B8 =EB=B0=96=EC=9D=98 =EC=98=A4=EB=B8=
+=8C=EC=A0=9D=ED=8A=B8=EA=B0=80 =EA=B0=80=EC=A7=84 =EA=B3=A0=EC=9C=A0 =EA=B8=
+=B0=EB=8A=A5 (ex. =ED=92=8D=EC=84=A0=EC=9D=80 =EB=96=A0=EC=98=A4=EB=A5=B8=
+=EB=8B=A4, =EC=8A=A4=ED=94=84=EB=A7=81=EC=9D=80 =ED=8A=80=EC=96=B4=EC=98=A4=
+=EB=A5=B8=EB=8B=A4 =EB=93=B1)</p></li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+    </div>
+</body>
+</html>
+------=_Part_40_194406545.1789303471207
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Location: file:///C:/a1455466fad83fdd863a62d913e423508c0d5bf8db7bd8c8bef458556562dee4
+
+iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAARVBMVEVHcEzh6O3M1t3h6O3M1t3M
+1t3M1t3h6O3M1t3M1t3M1t3h6O2ZqrWzwMmmtb+5xs6jsr3P2d/G0di5xc6crbi9ydHL1dwyChrx
+AAAACnRSTlMAUBDfv2DvYCDPCvisuQAAAOJJREFUeF7t2EtuwzAMRVG7kSyLpGzn0+5/qW0GgQcP
+MSkTyKS8CzgAgTfisJcTHSR/8WUc1OZKpELMRXUmskC6VMkC6VImE6RLyQbpEtkgVfrqg7h4IV0y
+QiD5IS4+CCU/xMUNoYRQE6gBhBJCgglAIPkhLo7TUOrf0VWRzNA3Yzx2QstT+mHs0gmt8ux+Ralz
+R7TJmzp3RLeHG3pJmwLpp71aFx1y9N+gJubaISQdfQDynhY7wmJHsaPYUewodhQ7CiigdN5J8PY5
+WYZH1LkqvsZONc3Ks85YBQfeh5ZS3oFfoX+pXR3hF1QAAAAASUVORK5CYII=
+------=_Part_40_194406545.1789303471207
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Location: file:///C:/90807180e12b3b96b7e19dba314f9b0339d68a4cceda5c496b365458515b83e0
+
+iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAY1BMVEVHcEz/2YP/2YP/rDP/rDP/
+rDP/rDP/rDP/2YP/rDP/rDP/2YP/2YP/2YP/rDP/2YP/2YP/2YP/rDP/2YP/2YP/2YP/rDP/rDP/
+rDP/rDP/2YP/2YP/rDP/2YP/rDP/2YP/rDNN5vrUAAAAH3RSTlMAIO8g70Bgv4CfEL/PYI8QjzBw
+UK/f34BQr0Cfz3Awq2JpyAAAAmVJREFUeF7N2NuS6iAQhtEfEkLO5xiP0/3+T7mnqKgMZQayuZl1
+Hb+0oq0l/FrmFgeJPG/gGPnbCEeT5wK7BklEywBbmfK3tIRtWIhIDtgzE7kXYGVjdW/4bcYeSUb9
+cyAjTfBWkyHhcC+gHC8Fbwq85GRQhT39FpIdNgm/JNh0cgv12CPIHangF+0ORALBIyVsUSEDua9S
+A0OzRcNoyDqSXV1tX6X4h7N9r7pDUElsA9lOACDCOkBXmdBkBnJkACbTqTr49c9zO7EjLbcz6xHk
+upjQyi6+mNByRagmF8j4gwIib3BIyx9dShyi7rwjzRAsyTT/4tQq/1hfWatT9kt1myl8VKqxuPMx
+98uqEtjU5cT/K21LPJ05SoGnC0fR7nsmfqIk5Qj298JXTOcLlowPctddfCmDI4vt+Ev+TnxpxEcj
+H1RgRxHfcUvhnfjSBb+6c6BT6VmRxw4+/smd4HPmIC0+6aZ8rhYiqm8DOIgabjURLdWcTx0MXCt6
+q6A5BH486AoAN7JNYesyxUS2G9CTrQFWDnAHGrL1IIucgo8NwCTJYocq62eaTwJAVHbolV0mGCmH
+UACAaaGNRENG3WBzbBM19evFFfncP4ajn5EVT8Ojn3MBF9Txz37UmtTwWTkMfDSHKY+H7lrrlF0K
+Hk5Fn2Eka3pssZVsK5SpXAWAcjw55/8rZWcSGA1JYYKZlSq8ITcDSLMmnJT2hdzMti86bM46LJS4
+GWDeFtWTMqkRHmet2wQ26f5ZANXqEYddtzUR7UGGQKyejCtiVWTkfyck/8pEbujxd46/k9uXe7Rh
+IZo7ePwD13Mw4CPmUAAAAAAASUVORK5CYII=
+------=_Part_40_194406545.1789303471207--
