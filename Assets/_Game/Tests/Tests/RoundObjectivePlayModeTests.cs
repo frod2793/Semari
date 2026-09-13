@@ -6,9 +6,11 @@ using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Player;
 using GW_Devpirot.Props;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +18,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Assert = NUnit.Framework.Assert;
 using LogType = UnityEngine.LogType;
+using Math = System.Math;
 
 namespace GW_Devpirot.Tests
 {
@@ -65,7 +68,7 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = await StartGameSceneAsync();
             VaultController vault = CreateVault(gameManager, true);
             int originalDeadline = gameManager.ArrestDeadlineElapsedMinutes;
-            NetworkObject keyObject = SpawnKey(gameManager.CorrectKeyColor);
+            NetworkObject keyObject = SpawnKey(gameManager.CorrectLabKeyIdentity);
 
             InvokeTrigger(vault, keyObject.GetComponent<Collider>());
             InvokeTrigger(vault, keyObject.GetComponent<Collider>());
@@ -85,7 +88,7 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = await StartGameSceneAsync();
             VaultController vault = CreateVault(gameManager, true);
             int originalDeadline = gameManager.ArrestDeadlineElapsedMinutes;
-            NetworkObject keyObject = SpawnKey(gameManager.TrapKeyColor);
+            NetworkObject keyObject = SpawnKey(gameManager.TrapLabKeyIdentity);
             Collider keyCollider = keyObject.GetComponent<Collider>();
 
             InvokeTrigger(vault, keyCollider);
@@ -93,7 +96,8 @@ namespace GW_Devpirot.Tests
             await UniTask.DelayFrame(3);
 
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Locked));
-            Assert.That(gameManager.ArrestDeadlineElapsedMinutes, Is.EqualTo(originalDeadline - 30));
+            Assert.That(gameManager.ArrestDeadlineElapsedMinutes,
+                Is.EqualTo(Math.Min(originalDeadline, gameManager.ElapsedGameMinutes + RoundClockRules.TrapPenaltyMinutes)));
             Assert.That(vault.GetComponent<Collider>().enabled, Is.True);
             Assert.That(keyObject == null || !keyObject.IsValid, Is.True);
         });
@@ -103,8 +107,8 @@ namespace GW_Devpirot.Tests
         {
             GameManager gameManager = await StartGameSceneAsync();
             VaultController vault = CreateVault(gameManager, true);
-            VaultKeyColor unrelatedColor = FindUnrelatedColor(gameManager);
-            NetworkObject unrelatedKey = SpawnKey(unrelatedColor);
+            LabKeyIdentity unrelatedIdentity = FindUnrelatedIdentity(gameManager);
+            NetworkObject unrelatedKey = SpawnKey(unrelatedIdentity);
             int deadline = gameManager.ArrestDeadlineElapsedMinutes;
 
             InvokeTrigger(vault, unrelatedKey.GetComponent<Collider>());
@@ -115,7 +119,7 @@ namespace GW_Devpirot.Tests
             Assert.That(unrelatedKey.IsValid, Is.True);
 
             Assert.That(gameManager.TryOpenVault(gameManager.CorrectKeyColor), Is.True);
-            NetworkObject lateKey = SpawnKey(gameManager.TrapKeyColor);
+            NetworkObject lateKey = SpawnKey(gameManager.TrapLabKeyIdentity);
             InvokeTrigger(vault, lateKey.GetComponent<Collider>());
             await UniTask.DelayFrame(1);
 
@@ -128,8 +132,8 @@ namespace GW_Devpirot.Tests
         {
             GameManager gameManager = await StartGameSceneAsync();
             VaultController vault = CreateVault(gameManager, false);
-            NetworkObject firstLoot = SpawnKey(FindUnrelatedColor(gameManager));
-            NetworkObject secondLoot = SpawnKey(FindUnrelatedColor(gameManager));
+            NetworkObject firstLoot = SpawnKey(FindUnrelatedIdentity(gameManager));
+            NetworkObject secondLoot = SpawnKey(FindUnrelatedIdentity(gameManager));
             firstLoot.transform.SetParent(vault.transform, true);
             secondLoot.transform.SetParent(vault.transform, true);
             HashSet<NetworkId> before = CaptureChildLootIds(vault);
@@ -255,23 +259,11 @@ namespace GW_Devpirot.Tests
             InvokeEscapeTrigger(zone, "OnTriggerExit", secondCollider);
             Assert.That(zone.PlayersInside, Is.Empty);
             zone.FixedUpdateNetwork();
-            Assert.That(zone.IsEscapeCountdownActive, Is.False);
-            Assert.That(zone.EscapeCountdownRemainingSeconds, Is.EqualTo(0));
             Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened), "이탈 후에는 완료되지 않아야 합니다.");
 
             InvokeEscapeTrigger(zone, "OnTriggerEnter", firstCollider);
             zone.FixedUpdateNetwork();
-            Assert.That(zone.IsEscapeCountdownActive, Is.True);
-            Assert.That(zone.EscapeCountdownRemainingSeconds, Is.GreaterThan(0));
-            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.VaultOpened), "집결 직후에는 10초 카운트다운이 시작되고 즉시 완료되지 않아야 합니다.");
-
-            await UniTask.WaitUntil(() =>
-                {
-                    zone.FixedUpdateNetwork();
-                    return gameManager.ObjectivePhase == RoundObjectivePhase.Cleared;
-                })
-                .Timeout(System.TimeSpan.FromSeconds(12));
-            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared));
+            Assert.That(gameManager.ObjectivePhase, Is.EqualTo(RoundObjectivePhase.Cleared), "전원 진입 즉시 Cleared로 전환되어야 합니다.");
         });
 
         [UnityTest]
@@ -376,14 +368,14 @@ namespace GW_Devpirot.Tests
             return vault;
         }
 
-        private NetworkObject SpawnKey(VaultKeyColor color)
+        private NetworkObject SpawnKey(LabKeyIdentity identity)
         {
             NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>("Assets/_Game/Prefabs/Player.prefab");
             NetworkObject keyObject = m_runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
             ItemPickup pickup = keyObject.gameObject.AddComponent<ItemPickup>();
-            VaultKeyData keyData = ScriptableObject.CreateInstance<VaultKeyData>();
+            LabItemData keyData = ScriptableObject.CreateInstance<LabItemData>();
             m_runtimeAssets.Add(keyData);
-            SetPrivateField(keyData, "m_color", color);
+            SetPrivateField(keyData, "m_labKeyIdentity", identity);
             SetPrivateField(pickup, "m_itemData", keyData);
             Collider collider = keyObject.GetComponent<Collider>();
             if (collider == null)
@@ -458,17 +450,19 @@ namespace GW_Devpirot.Tests
                 .ToHashSet();
         }
 
-        private static VaultKeyColor FindUnrelatedColor(GameManager gameManager)
+        private static LabKeyIdentity FindUnrelatedIdentity(GameManager gameManager)
         {
-            foreach (VaultKeyColor color in System.Enum.GetValues(typeof(VaultKeyColor)))
+            foreach (LabKeyIdentity identity in System.Enum.GetValues(typeof(LabKeyIdentity)))
             {
-                if (color != gameManager.CorrectKeyColor && color != gameManager.TrapKeyColor)
+                if (identity != LabKeyIdentity.None
+                    && identity != gameManager.CorrectLabKeyIdentity
+                    && identity != gameManager.TrapLabKeyIdentity)
                 {
-                    return color;
+                    return identity;
                 }
             }
 
-            Assert.Fail("정답과 함정이 아닌 열쇠 색상이 필요합니다.");
+            Assert.Fail("정답과 함정이 아닌 연구소 열쇠 식별자가 필요합니다.");
             return default;
         }
     }

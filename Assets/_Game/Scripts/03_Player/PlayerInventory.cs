@@ -377,123 +377,31 @@ namespace GW_Devpirot.Player
                 return false;
             }
 
-            int maxStack = HotbarItemPolicy.ResolveMaxStack(itemData);
-            long availableCapacity = 0L;
-            for (int i = 0; i < HandSlotCount; i++)
+            Span<InventoryItem> slots = stackalloc InventoryItem[HandSlotCount];
+            CopyHandSlots(slots);
+            if (!HotbarItemPolicy.TryAdd(slots, itemId, amount, recoveryCount, HotbarItemPolicy.ResolveMaxStack(itemData)))
             {
-                InventoryItem item = Items[i];
-                if (item.IsEmpty)
-                {
-                    availableCapacity += maxStack;
-                }
-                else if (item.ItemID == itemId && item.RecoveryCount == recoveryCount)
-                {
-                    availableCapacity += Mathf.Max(0, maxStack - item.Amount);
-                }
-            }
-
-            if (availableCapacity < amount)
-            {
-                Debug.LogWarning($"[PlayerInventory] 인벤토리 용량이 부족해 아이템을 추가하지 않았습니다: ID={itemId}, 요청={amount}, 여유={availableCapacity}");
                 return false;
             }
 
-            int remainingAmount = amount;
-            for (int i = 0; i < HandSlotCount && remainingAmount > 0; i++)
-            {
-                InventoryItem item = Items[i];
-                if (item.ItemID != itemId || item.RecoveryCount != recoveryCount || item.Amount >= maxStack)
-                {
-                    continue;
-                }
-
-                int addAmount = Mathf.Min(remainingAmount, maxStack - item.Amount);
-                item.Amount += addAmount;
-                remainingAmount -= addAmount;
-                Items.Set(i, item);
-            }
-
-            for (int targetIndex = 0; targetIndex < HandSlotCount && remainingAmount > 0; targetIndex++)
-            {
-                if (Items[targetIndex].IsEmpty)
-                {
-                    int addAmount = Mathf.Min(remainingAmount, maxStack);
-                    Items.Set(targetIndex, new InventoryItem { ItemID = itemId, Amount = addAmount, RecoveryCount = recoveryCount });
-                    remainingAmount -= addAmount;
-                }
-            }
-
+            CommitHandSlots(slots);
             Debug.Log($"[PlayerInventory] 아이템 추가 완료: ID={itemId}, 수량={amount}, 회수={recoveryCount}");
-
             return true;
         }
 
         /// <summary>
-        /// [기능]: 시작 로드아웃의 이모지 카드 3종(각 5개)이 핫바 슬롯에 모두 들어갈 수 있는지 상태 변경 없이 시뮬레이션 검증합니다.
+        /// [기능]: 시작 카드 15장 전체가 단일 슬롯/FIFO 규칙으로 들어가는지 상태 변경 없이 확인합니다.
         /// [작성자]: 윤승종
         /// </summary>
         public bool Internal_CanGrantStartingLoadout(EmojiStartingLoadoutData loadout)
         {
-            if (loadout == null || !loadout.ValidateLoadout(out _))
+            if (HandSlotCount <= 0)
             {
                 return false;
             }
 
-            int slotCount = HandSlotCount;
-            if (slotCount <= 0)
-            {
-                return false;
-            }
-
-            (int itemId, int amount)[] simSlots = new (int itemId, int amount)[slotCount];
-            for (int i = 0; i < slotCount; i++)
-            {
-                InventoryItem item = Items[i];
-                simSlots[i] = (item.ItemID, item.Amount);
-            }
-
-            EmojiCardData[] cards = { loadout.Card1, loadout.Card2, loadout.Card3 };
-            int[] counts = { loadout.Card1Count, loadout.Card2Count, loadout.Card3Count };
-
-            for (int c = 0; c < cards.Length; c++)
-            {
-                EmojiCardData card = cards[c];
-                if (card == null)
-                {
-                    return false;
-                }
-
-                int itemId = card.ID;
-                int remaining = counts[c];
-                int maxStack = HotbarItemPolicy.ResolveMaxStack(card);
-
-                for (int i = 0; i < slotCount && remaining > 0; i++)
-                {
-                    if (simSlots[i].itemId == itemId && simSlots[i].amount < maxStack)
-                    {
-                        int add = Mathf.Min(remaining, maxStack - simSlots[i].amount);
-                        simSlots[i].amount += add;
-                        remaining -= add;
-                    }
-                }
-
-                for (int i = 0; i < slotCount && remaining > 0; i++)
-                {
-                    if (simSlots[i].itemId == 0 || simSlots[i].amount == 0)
-                    {
-                        int add = Mathf.Min(remaining, maxStack);
-                        simSlots[i] = (itemId, add);
-                        remaining -= add;
-                    }
-                }
-
-                if (remaining > 0)
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            Span<InventoryItem> slots = stackalloc InventoryItem[HandSlotCount];
+            return TryPrepareStartingLoadout(loadout, slots);
         }
 
         [Networked]
@@ -505,61 +413,61 @@ namespace GW_Devpirot.Player
         /// </summary>
         public bool Internal_TryGrantStartingLoadout(EmojiStartingLoadoutData loadout)
         {
-            if (!HasStateAuthority || HasGrantedStartingLoadout || loadout == null)
+            if (!HasStateAuthority || HasGrantedStartingLoadout || HandSlotCount <= 0)
             {
                 return false;
             }
 
-            if (!Internal_CanGrantStartingLoadout(loadout))
+            Span<InventoryItem> slots = stackalloc InventoryItem[HandSlotCount];
+            if (!TryPrepareStartingLoadout(loadout, slots))
             {
                 return false;
             }
 
-            EmojiCardData[] cards = { loadout.Card1, loadout.Card2, loadout.Card3 };
-            int[] counts = { loadout.Card1Count, loadout.Card2Count, loadout.Card3Count };
-
-            for (int c = 0; c < cards.Length; c++)
-            {
-                EmojiCardData card = cards[c];
-                if (card == null)
-                {
-                    return false;
-                }
-
-                int itemId = card.ID;
-                int remaining = counts[c];
-                int maxStack = HotbarItemPolicy.ResolveMaxStack(card);
-
-                for (int i = 0; i < HandSlotCount && remaining > 0; i++)
-                {
-                    InventoryItem item = Items[i];
-                    if (item.ItemID == itemId && item.Amount < maxStack)
-                    {
-                        int add = Mathf.Min(remaining, maxStack - item.Amount);
-                        Items.Set(i, new InventoryItem { ItemID = itemId, Amount = item.Amount + add });
-                        remaining -= add;
-                    }
-                }
-
-                for (int i = 0; i < HandSlotCount && remaining > 0; i++)
-                {
-                    InventoryItem item = Items[i];
-                    if (item.IsEmpty || item.Amount == 0)
-                    {
-                        int add = Mathf.Min(remaining, maxStack);
-                        Items.Set(i, new InventoryItem { ItemID = itemId, Amount = add });
-                        remaining -= add;
-                    }
-                }
-
-                if (remaining > 0)
-                {
-                    return false;
-                }
-            }
-
+            CommitHandSlots(slots);
             HasGrantedStartingLoadout = true;
             return true;
+        }
+
+        /// <summary>
+        /// [기능]: 지급 대상 전체를 복사본에 반영하여 용량 실패 시 실제 인벤토리의 부분 지급을 방지합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private bool TryPrepareStartingLoadout(EmojiStartingLoadoutData loadout, Span<InventoryItem> slots)
+        {
+            if (loadout == null || !loadout.ValidateLoadout(out _))
+            {
+                return false;
+            }
+
+            CopyHandSlots(slots);
+            return HotbarItemPolicy.TryAdd(slots, loadout.Card1.ID, loadout.Card1Count, 0, HotbarItemPolicy.ResolveMaxStack(loadout.Card1))
+                && HotbarItemPolicy.TryAdd(slots, loadout.Card2.ID, loadout.Card2Count, 0, HotbarItemPolicy.ResolveMaxStack(loadout.Card2))
+                && HotbarItemPolicy.TryAdd(slots, loadout.Card3.ID, loadout.Card3Count, 0, HotbarItemPolicy.ResolveMaxStack(loadout.Card3));
+        }
+
+        /// <summary>
+        /// [기능]: 개별 수명을 포함한 손 슬롯을 동기 처리용 임시 저장소에 복사합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void CopyHandSlots(Span<InventoryItem> slots)
+        {
+            for (int index = 0; index < slots.Length; index++)
+            {
+                slots[index] = Items[index];
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 전체 추가가 성공한 손 슬롯 복사본을 동일 틱 안에 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void CommitHandSlots(ReadOnlySpan<InventoryItem> slots)
+        {
+            for (int index = 0; index < slots.Length; index++)
+            {
+                Items.Set(index, slots[index]);
+            }
         }
 
         /// <summary>
@@ -691,20 +599,12 @@ namespace GW_Devpirot.Player
             }
 
             var item = Items[index];
-            if (item.IsEmpty || item.Amount < amount)
+            if (!item.TryConsume(amount))
             {
                 return false;
             }
 
-            if (item.Amount > amount)
-            {
-                item.Amount -= amount;
-                Items.Set(index, item);
-            }
-            else
-            {
-                Items.Set(index, InventoryItem.Empty);
-            }
+            Items.Set(index, item);
 
             return true;
         }

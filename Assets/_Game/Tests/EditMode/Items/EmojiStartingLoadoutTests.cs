@@ -29,16 +29,16 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(loadout.Card2);
             Assert.IsNotNull(loadout.Card3);
 
-            Assert.AreEqual(200, loadout.Card1.ID);
-            Assert.AreEqual("Bad", loadout.Card1.ItemName);
+            Assert.AreEqual(217, loadout.Card1.ID);
+            Assert.AreEqual("느낌표", loadout.Card1.ItemName);
             Assert.AreEqual(214, loadout.Card2.ID);
-            Assert.AreEqual("Right", loadout.Card2.ItemName);
+            Assert.AreEqual("오른쪽", loadout.Card2.ItemName);
             Assert.AreEqual(202, loadout.Card3.ID);
-            Assert.AreEqual("Check", loadout.Card3.ItemName);
+            Assert.AreEqual("확인", loadout.Card3.ItemName);
 
-            Assert.AreEqual(1, loadout.Card1Count);
-            Assert.AreEqual(1, loadout.Card2Count);
-            Assert.AreEqual(1, loadout.Card3Count);
+            Assert.AreEqual(5, loadout.Card1Count);
+            Assert.AreEqual(5, loadout.Card2Count);
+            Assert.AreEqual(5, loadout.Card3Count);
         }
 
         /// <summary>
@@ -78,15 +78,38 @@ namespace GW_Devpirot.Tests
             Object.DestroyImmediate(duplicateInstance);
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(4)]
+        [TestCase(6)]
+        public void ValidateLoadout_CountOtherThanFive_ReturnsFalse(int count)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(AssetPath);
+            Assert.IsNotNull(source);
+            var loadout = Object.Instantiate(source);
+            try
+            {
+                var serialized = new SerializedObject(loadout);
+                serialized.FindProperty("m_card3Count").intValue = count;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                Assert.IsFalse(loadout.ValidateLoadout(out string error));
+                Assert.That(error, Does.Contain("5개"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(loadout);
+            }
+        }
+
         [Test]
-        public void EmojiStartingLoadoutAsset_ConfiguresThreeCardTypesWithOneCardEach()
+        public void EmojiStartingLoadoutAsset_ConfiguresThreeCardTypesWithFiveCardsEach()
         {
             var loadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(AssetPath);
             Assert.IsNotNull(loadout);
 
-            Assert.That(loadout.Card1Count, Is.EqualTo(1));
-            Assert.That(loadout.Card2Count, Is.EqualTo(1));
-            Assert.That(loadout.Card3Count, Is.EqualTo(1));
+            Assert.That(loadout.Card1Count, Is.EqualTo(5));
+            Assert.That(loadout.Card2Count, Is.EqualTo(5));
+            Assert.That(loadout.Card3Count, Is.EqualTo(5));
 
             var cardIds = new System.Collections.Generic.HashSet<int> { loadout.Card1.ID, loadout.Card2.ID, loadout.Card3.ID };
             Assert.That(cardIds.Count, Is.EqualTo(3));

@@ -1210,7 +1210,7 @@ MonoBehaviour:
   m_networkBridge: {fileID: 3259570799226627929}
   m_kickLayer:
     serializedVersion: 2
-    m_Bits: 64
+    m_Bits: 65
   m_kickNormalForce: 5
   m_kickStrongForce: 12
   m_kickNormalDamage: 25
@@ -1257,6 +1257,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
   m_enableClientAuthority: 1
+  m_characterId: 2
   m_cameraRoot: {fileID: 5854064137009629747}
   m_cameraYOffset: 1.2
   m_headBone: {fileID: 8344860803563832431}

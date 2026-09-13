@@ -28,6 +28,7 @@ namespace GW_Devpirot.UI
         private InventoryViewModel m_inventoryViewModel;
         private InteractionViewModel m_interactionViewModel;
         private PauseMenuViewModel m_pauseMenuViewModel;
+        private PauseMenuLogic m_pauseMenuLogic;
         #endregion
 
         #region 초기화 (Initialization)
@@ -46,12 +47,14 @@ namespace GW_Devpirot.UI
             InventoryViewModel inventoryViewModel,
             InteractionViewModel interactionViewModel,
             PauseMenuViewModel pauseMenuViewModel,
-            SettingsView settingsView)
+            SettingsView settingsView,
+            PauseMenuLogic pauseMenuLogic = null)
         {
             m_inventoryViewModel = inventoryViewModel;
             m_interactionViewModel = interactionViewModel;
             m_pauseMenuViewModel = pauseMenuViewModel;
             m_settingsView = settingsView;
+            m_pauseMenuLogic = pauseMenuLogic;
 
             Debug.Log("[InGameUIView] 모든 뷰모델 및 하위 뷰 참조 주입 완료. 초기화 시작...");
             
@@ -114,6 +117,14 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void Update()
         {
+            if (m_pauseMenuLogic != null && m_pauseMenuLogic.IsResultInputBlocked)
+            {
+                if (m_settingsView != null && m_settingsView.IsPanelOpen)
+                {
+                    m_settingsView.ClosePanel();
+                }
+                return;
+            }
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 bool isSettingsOpen = m_settingsView != null && m_settingsView.IsPanelOpen;
@@ -155,6 +166,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void func_OnTogglePauseClicked()
         {
+            if (m_pauseMenuLogic != null && m_pauseMenuLogic.IsResultInputBlocked)
+            {
+                return;
+            }
             if (m_pauseMenuView != null)
             {
                 m_pauseMenuView.func_ToggleMenu();
@@ -170,6 +185,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void func_OnSettingsClicked()
         {
+            if (m_pauseMenuLogic != null && m_pauseMenuLogic.IsResultInputBlocked)
+            {
+                return;
+            }
             if (m_settingsView != null)
             {
                 m_settingsView.OpenPanel();

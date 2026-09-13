@@ -250,6 +250,13 @@ namespace GW_Devpirot.UI
 
         private void RestoreCursorState()
         {
+            PauseMenuLogic inputState = m_container != null ? m_container.ResolveOrDefault<PauseMenuLogic>() : null;
+            if (inputState != null && inputState.IsInputBlocked)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                return;
+            }
             // 로비(빌드 인덱스 0)가 아닌 경우에만 커서 잠금 처리
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0)
             {

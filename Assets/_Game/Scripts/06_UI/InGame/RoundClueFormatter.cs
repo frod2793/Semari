@@ -32,7 +32,8 @@ namespace GW_Devpirot.UI
                 case RoundClueKind.TrapKey:
                     if (LabKeyRules.IsConcrete((LabKeyIdentity)clue.IntegerValue))
                     {
-                        return $"{LabKeyRules.Format((LabKeyIdentity)clue.IntegerValue)}를 가져다 대면 함정이 작동함";
+                        var (kind, color) = RoundClueDistributor.ExtractKindAndColor((LabKeyIdentity)clue.IntegerValue);
+                        return $"{FormatColor(color)} {FormatKind(kind)}는 위험하니 건드려서는 안 된다.";
                     }
                     return $"{FormatColor((VaultKeyColor)clue.IntegerValue)} 열쇠를 가져다 대면 함정이 작동함";
                 default:
@@ -51,26 +52,16 @@ namespace GW_Devpirot.UI
             }
         }
 
-        public static string FormatEscapeCountdown(int seconds)
-        {
-            return seconds > 0 ? $"탈출까지 {seconds}초" : string.Empty;
-        }
-
         /// <summary>
-        /// [기능]: 개인 라운드 단서를 우선 배치하고 기존 행동 미션 문구를 함께 보존합니다.
+        /// [기능]: 접힘에서는 첫 유효 개인 단서만, 펼침에서는 전체를 표시하고 행동 미션을 보존합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-19
+        /// [수정 날짜]: 2026-09-12
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 개인 정보가 없는 클라이언트에 마감을 합성하지 않는 우선 표시를 추가했습니다.
+        /// [수정 내용]: 전원 탈출 카운트다운 제거에 따른 인자 정리.
         /// </summary>
-        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue, int escapeCountdownSeconds = 0)
+        public static string ResolvePriorityText(IReadOnlyList<RoundClueDTO> roundClues, string missionClue, bool isExpanded = true)
         {
             var builder = new StringBuilder();
-            string countdownText = FormatEscapeCountdown(escapeCountdownSeconds);
-            if (!string.IsNullOrEmpty(countdownText))
-            {
-                builder.Append(countdownText);
-            }
 
             if (roundClues != null)
             {
@@ -88,6 +79,10 @@ namespace GW_Devpirot.UI
                     }
 
                     builder.Append(formatted);
+                    if (!isExpanded)
+                    {
+                        break;
+                    }
                 }
             }
 

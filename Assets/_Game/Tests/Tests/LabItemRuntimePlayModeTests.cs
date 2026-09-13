@@ -90,7 +90,7 @@ namespace GW_Devpirot.Tests
         });
 
         [Test]
-        public void ApplyDamage_WithoutStateAuthority_DoesNotChangeHealth()
+        public void ApplyDamage_UnspawnedObject_IsRejectedWithoutNetworkReads()
         {
             GameObject itemObject = new GameObject("NoAuthorityLabItem", typeof(Rigidbody), typeof(ItemPickup));
             try
@@ -98,7 +98,7 @@ namespace GW_Devpirot.Tests
                 LabItemDestructible destructible = itemObject.AddComponent<LabItemDestructible>();
 
                 Assert.That(destructible.ApplyDamage(1f), Is.False);
-                Assert.That(destructible.CurrentHealth, Is.EqualTo(0f));
+                Assert.DoesNotThrow(() => destructible.OnDamage(100f, Vector3.zero, Vector3.forward));
             }
             finally
             {
@@ -113,10 +113,52 @@ namespace GW_Devpirot.Tests
             LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
             int before = CountSpawnedObjects();
 
+            Assert.That(destructible.ApplyDamage(0.01f), Is.True);
+            Assert.That(destructible.ApplyDamage(10000f), Is.True);
+            Assert.That((bool)destructible.IsDestroyed, Is.False);
             Assert.That(destructible.ApplyDamage(10f), Is.True);
             Assert.That(destructible.ApplyDamage(10f), Is.False);
 
             Assert.That(CountSpawnedObjects() - before, Is.EqualTo(2));
+        });
+
+        [UnityTest]
+        public IEnumerator Crates_CountOnlyValidAttacksAndResetOnSpawn() => UniTask.ToCoroutine(async () =>
+        {
+            await StartRunnerAsync();
+            foreach (int id in new[] { 1141, 1142 })
+            {
+                LabItemData data = CreateLabItemData(0, false);
+                SetPrivateField(data, "m_id", id);
+                SetPrivateField(data, "m_maxHealth", id == 1141 ? 1 : 10000);
+                NetworkObject itemObject = SpawnItemObject(data);
+                var destructible = itemObject.GetComponent<LabItemDestructible>();
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(3f));
+                foreach (float invalid in new[] { 0f, -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+                {
+                    Assert.That(destructible.ApplyDamage(invalid), Is.False);
+                }
+                SetPrivateField(data, "m_isDestructible", false);
+                Assert.That(destructible.ApplyDamage(1f), Is.False);
+                SetPrivateField(data, "m_isDestructible", true);
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(3f));
+                ((IDestructible)destructible).OnDamage(0.01f, Vector3.zero, Vector3.forward);
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(2f));
+                Assert.That((bool)destructible.IsDestroyed, Is.False);
+                ((IDestructible)destructible).OnDamage(10000f, Vector3.zero, Vector3.forward);
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(1f));
+                Assert.That((bool)destructible.IsDestroyed, Is.False);
+                Assert.That(destructible.ApplyDamage(25f), Is.True);
+                Assert.That((bool)destructible.IsDestroyed, Is.True);
+                Assert.That(destructible.ApplyDamage(25f), Is.False);
+                await UniTask.WaitUntil(() => itemObject == null || !itemObject.IsValid)
+                    .Timeout(System.TimeSpan.FromSeconds(3));
+                itemObject = SpawnItemObject(data);
+                destructible = itemObject.GetComponent<LabItemDestructible>();
+                Assert.That(destructible.CurrentHealth, Is.EqualTo(3f));
+                Assert.That((bool)destructible.IsDestroyed, Is.False);
+                m_runner.Despawn(itemObject);
+            }
         });
 
         [UnityTest]
@@ -151,6 +193,9 @@ namespace GW_Devpirot.Tests
             LabItemDestructible destructible = CreateDestructible(dropCount: 4, out _);
             int before = CountSpawnedObjects();
 
+            Assert.That(destructible.ApplyDamage(0.01f), Is.True);
+            Assert.That(destructible.ApplyDamage(10000f), Is.True);
+            Assert.That((bool)destructible.IsDestroyed, Is.False);
             Assert.That(destructible.ApplyDamage(10f), Is.True);
 
             Assert.That(CountSpawnedObjects() - before, Is.EqualTo(4));
@@ -163,6 +208,9 @@ namespace GW_Devpirot.Tests
             LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
             int before = CountSpawnedObjects();
 
+            Assert.That(destructible.ApplyDamage(0.01f), Is.True);
+            Assert.That(destructible.ApplyDamage(10000f), Is.True);
+            Assert.That((bool)destructible.IsDestroyed, Is.False);
             Assert.That(destructible.ApplyDamage(10f), Is.True);
 
             Assert.That(CountSpawnedObjects() - before, Is.EqualTo(2));
@@ -193,6 +241,9 @@ namespace GW_Devpirot.Tests
             try
             {
                 Random.InitState(3);
+                Assert.That(destructible.ApplyDamage(0.01f), Is.True);
+                Assert.That(destructible.ApplyDamage(10000f), Is.True);
+                Assert.That((bool)destructible.IsDestroyed, Is.False);
                 Assert.That(destructible.ApplyDamage(10f), Is.True);
                 Assert.That(CountSpawnedObjects() - before, Is.EqualTo(0));
             }
@@ -397,6 +448,10 @@ namespace GW_Devpirot.Tests
             SetPrivateField(itemData, "m_isDestructible", true);
             SetPrivateField(itemData, "m_maxHealth", 10);
             SetPrivateField(itemData, "m_dropCount", dropCount);
+            if (dropCount > 0)
+            {
+                SetPrivateField(itemData, "m_id", dropCount == 4 ? 1141 : 1142);
+            }
             if (dropCount == 0)
             {
                 return itemData;

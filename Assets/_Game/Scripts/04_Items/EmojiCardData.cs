@@ -49,7 +49,7 @@ namespace GW_Devpirot.Items
         /// <summary>
         /// [설명]: 랜덤 획득 시 적용되는 확률 가중치입니다.
         /// </summary>
-        public int Weight => m_weight;
+        public new int Weight => m_weight;
 
         /// <summary>
         /// [설명]: 폭발 전까지 허용되는 최대 표면 부착 횟수입니다.

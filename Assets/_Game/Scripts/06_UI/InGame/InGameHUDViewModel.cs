@@ -39,7 +39,7 @@ namespace GW_Devpirot.UI
         private const int k_MaxEmojiFeedEntries = 3;
         private const int k_MaxEmojiIconsPerPlayer = 3;
         private const float k_UpdateInterval = 0.1f;
-        private const float k_EmojiAggregationInterval = 1.0f;
+        private const float k_EmojiAggregationInterval = 2.0f;
         #endregion
 
         #region 이벤트
@@ -65,7 +65,8 @@ namespace GW_Devpirot.UI
             new MinimapWorldPlayerState[k_MaxMinimapMarkers];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
-        private EscapeZone m_escapeZone;
+        private NetworkObject m_localPlayerObject;
+        private PlayerInputHandler m_inputHandler;
         private PlayerInventory m_inventory;
         private PlayerRoundClueHandler m_roundClueHandler;
         private IReadOnlyList<RoundClueDTO> m_roundClues;
@@ -82,6 +83,10 @@ namespace GW_Devpirot.UI
         private int m_lastArrestDeadline = -1;
         private RoundObjectivePhase? m_lastObjectivePhase;
         #endregion
+
+        public bool IsClueExpanded { get; private set; }
+        public string CurrentClueText => m_lastClue;
+        public string CurrentWalletText => m_lastWallet == int.MinValue ? "$0" : $"${m_lastWallet}";
 
         #region 초기화
         /// <summary>
@@ -129,15 +134,8 @@ namespace GW_Devpirot.UI
                 m_gameManager.OnArrestDeadlineChanged -= HandleArrestDeadlineChanged;
             }
 
-            if (m_roundClueHandler != null)
-            {
-                m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
-            }
-
-            if (m_inventory != null)
-            {
-                m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
-            }
+            BindLocalSources(null, null, null);
+            m_localPlayerObject = null;
         }
         #endregion
 
@@ -169,47 +167,102 @@ namespace GW_Devpirot.UI
 
         #region 내부 로직
         /// <summary>
-        /// [기능]: 로컬 플레이어의 인벤토리를 한 번 탐색하여 캐시합니다.
+        /// [기능]: 로컬 플레이어 identity 교체와 연결 해제를 감지하여 HUD 상태 원본을 교체합니다.
         /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-14
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 반복 탐색 없이 로컬 HUD 상태 원본을 연결합니다.
         /// </summary>
         private void BindLocalInventory()
         {
-            if (m_inventory != null || m_networkManager == null || m_networkManager.Runner == null || !m_networkManager.Runner.IsRunning)
+            NetworkObject playerObject = null;
+            if (m_networkManager != null && m_networkManager.Runner != null && m_networkManager.Runner.IsRunning)
+            {
+                playerObject = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
+                if (playerObject != null && !playerObject.IsValid)
+                {
+                    playerObject = null;
+                }
+            }
+
+            if (ReferenceEquals(playerObject, m_localPlayerObject)
+                && (playerObject == null || (m_inventory != null && m_roundClueHandler != null && m_inputHandler != null)))
             {
                 return;
             }
 
-            NetworkObject playerObject = m_networkManager.Runner.GetPlayerObject(m_networkManager.Runner.LocalPlayer);
-            if (playerObject != null)
+            m_localPlayerObject = playerObject;
+            BindLocalSources(
+                playerObject != null ? playerObject.GetComponentInChildren<PlayerInventory>() : null,
+                playerObject != null ? playerObject.GetComponentInChildren<PlayerRoundClueHandler>() : null,
+                playerObject != null ? playerObject.GetComponentInChildren<PlayerInputHandler>() : null);
+        }
+
+        /// <summary>
+        /// [기능]: 이전 로컬 원본의 C# 이벤트를 모두 해제하고 새 원본을 연결하며 개인 표시를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void BindLocalSources(PlayerInventory inventory, PlayerRoundClueHandler clueHandler, PlayerInputHandler inputHandler)
+        {
+            if (ReferenceEquals(inventory, m_inventory) && ReferenceEquals(clueHandler, m_roundClueHandler)
+                && ReferenceEquals(inputHandler, m_inputHandler))
             {
-                PlayerInventory inv = playerObject.GetComponentInChildren<PlayerInventory>();
-                if (inv != null && inv != m_inventory)
-                {
-                    if (m_inventory != null)
-                    {
-                        m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
-                    }
-                    m_inventory = inv;
-                    m_inventory.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
-                    HandleStageCurrencyChanged(m_inventory.StageCurrency);
-                }
-
-                PlayerRoundClueHandler handler = playerObject.GetComponentInChildren<PlayerRoundClueHandler>();
-                if (handler != null && handler != m_roundClueHandler)
-                {
-                    if (m_roundClueHandler != null)
-                    {
-                        m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
-                    }
-
-                    m_roundClueHandler = handler;
-                    m_roundClueHandler.CluesChanged += HandleRoundCluesChanged;
-                    HandleRoundCluesChanged(m_roundClueHandler.Clues);
-                }
+                return;
             }
+
+            // 파괴된 Unity 객체도 관리 이벤트 구독은 해제해야 하므로 참조 자체를 비교합니다.
+            if (!ReferenceEquals(m_inventory, null))
+            {
+                m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
+            }
+            if (!ReferenceEquals(m_roundClueHandler, null))
+            {
+                m_roundClueHandler.CluesChanged -= HandleRoundCluesChanged;
+            }
+            if (!ReferenceEquals(m_inputHandler, null))
+            {
+                m_inputHandler.ClueToggleRequested -= HandleClueToggleRequested;
+            }
+
+            m_inventory = inventory;
+            m_roundClueHandler = clueHandler;
+            m_inputHandler = inputHandler;
+            m_roundClues = null;
+            IsClueExpanded = false;
+            m_lastClue = string.Empty;
+            OnClueChanged?.Invoke(string.Empty);
+            m_lastWallet = int.MinValue;
+            m_lastUsedBagCapacity = -1;
+            m_lastMaxBagCapacity = -1;
+
+            if (m_inventory != null)
+            {
+                m_inventory.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
+                HandleStageCurrencyChanged(m_inventory.StageCurrency);
+            }
+            if (m_inputHandler != null)
+            {
+                m_inputHandler.ClueToggleRequested += HandleClueToggleRequested;
+            }
+            if (m_roundClueHandler != null)
+            {
+                m_roundClueHandler.CluesChanged += HandleRoundCluesChanged;
+                HandleRoundCluesChanged(m_roundClueHandler.Clues);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 로컬 Tab 요청으로 자신의 단서만 펼치거나 접습니다. 종료된 라운드에서는 무시합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HandleClueToggleRequested()
+        {
+            UpdateObjectivePhase();
+            if (m_roundClueHandler == null || m_roundClues == null || m_roundClues.Count == 0
+                || (m_lastObjectivePhase.HasValue && RoundObjectiveTransition.IsTerminal(m_lastObjectivePhase.Value)))
+            {
+                return;
+            }
+
+            IsClueExpanded = !IsClueExpanded;
+            UpdateClue();
         }
 
         /// <summary>
@@ -221,19 +274,17 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateClue()
         {
+            if (m_roundClueHandler == null)
+            {
+                return;
+            }
+
             string missionClue = m_missionViewModel != null ? m_missionViewModel.CurrentClueText : "단서를 수집하세요";
-            int escapeCountdownSeconds = 0;
-            if (m_escapeZone == null)
+            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue, IsClueExpanded);
+            if (m_roundClues != null && m_roundClues.Count > 0)
             {
-                m_escapeZone = UnityEngine.Object.FindFirstObjectByType<EscapeZone>();
+                clue += IsClueExpanded ? "\n[Tab] 단서 접기" : "\n[Tab] 단서 펼치기";
             }
-
-            if (m_escapeZone != null)
-            {
-                escapeCountdownSeconds = m_escapeZone.EscapeCountdownRemainingSeconds;
-            }
-
-            string clue = RoundClueFormatter.ResolvePriorityText(m_roundClues, missionClue, escapeCountdownSeconds);
             if (clue == m_lastClue)
             {
                 return;
@@ -270,6 +321,10 @@ namespace GW_Devpirot.UI
             OnClockChanged?.Invoke($"{m_gameManager.CurrentGameHour:00}:{m_gameManager.CurrentGameMinute:00}", isWarning);
         }
 
+        /// <summary>
+        /// [기능]: 유효한 라운드의 복제된 목표 단계를 읽어 표시 상태를 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdateObjectivePhase()
         {
             if (m_gameManager == null || m_gameManager.Object == null || !m_gameManager.Object.IsValid)
@@ -283,23 +338,34 @@ namespace GW_Devpirot.UI
                 return;
             }
 
-            m_lastObjectivePhase = phase;
-            m_isExitMarkerVisible =
-                RoundClueFormatter.ShouldShowExitMarker(phase);
-            m_lastClockMinutes = -1;
+            HandleObjectivePhaseChanged(phase);
         }
 
+        /// <summary>
+        /// [기능]: 새 개인 단서 payload를 받으면 접힌 상태부터 표시합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void HandleRoundCluesChanged(IReadOnlyList<RoundClueDTO> clues)
         {
             m_roundClues = clues;
-            m_lastClue = string.Empty;
+            IsClueExpanded = false;
             UpdateClue();
         }
 
+        /// <summary>
+        /// [기능]: 목표 단계의 표시를 갱신하며 새 라운드와 종료 단계에서 개인 단서를 접습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void HandleObjectivePhaseChanged(RoundObjectivePhase phase)
         {
-            m_lastObjectivePhase = null;
-            UpdateObjectivePhase();
+            m_lastObjectivePhase = phase;
+            m_isExitMarkerVisible = RoundClueFormatter.ShouldShowExitMarker(phase);
+            m_lastClockMinutes = -1;
+            if (phase == RoundObjectivePhase.Locked || RoundObjectiveTransition.IsTerminal(phase))
+            {
+                IsClueExpanded = false;
+                UpdateClue();
+            }
         }
 
         private void HandleArrestDeadlineChanged(int deadline)
@@ -427,7 +493,7 @@ namespace GW_Devpirot.UI
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 피드는 1초 단위 집계를 위해 지연하고 위치 마커는 즉시 갱신합니다.
+        /// [수정 내용]: 피드는 2초 단위 집계를 위해 지연하고 위치 마커는 즉시 갱신합니다.
         /// </summary>
         private void HandleEmojiUsed(int playerRawId, int itemId, float worldX, float worldZ)
         {
@@ -438,7 +504,7 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 누적된 최근 이모지 사용 내역을 1초 단위로 묶어 View에 전달합니다.
+        /// [기능]: 누적된 최근 이모지 사용 내역을 2초 단위로 묶어 View에 전달합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종

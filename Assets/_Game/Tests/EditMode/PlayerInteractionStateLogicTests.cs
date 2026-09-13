@@ -131,5 +131,21 @@ namespace GW_Devpirot.Tests
             Assert.IsFalse(trans2.MovementLocked);
             Assert.AreEqual(InteractionStateCommand.ApplyKick, trans2.Command);
         }
+
+        [Test]
+        public void HoldingState_GrabReleased_Triggers_ReleaseHeld()
+        {
+            var state = new InteractionActionState(PlayerInteractionMode.Holding);
+            var frameInput = new InteractionInputFrame(
+                isGrabHeld: false, isGrabPressed: false, isGrabReleased: true,
+                isKickHeld: false, isKickPressed: false, isKickReleased: false,
+                isCrouchHeld: false, isCrouchPressed: false, isCrouchReleased: false
+            );
+
+            var transition = PlayerInteractionStateLogic.Evaluate(state, frameInput, 0.016f);
+
+            Assert.AreEqual(PlayerInteractionMode.Idle, transition.NextState.Mode);
+            Assert.AreEqual(InteractionStateCommand.ReleaseHeld, transition.Command);
+        }
     }
 }

@@ -12,6 +12,8 @@ namespace GW_Devpirot.Items
         [Header("기본 정보 (Basic Information)")]
         [SerializeField] private int m_id;
         [SerializeField] private string m_itemName;
+        [SerializeField] private string m_itemNameKey;
+        [SerializeField] private KoreanItemNameTable m_itemNameTable;
         [SerializeField] private Sprite m_icon;
         
         [Header("설정 (Settings)")]
@@ -33,7 +35,7 @@ namespace GW_Devpirot.Items
         [SerializeField] private GameObject m_equipPrefab; // [New] 장착 시 모델
 
         public int ID => m_id;
-        public string ItemName => m_itemName;
+        public string ItemName => m_itemNameTable != null ? m_itemNameTable.Resolve(m_itemNameKey, m_itemName) : m_itemName;
         public Sprite Icon => m_icon;
         public int MaxStack => m_maxStack;
         public virtual bool CanStoreInBag => m_canStoreInBag;

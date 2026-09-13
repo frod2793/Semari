@@ -42,7 +42,7 @@ PlayerSettings:
   m_SplashScreenLogos: []
   m_VirtualRealitySplashScreen: {fileID: 0}
   m_HolographicTrackingLossScreen: {fileID: 0}
-  defaultScreenWidth: 1024
+  defaultScreenWidth: 1920
   defaultScreenHeight: 768
   defaultScreenWidthWeb: 960
   defaultScreenHeightWeb: 600
@@ -532,6 +532,9 @@ PlayerSettings:
   - m_BuildTarget: Standalone
     m_StaticBatching: 0
     m_DynamicBatching: 0
+  - m_BuildTarget: iPhone
+    m_StaticBatching: 1
+    m_DynamicBatching: 0
   m_BuildTargetShaderSettings: []
   m_BuildTargetGraphicsJobs: []
   m_BuildTargetGraphicsJobMode: []
@@ -833,7 +836,7 @@ PlayerSettings:
   webWasm2023: 0
   webEnableSubmoduleStrippingCompatibility: 0
   scriptingDefineSymbols:
-    Android: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
+    Android: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO;FUSION_WEAVER;FUSION2;FUSION_2;FUSION_2_0;FUSION_2_0_12;FUSION_2_OR_NEWER;FUSION_2_0_OR_NEWER;FUSION_LOGLEVEL_INFO;UNITY_PIPELINE_URP
     EmbeddedLinux: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
     GameCoreScarlett: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
     GameCoreXboxOne: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
@@ -849,7 +852,7 @@ PlayerSettings:
     WebGL: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO;FUSION_WEAVER;FUSION2;FUSION_2;FUSION_2_0;FUSION_2_0_9;FUSION_2_OR_NEWER;FUSION_2_0_OR_NEWER;FUSION_LOGLEVEL_INFO
     Windows Store Apps: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
     XboxOne: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
-    iPhone: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
+    iPhone: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO;FUSION_WEAVER;FUSION2;FUSION_2;FUSION_2_0;FUSION_2_0_12;FUSION_2_OR_NEWER;FUSION_2_0_OR_NEWER;FUSION_LOGLEVEL_INFO;UNITY_PIPELINE_URP
     tvOS: DOTWEEN;DOTWEEN_UITOOLKIT;DOTWEEN_TEXTMESHPRO
   additionalCompilerArguments: {}
   platformArchitecture: {}

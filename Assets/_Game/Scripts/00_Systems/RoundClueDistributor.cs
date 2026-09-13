@@ -62,6 +62,36 @@ namespace GW_Devpirot.Systems
         }
 
         /// <summary>
+        /// [기능]: 서버 라운드 초기화에서 진실 내용을 보존한 핵심 단서 순서를 한 번 섞습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public static IReadOnlyList<RoundClueDTO> CreateShuffledCoreClues(
+            LabKeyIdentity correctKey,
+            LabKeyIdentity trapKey,
+            int arrestMinuteOfDay,
+            Func<int, int, int> rng)
+        {
+            if (rng == null)
+            {
+                throw new ArgumentNullException(nameof(rng));
+            }
+
+            var clues = new List<RoundClueDTO>(CreateCoreClues(correctKey, trapKey, arrestMinuteOfDay));
+            for (int index = clues.Count - 1; index > 0; index--)
+            {
+                int other = rng(0, index + 1);
+                if (other < 0 || other > index)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(rng), "난수는 요청한 단서 인덱스 범위 안이어야 합니다.");
+                }
+
+                (clues[index], clues[other]) = (clues[other], clues[index]);
+            }
+
+            return clues;
+        }
+
+        /// <summary>
         /// [기능]: 플레이어별 라운드 단서 목록을 생성합니다.
         /// [작성자]: 윤승종
         /// </summary>

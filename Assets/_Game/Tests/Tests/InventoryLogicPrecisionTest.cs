@@ -4,7 +4,6 @@ using Cysharp.Threading.Tasks;
 using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
-using GW_Devpirot.Data;
 using GW_Devpirot.Managers;
 using GW_Devpirot.Network;
 using GW_Devpirot.Player;
@@ -154,6 +153,113 @@ namespace GW_Devpirot.Tests
             m_createdScriptableObjects.Clear();
 
         });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_StartingLoadout_GrantsFifteenOnceAndPreservesBag()
+        {
+            yield return RunUnityTestAsync(async () =>
+            {
+                EmojiStartingLoadoutData loadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(
+                    "Assets/_Game/Data/Items/EmojiStartingLoadout.asset");
+                Assert.IsNotNull(loadout);
+                for (int index = 0; index < m_inventory.HandSlotCount; index++)
+                {
+                    m_inventory.Items.Set(index, InventoryItem.Empty);
+                }
+
+                m_inventory.HasGrantedStartingLoadout = false;
+                var bagItem = new InventoryItem { ItemID = 8107, Amount = 12 };
+                m_inventory.BagItems.Set(0, bagItem);
+                m_inventory.CurrentBagWeight = 120f;
+                m_inventory.CurrentBagVolume = 240f;
+                m_inventory.UsedBagCapacity = 240;
+                m_inventory.StageCurrency = 123;
+                Assert.IsTrue(m_inventory.Internal_CanGrantStartingLoadout(loadout));
+                Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[0]);
+                Assert.IsTrue(m_inventory.Internal_TryGrantStartingLoadout(loadout));
+                Assert.IsFalse(m_inventory.Internal_TryGrantStartingLoadout(loadout));
+                m_inventory.Spawned();
+                await UniTask.DelayFrame(1);
+
+                int[] ids = { 217, 214, 202 };
+                for (int index = 0; index < ids.Length; index++)
+                {
+                    InventoryItem item = m_inventory.Items[index];
+                    Assert.AreEqual(ids[index], item.ItemID);
+                    Assert.AreEqual(5, item.Amount);
+                    for (int card = 0; card < item.Amount; card++)
+                    {
+                        Assert.AreEqual(0, item.GetRecoveryCount(card));
+                    }
+                }
+
+                for (int index = ids.Length; index < m_inventory.HandSlotCount; index++)
+                {
+                    Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[index]);
+                }
+
+                Assert.IsTrue(m_inventory.HasGrantedStartingLoadout);
+                Assert.AreEqual(bagItem, m_inventory.BagItems[0]);
+                Assert.AreEqual(120f, m_inventory.CurrentBagWeight);
+                Assert.AreEqual(240f, m_inventory.CurrentBagVolume);
+                Assert.AreEqual(240, m_inventory.UsedBagCapacity);
+                Assert.AreEqual(123, m_inventory.StageCurrency);
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_StartingLoadout_LastCardOverflowIsAtomicAndRetryPreservesFifo()
+        {
+            yield return RunUnityTestAsync(async () =>
+            {
+                await UniTask.CompletedTask;
+                EmojiStartingLoadoutData loadout = AssetDatabase.LoadAssetAtPath<EmojiStartingLoadoutData>(
+                    "Assets/_Game/Data/Items/EmojiStartingLoadout.asset");
+                Assert.IsNotNull(loadout);
+                InstallItemDatabase(loadout.Card1, loadout.Card2, loadout.Card3);
+                for (int index = 0; index < m_inventory.HandSlotCount; index++)
+                {
+                    m_inventory.Items.Set(index, InventoryItem.Empty);
+                }
+
+                m_inventory.HasGrantedStartingLoadout = false;
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(loadout.Card1.ID, 1, 4));
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(loadout.Card3.ID, 5, 2));
+                var before = new InventoryItem[m_inventory.HandSlotCount];
+                for (int index = 0; index < before.Length; index++)
+                {
+                    before[index] = m_inventory.Items[index];
+                }
+
+                Assert.IsFalse(m_inventory.Internal_CanGrantStartingLoadout(loadout));
+                Assert.IsFalse(m_inventory.Internal_TryGrantStartingLoadout(loadout));
+                Assert.IsFalse(m_inventory.HasGrantedStartingLoadout);
+                for (int index = 0; index < before.Length; index++)
+                {
+                    Assert.AreEqual(before[index], m_inventory.Items[index], $"실패 시 슬롯 {index} 보존");
+                }
+
+                Assert.IsTrue(m_inventory.Internal_ConsumeItem(1));
+                Assert.IsTrue(m_inventory.Internal_CanGrantStartingLoadout(loadout));
+                Assert.IsTrue(m_inventory.Internal_TryGrantStartingLoadout(loadout));
+                Assert.AreEqual(6, m_inventory.Items[0].Amount);
+                Assert.AreEqual(4, m_inventory.Items[0].RecoveryCount);
+                for (int index = 1; index < 6; index++)
+                {
+                    Assert.AreEqual(0, m_inventory.Items[0].GetRecoveryCount(index));
+                }
+
+                Assert.AreEqual(9, m_inventory.Items[1].Amount);
+                for (int index = 0; index < 9; index++)
+                {
+                    Assert.AreEqual(index < 4 ? 2 : 0, m_inventory.Items[1].GetRecoveryCount(index));
+                }
+
+                Assert.AreEqual(loadout.Card2.ID, m_inventory.Items[2].ItemID);
+                Assert.AreEqual(5, m_inventory.Items[2].Amount);
+                Assert.IsFalse(m_inventory.Internal_TryGrantStartingLoadout(loadout));
+            });
         }
 
         [UnityTest]
@@ -848,7 +954,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07J_NoHeldItem_InteractPressed_PicksUpValuableItem()
+        public IEnumerator Test_09_07J_NoHeldItem_InteractPressed_RequiresHoldToPickUp()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -869,8 +975,8 @@ namespace GW_Devpirot.Tests
             InvokePressedInputHandler(interaction, input, pressed);
             await UniTask.DelayFrame(1);
 
-            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "손에 아이템이 없을 때 E 탭 입력은 아이템을 집어야 합니다.");
-            Assert.IsTrue(((IPickable)pickup).IsPicked, "집은 아이템은 IsPicked 상태가 되어야 합니다.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "손에 아이템이 없을 때 E 탭(단발) 입력은 즉시 집지 않고 홀드를 요구해야 합니다.");
+            Assert.IsFalse(((IPickable)pickup).IsPicked, "홀드 완료 전에는 IsPicked 상태가 되지 않아야 합니다.");
         });
         }
 
@@ -982,7 +1088,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07B_HeldItem_StoreInBagPressed_StoresImmediately()
+        public IEnumerator Test_09_07B_HeldItem_StoreInBagPressed_RequiresHoldTimer()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1010,9 +1116,10 @@ namespace GW_Devpirot.Tests
                 InvokePressedInputHandler(interaction, input, pressed);
                 await UniTask.DelayFrame(1);
 
-                Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "소지 중 B 입력은 홀드 없이 즉시 가방에 저장해야 합니다.");
-                Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "즉시 가방 저장 성공 후 held 상태를 해제해야 합니다.");
-                Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");
+                Assert.AreNotEqual(item.ID, m_inventory.BagItems[0].ItemID, "소지 중 B 입력도 1.5초 홀드 전에는 즉시 저장되지 않아야 합니다.");
+                Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "1.5초 홀드 완료 전에는 아이템을 계속 들고 있어야 합니다.");
+                NetworkId pendingTargetId = GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId");
+                Assert.AreEqual(pickupObject.Id, pendingTargetId, "소지 중 B 입력 시 1.5초 홀드 타겟으로 등록되어야 합니다.");
             }
             finally
             {
@@ -1048,7 +1155,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07D_HeldItem_StoreInBagHeldWithoutPressed_DoesNotStartHoldTimer()
+        public IEnumerator Test_09_07D_HeldItem_StoreInBagReleased_CancelsHoldTimer()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1057,7 +1164,7 @@ namespace GW_Devpirot.Tests
             PlayerInteractionController interaction = GetInteractionController();
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             Vector3 interactionOrigin = InvokeGetInteractionOrigin(interaction);
-            SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
+            NetworkObject pickupObject = SpawnBagPickup(item, interactionOrigin + Vector3.forward * 1.25f);
             Physics.SyncTransforms();
 
             InvokeInteractionHandler(interaction, "HandleInteract", default);
@@ -1069,14 +1176,17 @@ namespace GW_Devpirot.Tests
             NetworkButtons pressed = default;
             pressed.Set(MyButtons.StoreInBag, true);
             InvokePressedInputHandler(interaction, heldInput, pressed);
-            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "즉시 저장 실패 시 아이템은 계속 손에 있어야 합니다.");
-
-            InvokePressedInputHandler(interaction, heldInput, default);
 
             NetworkId pendingTargetId = GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId");
+            Assert.AreEqual(pickupObject.Id, pendingTargetId, "소지 중 B 입력 시 1.5초 홀드 타겟으로 등록되어야 합니다.");
+
+            // B 해제 시 홀드 타이머 취소 검증
+            InvokePressedInputHandler(interaction, default, default);
+
+            pendingTargetId = GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId");
             TickTimer pendingTimer = GetPrivateProperty<TickTimer>(interaction, "m_pendingBagStoreTimer");
-            Assert.IsFalse(pendingTargetId.IsValid, "소지 중 B 후속 틱은 조준 홀드 타겟을 시작하면 안 됩니다.");
-            Assert.AreEqual(TickTimer.None, pendingTimer, "소지 중 B 후속 틱은 1.5초 홀드 타이머를 시작하면 안 됩니다.");
+            Assert.IsFalse(pendingTargetId.IsValid, "소지 중 B 해제 시 홀드 타겟이 초기화되어야 합니다.");
+            Assert.AreEqual(TickTimer.None, pendingTimer, "소지 중 B 해제 시 홀드 타이머가 초기화되어야 합니다.");
         });
         }
 
@@ -1232,7 +1342,7 @@ namespace GW_Devpirot.Tests
         [UnityTest]
         public IEnumerator Test_09_07H_AimedHoldStoreSuccess_RequiresReleaseBeforeNextTargetHold()
         {
-            yield return RunUnityTestAsync(async () =>
+            yield return RunUnityTestAsync(() =>
         {
             ItemData nextItem = CreateBagItem(8216, 10, 10);
             InstallItemDatabase(nextItem);
@@ -1264,6 +1374,7 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(
                 GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
                 "release 이후 새 B press부터 다음 조준 타겟 홀드를 시작해야 합니다.");
+            return UniTask.CompletedTask;
         });
         }
 
@@ -1331,6 +1442,64 @@ namespace GW_Devpirot.Tests
         });
         }
 
+        /// <summary>
+        /// [기능]: 실제 Runner 스폰 플레이어 컨트롤러에서 외력 충격 시 수평 외력 적용, 접지 음수 속도 리셋 후 수직 충격 적용,
+        /// 다음 틱 수직 중복 누적 없음 및 unspawned/invalid 호출에 대한 무변경 안전성을 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 발차기 외력/수직누적 방지 및 invalid 방어 회귀 테스트 추가 (M1 독립 검수 반영)
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Test_09_07N_ApplyKickImpulse_AppliesHorizontalExternalAndLiftsGroundedPlayerWithoutDuplicateYAccumulation()
+        {
+            yield return RunUnityTestAsync(async () =>
+        {
+            NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+            Assert.IsNotNull(playerObject, "스폰된 플레이어 NetworkObject가 존재해야 합니다.");
+            var playerController = playerObject.GetComponent<SimpleNetworkPlayerController>();
+            Assert.IsNotNull(playerController, "스폰된 플레이어에 SimpleNetworkPlayerController가 존재해야 합니다.");
+            Assert.IsTrue(playerController.HasStateAuthority, "스폰된 플레이어는 StateAuthority를 가져야 합니다.");
+
+            // 1. 접지 상태에서 음수 vertical velocity(-2f)를 0으로 리셋 후 impulse.y=2f 적용 시 수직 양수 확인
+            SetPrivateProperty(playerController, "Velocity", new Vector3(0f, -2.0f, 0f));
+            SetPrivateProperty(playerController, "IsGrounded", (NetworkBool)true);
+            SetPrivateProperty(playerController, "ExternalVelocity", Vector3.zero);
+
+            Vector3 impulse = new Vector3(4.0f, 2.0f, 0f);
+            playerController.ApplyKickImpulse(impulse);
+
+            Vector3 velocityAfterKick = GetPrivateProperty<Vector3>(playerController, "Velocity");
+            Vector3 externalAfterKick = GetPrivateProperty<Vector3>(playerController, "ExternalVelocity");
+
+            // 수평 외력 > 0
+            Assert.Greater(externalAfterKick.sqrMagnitude, 0.001f, "발차기 수평 충격은 ExternalVelocity에 누적되어야 합니다.");
+            Assert.AreEqual(4.0f, externalAfterKick.x, 0.0001f);
+            Assert.AreEqual(0.0f, externalAfterKick.y, 0.0001f, "ExternalVelocity는 수평 전용이어야 합니다.");
+
+            // 접지 수직 양수 확인 (-2f 음수가 0으로 리셋된 후 +2f가 되어 2.0f)
+            Assert.Greater(velocityAfterKick.y, 0f, "접지 상태에서 발차기 수직 충격 적용 시 수직 속도가 양수여야 합니다.");
+            Assert.AreEqual(2.0f, velocityAfterKick.y, 0.0001f);
+
+            // 2. 수직 중복 누적 없음 확인: 후속 프레임에서 ExternalVelocity는 수평에만 더해지므로 Velocity.y에 중복 가산되지 않음
+            await UniTask.DelayFrame(1);
+            Vector3 velocityNextFrame = GetPrivateProperty<Vector3>(playerController, "Velocity");
+            Assert.LessOrEqual(velocityNextFrame.y, 2.0f, "다음 틱에서 수직 외력이 중복 누적되어 증가하지 않아야 합니다.");
+
+            // 3. invalid / unspawned 호출 시 네트워크 프로퍼티 무변경 방어 확인
+            var unspawnedGo = new GameObject("UnspawnedPlayerTest");
+            var unspawnedController = unspawnedGo.AddComponent<SimpleNetworkPlayerController>();
+            try
+            {
+                Assert.DoesNotThrow(() => unspawnedController.ApplyKickImpulse(new Vector3(5f, 5f, 5f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(unspawnedGo);
+            }
+        });
+        }
+
         [UnityTest]
         public IEnumerator Test_09_08_EmojiCardInteractCollectsIntoHotbarInsteadOfHoldingWorldObject()
         {
@@ -1365,16 +1534,15 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(pickupObject.IsValid, "수동 E 키 상호작용 시 월드 이모지 카드가 Despawn되면 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "이모지 카드는 들기(Held) 상태가 될 수 없습니다.");
 
-            // 3. 검증: 전용 자동 근접 수집(TryCollectNearbyEmojiCards) 시 원자적 수집 및 Despawn (MaxStack=1에 따라 빈 슬롯 0에 추가)
+            // 3. 자동 근접 수집은 기존 종류 슬롯에 합치며 빈 슬롯으로 분산하지 않습니다.
             InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
             await UniTask.DelayFrame(1);
 
-            Assert.AreEqual(emojiCard.ID, m_inventory.Items[0].ItemID,
-                "MaxStack=1 규칙에 따라 수집된 이모지 카드는 가장 낮은 빈 슬롯(0)에 등록되어야 합니다.");
-            Assert.AreEqual(1, m_inventory.Items[0].Amount,
-                "빈 슬롯 0에 수집된 이모지 카드의 Amount는 1이어야 합니다.");
-            Assert.AreEqual(1, m_inventory.Items[4].Amount,
-                "기존 슬롯 4는 MaxStack=1로 이미 채워져 있으므로 수량이 변경되지 않아야 합니다.");
+            Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[0]);
+            Assert.AreEqual(emojiCard.ID, m_inventory.Items[4].ItemID);
+            Assert.AreEqual(2, m_inventory.Items[4].Amount);
+            Assert.AreEqual(0, m_inventory.Items[4].GetRecoveryCount(0));
+            Assert.AreEqual(0, m_inventory.Items[4].GetRecoveryCount(1));
             Assert.AreEqual(1, m_inventory.SelectedSlotIndex,
                 "이모지 카드 수집은 선택된 슬롯 인덱스(SelectedSlotIndex)를 변경해서는 안 됩니다.");
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid,
@@ -1417,11 +1585,92 @@ namespace GW_Devpirot.Tests
         });
         }
 
+        [UnityTest]
+        public IEnumerator Test_EmojiFifo_ProjectileInitializationFailurePreservesWholeSlot()
+        {
+            yield return RunUnityTestAsync(async () =>
+            {
+                await UniTask.CompletedTask;
+                EmojiCardData card = Object.Instantiate(LoadEmojiCardWithProjectile());
+                m_createdScriptableObjects.Add(card);
+                GameObject worldPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/world_card.prefab");
+                Assert.IsNotNull(worldPrefab);
+                Assert.IsNull(worldPrefab.GetComponent<EmojiProjectile>());
+                SetPrivateField(card, "m_projectilePrefab", worldPrefab);
+                InstallItemDatabase(card);
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(card.ID, 1, 2));
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(card.ID, 1, 4));
+                m_inventory.SelectedSlotIndex = 0;
+                InventoryItem before = m_inventory.Items[0];
+
+                LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex(".*EmojiProjectile 컴포넌트를 찾지 못해.*"));
+                LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex(".*투사체 스폰 실패로 핫바를 소비하지 않습니다.*"));
+                InvokeInteractionHandler(GetInteractionController(), "TryThrowEmojiCard", default);
+
+                Assert.AreEqual(before, m_inventory.Items[0]);
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator Test_EmojiFifo_ThrowAndAutoRecoveryAppendLifetimeAfterRemainingCard()
+        {
+            yield return RunUnityTestAsync(async () =>
+            {
+                await UniTask.CompletedTask;
+                EmojiCardData emojiCard = LoadEmojiCardWithProjectile();
+                InstallItemDatabase(emojiCard);
+                NetworkObject playerObject = m_inventory.GetComponentInParent<NetworkObject>();
+                m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
+                PlayerInteractionController interaction = GetInteractionController();
+                SetPrivateField(interaction, "m_cooldown", 0f);
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, 2));
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, 3));
+                m_inventory.SelectedSlotIndex = 0;
+
+                InvokeInteractionHandler(interaction, "TryThrowEmojiCard", default);
+                Assert.AreEqual(1, m_inventory.Items[0].Amount);
+                Assert.AreEqual(3, m_inventory.Items[0].RecoveryCount);
+                EmojiProjectile thrown = null;
+                foreach (EmojiProjectile candidate in Object.FindObjectsByType<EmojiProjectile>(FindObjectsSortMode.None))
+                {
+                    if (candidate.Object != null && candidate.Object.IsValid && candidate.Runner == m_runner
+                        && candidate.CardItemID == emojiCard.ID)
+                    {
+                        Assert.IsNull(thrown, "투척은 실제 투사체 하나만 생성해야 합니다.");
+                        thrown = candidate;
+                    }
+                }
+
+                Assert.IsNotNull(thrown);
+                Assert.AreEqual(2, thrown.RecoveryCount, "투사체는 소비한 선두 카드의 수명을 사용합니다.");
+                thrown.NetworkManagerInjected = m_networkManager;
+                // 기존 부착 fixture를 재사용합니다. 물리 충돌에 의한 횟수 증가는 이 테스트의 증거가 아닙니다.
+                SetProjectileStuckForAutoPickup(thrown);
+                thrown.transform.position = playerObject.transform.position + Vector3.right;
+                ItemPickup pickup = thrown.GetComponentInChildren<ItemPickup>(true);
+                Assert.IsNotNull(pickup);
+                pickup.NetworkManagerInjected = m_networkManager;
+                Assert.AreEqual(2, pickup.RecoveryCount);
+                Physics.SyncTransforms();
+
+                InvokeInteractionHandler(interaction, "TryCollectNearbyEmojiCards", default);
+                Assert.AreEqual(2, m_inventory.Items[0].Amount);
+                Assert.AreEqual(3, m_inventory.Items[0].RecoveryCount);
+                Assert.AreEqual(2, m_inventory.Items[0].GetRecoveryCount(1));
+                Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[1]);
+                Assert.IsTrue(thrown == null || thrown.Object == null || !thrown.Object.IsValid);
+
+                InvokeInteractionHandler(interaction, "TryThrowEmojiCard", default);
+                Assert.AreEqual(1, m_inventory.Items[0].Amount);
+                Assert.AreEqual(2, m_inventory.Items[0].RecoveryCount);
+            });
+        }
+
         /// <summary>
-        /// [기능]: 5번째 표면 부착 시(MaxRecoveryCount=5 도달) 실제 이모지 투사체가 폭발(IsExploding=true)하여 회수 불가(IsRecoverableByAutoPickup=false) 상태가 되는지 검증합니다.
+        /// [기능]: 6번째 표면 부착 시(MaxRecoveryCount=5 초과) 실제 이모지 투사체가 폭발(IsExploding=true)하여 회수 불가(IsRecoverableByAutoPickup=false) 상태가 되는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_09_08G_EmojiProjectile_FifthAttachmentExplodesAndIsNotRecoverable()
+        public IEnumerator Test_09_08G_EmojiProjectile_SixthAttachmentExplodesAndIsNotRecoverable()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1432,10 +1681,10 @@ namespace GW_Devpirot.Tests
             m_runner.SetPlayerObject(m_runner.LocalPlayer, playerObject);
             PlayerInteractionController interaction = GetInteractionController();
 
-            // 4회 부착된 이모지 투사체 스폰 후 부착(Stuck) 상태 설정
+            // 5회 부착된 이모지 투사체 스폰 후 부착(Stuck) 상태 설정
             NetworkObject projectileObject = SpawnEmojiProjectileForAutoPickup(
                 emojiCard,
-                4,
+                5,
                 playerObject.transform.position + Vector3.right * 1.0f,
                 out EmojiProjectile projectile);
             ItemPickup pickup = projectileObject.GetComponentInChildren<ItemPickup>(true);
@@ -1443,13 +1692,13 @@ namespace GW_Devpirot.Tests
             SetProjectileStuckForAutoPickup(projectile);
             Physics.SyncTransforms();
 
-            Assert.IsTrue(projectile.IsRecoverableByAutoPickup, "폭발 전 4회 부착 카드는 자동 회수 가능 상태여야 합니다.");
+            Assert.IsTrue(projectile.IsRecoverableByAutoPickup, "폭발 전 5회 부착 카드는 자동 회수 가능 상태여야 합니다.");
 
-            // 5번째 부착 시 수명 규칙(ResolveNextAttachment)에 의해 ShouldExplode = true 판정
+            // 6번째 부착 시 수명 규칙(ResolveNextAttachment)에 의해 ShouldExplode = true 판정
             EmojiAttachmentLifetimeResult lifetime =
                 EmojiAttachmentLifetimeRules.ResolveNextAttachment(projectile.RecoveryCount, emojiCard.MaxRecoveryCount);
-            Assert.AreEqual(5, lifetime.NextAttachmentCount);
-            Assert.IsTrue(lifetime.ShouldExplode, "5번째 부착 시 MaxRecoveryCount=5에 도달하여 폭발 판정이 발생해야 합니다.");
+            Assert.AreEqual(6, lifetime.NextAttachmentCount);
+            Assert.IsTrue(lifetime.ShouldExplode, "6번째 부착 시 MaxRecoveryCount=5 초과로 폭발 판정이 발생해야 합니다.");
 
             // 실제 EmojiProjectile의 폭발(BeginExplosion) 처리 실행
             System.Reflection.MethodInfo beginExplosion = typeof(EmojiProjectile).GetMethod(
@@ -2453,6 +2702,15 @@ namespace GW_Devpirot.Tests
             return (T)property.GetValue(target);
         }
 
+        private static void SetPrivateProperty(object target, string propertyName, object value)
+        {
+            System.Reflection.PropertyInfo property = target.GetType().GetProperty(
+                propertyName,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            Assert.IsNotNull(property, $"Expected property {propertyName} on {target.GetType().Name}.");
+            property.SetValue(target, value);
+        }
+
         private static void SetPrivateField(object target, string fieldName, object value)
         {
             System.Reflection.FieldInfo field = target.GetType().GetField(
@@ -2554,6 +2812,9 @@ namespace GW_Devpirot.Tests
             int maxStack = HotbarItemPolicy.ResolveMaxStack(emojiCard);
             NUnit.Framework.Assert.GreaterOrEqual(maxStack, 2);
             NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, maxStack - 1));
+            InventoryItem beforeOverflow = m_inventory.Items[0];
+            Assert.IsFalse(m_inventory.Internal_TryAddItem(emojiCard.ID, 2, 3));
+            Assert.AreEqual(beforeOverflow, m_inventory.Items[0]);
             
             // [Act]
             NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1));
@@ -2562,6 +2823,10 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.AreEqual(maxStack, m_inventory.Items[0].Amount,
                 "동일 이모지 카드는 현재 핫바 최대 스택까지 기존 슬롯에 합산되어야 합니다.");
             NUnit.Framework.Assert.IsTrue(m_inventory.Items[1].IsEmpty, "두 번째 슬롯은 비어있어야 합니다.");
+            Assert.AreEqual(9, maxStack);
+            Assert.IsFalse(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, 4));
+            Assert.AreEqual(9, m_inventory.Items[0].Amount);
+            Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[1]);
         });
         }
 
@@ -2597,10 +2862,10 @@ namespace GW_Devpirot.Tests
         }
 
         /// <summary>
-        /// [시나리오]: ItemID가 같더라도 RecoveryCount가 다르면 별도의 아이템 스택으로 취급되는지 검증합니다.
+        /// [시나리오]: 서로 다른 부착 수명을 같은 종류 슬롯에 보존하고 FIFO로 소비하는지 검증합니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_04_Recovery_Count_Isolation()
+        public IEnumerator Test_04_Recovery_Count_FifoInOneSlot()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -2614,9 +2879,27 @@ namespace GW_Devpirot.Tests
             NUnit.Framework.Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, recoveryCount: 1));
 
             // [Assert]
-            NUnit.Framework.Assert.AreEqual(0, m_inventory.Items[0].RecoveryCount);
-            NUnit.Framework.Assert.AreEqual(1, m_inventory.Items[1].RecoveryCount, 
-                "RecoveryCount가 다르면 별개의 슬롯을 점유해야 합니다.");
+            Assert.AreEqual(2, m_inventory.Items[0].Amount);
+            Assert.AreEqual(0, m_inventory.Items[0].RecoveryCount);
+            Assert.AreEqual(1, m_inventory.Items[0].GetRecoveryCount(1));
+            Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[1]);
+            for (int index = 2; index < 9; index++)
+            {
+                Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 1, index % 5));
+            }
+
+            InventoryItem copied = m_inventory.Items[0];
+            for (int index = 0; index < 9; index++)
+            {
+                Assert.AreEqual(index % 5, copied.GetRecoveryCount(index));
+                Assert.AreEqual(index % 5, m_inventory.Items[0].RecoveryCount);
+                Assert.IsTrue(m_inventory.Internal_ConsumeItem(0));
+            }
+
+            Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[0]);
+            Assert.IsTrue(m_inventory.Internal_TryAddItem(emojiCard.ID, 9, 4));
+            Assert.IsTrue(m_inventory.Internal_RemoveItem(0));
+            Assert.AreEqual(InventoryItem.Empty, m_inventory.Items[0]);
         });
         }
 

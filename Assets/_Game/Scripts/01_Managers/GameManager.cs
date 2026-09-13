@@ -148,6 +148,8 @@ namespace GW_Devpirot.Managers
         [SerializeField] private bool m_isTestMode = false;
 
         [Header("인게임 시계 설정")]
+        // 레거시 씬 직렬화 필드 보존.
+#pragma warning disable CS0414
         [FormerlySerializedAs("m_startHour")]
         [SerializeField, Range(0, 23)] private int m_testStartHour = 16;
         [FormerlySerializedAs("m_startMinute")]
@@ -157,6 +159,7 @@ namespace GW_Devpirot.Managers
         [SerializeField] private VaultKeyColor m_testTrapKeyColor = VaultKeyColor.Blue;
         [SerializeField] private LabKeyIdentity m_testCorrectLabKeyIdentity = LabKeyIdentity.CardRed;
         [SerializeField] private LabKeyIdentity m_testTrapLabKeyIdentity = LabKeyIdentity.FloppyBlue;
+#pragma warning restore CS0414
         [SerializeField, Min(0.1f)] private float m_realSecondsPerGameMinute = 2.0f;
 
         [Tooltip("로비 복귀 씬 전환 요청이 실패하거나 거절된 뒤 다시 시도하기까지의 시간입니다.")]
@@ -296,6 +299,7 @@ namespace GW_Devpirot.Managers
         private LobbyReturnRequestState m_lobbyReturnRequestState;
         private TickTimer m_lobbyReturnRetryTimer;
         private bool m_hasDistributedRoundClues;
+        private IReadOnlyList<RoundClueDTO> m_shuffledRoundClues;
         private readonly List<PlayerRef> m_initialRoundPlayers = new List<PlayerRef>();
         private RoundClockEventGate m_clockEventGate = new RoundClockEventGate();
         private bool m_hasValidatedStandardDoorConfiguration;
@@ -841,13 +845,26 @@ namespace GW_Devpirot.Managers
             ResolveObjectiveTick(false);
         }
 
+        /// <summary>
+        /// [기능]: 기존 난수 공급자로 서버 라운드 목표와 단서 순서를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void InitializeRoundObjective()
         {
             InitializeRoundObjective(UnityEngine.Random.Range);
         }
 
+        /// <summary>
+        /// [기능]: 상태 권한에서 목표 진실과 이번 라운드에 재사용할 단서 순서를 한 번 결정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public void InitializeRoundObjective(Func<int, int, int> rng)
         {
+            if (Object == null || !Object.IsValid || !HasStateAuthority)
+            {
+                return;
+            }
+
             if (rng == null)
             {
                 rng = UnityEngine.Random.Range;
@@ -866,6 +883,11 @@ namespace GW_Devpirot.Managers
             CorrectKeyColor = correctColor;
             TrapKeyColor = trapColor;
 
+            m_shuffledRoundClues = RoundClueDistributor.CreateShuffledCoreClues(
+                CorrectLabKeyIdentity,
+                TrapLabKeyIdentity,
+                RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes),
+                rng);
             ObjectivePhase = RoundObjectivePhase.Locked;
         }
 
@@ -909,7 +931,7 @@ namespace GW_Devpirot.Managers
 
         private void TryDistributeRoundClues()
         {
-            if (m_hasDistributedRoundClues || CurrentState != GameState.Playing)
+            if (!HasStateAuthority || m_hasDistributedRoundClues || m_shuffledRoundClues == null || CurrentState != GameState.Playing)
             {
                 return;
             }
@@ -946,12 +968,9 @@ namespace GW_Devpirot.Managers
                 return;
             }
 
-            int arrestMinuteOfDay = RoundClockRules.ToMinuteOfDay(StartMinuteOfDay, ArrestDeadlineElapsedMinutes);
             IReadOnlyDictionary<int, IReadOnlyList<RoundClueDTO>> assignments = RoundClueDistributor.Distribute(
                 playerIds,
-                CorrectLabKeyIdentity,
-                TrapLabKeyIdentity,
-                arrestMinuteOfDay);
+                m_shuffledRoundClues);
             for (int index = 0; index < m_initialRoundPlayers.Count; index++)
             {
                 var assignedClues = assignments[m_initialRoundPlayers[index].RawEncoded];

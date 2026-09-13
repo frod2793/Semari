@@ -359,6 +359,13 @@ namespace GW_Devpirot.Player
                             ExecuteKickFromState(origin, lookDir, input);
                             break;
                     }
+
+                    // [M1 ID 02]: 잡기 버튼 해제 시(짧은 누름 조기 해제 포함) 들고 있는 물체 해제 보장
+                    if ((grabReleased || !grabHeld) && (m_heldObjectId.IsValid || m_heldObject != null))
+                    {
+                        ReleaseHeldObject(lookDir);
+                        m_actionState = new InteractionActionState(PlayerInteractionMode.Idle, 0f);
+                    }
                 }
 
                 ProcessPressedInput(input, pressed);
@@ -400,28 +407,14 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (wasHeldAtFrameStart)
+            // [M1 ID 01]: 손에 든 물체와 조준 대상 모두 동일한 1.5초 홀드 저장 경로(ProcessBagStoreHoldServer) 적용
+            if (isStoreInBagPressed)
             {
-                if (bagStoreInput.AllowStore)
-                {
-                    m_storeInBagReleaseRequired = true;
-                    HandleStoreInBag(input);
-                    ResetPendingBagStore();
-                    return;
-                }
-
-                ResetPendingBagStore();
+                ProcessBagStoreHoldServer(input);
             }
             else
             {
-                if (isStoreInBagPressed)
-                {
-                    ProcessBagStoreHoldServer(input);
-                }
-                else
-                {
-                    ResetPendingBagStore();
-                }
+                ResetPendingBagStore();
             }
 
             if (pressed.IsSet(MyButtons.Interact))
@@ -432,7 +425,15 @@ namespace GW_Devpirot.Player
                 }
                 else
                 {
-                    HandleInteract(input);
+                    // [M1 ID 02]: 물체 픽업은 PlayerInteractionStateLogic의 250ms 홀드(AcquireNearest)를 통해서만 수행되므로,
+                    // 버튼 단발 누름 시점에는 IInteractable(문, 스위치 등) 상호작용만 수행하고 가치 아이템 픽업은 홀드로 위임합니다.
+                    Vector3 rayOrigin = GetInteractionOrigin();
+                    Quaternion lookRotation = Quaternion.Euler(input.Pitch, input.Yaw, 0);
+                    Vector3 rayDir = lookRotation * Vector3.forward;
+                    if (TryGetInteractionTarget(rayOrigin, rayDir, out _, out var interactable, out var pickable) && pickable == null && interactable != null && interactable.CanInteract())
+                    {
+                        HandleInteract(input);
+                    }
                 }
             }
             else if (pressed.IsSet(MyButtons.Throw))
@@ -1133,7 +1134,16 @@ namespace GW_Devpirot.Player
 
             if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
             {
-                if (pickable != null && pickable.CanPick)
+                if (interactable != null && interactable.CanInteract())
+                {
+                    if (Runner.IsServer)
+                    {
+                        interactable.Interact(Runner, interactionPlayer);
+                        RPC_PlayInteractAnimation();
+                    }
+                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+                }
+                else if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
@@ -1150,15 +1160,6 @@ namespace GW_Devpirot.Player
                                 RPC_PlayPickupSFX(transform.position);
                             }
                         }
-                    }
-                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-                }
-                else if (interactable != null && interactable.CanInteract())
-                {
-                    if (Runner.IsServer)
-                    {
-                        interactable.Interact(Runner, interactionPlayer);
-                        RPC_PlayInteractAnimation();
                     }
                     m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
                 }
@@ -1599,7 +1600,7 @@ namespace GW_Devpirot.Player
             if (m_heldObjectId.IsValid || m_heldObject != null) return false;
 
             float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
-            LayerMask interactionMask = m_interactionLayer;
+            LayerMask interactionMask = m_interactionLayer | LayerMask.GetMask("Default");
             int hitCount = Runner != null && Runner.IsRunning
                 ? Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore)
                 : Physics.SphereCastNonAlloc(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, interactionMask, QueryTriggerInteraction.Ignore);
@@ -1609,9 +1610,9 @@ namespace GW_Devpirot.Player
             {
                 var currentHit = s_hitBuffer[i];
                 var currentObj = currentHit.collider.gameObject;
+                var pickable = currentObj.GetComponentInParent<IPickable>();
                 if (currentObj.transform.root == transform.root) continue;
 
-                var pickable = currentObj.GetComponentInParent<IPickable>();
                 if (pickable != null)
                 {
                     var pickup = currentObj.GetComponentInParent<ItemPickup>();
@@ -1651,6 +1652,8 @@ namespace GW_Devpirot.Player
                     if (no != null) m_heldObjectId = no.Id;
                 }
                 selected.Target.LockForGrab(m_holdPoint != null ? m_holdPoint : transform);
+                RPC_PlayInteractAnimation();
+                RPC_PlayPickupSFX(transform.position);
                 return true;
             }
 

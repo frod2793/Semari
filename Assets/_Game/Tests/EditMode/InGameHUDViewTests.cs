@@ -1,6 +1,12 @@
 using System.Reflection;
+using DG.Tweening;
+using System.Linq;
 using GW_Devpirot.Data;
 using GW_Devpirot.UI;
+using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
+using GW_Devpirot.Items.Lab;
+using TMPro;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -213,6 +219,194 @@ namespace GW_Devpirot.Tests
             Assert.IsNull(m_mapImage.sprite);
             Assert.AreEqual(Color.white, m_mapImage.color);
             Assert.IsFalse(m_remoteMarker.gameObject.activeSelf);
+        }
+
+        /// <summary>
+        /// [기능]: HUD의 실제 단서 변경 이벤트가 기존 패널을 늘리고 접힘 및 연결 해제 때 복구합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void CluePanel_ViewModelEventsExpandAndCollapseExistingPanel()
+        {
+            RectTransform panel = CreateRect("CluePanel", m_root.transform, new Vector2(553f, 162f));
+            panel.pivot = new Vector2(0f, 1f);
+            RectTransform textRect = CreateRect("ClueText", panel, new Vector2(-54f, -70f));
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            var text = textRect.gameObject.AddComponent<TextMeshProUGUI>();
+            text.font = UnityEditor.AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+                UnityEditor.AssetDatabase.GUIDToAssetPath("87290193e0c734ce284e5475615078b6"));
+            Assert.That(text.font, Is.Not.Null);
+            text.fontSize = 30f;
+            text.enableAutoSizing = false;
+            text.alignment = TextAlignmentOptions.TopLeft;
+            SetField(m_view, "m_clueRect", panel);
+            SetField(m_view, "m_clueText", text);
+            var player = new GameObject("PersonalClues");
+            var viewModel = new InGameHUDViewModel(null, null, null, new InGameClockLogic(), null, null);
+            try
+            {
+                var handler = player.AddComponent<PlayerRoundClueHandler>();
+                var clues = RoundClueDistributor.CreateCoreClues(LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050);
+                handler.ApplyClues(clues.ToArray());
+                typeof(InGameHUDViewModel).GetMethod("BindLocalSources", k_Fields)
+                    .Invoke(viewModel, new object[] { null, handler, null });
+                m_view.Construct(viewModel);
+                float collapsedHeight = panel.rect.height;
+                Assert.That(text.text, Does.Contain(RoundClueFormatter.Format(clues[0])));
+                Assert.That(text.text, Does.Not.Contain(RoundClueFormatter.Format(clues[3])));
+                MethodInfo toggle = typeof(InGameHUDViewModel).GetMethod("HandleClueToggleRequested", k_Fields);
+                toggle.Invoke(viewModel, null);
+                foreach (var clue in clues)
+                    Assert.That(text.text, Does.Contain(RoundClueFormatter.Format(clue)));
+                Assert.That(panel.rect.height, Is.GreaterThan(collapsedHeight));
+                Assert.That(textRect.rect.height, Is.GreaterThanOrEqualTo(text.GetPreferredValues(text.text, textRect.rect.width, Mathf.Infinity).y - 0.01f));
+                toggle.Invoke(viewModel, null);
+                Assert.That(panel.rect.height, Is.EqualTo(collapsedHeight).Within(0.01f));
+                viewModel.Dispose();
+                Assert.That(text.text, Is.Empty);
+                Assert.That(panel.rect.height, Is.EqualTo(162f).Within(0.01f));
+            }
+            finally
+            {
+                m_view.Construct(null);
+                viewModel.Dispose();
+                Object.DestroyImmediate(player);
+            }
+        }
+
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        [TestCase(3, false)]
+        [TestCase(4, false)]
+        [TestCase(4, true)]
+        public void ResultButtons_UseSameDtoForSummaryDetailsAndLobby(int count, bool success)
+        {
+            var view = CreateResultView(out TMP_Text[] names, out TMP_Text[] amounts,
+                out Button details, out Button back, out Button lobby);
+            var pause = new PauseMenuLogic(null);
+            var vm = new RoundResultViewModel(null, null, view, pause);
+            var rows = new[]
+            {
+                new PlayerRoundResultDTO { PlayerId = 19, CharacterId = 2, StageCurrency = 1234, IsEscaped = true },
+                new PlayerRoundResultDTO { PlayerId = 2, CharacterId = 0, StageCurrency = 67, IsEscaped = false },
+                new PlayerRoundResultDTO { PlayerId = 77, CharacterId = 1, StageCurrency = 8901, IsEscaped = true },
+                new PlayerRoundResultDTO { PlayerId = 1, CharacterId = -1, StageCurrency = 0, IsEscaped = false }
+            }.Take(count).ToArray();
+            var dto = new RoundResultDTO { ObjectivePhase = success ? RoundObjectivePhase.Cleared : RoundObjectivePhase.Arrested,
+                TotalParticipants = count, PlayerResults = rows };
+            string[] expectedNames = { "강아지 (19)\n탈출", "원숭이 (2)\n체포", "고양이 (77)\n탈출", "알 수 없음 (1)\n체포" };
+            string[] expectedAmounts = { "$1,234", "$67", "$8,901", "$0" };
+            var previousLock = Cursor.lockState;
+            bool previousVisible = Cursor.visible;
+            int lobbyRequests = 0;
+            view.OnLobbyRequested += () => lobbyRequests++;
+            try
+            {
+                vm.Start();
+                typeof(RoundResultViewModel).GetMethod("PresentResult", k_Fields).Invoke(vm, new object[] { dto });
+                Assert.That(pause.IsResultInputBlocked, Is.True);
+                Assert.That(lobby.interactable, Is.False);
+                details.onClick.Invoke();
+                Assert.That(vm.IsDetailVisible, Is.EqualTo(success));
+                var sequence = (Sequence)typeof(RoundResultView).GetField("m_sequence", k_Fields).GetValue(view);
+                sequence.Complete(true);
+                Assert.That(lobby.interactable, Is.True);
+                for (int index = 0; index < 4; index++)
+                {
+                    Assert.That(names[index].gameObject.activeSelf, Is.EqualTo(index < count));
+                    Assert.That(amounts[index].gameObject.activeSelf, Is.EqualTo(index < count));
+                    Assert.That(names[index].text, Is.EqualTo(index < count ? expectedNames[index] : ""));
+                    Assert.That(amounts[index].text, Is.EqualTo(index < count ? expectedAmounts[index] : ""));
+                }
+                Assert.That(names[0].transform.parent.gameObject.activeSelf, Is.EqualTo(success));
+                Assert.That(details.gameObject.activeSelf, Is.EqualTo(!success));
+                Assert.That(back.gameObject.activeSelf, Is.False);
+                if (!success)
+                {
+                    details.onClick.Invoke();
+                    details.onClick.Invoke();
+                    Assert.That(vm.IsDetailVisible, Is.True);
+                    Assert.That(names[0].gameObject.activeInHierarchy, Is.True);
+                    Assert.That(back.gameObject.activeSelf, Is.True);
+                    back.onClick.Invoke();
+                    back.onClick.Invoke();
+                    Assert.That(vm.IsDetailVisible, Is.False);
+                    Assert.That(names[0].transform.parent.gameObject.activeSelf, Is.False);
+                    Assert.That(pause.IsResultInputBlocked, Is.True);
+                    details.onClick.Invoke();
+                }
+                Assert.That(vm.CurrentResultDTO.PlayerResults, Is.SameAs(rows));
+                Assert.That(view.LatestResult.PlayerResults, Is.SameAs(rows));
+                Assert.That(typeof(RoundResultView).GetField("m_sequence", k_Fields).GetValue(view), Is.SameAs(sequence));
+                lobby.onClick.Invoke();
+                lobby.onClick.Invoke();
+                Assert.That(lobbyRequests, Is.EqualTo(1));
+                Assert.That(lobby.interactable || details.interactable || back.interactable, Is.False);
+                bool currentDetail = vm.IsDetailVisible;
+                back.onClick.Invoke();
+                Assert.That(vm.IsDetailVisible, Is.EqualTo(currentDetail));
+                view.gameObject.SetActive(false);
+                Assert.That(pause.IsResultInputBlocked, Is.False);
+                Assert.That(Cursor.lockState, Is.EqualTo(CursorLockMode.None));
+                vm.Dispose();
+                var callback = typeof(RoundResultView).GetField("OnDetailsRequested", k_Fields).GetValue(view) as System.Delegate;
+                Assert.That(callback, Is.Null);
+            }
+            finally
+            {
+                vm.Dispose();
+                pause.Dispose();
+                Object.DestroyImmediate(view.gameObject);
+                Cursor.lockState = previousLock;
+                Cursor.visible = previousVisible;
+            }
+        }
+
+        private RoundResultView CreateResultView(out TMP_Text[] names, out TMP_Text[] amounts,
+            out Button details, out Button back, out Button lobby)
+        {
+            var root = CreateRect("Result", m_root.transform, new Vector2(1920f, 1080f)).gameObject;
+            root.SetActive(false);
+            var view = root.AddComponent<RoundResultView>();
+            SetField(view, "m_layerCanvasGroup", root.AddComponent<CanvasGroup>());
+            var dim = CreateRect("Dim", root.transform, Vector2.one).gameObject.AddComponent<Image>();
+            SetField(view, "m_dimmedBackground", dim);
+            var intro = CreateRect("Intro", root.transform, Vector2.one).gameObject.AddComponent<CanvasGroup>();
+            SetField(view, "m_introCanvasGroup", intro);
+            var outcome = CreateRect("Outcome", intro.transform, Vector2.one * 300f).gameObject.AddComponent<TextMeshProUGUI>();
+            SetField(view, "m_outcomeText", outcome);
+            SetField(view, "m_outcomeTextRect", outcome.rectTransform);
+            var panel = CreateRect("ResultAspectFrame", root.transform, new Vector2(1920f, 1080f)).gameObject.AddComponent<CanvasGroup>();
+            SetField(view, "m_resultCanvasGroup", panel);
+            SetField(view, "m_resultBackground", CreateRect("Background", panel.transform, Vector2.one).gameObject.AddComponent<Image>());
+            SetField(view, "m_resultTitle", CreateRect("Title", panel.transform, Vector2.one).gameObject.AddComponent<TextMeshProUGUI>());
+            SetField(view, "m_letterboxBackground", CreateRect("Letterbox", root.transform, Vector2.one).gameObject);
+            SetField(view, "m_successSprite", m_sprite);
+            SetField(view, "m_arrestSprite", m_sprite);
+            var cards = CreateRect("PlayerCards", panel.transform, Vector2.one).gameObject;
+            var rewards = CreateRect("RewardAmounts", panel.transform, Vector2.one).gameObject;
+            SetField(view, "m_playerCards", cards);
+            SetField(view, "m_rewardAmounts", rewards);
+            names = new TMP_Text[4];
+            amounts = new TMP_Text[4];
+            for (int index = 0; index < 4; index++)
+            {
+                names[index] = CreateRect("Character" + index, cards.transform, new Vector2(250f, 360f)).gameObject.AddComponent<TextMeshProUGUI>();
+                amounts[index] = CreateRect("Currency" + index, rewards.transform, new Vector2(140f, 66f)).gameObject.AddComponent<TextMeshProUGUI>();
+                names[index].text = "이전 참가자";
+                amounts[index].text = "$620";
+            }
+            SetField(view, "m_characterTexts", names);
+            SetField(view, "m_currencyTexts", amounts);
+            details = CreateRect("Details", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
+            back = CreateRect("Back", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
+            lobby = CreateRect("Lobby", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
+            SetField(view, "m_detailsButton", details);
+            SetField(view, "m_backButton", back);
+            SetField(view, "m_lobbyButton", lobby);
+            root.SetActive(true);
+            return view;
         }
 
         private static RectTransform CreateRect(string name, Transform parent, Vector2 size)

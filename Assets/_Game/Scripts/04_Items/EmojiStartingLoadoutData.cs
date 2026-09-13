@@ -14,20 +14,20 @@ namespace GW_Devpirot.Items
         [SerializeField, Tooltip("첫 번째 이모지 카드")]
         private EmojiCardData m_card1;
 
-        [SerializeField, Tooltip("첫 번째 이모지 카드 수량 (기본값: 1)")]
-        private int m_card1Count = 1;
+        [SerializeField, Tooltip("첫 번째 이모지 카드 수량 (기본값: 5)")]
+        private int m_card1Count = 5;
 
         [SerializeField, Tooltip("두 번째 이모지 카드")]
         private EmojiCardData m_card2;
 
-        [SerializeField, Tooltip("두 번째 이모지 카드 수량 (기본값: 1)")]
-        private int m_card2Count = 1;
+        [SerializeField, Tooltip("두 번째 이모지 카드 수량 (기본값: 5)")]
+        private int m_card2Count = 5;
 
         [SerializeField, Tooltip("세 번째 이모지 카드")]
         private EmojiCardData m_card3;
 
-        [SerializeField, Tooltip("세 번째 이모지 카드 수량 (기본값: 1)")]
-        private int m_card3Count = 1;
+        [SerializeField, Tooltip("세 번째 이모지 카드 수량 (기본값: 5)")]
+        private int m_card3Count = 5;
         #endregion
 
         #region 프로퍼티
@@ -54,9 +54,9 @@ namespace GW_Devpirot.Items
                 return false;
             }
 
-            if (m_card1Count != 1 || m_card2Count != 1 || m_card3Count != 1)
+            if (m_card1Count != 5 || m_card2Count != 5 || m_card3Count != 5)
             {
-                errorMessage = $"모든 시작 이모지 카드의 수량은 1개여야 합니다. (Card1: {m_card1Count}, Card2: {m_card2Count}, Card3: {m_card3Count})";
+                errorMessage = $"모든 시작 이모지 카드의 수량은 5개여야 합니다. (Card1: {m_card1Count}, Card2: {m_card2Count}, Card3: {m_card3Count})";
                 return false;
             }
 
@@ -72,6 +72,10 @@ namespace GW_Devpirot.Items
         #endregion
 
 #if UNITY_EDITOR
+        /// <summary>
+        /// [기능]: Inspector 변경 시 시작 지급 계약 오류를 알립니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void OnValidate()
         {
             if (!ValidateLoadout(out string error))

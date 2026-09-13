@@ -10,6 +10,7 @@ namespace GW_Devpirot.Tests.EditMode.Audio
         {
             public int PlayMainThemeCallCount { get; private set; }
             public int StopMainThemeCallCount { get; private set; }
+            public int PlayStageBgmCallCount { get; private set; }
 
             public void PlayFootstep(Vector3 position) { }
             public void PlayPickup(Vector3 position) { }
@@ -17,7 +18,7 @@ namespace GW_Devpirot.Tests.EditMode.Audio
             public void PlayEmojiAttach(Vector3 position) { }
             public void PlayMainTheme() => PlayMainThemeCallCount++;
             public void StopMainTheme() => StopMainThemeCallCount++;
-            public void PlayStageBgm() { }
+            public void PlayStageBgm() => PlayStageBgmCallCount++;
             public void ApplySettings(GW_Devpirot.Systems.AudioSettingsDTO settings) { }
             public void AttachSettings(GW_Devpirot.Systems.GameSettingsManager settingsManager) { }
         }
@@ -31,6 +32,7 @@ namespace GW_Devpirot.Tests.EditMode.Audio
             handler.EvaluateSceneAudio(0); // TitleScene (index 0)
             Assert.AreEqual(1, mock.PlayMainThemeCallCount);
             Assert.AreEqual(0, mock.StopMainThemeCallCount);
+            Assert.AreEqual(0, mock.PlayStageBgmCallCount);
         }
 
         [Test]
@@ -42,10 +44,11 @@ namespace GW_Devpirot.Tests.EditMode.Audio
             handler.EvaluateSceneAudio(2); // OutGameScene / Lobby (index 2)
             Assert.AreEqual(1, mock.PlayMainThemeCallCount);
             Assert.AreEqual(0, mock.StopMainThemeCallCount);
+            Assert.AreEqual(0, mock.PlayStageBgmCallCount);
         }
 
         [Test]
-        public void EvaluateSceneAudio_GameScene_StopsMainTheme()
+        public void EvaluateSceneAudio_GameScene_StopsMainThemeAndPlaysStageBgm()
         {
             var mock = new MockAudioService();
             var handler = new MainThemeLifetimeHandler(mock);
@@ -53,6 +56,7 @@ namespace GW_Devpirot.Tests.EditMode.Audio
             handler.EvaluateSceneAudio(1); // GameScene (index 1)
             Assert.AreEqual(0, mock.PlayMainThemeCallCount);
             Assert.AreEqual(1, mock.StopMainThemeCallCount);
+            Assert.AreEqual(1, mock.PlayStageBgmCallCount);
         }
     }
 }

@@ -28,6 +28,7 @@ namespace GW_Devpirot.Systems.Audio
         public float EffectiveBgmVolume => Mathf.Clamp01(m_masterVolume) * Mathf.Clamp01(m_bgmVolume);
         public float EffectiveSfxVolume => Mathf.Clamp01(m_masterVolume) * Mathf.Clamp01(m_sfxVolume);
         public bool IsMainThemePlaying => m_bgmSource != null && m_bgmSource.isPlaying && m_catalog != null && m_bgmSource.clip == m_catalog.MainTheme;
+        public bool IsStageBgmPlaying => m_bgmSource != null && m_bgmSource.isPlaying && m_catalog != null && m_catalog.StageBgm != null && m_bgmSource.clip == m_catalog.StageBgm;
         public AudioSource OwnedSfxSource => m_sfxSource;
         public AudioSource OwnedBgmSource => m_bgmSource;
         public GameSettingsManager AttachedSettingsManager => m_settingsManager;
@@ -141,6 +142,24 @@ namespace GW_Devpirot.Systems.Audio
                 m_bgmSource.Stop();
                 m_bgmSource.clip = null;
             }
+        }
+
+        /// <summary>
+        /// [기능]: 스테이지 개별 BGM을 재생합니다. StageBgm이 null이면 no-op이며, 기존 재생 중인 동일 clip은 재시작하지 않습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void PlayStageBgm()
+        {
+            if (m_catalog == null || m_catalog.StageBgm == null) return;
+
+            if (m_bgmSource.isPlaying && m_bgmSource.clip == m_catalog.StageBgm)
+            {
+                return;
+            }
+
+            m_bgmSource.clip = m_catalog.StageBgm;
+            m_bgmSource.volume = EffectiveBgmVolume;
+            m_bgmSource.Play();
         }
 
         public void ApplySettings(AudioSettingsDTO settings)

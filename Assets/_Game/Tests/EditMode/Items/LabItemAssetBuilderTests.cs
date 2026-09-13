@@ -34,7 +34,7 @@ namespace GW_Devpirot.Tests.Items
             AssertEntry(1101, 2000, 100, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default);
             AssertEntry(1111, 0, 1, false, 1f, false, false, LabKeyIdentity.CardRed, LabItemAvailability.Default);
             AssertEntry(1141, 0, 1, false, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default, 4);
-            AssertEntry(1142, 0, 1, false, 0.7f, true, true, LabKeyIdentity.None, LabItemAvailability.Default, 2);
+            AssertEntry(1142, 0, 1, false, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default, 2);
             AssertEntry(1153, 3000, 200, true, 1.3f, true, true, LabKeyIdentity.None, LabItemAvailability.Default);
             AssertEntry(1155, 20, 10, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.Default);
             AssertEntry(1157, 3000, 100, true, 1f, true, true, LabKeyIdentity.None, LabItemAvailability.AfterVaultOpened);
@@ -140,13 +140,27 @@ namespace GW_Devpirot.Tests.Items
         {
             string root = $"Assets/__LabItemBuilderTests_{Guid.NewGuid():N}";
             LabItemAssetBuilder.BuildPaths paths = LabItemAssetBuilder.BuildPaths.ForTests(root);
+            byte[] namesBefore = File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath);
+            byte[] namesMetaBefore = File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath + ".meta");
             try
             {
                 Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                foreach (var entry in LabItemAssetManifest.Entries)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(entry.PrefabPathFor(paths));
+                    Assert.That(prefab.GetComponentsInChildren<MonoBehaviour>(true).Count(component => component is IDestructible),
+                        Is.EqualTo(entry.IsDestructible ? 1 : 0), entry.AssetName);
+                    Assert.That(prefab.GetComponent<GW_Devpirot.Props.InteractableProp>(), Is.Null);
+                    var data = AssetDatabase.LoadAssetAtPath<LabItemData>(entry.DataPathFor(paths));
+                    Assert.That(data.HitsToDestroy, Is.EqualTo(entry.Id is 1141 or 1142 ? 3 : 0));
+                    Assert.That(data.ItemName, Is.EqualTo(entry.DisplayName));
+                }
                 Dictionary<string, string> firstGuids = CaptureGuids(root);
                 Dictionary<string, byte[]> firstBytes = CaptureBytes(root);
 
                 Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                Assert.That(File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath), Is.EqualTo(namesBefore));
+                Assert.That(File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath + ".meta"), Is.EqualTo(namesMetaBefore));
                 CollectionAssert.AreEquivalent(firstGuids, CaptureGuids(root));
                 CollectionAssert.AreEquivalent(firstBytes.Keys, CaptureBytes(root).Keys);
                 foreach (KeyValuePair<string, byte[]> pair in firstBytes)

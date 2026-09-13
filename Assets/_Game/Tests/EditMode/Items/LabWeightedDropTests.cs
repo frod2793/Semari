@@ -4,6 +4,7 @@ using System.Reflection;
 using GW_Devpirot.Items;
 using GW_Devpirot.Items.Lab;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace GW_Devpirot.Tests.Items
@@ -15,6 +16,38 @@ namespace GW_Devpirot.Tests.Items
     public sealed class LabWeightedDropTests
     {
         private readonly List<UnityEngine.Object> m_createdObjects = new List<UnityEngine.Object>();
+
+        [Test]
+        public void ApprovedTable_AllEighteenCumulativeBoundariesUseCardWeights()
+        {
+            WeightedEmojiDropTable table = AssetDatabase.LoadAssetAtPath<WeightedEmojiDropTable>(
+                "Assets/_Game/Data/Items/Lab/LabEmojiDropTable.asset");
+            Assert.IsNotNull(table);
+            int[] ids = { 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
+            int[] weights = { 3, 1, 3, 1, 1, 1, 7, 3, 3, 1, 1, 1, 1, 2, 7, 7, 2, 3 };
+            const int total = 48;
+            int cumulative = 0;
+            for (int index = 0; index < ids.Length; index++)
+            {
+                int lower = cumulative;
+                int upper = cumulative + weights[index] - 1;
+                Assert.IsTrue(table.TryDraw((min, max) =>
+                {
+                    Assert.AreEqual(0, min);
+                    Assert.AreEqual(total, max);
+                    return lower;
+                }, out EmojiCardData atLower));
+                Assert.IsTrue(table.TryDraw((min, max) => upper, out EmojiCardData atUpper));
+                Assert.AreEqual(ids[index], atLower.ID);
+                Assert.AreSame(atLower, atUpper);
+                Assert.AreEqual(weights[index], atLower.Weight);
+                cumulative += weights[index];
+            }
+
+            Assert.AreEqual(total, cumulative);
+            Assert.IsFalse(table.TryDraw((min, max) => -1, out _));
+            Assert.IsFalse(table.TryDraw((min, max) => total, out _));
+        }
 
         /// <summary>
         /// [기능]: 테스트가 생성한 모든 ScriptableObject를 즉시 정리합니다.

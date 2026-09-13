@@ -144,18 +144,56 @@ namespace GW_Devpirot.Systems.Audio.Tests
             Assert.DoesNotThrow(() => nullCatalogService.PlayBagStore(Vector3.zero));
             Assert.DoesNotThrow(() => nullCatalogService.PlayEmojiAttach(Vector3.zero));
             Assert.DoesNotThrow(() => nullCatalogService.PlayMainTheme());
+            Assert.DoesNotThrow(() => nullCatalogService.PlayStageBgm());
             Assert.DoesNotThrow(() => nullCatalogService.StopMainTheme());
             Assert.IsFalse(nullCatalogService.IsMainThemePlaying);
+            Assert.IsFalse(nullCatalogService.IsStageBgmPlaying);
         }
 
         [Test]
-        public void MissingStageBgm_DoesNotThrowException()
+        public void PlayStageBgm_WhenStageBgmNull_IsNoOp()
         {
-            // StageBgm은 catalog에서 null
+            // Arrange: StageBgm is null by default in catalog
             Assert.IsNull(m_catalog.StageBgm);
 
-            // Audio Service에서 stage BGM 요청 처리 시 예외 없이 비활성화되어야 함
-            Assert.DoesNotThrow(() => m_service.StopMainTheme());
+            // Act
+            Assert.DoesNotThrow(() => m_service.PlayStageBgm());
+
+            // Assert: BGM source remains not playing
+            Assert.IsFalse(m_service.OwnedBgmSource.isPlaying);
+            Assert.IsFalse(m_service.IsStageBgmPlaying);
+        }
+
+        [Test]
+        public void PlayStageBgm_WhenStageBgmPresent_PlaysLoopingBgmAndDoesNotDuplicate()
+        {
+            // Arrange
+            var mockStageBgm = AudioClip.Create("MockStageBgm", 100, 1, 44100, false);
+            m_catalog.StageBgm = mockStageBgm;
+
+            try
+            {
+                // Act
+                m_service.PlayStageBgm();
+
+                // Assert
+                Assert.IsTrue(m_service.IsStageBgmPlaying);
+                Assert.IsTrue(m_service.OwnedBgmSource.isPlaying);
+                Assert.AreEqual(mockStageBgm, m_service.OwnedBgmSource.clip);
+                Assert.IsTrue(m_service.OwnedBgmSource.loop);
+
+                // Act: Repeated call does not duplicate or restart
+                m_service.PlayStageBgm();
+                Assert.IsTrue(m_service.IsStageBgmPlaying);
+
+                // Act: Stop stops playback
+                m_service.StopMainTheme();
+                Assert.IsFalse(m_service.IsStageBgmPlaying);
+            }
+            finally
+            {
+                Object.DestroyImmediate(mockStageBgm);
+            }
         }
     }
 }

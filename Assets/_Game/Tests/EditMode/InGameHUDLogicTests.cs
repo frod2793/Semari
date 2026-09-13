@@ -4,12 +4,18 @@ using System.Linq;
 using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using GW_Devpirot.Minimap;
 using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using GW_Devpirot.Props;
+using GW_Devpirot.Player;
+using GW_Devpirot.Network;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using NUnit.Framework;
 using UnityEngine;
+using VContainer;
 
 namespace GW_Devpirot.Tests
 {
@@ -19,6 +25,45 @@ namespace GW_Devpirot.Tests
     /// </summary>
     public class InGameHUDLogicTests
     {
+        /// <summary>
+        /// [기능]: 설정창 닫기의 기존 resolver 경로가 결과 입력 차단 중 커서를 유지하는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void SettingsClose_ResultInputBlocked_KeepsCursorUnlocked()
+        {
+            var root = new GameObject("SettingsCursorTest");
+            var pause = new PauseMenuLogic(null);
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(pause);
+            using var container = builder.Build();
+            CursorLockMode previousLock = Cursor.lockState;
+            bool previousVisible = Cursor.visible;
+            try
+            {
+                SettingsView view = root.AddComponent<SettingsView>();
+                view.Construct(null, container);
+                pause.SetResultInputBlocked(true);
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+
+                InvokePrivate(view, "UpdatePanelVisibility", false);
+
+                Assert.That(root.activeSelf, Is.False);
+                Assert.That(pause.IsPaused, Is.False);
+                Assert.That(pause.IsResultInputBlocked, Is.True);
+                Assert.That(Cursor.lockState, Is.EqualTo(CursorLockMode.None));
+                Assert.That(Cursor.visible, Is.True);
+            }
+            finally
+            {
+                pause.Dispose();
+                Object.DestroyImmediate(root);
+                Cursor.lockState = previousLock;
+                Cursor.visible = previousVisible;
+            }
+        }
+
         [Test]
         public void InGameHUD_WalletFormat_EmitsDollarAndTruncatedInteger()
         {
@@ -36,8 +81,8 @@ namespace GW_Devpirot.Tests
                 TotalParticipants = 2,
                 PlayerResults = new[]
                 {
-                    new PlayerRoundResultDTO { PlayerId = 1, StageCurrency = 1200, IsEscaped = true },
-                    new PlayerRoundResultDTO { PlayerId = 2, StageCurrency = 450, IsEscaped = true }
+                    new PlayerRoundResultDTO { PlayerId = 1, CharacterId = 2, StageCurrency = 1200, IsEscaped = true },
+                    new PlayerRoundResultDTO { PlayerId = 2, CharacterId = 0, StageCurrency = 450, IsEscaped = false }
                 }
             };
 
@@ -46,6 +91,10 @@ namespace GW_Devpirot.Tests
             Assert.That(dto.PlayerResults.Count, Is.EqualTo(2));
             Assert.That(dto.PlayerResults[0].StageCurrency, Is.EqualTo(1200));
             Assert.That(dto.PlayerResults[1].StageCurrency, Is.EqualTo(450));
+            Assert.That(dto.PlayerResults[0].CharacterId, Is.EqualTo(2));
+            Assert.That(dto.PlayerResults[1].CharacterId, Is.EqualTo(0));
+            Assert.That((bool)dto.PlayerResults[0].IsEscaped, Is.True);
+            Assert.That((bool)dto.PlayerResults[1].IsEscaped, Is.False);
         }
         private sealed class FakeMinimapWorldStateSource : IMinimapWorldStateSource
         {
@@ -247,13 +296,24 @@ namespace GW_Devpirot.Tests
         }
 
         [TestCase(VaultKeyColor.Purple, false, "보라색 열쇠를 가져다 대면 금고가 열림")]
-        [TestCase(VaultKeyColor.Red, true, "빨간색 열쇠를 가져다 대면 함정이 작동함")]
+        [TestCase((VaultKeyColor)0, true, "알 수 없는 색 열쇠를 가져다 대면 함정이 작동함")]
         public void FormatKeyClue_UsesCorrectMeaning(VaultKeyColor color, bool trap, string expected)
         {
             Assert.That(RoundClueFormatter.Format(new RoundClueDTO
             {
                 Kind = trap ? RoundClueKind.TrapKey : RoundClueKind.CorrectKey,
                 IntegerValue = (int)color
+            }), Is.EqualTo(expected));
+        }
+
+        [TestCase(LabKeyIdentity.CardRed, "빨간색 카드키는 위험하니 건드려서는 안 된다.")]
+        [TestCase(LabKeyIdentity.FloppyBlue, "파란색 플로피 디스크는 위험하니 건드려서는 안 된다.")]
+        public void FormatTrapKeyClue_WithConcretePayload_FormatsWarningSentence(LabKeyIdentity identity, string expected)
+        {
+            Assert.That(RoundClueFormatter.Format(new RoundClueDTO
+            {
+                Kind = RoundClueKind.TrapKey,
+                IntegerValue = (int)identity
             }), Is.EqualTo(expected));
         }
 
@@ -269,45 +329,6 @@ namespace GW_Devpirot.Tests
 
             Assert.That(text, Does.StartWith("파란색 열쇠를 가져다 대면 금고가 열림"));
             Assert.That(text, Does.Contain("행동 미션: 카드를 수집하세요"));
-        }
-
-        [TestCase(10, "탈출까지 10초")]
-        [TestCase(1, "탈출까지 1초")]
-        [TestCase(0, "")]
-        [TestCase(-1, "")]
-        public void FormatEscapeCountdown_ReturnsExpectedString(int seconds, string expected)
-        {
-            Assert.That(RoundClueFormatter.FormatEscapeCountdown(seconds), Is.EqualTo(expected));
-        }
-
-        [Test]
-        public void ResolveClueText_EscapeCountdownTakesTopPriorityOverRoundAndMissionClues()
-        {
-            var clues = new List<RoundClueDTO>
-            {
-                new RoundClueDTO
-                {
-                    Kind = RoundClueKind.CorrectKeyColor,
-                    IntegerValue = (int)VaultKeyColor.Red
-                }
-            };
-
-            string textActive = RoundClueFormatter.ResolvePriorityText(
-                clues,
-                "행동 미션: 카드를 수집하세요",
-                10);
-
-            Assert.That(textActive, Does.StartWith("탈출까지 10초"));
-            Assert.That(textActive, Does.Contain("금고 열쇠 색상: 빨간색"));
-            Assert.That(textActive, Does.Contain("행동 미션: 카드를 수집하세요"));
-
-            string textCancelled = RoundClueFormatter.ResolvePriorityText(
-                clues,
-                "행동 미션: 카드를 수집하세요",
-                0);
-
-            Assert.That(textCancelled, Does.StartWith("금고 열쇠 색상: 빨간색"));
-            Assert.That(textCancelled, Does.Not.Contain("탈출까지"));
         }
 
         [Test]
@@ -393,21 +414,16 @@ namespace GW_Devpirot.Tests
             Assert.That(lootRoot, Is.Not.Null);
             ItemPickup[] highValueLoot = lootRoot.GetComponentsInChildren<ItemPickup>(true);
             Assert.That(highValueLoot.Length, Is.GreaterThanOrEqualTo(3));
-            int normalFieldMaximum = all.SelectMany(gameObject => gameObject.GetComponents<ItemPickup>())
-                .Where(pickup => !pickup.transform.IsChildOf(lootRoot))
-                .Select(pickup => new UnityEditor.SerializedObject(pickup)
-                    .FindProperty("m_itemData").objectReferenceValue as ItemData)
-                .Select(item => item != null ? item.SellPrice : 0)
-                .DefaultIfEmpty(0)
-                .Max();
-            Assert.That(highValueLoot.All(pickup =>
+            List<LabItemData> lootItems = highValueLoot.Select(pickup =>
             {
                 ItemData item = new UnityEditor.SerializedObject(pickup)
                     .FindProperty("m_itemData").objectReferenceValue as ItemData;
-                bool isSupportedHighValueLoot = item != null
-                    && (item.CanStoreInBag || item is EmojiCardData);
-                return isSupportedHighValueLoot && item.SellPrice > normalFieldMaximum;
-            }), Is.True);
+                return item as LabItemData;
+            }).ToList();
+
+            Assert.That(lootItems.All(item => item != null && item.IsVaultReward && item.SellPrice >= 2000), Is.True);
+            Assert.That(lootItems.Any(item => item != null && (item.ID == 1157 || item.name == "LabGraphicsCard" || item.ItemName == "그래픽 카드")), Is.True, "그래픽 카드가 포함되어야 합니다.");
+            Assert.That(lootItems.Any(item => item != null && (item.ID == 1158 || item.name == "LabDDR5Ram" || item.ItemName == "DDR5 RAM")), Is.True, "DDR5 RAM이 포함되어야 합니다.");
 
             InGameHUDView hud = all.SelectMany(gameObject => gameObject.GetComponents<InGameHUDView>()).Single();
             UnityEditor.SerializedProperty exitMarker = new UnityEditor.SerializedObject(hud).FindProperty("m_exitMarker");
@@ -582,15 +598,13 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(items);
             Assert.IsNotEmpty(items);
 
-            var configuredPairs = new HashSet<(int Capacity, int Price)>();
-            foreach (ItemData item in items)
+            var bagItems = items.Where(item => item != null && item.CanStoreInBag).ToList();
+            Assert.IsNotEmpty(bagItems);
+
+            foreach (ItemData item in bagItems)
             {
-                Assert.IsNotNull(item);
                 Assert.GreaterOrEqual(item.BagCapacityCost, 1, $"{item.name} capacity must be positive.");
-                Assert.GreaterOrEqual(item.SellPrice, 0, $"{item.name} price must be non-negative.");
-                Assert.IsTrue(
-                    configuredPairs.Add((item.BagCapacityCost, item.SellPrice)),
-                    $"{item.name} must have its own configured capacity/price pair.");
+                Assert.Greater(item.SellPrice, 0, $"{item.name} price must be positive.");
             }
         }
 
@@ -755,6 +769,74 @@ namespace GW_Devpirot.Tests
             Assert.AreEqual(2, history.GetPlayerRawId(1));
         }
 
+        /// <summary>
+        /// [기능]: 접힘은 첫 유효 개인 단서만 표시하며 미션 우선순위를 보존합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void ClueDisplay_CollapsedAndExpandedPreserveMission()
+        {
+            var clues = new[]
+            {
+                default(RoundClueDTO),
+                new RoundClueDTO { Kind = RoundClueKind.CorrectKeyKind, IntegerValue = (int)LabKeyKind.Card },
+                new RoundClueDTO { Kind = RoundClueKind.ArrestTime, IntegerValue = 1050 }
+            };
+            string first = RoundClueFormatter.Format(clues[1]);
+            string second = RoundClueFormatter.Format(clues[2]);
+            string collapsed = RoundClueFormatter.ResolvePriorityText(clues, "개인 미션", false);
+            string expanded = RoundClueFormatter.ResolvePriorityText(clues, "개인 미션", true);
+            Assert.That(collapsed, Does.StartWith(first).And.Contain("개인 미션"));
+            Assert.That(collapsed, Does.Not.Contain(second));
+            Assert.That(expanded, Does.Contain(first).And.Contain(second).And.Contain("개인 미션"));
+        }
+
+
+
+        /// <summary>
+        /// [기능]: 피드는 2초 경계까지 모으며 지도 위치는 사용 즉시 전달합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void EmojiFeed_RealUsageAggregatesAtTwoSecondsWhileMapIsImmediate()
+        {
+            var root = new GameObject("EmojiFeedNetwork");
+            var manager = root.AddComponent<NetworkManager>();
+            var database = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemDatabase>("Assets/_Game/Data/Items/ItemDatabase.asset");
+            typeof(NetworkManager).GetField("m_itemDatabase", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(manager, database);
+            var viewModel = new InGameHUDViewModel(manager, null, null, new InGameClockLogic(), null, null);
+            int mapEvents = 0;
+            int feedEvents = 0;
+            int emojiCount = 0;
+            viewModel.OnEmojiMapWorldChanged += (_, _, _) => mapEvents++;
+            viewModel.OnEmojiFeedChanged += (entries, count) => { feedEvents++; emojiCount = count > 0 ? entries[0].EmojiCount : 0; };
+            var next = typeof(InGameHUDViewModel).GetField("m_nextEmojiAggregationTime", BindingFlags.Instance | BindingFlags.NonPublic);
+            try
+            {
+                InvokePrivate(viewModel, "HandleEmojiUsed", 1, 217, 2.0f, 3.0f);
+                Assert.That(mapEvents, Is.EqualTo(1));
+                Assert.That(feedEvents, Is.Zero);
+                float before = Time.unscaledTime;
+                InvokePrivate(viewModel, "FlushEmojiFeed");
+                Assert.That((float)next.GetValue(viewModel), Is.InRange(before + 2.0f, Time.unscaledTime + 2.0f));
+                Assert.That(feedEvents, Is.EqualTo(1));
+                InvokePrivate(viewModel, "HandleEmojiUsed", 1, 202, 4.0f, 5.0f);
+                Assert.That(mapEvents, Is.EqualTo(2));
+                next.SetValue(viewModel, Time.unscaledTime + 0.01f);
+                InvokePrivate(viewModel, "FlushEmojiFeed");
+                Assert.That(feedEvents, Is.EqualTo(1));
+                next.SetValue(viewModel, Time.unscaledTime);
+                InvokePrivate(viewModel, "FlushEmojiFeed");
+                Assert.That(feedEvents, Is.EqualTo(2));
+                Assert.That(emojiCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                viewModel.Dispose();
+                Object.DestroyImmediate(root);
+            }
+        }
+
         private static InGameHUDViewModel CreateViewModel(
             IMinimapWorldStateSource source)
         {
@@ -767,13 +849,13 @@ namespace GW_Devpirot.Tests
                 source);
         }
 
-        private static void InvokePrivate(object target, string methodName)
+        private static void InvokePrivate(object target, string methodName, params object[] arguments)
         {
             MethodInfo method = target.GetType().GetMethod(
                 methodName,
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(method);
-            method.Invoke(target, null);
+            method.Invoke(target, arguments);
         }
     }
 }

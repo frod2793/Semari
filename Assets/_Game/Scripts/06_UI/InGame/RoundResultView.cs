@@ -99,13 +99,18 @@ namespace GW_Devpirot.UI
 
         [Header("버튼 설정")]
         [SerializeField] private Button m_lobbyButton;
-        [SerializeField] private Button m_nextStageButton;
+        [SerializeField] private Button m_detailsButton;
+        [SerializeField] private Button m_backButton;
+        [SerializeField] private GameObject m_playerCards;
+        [SerializeField] private GameObject m_rewardAmounts;
+        [SerializeField] private TMP_Text[] m_characterTexts = new TMP_Text[4];
+        [SerializeField] private TMP_Text[] m_currencyTexts = new TMP_Text[4];
 
         [Header("텍스트 색상 및 문구 설정")]
         [SerializeField] private Color m_successTextColor = new Color(1f, 0.85f, 0.2f, 1f);
         [SerializeField] private Color m_arrestTextColor = Color.white;
         [SerializeField] private string m_successText = "탈출 성공!";
-        [SerializeField] private string m_arrestText = "GAME OVER...";
+        [SerializeField] private string m_arrestText = "탈출 실패";
         #endregion
 
         #region 이벤트
@@ -113,12 +118,18 @@ namespace GW_Devpirot.UI
         /// [기능]: 사용자가 로비 돌아가기 버튼을 클릭했을 때 발생하는 이벤트입니다.
         /// </summary>
         public event Action OnLobbyRequested;
+        public event Action OnDetailsRequested;
+        public event Action OnSummaryRequested;
+        public event Action OnPresentationClosed;
         #endregion
 
         #region 내부 필드
         private Sequence m_sequence;
         private bool m_hasPlayed;
         private bool m_hasRequestedLobby;
+        private bool m_isSuccess;
+        private bool m_isDetailVisible;
+        private bool m_isPanelReady;
         #endregion
 
         #region 유니티 생명주기
@@ -138,6 +149,8 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void OnDisable()
         {
+            m_isPanelReady = false;
+            OnPresentationClosed?.Invoke();
             KillActiveSequence();
             if (m_layerCanvasGroup != null)
             {
@@ -177,6 +190,10 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void Play(RoundResultDTO dto)
         {
+            if (m_hasPlayed || !RoundObjectiveTransition.IsTerminal(dto.ObjectivePhase))
+            {
+                return;
+            }
             LatestResult = dto;
             Play(dto.ObjectivePhase);
         }
@@ -217,6 +234,10 @@ namespace GW_Devpirot.UI
             m_hasRequestedLobby = false;
 
             bool isSuccess = (phase == RoundObjectivePhase.Cleared);
+            m_isSuccess = isSuccess;
+            m_isDetailVisible = isSuccess;
+            m_isPanelReady = false;
+            ApplyParticipantResults();
             RoundResultAnimationSettings settings = isSuccess ? m_successSettings : m_arrestSettings;
 
             ApplyVisualPreset(isSuccess);
@@ -249,7 +270,7 @@ namespace GW_Devpirot.UI
             // DOTween Sequence 작성 (unscaled time 사용)
             KillActiveSequence();
 
-            m_sequence = DOTween.Sequence().SetUpdate(true);
+            m_sequence = DOTween.Sequence().SetUpdate(true).OnComplete(EnableResultInteraction);
             m_sequence
                 .Append(DOTween.To(
                     () => m_dimmedBackground.color.a,
@@ -301,7 +322,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void func_OnLobbyClicked()
         {
-            if (m_hasRequestedLobby)
+            if (!m_isPanelReady || m_hasRequestedLobby)
             {
                 return;
             }
@@ -314,7 +335,7 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 결과 패널의 로비 돌아가기 버튼과 다음 스테이지 진행 버튼의 클릭 상호작용 가능 여부(interactable)를 설정합니다.
+        /// [기능]: 결과 패널의 로비 돌아가기 버튼과 상세 및 뒤로 버튼의 클릭 상호작용 가능 여부(interactable)를 설정합니다.
         /// [작성자]: 윤승종
         /// </summary>
         /// <param name="interactable">버튼 상호작용 가능 여부</param>
@@ -325,12 +346,103 @@ namespace GW_Devpirot.UI
                 m_lobbyButton.interactable = interactable;
             }
 
-            if (m_nextStageButton != null)
+            if (m_detailsButton != null)
             {
-                m_nextStageButton.interactable = interactable;
+                m_detailsButton.interactable = interactable;
+            }
+            if (m_backButton != null)
+            {
+                m_backButton.interactable = interactable;
             }
         }
         #endregion
+
+        /// <summary>
+        /// [기능]: 실패 요약에서 상세 목적 상태를 요청합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void func_OnDetailsClicked()
+        {
+            if (m_isPanelReady && !m_hasRequestedLobby && !m_isSuccess && !m_isDetailVisible)
+            {
+                OnDetailsRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 실패 상세에서 요약 목적 상태를 요청합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void func_OnBackClicked()
+        {
+            if (m_isPanelReady && !m_hasRequestedLobby && !m_isSuccess && m_isDetailVisible)
+            {
+                OnSummaryRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: DTO 재수집이나 연출 재생 없이 기존 두 그룹의 표시 상태만 반영합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void SetDetailVisible(bool visible)
+        {
+            m_isDetailVisible = m_isSuccess || visible;
+            ApplyResultGroups();
+        }
+
+        /// <summary>
+        /// [기능]: 연출과 패널 페이드가 끝난 뒤 결과 버튼 입력을 허용합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void EnableResultInteraction()
+        {
+            m_isPanelReady = true;
+            m_resultCanvasGroup.interactable = true;
+            SetResultButtonsInteractable(!m_hasRequestedLobby);
+        }
+
+        /// <summary>
+        /// [기능]: 실패 요약과 상세에 맞는 그룹과 버튼만 표시합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ApplyResultGroups()
+        {
+            if (m_playerCards != null) m_playerCards.SetActive(m_isDetailVisible);
+            if (m_rewardAmounts != null) m_rewardAmounts.SetActive(m_isDetailVisible);
+            if (m_detailsButton != null) m_detailsButton.gameObject.SetActive(!m_isSuccess && !m_isDetailVisible);
+            if (m_backButton != null) m_backButton.gameObject.SetActive(!m_isSuccess && m_isDetailVisible);
+        }
+
+        /// <summary>
+        /// [기능]: 동일 참가자 DTO의 실제 캐릭터와 개인 재화를 명시된 슬롯 쌍에 표시합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ApplyParticipantResults()
+        {
+            for (int index = 0; index < 4; index++)
+            {
+                bool active = LatestResult.PlayerResults != null && index < LatestResult.TotalParticipants
+                    && index < LatestResult.PlayerResults.Count;
+                m_characterTexts[index].gameObject.SetActive(active);
+                m_currencyTexts[index].gameObject.SetActive(active);
+                m_characterTexts[index].text = string.Empty;
+                m_currencyTexts[index].text = string.Empty;
+                if (active)
+                {
+                    PlayerRoundResultDTO player = LatestResult.PlayerResults[index];
+                    string character = player.CharacterId switch
+                    {
+                        0 => "원숭이",
+                        1 => "고양이",
+                        2 => "강아지",
+                        _ => "알 수 없음"
+                    };
+                    m_characterTexts[index].text = $"{character} ({player.PlayerId})\n{((bool)player.IsEscaped ? "탈출" : "체포")}";
+                    m_currencyTexts[index].text = "$" + player.StageCurrency.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+        }
 
         #region 내부 메서드
         /// <summary>
@@ -367,7 +479,7 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트를 등록합니다.
+        /// [기능]: 로비 돌아가기 버튼 및 상세 및 뒤로 버튼의 클릭 이벤트를 등록합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void BindButtonEvents()
@@ -377,14 +489,18 @@ namespace GW_Devpirot.UI
                 m_lobbyButton.onClick.AddListener(func_OnLobbyClicked);
             }
 
-            if (m_nextStageButton != null)
+            if (m_detailsButton != null)
             {
-                m_nextStageButton.onClick.AddListener(func_OnLobbyClicked);
+                m_detailsButton.onClick.AddListener(func_OnDetailsClicked);
+            }
+            if (m_backButton != null)
+            {
+                m_backButton.onClick.AddListener(func_OnBackClicked);
             }
         }
 
         /// <summary>
-        /// [기능]: 로비 돌아가기 버튼 및 다음 스테이지 진행 버튼의 클릭 이벤트 연결을 해제합니다.
+        /// [기능]: 로비 돌아가기 버튼 및 상세 및 뒤로 버튼의 클릭 이벤트 연결을 해제합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void UnbindButtonEvents()
@@ -394,9 +510,13 @@ namespace GW_Devpirot.UI
                 m_lobbyButton.onClick.RemoveListener(func_OnLobbyClicked);
             }
 
-            if (m_nextStageButton != null)
+            if (m_detailsButton != null)
             {
-                m_nextStageButton.onClick.RemoveListener(func_OnLobbyClicked);
+                m_detailsButton.onClick.RemoveListener(func_OnDetailsClicked);
+            }
+            if (m_backButton != null)
+            {
+                m_backButton.onClick.RemoveListener(func_OnBackClicked);
             }
         }
 
@@ -414,7 +534,7 @@ namespace GW_Devpirot.UI
         }
 
         /// <summary>
-        /// [기능]: 결과 종류(성공/실패)에 따른 UI 스프라이트, 텍스트 및 Next Stage 버튼 상태를 적용합니다.
+        /// [기능]: 결과 종류(성공/실패)에 따른 UI 스프라이트, 텍스트 및 상세 표시 상태를 적용합니다.
         /// [작성자]: 윤승종
         /// </summary>
         /// <param name="isSuccess">탈출 성공(Cleared) 여부</param>
@@ -438,19 +558,14 @@ namespace GW_Devpirot.UI
                 m_resultBackground.sprite = isSuccess ? m_successSprite : m_arrestSprite;
             }
 
-            bool showGoButton = isSuccess;
-
             if (m_lobbyButton != null)
             {
                 m_lobbyButton.gameObject.SetActive(true);
-                m_lobbyButton.interactable = true;
+                m_lobbyButton.interactable = false;
             }
 
-            if (m_nextStageButton != null)
-            {
-                m_nextStageButton.gameObject.SetActive(showGoButton);
-                m_nextStageButton.interactable = showGoButton;
-            }
+            SetResultButtonsInteractable(false);
+            ApplyResultGroups();
         }
 
         /// <summary>
@@ -473,7 +588,7 @@ namespace GW_Devpirot.UI
             {
                 m_resultCanvasGroup.gameObject.SetActive(true);
                 m_resultCanvasGroup.alpha = 0f;
-                m_resultCanvasGroup.interactable = true;
+                m_resultCanvasGroup.interactable = false;
                 m_resultCanvasGroup.blocksRaycasts = true;
             }
 
@@ -550,11 +665,6 @@ namespace GW_Devpirot.UI
                     Debug.LogError("[RoundResultView] m_successSprite 이(가) 할당되지 않았습니다.");
                     isValid = false;
                 }
-                if (m_nextStageButton == null)
-                {
-                    Debug.LogError("[RoundResultView] m_nextStageButton 이(가) 할당되지 않았습니다.");
-                    isValid = false;
-                }
             }
             if (phase == RoundObjectivePhase.Arrested && m_arrestSprite == null)
             {
@@ -562,6 +672,20 @@ namespace GW_Devpirot.UI
                 isValid = false;
             }
 
+            if (m_detailsButton == null || m_backButton == null || m_playerCards == null || m_rewardAmounts == null
+                || m_characterTexts == null || m_characterTexts.Length != 4 || m_currencyTexts == null || m_currencyTexts.Length != 4)
+            {
+                Debug.LogError("[RoundResultView] 결과 버튼, 상세 그룹 또는 참가자 4슬롯 참조가 누락되었습니다.");
+                return false;
+            }
+            for (int index = 0; index < 4; index++)
+            {
+                if (m_characterTexts[index] == null || m_currencyTexts[index] == null)
+                {
+                    Debug.LogError($"[RoundResultView] 참가자 슬롯 {index + 1}의 이름 또는 재화 참조가 누락되었습니다.");
+                    isValid = false;
+                }
+            }
             return isValid;
         }
         #endregion

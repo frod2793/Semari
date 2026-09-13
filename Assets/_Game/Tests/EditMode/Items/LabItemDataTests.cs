@@ -223,6 +223,58 @@ namespace GW_Devpirot.Tests.Items
             Assert.AreEqual(0, item.ValidateConfiguration().Count);
         }
 
+        [TestCase(1141)]
+        [TestCase(1142)]
+        public void CrateHitCount_RequiresThreeAndOtherItemsKeepHealth(int id)
+        {
+            var item = CreateItem();
+            SetBaseField(item, "m_id", id);
+            Assert.That(item.HitsToDestroy, Is.EqualTo(3));
+            Assert.That(item.ValidateConfiguration(), Is.Empty);
+            SetBaseField(item, "m_id", 1101);
+            Assert.That(item.HitsToDestroy, Is.Zero);
+            Assert.That(item.ValidateConfiguration(), Is.Empty);
+        }
+
+        [TestCase("item.test.name", "한국어 이름", true, "한국어 이름")]
+        [TestCase("", "한국어 이름", true, "기존 이름")]
+        [TestCase("missing", "한국어 이름", true, "기존 이름")]
+        [TestCase("item.test.name", "", true, "기존 이름")]
+        [TestCase("item.test.name", "한국어 이름", false, "기존 이름")]
+        public void ItemName_ResolvesSharedTableOrPreservesFallback(string key, string value, bool hasTable, string expected)
+        {
+            var table = Track(ScriptableObject.CreateInstance<KoreanItemNameTable>());
+            typeof(KoreanItemNameTable).GetField("m_entries", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(table, new[] { new KoreanItemNameTable.Entry("item.test.name", value) });
+            var item = CreateItem();
+            SetBaseField(item, "m_itemName", "기존 이름");
+            SetBaseField(item, "m_itemNameKey", key);
+            SetBaseField(item, "m_itemNameTable", hasTable ? table : null);
+            Assert.That(item.ItemName, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void PropName_BeforeSpawnUsesSerializedKeyAndSameTableWithoutNetworkReads()
+        {
+            var table = Track(ScriptableObject.CreateInstance<KoreanItemNameTable>());
+            typeof(KoreanItemNameTable).GetField("m_entries", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(table, new[] { new KoreanItemNameTable.Entry("item.test.name", "한국어 이름") });
+            var root = Track(new GameObject("OriginalProp"));
+            var prop = root.AddComponent<GW_Devpirot.Props.InteractableProp>();
+            var serialized = new UnityEditor.SerializedObject(prop);
+            serialized.FindProperty("m_objectNameKey").stringValue = "item.test.name";
+            serialized.FindProperty("m_itemNameTable").objectReferenceValue = table;
+            serialized.FindProperty("m_isGrabbable").boolValue = true;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(prop.GetInteractText(), Is.EqualTo("[E] 한국어 이름 들기"));
+            serialized.FindProperty("m_itemNameTable").objectReferenceValue = null;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(prop.GetInteractText(), Is.EqualTo("[E] item.test.name 들기"));
+            serialized.FindProperty("m_objectNameKey").stringValue = "";
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(prop.GetInteractText(), Is.EqualTo("[E] OriginalProp 들기"));
+        }
+
         private LabItemData CreateItem()
         {
             LabItemData item = Track(ScriptableObject.CreateInstance<LabItemData>());

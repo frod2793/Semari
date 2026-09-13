@@ -19,6 +19,8 @@ namespace GW_Devpirot.Player
         [Header("권한 설정")]
         [Tooltip("[설명]: 클라이언트 권한(Prediction) 활성화 여부입니다.")]
         [SerializeField] private bool m_enableClientAuthority = true;
+        [SerializeField] private int m_characterId = -1;
+        public int CharacterId => m_characterId;
 
         [Header("카메라 설정")]
         [Tooltip("[설명]: 카메라가 위치할 부모 트랜스폼입니다.")]
@@ -70,6 +72,9 @@ namespace GW_Devpirot.Player
         private bool m_isLocalSetupDone = false;
         private SimpleNetworkPlayerController m_targetController;
         private bool m_prevCrouchState = false;
+
+        private const float k_BaseCameraZOffset = 0.07f;
+        private const float k_CrouchCameraForwardOffset = 0.15f;
 
         // 원격 플레이어 IK 보간용 변수 (Render에서 계산됨)
         private float m_renderYaw;
@@ -544,8 +549,10 @@ namespace GW_Devpirot.Player
             {
                 m_prevCrouchState = currentCrouch;
                 float targetY = currentCrouch ? m_cameraYOffset * 0.5f : m_cameraYOffset;
-                Debug.Log($"[Camera Diagnostics] Crouch State Changed: {currentCrouch}, Targeting Height: {targetY}");
-                m_cameraRoot.DOLocalMoveY(targetY, 0.2f).SetEase(Ease.OutQuad);
+                float targetZ = currentCrouch ? (k_BaseCameraZOffset + k_CrouchCameraForwardOffset) : k_BaseCameraZOffset;
+                Debug.Log($"[Camera Diagnostics] Crouch State Changed: {currentCrouch}, Targeting Height: {targetY}, Forward: {targetZ}");
+                m_cameraRoot.DOKill();
+                m_cameraRoot.DOLocalMove(new Vector3(0, targetY, targetZ), 0.2f).SetEase(Ease.OutQuad);
             }
         }
 

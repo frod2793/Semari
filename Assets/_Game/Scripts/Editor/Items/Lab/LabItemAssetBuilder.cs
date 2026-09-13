@@ -114,6 +114,8 @@ namespace GW_Devpirot.Editor.Items.Lab
                     injectFailureAt);
         }
 
+        public const string KoreanNamesPath = "Assets/_Game/Data/Items/KoreanItemNames.asset";
+
         private static BuildPaths s_activePaths = BuildPaths.Project;
 
         public readonly struct BuildResult
@@ -141,11 +143,20 @@ namespace GW_Devpirot.Editor.Items.Lab
             Debug.Log("[LabItemAssetBuilder] 연구소 가치 아이템 21종 생성과 ItemDatabase 동기화를 완료했습니다.");
         }
 
+        /// <summary>
+        /// [기능]: 공유 한국어 이름 테이블과 원본을 쓰기 전에 확인한 뒤 기존 롤백 경계에서 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public static BuildResult Build(BuildPaths paths)
         {
             if (paths == null)
             {
                 return new BuildResult(false, "출력 경로가 null입니다.");
+            }
+
+            if (AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>(KoreanNamesPath) == null)
+            {
+                return new BuildResult(false, $"한국어 이름 테이블이 누락되었습니다: {KoreanNamesPath}");
             }
 
             string sourceError = ValidateSources(paths);
@@ -663,6 +674,10 @@ namespace GW_Devpirot.Editor.Items.Lab
             return result;
         }
 
+        /// <summary>
+        /// [기능]: 승인된 이모지 18종 전체와 각 카드의 기획 가중치로 기존 드롭 테이블을 구성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private static WeightedEmojiDropTable BuildDropTable()
         {
             WeightedEmojiDropTable table = AssetDatabase.LoadAssetAtPath<WeightedEmojiDropTable>(s_activePaths.DropTablePath);
@@ -672,15 +687,16 @@ namespace GW_Devpirot.Editor.Items.Lab
                 AssetDatabase.CreateAsset(table, s_activePaths.DropTablePath);
             }
 
+            int[] catalogIds = { 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
             EmojiCardData[] cards = AssetDatabase.FindAssets("t:EmojiCardData", new[] { ItemDatabaseEditorSynchronizer.DataRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Select(AssetDatabase.LoadAssetAtPath<EmojiCardData>)
-                .Where(card => card != null && card.ID >= 200 && card.ID <= 213)
+                .Where(card => card != null)
                 .OrderBy(card => card.ID)
                 .ToArray();
-            if (cards.Length != 14 || cards.Select(card => card.ID).Distinct().Count() != 14)
+            if (!cards.Select(card => card.ID).SequenceEqual(catalogIds) || cards.Any(card => card.Weight <= 0))
             {
-                throw new InvalidOperationException($"이모지 카드 ID 200~213 계약 불일치: {cards.Length}개");
+                throw new InvalidOperationException($"이모지 18종 카탈로그 또는 양수 가중치 계약 불일치: {cards.Length}개");
             }
 
             SerializedObject serialized = new SerializedObject(table);
@@ -690,7 +706,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             {
                 SerializedProperty element = entries.GetArrayElementAtIndex(index);
                 element.FindPropertyRelative("m_card").objectReferenceValue = cards[index];
-                element.FindPropertyRelative("m_weight").intValue = 1;
+                element.FindPropertyRelative("m_weight").intValue = cards[index].Weight;
             }
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -698,6 +714,10 @@ namespace GW_Devpirot.Editor.Items.Lab
             return table;
         }
 
+        /// <summary>
+        /// [기능]: 기존 이름 fallback과 공통 이름 키, 연구소 물리 및 파괴 설정을 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private static LabItemData BuildData(LabItemAssetManifest.Entry entry, WeightedEmojiDropTable dropTable)
         {
             string path = entry.DataPathFor(s_activePaths);
@@ -711,6 +731,8 @@ namespace GW_Devpirot.Editor.Items.Lab
             SerializedObject serialized = new SerializedObject(data);
             serialized.FindProperty("m_id").intValue = entry.Id;
             serialized.FindProperty("m_itemName").stringValue = entry.DisplayName;
+            serialized.FindProperty("m_itemNameKey").stringValue = $"item.{entry.Id}.name";
+            serialized.FindProperty("m_itemNameTable").objectReferenceValue = AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>(KoreanNamesPath);
             serialized.FindProperty("m_maxStack").intValue = 1;
             serialized.FindProperty("m_canStoreInBag").boolValue = entry.CanStoreInBag;
             serialized.FindProperty("m_bagCapacityCost").intValue = entry.CanStoreInBag ? entry.BagCapacityCost : 1;
@@ -730,6 +752,10 @@ namespace GW_Devpirot.Editor.Items.Lab
             return data;
         }
 
+        /// <summary>
+        /// [기능]: ItemPickup과 파괴 가능 여부에 따른 단일 LabItemDestructible로 월드 프리팹을 생성합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private static GameObject BuildPrefab(
             LabItemAssetManifest.Entry entry,
             LabItemData data,
@@ -763,15 +789,6 @@ namespace GW_Devpirot.Editor.Items.Lab
                 SetSerialized(gravity, "m_initialGravityScale", entry.GravityScale);
                 ItemPickup pickup = root.AddComponent<ItemPickup>();
                 SetReference(pickup, "m_itemData", data);
-
-                InteractableProp prop = root.AddComponent<InteractableProp>();
-                SetSerialized(prop, "m_gravityRatio", entry.GravityScale);
-                SetSerialized(prop, "m_useCollision", entry.UsesCollision);
-                SetSerialized(prop, "m_isGrabbable", entry.IsPickable);
-                SetSerialized(prop, "m_isBreakable", entry.IsDestructible);
-                SetSerialized(prop, "m_maxHealth", (float)entry.MaxHealth);
-                SetSerialized(prop, "m_objectNameKey", entry.DisplayName);
-                SetSerialized(prop, "m_objectDescKey", entry.DisplayName);
 
                 if (entry.IsDestructible)
                 {
@@ -1160,6 +1177,10 @@ namespace GW_Devpirot.Editor.Items.Lab
             return bounds;
         }
 
+        /// <summary>
+        /// [기능]: 생성 자산의 단일 파괴 인터페이스, 공격 횟수 및 기존 시각 계약을 확인합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private static void ValidateGeneratedAssets()
         {
             HashSet<int> ids = new HashSet<int>();
@@ -1174,28 +1195,24 @@ namespace GW_Devpirot.Editor.Items.Lab
                         $"생성 자산 또는 ID 계약 실패: {entry.AssetName} "
                         + $"(data={data != null}, prefab={prefab != null}, icon={icon != null}, id={(data == null ? -1 : data.ID)})");
                 }
-                InteractableProp prop = prefab.GetComponent<InteractableProp>();
+                int destructibleCount = prefab.GetComponentsInChildren<MonoBehaviour>(true).Count(component => component is IDestructible);
                 if (data.WorldPrefab != prefab || data.Icon != icon
                     || prefab.GetComponent<NetworkObject>() == null
                     || prefab.GetComponent<Rigidbody>() == null
                     || prefab.GetComponent("NetworkRigidbody3D") == null
                     || prefab.GetComponent<NetworkObjectGravity>() == null
                     || prefab.GetComponent<ItemPickup>() == null
-                    || prop == null
+                    || prefab.GetComponent<InteractableProp>() != null
+                    || destructibleCount != (entry.IsDestructible ? 1 : 0)
+                    || (entry.IsDestructible && prefab.GetComponent<LabItemDestructible>() == null)
                     || prefab.GetComponent<Collider>() == null
                     || !AssetDatabase.GetLabels(prefab).Contains("FusionPrefab"))
                 {
                     throw new InvalidOperationException($"프리팹 계약 실패: {entry.AssetName}");
                 }
-                SerializedObject propSO = new SerializedObject(prop);
-                if (Mathf.Abs(propSO.FindProperty("m_gravityRatio").floatValue - entry.GravityScale) > 0.001f
-                    || propSO.FindProperty("m_useCollision").boolValue != entry.UsesCollision
-                    || propSO.FindProperty("m_isGrabbable").boolValue != entry.IsPickable
-                    || propSO.FindProperty("m_isBreakable").boolValue != entry.IsDestructible
-                    || propSO.FindProperty("m_objectNameKey").stringValue != entry.DisplayName
-                    || propSO.FindProperty("m_objectDescKey").stringValue != entry.DisplayName)
+                if (data.HitsToDestroy != entry.HitsToDestroy)
                 {
-                    throw new InvalidOperationException($"InteractableProp 직렬화 필드 계약 실패: {entry.AssetName}");
+                    throw new InvalidOperationException($"공격 횟수 계약 실패: {entry.AssetName}");
                 }
                 Bounds bounds = CalculateBounds(prefab);
                 float maxDimension = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);

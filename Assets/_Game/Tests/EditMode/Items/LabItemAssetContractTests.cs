@@ -87,7 +87,7 @@ namespace GW_Devpirot.Tests.Items
             K(1132, "LabSmallKeyBlue", LabKeyIdentity.SmallKeyBlue),
             K(1133, "LabSmallKeyYellow", LabKeyIdentity.SmallKeyYellow),
             E(1141, "LabSuspiciousCrate", 0, 1, 1f, true, true, 4),
-            E(1142, "LabCrate", 0, 1, 0.7f, true, true, 2),
+            E(1142, "LabCrate", 0, 1, 1f, true, true, 2),
             E(1151, "LabRadio", 40, 40, 1f, true, true),
             E(1152, "LabPistol", 500, 10, 1f, false, false),
             E(1153, "LabRobotHead", 3000, 200, 1.3f, true, true),
@@ -241,6 +241,17 @@ namespace GW_Devpirot.Tests.Items
         [Test]
         public void LabData_HasTwentyOneApprovedUniqueEntries()
         {
+            var names = AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>(LabItemAssetBuilder.KoreanNamesPath);
+            Assert.That(names, Is.Not.Null);
+            var entries = new SerializedObject(names).FindProperty("m_entries");
+            Assert.That(entries.arraySize, Is.EqualTo(39));
+            var keys = new HashSet<string>();
+            for (int index = 0; index < entries.arraySize; index++)
+            {
+                var entry = entries.GetArrayElementAtIndex(index);
+                Assert.That(keys.Add(entry.FindPropertyRelative("m_key").stringValue), Is.True);
+                Assert.That(entry.FindPropertyRelative("m_koreanValue").stringValue, Is.Not.Empty);
+            }
             string[] paths = AssetDatabase.FindAssets("t:LabItemData", new[] { DataRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .ToArray();
@@ -261,6 +272,20 @@ namespace GW_Devpirot.Tests.Items
                 {
                     Assert.That(data.ID, Is.EqualTo(expected.Id), expected.Name);
                     Assert.That(data.ItemName, Is.EqualTo(s_displayNames[expected.Id]), expected.Name);
+                    Assert.That(data.HitsToDestroy, Is.EqualTo(expected.Id is 1141 or 1142 ? 3 : 0));
+                    var nameProperties = new SerializedObject(data);
+                    Assert.That(nameProperties.FindProperty("m_itemNameKey").stringValue, Is.EqualTo($"item.{expected.Id}.name"));
+                    Assert.That(nameProperties.FindProperty("m_itemNameTable").objectReferenceValue,
+                        Is.SameAs(AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>(LabItemAssetBuilder.KoreanNamesPath)));
+                    var nameClone = UnityEngine.Object.Instantiate(data);
+                    try
+                    {
+                        var cloneProperties = new SerializedObject(nameClone);
+                        cloneProperties.FindProperty("m_itemNameTable").objectReferenceValue = null;
+                        cloneProperties.ApplyModifiedPropertiesWithoutUndo();
+                        Assert.That(nameClone.ItemName, Is.EqualTo(s_displayNames[expected.Id]));
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(nameClone); }
                     Assert.That(data.SellPrice, Is.EqualTo(expected.Price), expected.Name);
                     Assert.That(data.BagCapacityCost, Is.EqualTo(expected.Weight), expected.Name);
                     Assert.That(data.MaxStack, Is.EqualTo(1), expected.Name);
@@ -319,6 +344,9 @@ namespace GW_Devpirot.Tests.Items
                     Assert.That(prefab.GetComponent("NetworkRigidbody3D"), Is.Not.Null, expected.Name);
                     Assert.That(prefab.GetComponent<NetworkObjectGravity>(), Is.Not.Null, expected.Name);
                     Assert.That(prefab.GetComponent<ItemPickup>(), Is.Not.Null, expected.Name);
+                    Assert.That(prefab.GetComponentsInChildren<MonoBehaviour>(true).Count(component => component is IDestructible),
+                        Is.EqualTo(expected.Destructible ? 1 : 0), expected.Name);
+                    Assert.That(prefab.GetComponent<GW_Devpirot.Props.InteractableProp>(), Is.Null, expected.Name);
                     Assert.That(prefab.GetComponent<Collider>(), Is.Not.Null, expected.Name);
                     Assert.That(boxCollider, Is.Not.Null, expected.Name);
                     Assert.That(AssetDatabase.GetLabels(prefab), Does.Contain("FusionPrefab"), expected.Name);
@@ -385,7 +413,7 @@ namespace GW_Devpirot.Tests.Items
         }
 
         [Test]
-        public void LabCrates_ShareFourteenEqualWeightEmojiTableWithCountsFourAndTwo()
+        public void LabCrates_ShareEighteenCardWeightsWithCountsFourAndTwo()
         {
             LabItemData suspicious = RequireData(s_expected.Single(item => item.Id == 1141));
             LabItemData crate = RequireData(s_expected.Single(item => item.Id == 1142));
@@ -398,17 +426,17 @@ namespace GW_Devpirot.Tests.Items
                 Assert.That(crate.DropTable, Is.SameAs(table));
                 Assert.That(suspicious.DropCount, Is.EqualTo(4));
                 Assert.That(crate.DropCount, Is.EqualTo(2));
-                Assert.That(entries.arraySize, Is.EqualTo(14));
+                Assert.That(entries.arraySize, Is.EqualTo(18));
             }
             for (int index = 0; index < entries.arraySize; index++)
             {
                 SerializedProperty entry = entries.GetArrayElementAtIndex(index);
                 EmojiCardData card = entry.FindPropertyRelative("m_card").objectReferenceValue as EmojiCardData;
                 Assert.That(card, Is.Not.Null, $"drop[{index}]");
-                Assert.That(entry.FindPropertyRelative("m_weight").intValue, Is.EqualTo(1), $"drop[{index}]");
+                Assert.That(entry.FindPropertyRelative("m_weight").intValue, Is.EqualTo(card.Weight), $"drop[{index}]");
             }
             CollectionAssert.AreEquivalent(
-                Enumerable.Range(200, 14),
+                new[] { 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 },
                 Enumerable.Range(0, entries.arraySize)
                     .Select(index => (entries.GetArrayElementAtIndex(index)
                         .FindPropertyRelative("m_card").objectReferenceValue as EmojiCardData).ID)

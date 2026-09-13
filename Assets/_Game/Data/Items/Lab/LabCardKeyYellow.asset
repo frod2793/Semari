@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Items.Lab.LabItemData
   m_id: 1113
   m_itemName: "\uB178\uB780\uC0C9 \uCE74\uB4DC \uD0A4"
+  m_itemNameKey: item.1113.name
+  m_itemNameTable: {fileID: 11400000, guid: 78076208f1294c7b9e93a1e48cc563a2, type: 2}
   m_icon: {fileID: 21300000, guid: a13766accba38411baf99a125d1f312d, type: 3}
   m_maxStack: 1
   m_canStoreInBag: 0

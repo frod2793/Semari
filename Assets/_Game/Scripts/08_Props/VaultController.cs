@@ -23,7 +23,10 @@ namespace GW_Devpirot.Props
         private readonly HashSet<NetworkId> m_handledKeyIds = new HashSet<NetworkId>();
 
         /// <summary>현재 금고 개방 여부를 반환합니다.</summary>
-        public bool IsOpen => m_gameManager != null && m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened;
+        public bool IsOpen => m_gameManager != null
+            && m_gameManager.Object != null
+            && m_gameManager.Object.IsValid
+            && m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened;
 
         /// <summary>
         /// [기능]: 직렬화된 문 collider가 누락돼도 같은 GameObject의 필수 collider를 연결합니다.
@@ -90,6 +93,11 @@ namespace GW_Devpirot.Props
         {
             ResolveReferences();
             if (!ValidateDoorCollider())
+            {
+                return;
+            }
+
+            if (m_gameManager == null || m_gameManager.Object == null || !m_gameManager.Object.IsValid)
             {
                 return;
             }

@@ -1,3 +1,4 @@
+using Fusion;
 using GW_Devpirot.Data;
 using GW_Devpirot.Managers;
 using UnityEngine;
@@ -75,7 +76,7 @@ namespace GW_Devpirot.Props
         /// </summary>
         public void RefreshFromCurrentPhase(bool immediate)
         {
-            if (m_gameManager == null || m_door == null)
+            if (m_gameManager == null || m_door == null || m_gameManager.Object == null || !m_gameManager.Object.IsValid)
             {
                 return;
             }

@@ -253,6 +253,15 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""ToggleClues"",
+                    ""type"": ""Button"",
+                    ""id"": ""eff798e8-33e8-4047-aa8b-213096ba6f6a"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
                 }
             ],
             ""bindings"": [
@@ -638,6 +647,17 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""StoreInBag"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""af8338b7-9855-49e7-8df6-4f113586d819"",
+                    ""path"": ""<Keyboard>/tab"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""ToggleClues"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -1243,6 +1263,7 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         m_Player_Hotbar6 = m_Player.FindAction("Hotbar6", throwIfNotFound: true);
         m_Player_HotbarScroll = m_Player.FindAction("HotbarScroll", throwIfNotFound: true);
         m_Player_StoreInBag = m_Player.FindAction("StoreInBag", throwIfNotFound: true);
+        m_Player_ToggleClues = m_Player.FindAction("ToggleClues", throwIfNotFound: true);
         // UI
         m_UI = asset.FindActionMap("UI", throwIfNotFound: true);
         m_UI_Navigate = m_UI.FindAction("Navigate", throwIfNotFound: true);
@@ -1354,6 +1375,7 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
     private readonly InputAction m_Player_Hotbar6;
     private readonly InputAction m_Player_HotbarScroll;
     private readonly InputAction m_Player_StoreInBag;
+    private readonly InputAction m_Player_ToggleClues;
     /// <summary>
     /// Provides access to input actions defined in input action map "Player".
     /// </summary>
@@ -1438,6 +1460,10 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         /// </summary>
         public InputAction @StoreInBag => m_Wrapper.m_Player_StoreInBag;
         /// <summary>
+        /// Provides access to the underlying input action "Player/ToggleClues".
+        /// </summary>
+        public InputAction @ToggleClues => m_Wrapper.m_Player_ToggleClues;
+        /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
         public InputActionMap Get() { return m_Wrapper.m_Player; }
@@ -1517,6 +1543,9 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
             @StoreInBag.started += instance.OnStoreInBag;
             @StoreInBag.performed += instance.OnStoreInBag;
             @StoreInBag.canceled += instance.OnStoreInBag;
+            @ToggleClues.started += instance.OnToggleClues;
+            @ToggleClues.performed += instance.OnToggleClues;
+            @ToggleClues.canceled += instance.OnToggleClues;
         }
 
         /// <summary>
@@ -1582,6 +1611,9 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
             @StoreInBag.started -= instance.OnStoreInBag;
             @StoreInBag.performed -= instance.OnStoreInBag;
             @StoreInBag.canceled -= instance.OnStoreInBag;
+            @ToggleClues.started -= instance.OnToggleClues;
+            @ToggleClues.performed -= instance.OnToggleClues;
+            @ToggleClues.canceled -= instance.OnToggleClues;
         }
 
         /// <summary>
@@ -2008,6 +2040,13 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnStoreInBag(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "ToggleClues" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnToggleClues(InputAction.CallbackContext context);
     }
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "UI" which allows adding and removing callbacks.

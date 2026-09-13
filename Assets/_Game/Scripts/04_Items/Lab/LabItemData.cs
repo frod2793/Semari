@@ -34,6 +34,7 @@ namespace GW_Devpirot.Items.Lab
         public bool IsPickable => m_isPickable;
         public bool IsDestructible => m_isDestructible;
         public int MaxHealth => m_maxHealth;
+        public int HitsToDestroy => ID is 1141 or 1142 ? 3 : 0;
         public WeightedEmojiDropTable DropTable => m_dropTable;
         public int DropCount => m_dropCount;
         public LabKeyIdentity LabKeyIdentity => m_labKeyIdentity;
@@ -41,7 +42,7 @@ namespace GW_Devpirot.Items.Lab
         public bool IsVaultReward => m_isVaultReward;
 
         /// <summary>
-        /// [기능]: 연구소 아이템 설정의 여섯 가지 설계 규칙을 순수 오류 목록으로 검증합니다.
+        /// [기능]: 연구소 아이템 설정의 설계 규칙을 순수 오류 목록으로 검증합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-27
         /// [마지막 수정 작성자]: Antigravity

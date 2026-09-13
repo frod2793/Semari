@@ -91,6 +91,53 @@ namespace GW_Devpirot.Tests
             Assert.Throws<ArgumentException>(() => RoundClueDistributor.Distribute(new[] { 1, 2 }, clues));
         }
 
+        /// <summary>
+        /// [기능]: 한 번 섞은 진실 단서를 인원별 수량 그대로 재추첨 없이 배정합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void ShuffledClues_DistributePreservesTruthAndCountsWithoutReroll(int playerCount)
+        {
+            int[][] counts = { new[] { 4 }, new[] { 2, 2 }, new[] { 1, 1, 2 }, new[] { 1, 1, 1, 1 } };
+            int calls = 0;
+            var shuffled = RoundClueDistributor.CreateShuffledCoreClues(
+                LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050,
+                (min, max) => { calls++; return min; });
+            var original = RoundClueDistributor.CreateCoreClues(
+                LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050);
+            var players = Enumerable.Range(1, playerCount).Reverse().ToArray();
+            var result = RoundClueDistributor.Distribute(players, shuffled);
+            var repeated = RoundClueDistributor.Distribute(players, shuffled);
+
+            Assert.That(calls, Is.EqualTo(3));
+            Assert.That(shuffled.Select(clue => clue.Kind), Is.Not.EqualTo(original.Select(clue => clue.Kind)));
+            CollectionAssert.AreEquivalent(original, result.Values.SelectMany(clues => clues));
+            CollectionAssert.AreEqual(counts[playerCount - 1], result.OrderBy(pair => pair.Key).Select(pair => pair.Value.Count));
+            foreach (int player in players)
+                CollectionAssert.AreEqual(result[player], repeated[player]);
+        }
+
+        /// <summary>
+        /// [기능]: 동일 시드는 같은 단서 순서를 만들며 잘못된 RNG는 거부합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void ShuffledClues_SeedIsRepeatableAndInvalidRngIsRejected()
+        {
+            var first = new System.Random(19);
+            var second = new System.Random(19);
+            CollectionAssert.AreEqual(
+                RoundClueDistributor.CreateShuffledCoreClues(LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050, first.Next),
+                RoundClueDistributor.CreateShuffledCoreClues(LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050, second.Next));
+            Assert.Throws<ArgumentNullException>(() => RoundClueDistributor.CreateShuffledCoreClues(
+                LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => RoundClueDistributor.CreateShuffledCoreClues(
+                LabKeyIdentity.CardRed, LabKeyIdentity.FloppyBlue, 1050, (min, max) => max));
+        }
+
         private static RoundClueDTO[] CreateCoreClues()
         {
             return new[]

@@ -1,4 +1,5 @@
 using UnityEngine;
+using GW_Devpirot.Systems;
 
 namespace GW_Devpirot.Player
 {
@@ -106,6 +107,29 @@ public class PlayerMovementLogic
         }
 
         /// <summary>
+        /// [기능]: 대상의 IGravityObject 상태(고정 중력 여부 포함)를 고려하여 유효 중력 배수를 계산합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 고정 중력(UseFixedGravity) 환산 로직 추가 (M1 ID 14)
+        /// </summary>
+        public float CalculateEffectiveGravityScale(IGravityObject gravityObj, float referenceGravityMagnitude = 9.81f)
+        {
+            if (gravityObj == null)
+            {
+                return 1.0f;
+            }
+
+            if (gravityObj.UseFixedGravity)
+            {
+                float refGrav = Mathf.Max(0.001f, referenceGravityMagnitude);
+                return Mathf.Abs(gravityObj.FixedGravityValue) / refGrav;
+            }
+
+            return gravityObj.GravityScale;
+        }
+
+        /// <summary>
         /// [기능]: 웅크리기 상태에 따른 캐릭터 컨트롤러의 높이와 중심점을 계산합니다.
         /// </summary>
         public (float height, Vector3 center) CalculateCrouchDimensions(bool isCrouching, float standHeight = 1.8f, float crouchHeight = 0.9f)
@@ -113,6 +137,24 @@ public class PlayerMovementLogic
             float height = isCrouching ? crouchHeight : standHeight;
             Vector3 center = new Vector3(0, height * 0.5f, 0);
             return (height, center);
+        }
+
+        /// <summary>
+        /// [기능]: 외부 충격량(발차기 등)으로 부여된 속도를 지면/공중 감쇠율에 따라 감쇠합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 외부 충격량 감쇠 로직 추가 (M1 ID 04)
+        /// </summary>
+        public Vector3 DecayExternalVelocity(Vector3 currentExternal, bool isGrounded, float deltaTime, float groundDecayRate = 10f, float airDecayRate = 2f)
+        {
+            if (currentExternal.sqrMagnitude < 0.0001f)
+            {
+                return Vector3.zero;
+            }
+
+            float decayRate = isGrounded ? groundDecayRate : airDecayRate;
+            return Vector3.MoveTowards(currentExternal, Vector3.zero, decayRate * deltaTime);
         }
         #endregion
     }

@@ -124,7 +124,7 @@ namespace GW_Devpirot.Player
 
                 processedTargetCount++;
 
-                // 1. 물리적 충격 적용 (Rigidbody)
+                // 1. 물리적 충격 적용 (Rigidbody 또는 CharacterController 기반 플레이어)
                 Rigidbody rb = hit.attachedRigidbody;
                 if (rb != null && !rb.isKinematic)
                 {
@@ -145,6 +145,26 @@ namespace GW_Devpirot.Player
 
                     // 힘 적용 (질량 고려)
                     rb.AddForce(pushDirection * appliedForce, ForceMode.Impulse);
+                }
+                else
+                {
+                    SimpleNetworkPlayerController targetPlayer = hit.GetComponentInParent<SimpleNetworkPlayerController>();
+                    if (targetPlayer != null && (playerTransform == null || targetPlayer.transform.root != playerTransform.root))
+                    {
+                        Vector3 pushDirection = normalizedDir;
+                        pushDirection.y = 0;
+                        if (pushDirection.sqrMagnitude > 0.001f)
+                        {
+                            pushDirection.Normalize();
+                        }
+                        else
+                        {
+                            pushDirection = Vector3.forward;
+                        }
+
+                        pushDirection += Vector3.up * 0.2f;
+                        targetPlayer.ApplyKickImpulse(pushDirection * appliedForce);
+                    }
                 }
 
                 // 2. 파괴 가능한 오브젝트 처리 (IDestructible)

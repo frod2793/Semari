@@ -19,11 +19,13 @@ namespace GW_Devpirot.Tests
         /// <param name="expectedExplosion">기대하는 폭발 여부</param>
         [TestCase(0, 3, 1, false)]
         [TestCase(1, 3, 2, false)]
-        [TestCase(2, 3, 3, true)]
+        [TestCase(2, 3, 3, false)]
         [TestCase(3, 3, 4, true)]
         [TestCase(-1, 3, 1, false)]
-        [TestCase(0, 0, 1, true)]
-        [TestCase(0, -5, 1, true)]
+        [TestCase(0, 0, 1, false)]
+        [TestCase(1, 0, 2, true)]
+        [TestCase(0, -5, 1, false)]
+        [TestCase(1, -5, 2, true)]
         public void ResolveNextAttachment_ReturnsClampedCountAndExplosionDecision(
             int currentCount,
             int configuredMaximum,

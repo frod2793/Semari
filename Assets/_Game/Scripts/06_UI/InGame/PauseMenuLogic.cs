@@ -17,6 +17,7 @@ namespace GW_Devpirot.UI
         private readonly NetworkManager m_networkManager;
         private readonly InGameUIModel m_model;
         private bool m_isPaused = false;
+        private bool m_isResultInputBlocked;
         #endregion
 
         #region 이벤트
@@ -24,6 +25,7 @@ namespace GW_Devpirot.UI
         /// [기능]: 일시 정지 상태가 변경되었을 때 호출됩니다.
         /// </summary>
         public event Action<bool> OnPauseStateChanged;
+        public event Action<bool> OnInputBlockChanged;
 
         /// <summary>
         /// [기능]: 플레이어 목록이 업데이트되었을 때 호출됩니다.
@@ -33,6 +35,8 @@ namespace GW_Devpirot.UI
 
         #region 프로퍼티
         public bool IsPaused => m_isPaused;
+        public bool IsResultInputBlocked => m_isResultInputBlocked;
+        public bool IsInputBlocked => m_isPaused || m_isResultInputBlocked;
         public IReadOnlyList<InGamePlayerInfo> PlayerList => m_model.PlayerList;
         #endregion
 
@@ -69,11 +73,15 @@ namespace GW_Devpirot.UI
         /// </summary>
         public void SetPause(bool pause)
         {
+            if (pause && m_isResultInputBlocked)
+            {
+                return;
+            }
             m_isPaused = pause;
             
             // [Refactor]: 동기화 문제 방지를 위해 Time.timeScale을 조작하지 않습니다. (사용자 요청)
             // Cursor State
-            if (pause)
+            if (pause || m_isResultInputBlocked)
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
@@ -86,6 +94,31 @@ namespace GW_Devpirot.UI
             }
 
             OnPauseStateChanged?.Invoke(pause);
+            OnInputBlockChanged?.Invoke(IsInputBlocked);
+        }
+
+        /// <summary>
+        /// [기능]: pause 패널을 닫고 결과 전용 입력 차단을 설정합니다. 해제할 때 커서를 재잠그지 않습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void SetResultInputBlocked(bool blocked)
+        {
+            if (m_isResultInputBlocked == blocked)
+            {
+                return;
+            }
+            m_isResultInputBlocked = blocked;
+            if (blocked)
+            {
+                if (m_isPaused)
+                {
+                    m_isPaused = false;
+                    OnPauseStateChanged?.Invoke(false);
+                }
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            OnInputBlockChanged?.Invoke(IsInputBlocked);
         }
 
         public void Resume()
@@ -181,6 +214,7 @@ namespace GW_Devpirot.UI
         #region 인터페이스 구현
         public void Dispose()
         {
+            SetResultInputBlocked(false);
             if (m_networkManager != null)
             {
                 m_networkManager.OnPlayerJoinedEvent -= OnPlayerJoined;

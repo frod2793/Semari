@@ -6,6 +6,7 @@ using GW_Devpirot.Automation.Multiplayer;
 using GW_Devpirot.Player;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using PlayerRef = Fusion.PlayerRef;
 
 namespace GW_Devpirot.Tests
@@ -397,6 +398,85 @@ namespace GW_Devpirot.Tests
             {
                 UnityEngine.Object.DestroyImmediate(playerRoot);
             }
+        }
+
+        [Test]
+        public void ReleaseLocalStatefulAction_PolicyContract_RetainsInteractInput_AndReleasesOnStoredOrOverCapacity()
+        {
+            var hostScenario = new MultiplayerTestScenarioDTO
+            {
+                Role = MultiplayerTestRole.Host,
+                ResultPath = Path.Combine(m_testDirectory, "host-result.json")
+            };
+            var hostCoordinator = new MultiplayerInteractionTestCoordinator(null, hostScenario);
+
+            var clientScenario = new MultiplayerTestScenarioDTO
+            {
+                Role = MultiplayerTestRole.Client,
+                ResultPath = Path.Combine(m_testDirectory, "client-result.json")
+            };
+            var clientCoordinator = new MultiplayerInteractionTestCoordinator(null, clientScenario);
+
+            // Step 0: bag-host-unheld-before-hold-threshold (StoreInBag) -> B 해제, E는 해제 대상 아님
+            var step0 = MultiplayerInteractionScenario.Phases[0];
+            Assert.AreEqual("bag-host-unheld-before-hold-threshold", step0.Step);
+            MultiplayerInteractionTestCoordinator.ResolveActionKeyReleases(step0, out bool relE0, out bool relB0);
+            Assert.IsFalse(relE0);
+            Assert.IsTrue(relB0);
+
+            // Step 1: bag-host-picked-with-e (Interact) -> E 해제하지 않음 (유지)
+            var step1 = MultiplayerInteractionScenario.Phases[1];
+            Assert.AreEqual("bag-host-picked-with-e", step1.Step);
+            Assert.AreEqual(MultiplayerInteractionAction.Interact, step1.Action);
+            Assert.IsTrue(MultiplayerInteractionTestCoordinator.ShouldRetainStatefulAction(step1));
+            MultiplayerInteractionTestCoordinator.ResolveActionKeyReleases(step1, out bool relE1, out bool relB1);
+            Assert.IsFalse(relE1, "Step 1 (Interact) 정책은 E를 해제하지 않아야 합니다.");
+            Assert.IsFalse(relB1);
+
+            hostCoordinator.SetKeyHeldForTest(Key.E, true);
+            hostCoordinator.ReleaseLocalStatefulAction(step1);
+            Assert.IsTrue(hostCoordinator.IsKeyHeld(Key.E), "Step 1에서 ReleaseLocalStatefulAction 호출 시 E 키가 유지되어야 합니다.");
+
+            // Step 2: bag-host-stored-with-b (StoreInBag) -> B와 E 모두 해제
+            var step2 = MultiplayerInteractionScenario.Phases[2];
+            Assert.AreEqual("bag-host-stored-with-b", step2.Step);
+            Assert.AreEqual(MultiplayerInteractionAction.StoreInBag, step2.Action);
+            Assert.IsFalse(MultiplayerInteractionTestCoordinator.ShouldRetainStatefulAction(step2));
+            MultiplayerInteractionTestCoordinator.ResolveActionKeyReleases(step2, out bool relE2, out bool relB2);
+            Assert.IsTrue(relE2, "Step 2 (Stored) 정책은 E를 해제해야 합니다.");
+            Assert.IsTrue(relB2, "Step 2 (Stored) 정책은 B를 해제해야 합니다.");
+
+            hostCoordinator.SetKeyHeldForTest(Key.B, true);
+            hostCoordinator.ReleaseLocalStatefulAction(step2);
+            Assert.IsFalse(hostCoordinator.IsKeyHeld(Key.E), "Step 2에서 ReleaseLocalStatefulAction 호출 시 E 키가 해제되어야 합니다.");
+            Assert.IsFalse(hostCoordinator.IsKeyHeld(Key.B), "Step 2에서 ReleaseLocalStatefulAction 호출 시 B 키가 해제되어야 합니다.");
+
+            // Step 4: bag-client-picked-with-e (Interact) -> E 해제하지 않음 (유지)
+            var step4 = MultiplayerInteractionScenario.Phases[4];
+            Assert.AreEqual("bag-client-picked-with-e", step4.Step);
+            Assert.AreEqual(MultiplayerInteractionAction.Interact, step4.Action);
+            Assert.IsTrue(MultiplayerInteractionTestCoordinator.ShouldRetainStatefulAction(step4));
+            MultiplayerInteractionTestCoordinator.ResolveActionKeyReleases(step4, out bool relE4, out bool relB4);
+            Assert.IsFalse(relE4, "Step 4 (Client Interact) 정책은 E를 해제하지 않아야 합니다.");
+            Assert.IsFalse(relB4);
+
+            clientCoordinator.SetKeyHeldForTest(Key.E, true);
+            clientCoordinator.ReleaseLocalStatefulAction(step4);
+            Assert.IsTrue(clientCoordinator.IsKeyHeld(Key.E), "Step 4에서 ReleaseLocalStatefulAction 호출 시 E 키가 유지되어야 합니다.");
+
+            // Step 5: bag-client-over-capacity-held (StoreInBag) -> B와 E 모두 해제
+            var step5 = MultiplayerInteractionScenario.Phases[5];
+            Assert.AreEqual("bag-client-over-capacity-held", step5.Step);
+            Assert.AreEqual(MultiplayerInteractionAction.StoreInBag, step5.Action);
+            Assert.IsFalse(MultiplayerInteractionTestCoordinator.ShouldRetainStatefulAction(step5));
+            MultiplayerInteractionTestCoordinator.ResolveActionKeyReleases(step5, out bool relE5, out bool relB5);
+            Assert.IsTrue(relE5, "Step 5 (OverCapacityHeld) 정책은 E를 해제해야 합니다.");
+            Assert.IsTrue(relB5, "Step 5 (OverCapacityHeld) 정책은 B를 해제해야 합니다.");
+
+            clientCoordinator.SetKeyHeldForTest(Key.B, true);
+            clientCoordinator.ReleaseLocalStatefulAction(step5);
+            Assert.IsFalse(clientCoordinator.IsKeyHeld(Key.E), "Step 5에서 ReleaseLocalStatefulAction 호출 시 E 키가 해제되어야 합니다.");
+            Assert.IsFalse(clientCoordinator.IsKeyHeld(Key.B), "Step 5에서 ReleaseLocalStatefulAction 호출 시 B 키가 해제되어야 합니다.");
         }
 
         private void AssertNoPublicationArtifacts()

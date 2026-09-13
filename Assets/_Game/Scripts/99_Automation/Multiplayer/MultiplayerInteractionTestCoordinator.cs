@@ -15,6 +15,9 @@ using GW_Devpirot.Systems;
 using GW_Devpirot.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Users;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -40,14 +43,12 @@ namespace GW_Devpirot.Automation.Multiplayer
         private const int k_PollMilliseconds = 50;
         private const int k_ExpectedChecks = 10;
         private const int k_InputSettleMilliseconds = 250;
+        private const int k_InteractHoldMilliseconds = 500;
         private const int k_BagStoreHoldMilliseconds = 1650;
         private const int k_InteractionCooldownSettleMilliseconds = 600;
         private static readonly Color k_HudWarningColor = new Color32(0xEE, 0x48, 0x6A, 0xFF);
         private static readonly Color k_HudNormalColor = new Color(0.431f, 0.776f, 0.792f, 1.0f);
 
-        private static readonly PropertyInfo s_interactInputProperty = typeof(PlayerInputHandler).GetProperty(
-            "InteractInput",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly PropertyInfo s_storeInBagInputProperty = typeof(PlayerInputHandler).GetProperty(
             "StoreInBagInput",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -61,6 +62,10 @@ namespace GW_Devpirot.Automation.Multiplayer
             "m_legacyBagWeightText",
             BindingFlags.Instance | BindingFlags.NonPublic);
 
+        private Keyboard m_automationKeyboard;
+        private Mouse m_automationMouse;
+        private readonly HashSet<Key> m_pressedKeys = new HashSet<Key>();
+
         private readonly NetworkRunner m_runner;
         private readonly MultiplayerTestScenarioDTO m_scenario;
         private readonly string m_runDirectory;
@@ -71,7 +76,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             NetworkRunner runner,
             MultiplayerTestScenarioDTO scenario)
         {
-            m_runner = runner ?? throw new ArgumentNullException(nameof(runner));
+            m_runner = runner;
             m_scenario = scenario ?? throw new ArgumentNullException(nameof(scenario));
             m_runDirectory = Path.GetDirectoryName(scenario.ResultPath);
             if (string.IsNullOrEmpty(m_runDirectory))
@@ -111,6 +116,10 @@ namespace GW_Devpirot.Automation.Multiplayer
                 {
                     m_summary.FailureStep = "interaction-coordinator";
                 }
+            }
+            finally
+            {
+                CleanupAutomationDevices();
             }
 
             return m_summary;
@@ -620,18 +629,31 @@ namespace GW_Devpirot.Automation.Multiplayer
                     throw new InvalidOperationException($"Local PlayerInputHandler is unavailable for {phase.Actor} {phase.Action} input.");
                 }
 
-                PropertyInfo inputProperty = phase.Action == MultiplayerInteractionAction.Interact
-                    ? s_interactInputProperty
-                    : phase.Action == MultiplayerInteractionAction.StoreInBag
-                        ? s_storeInBagInputProperty
-                        : null;
-                if (inputProperty == null)
+                inputHandler.SetInitialRotation(expected.InputPitch, expected.InputYaw);
+                PlayerInput playerInput = EnsureAutomationDevices(inputHandler);
+
+                if (phase.Action == MultiplayerInteractionAction.Interact)
+                {
+                    PressKey(Key.E);
+                    if (!inputHandler.InteractInput)
+                    {
+                        throw new InvalidOperationException(
+                            $"[MultiplayerInteractionTestCoordinator] Failed to trigger InteractInput via AutomationKeyboard E press. " +
+                            $"LocalInput.InteractInput is false immediately after event. " +
+                            $"ControlScheme={playerInput?.currentControlScheme}, ActionMap={playerInput?.currentActionMap?.name}, " +
+                            $"CollectEnabled={playerInput?.actions?.FindAction("Collect")?.enabled}");
+                    }
+                    await UniTask.Delay(k_InteractHoldMilliseconds, cancellationToken: cancellationToken);
+                    return;
+                }
+                else if (phase.Action == MultiplayerInteractionAction.StoreInBag)
+                {
+                    PressKey(Key.B);
+                }
+                else
                 {
                     throw new InvalidOperationException($"Unsupported multiplayer automation input action '{phase.Action}'.");
                 }
-
-                inputHandler.SetInitialRotation(expected.InputPitch, expected.InputYaw);
-                inputProperty.SetValue(inputHandler, true);
             }
 
             bool requiresBagStoreTransaction =
@@ -643,16 +665,60 @@ namespace GW_Devpirot.Automation.Multiplayer
             await UniTask.Delay(settleMilliseconds, cancellationToken: cancellationToken);
         }
 
+        public static bool ShouldRetainStatefulAction(MultiplayerInteractionPhase phase)
+        {
+            return phase.Step == "bag-host-picked-with-e" || phase.Step == "bag-client-picked-with-e";
+        }
+
+        public static void ResolveActionKeyReleases(
+            MultiplayerInteractionPhase phase,
+            out bool releaseE,
+            out bool releaseB)
+        {
+            if (ShouldRetainStatefulAction(phase))
+            {
+                releaseE = false;
+                releaseB = false;
+                return;
+            }
+
+            if (phase.Step == "bag-host-stored-with-b" || phase.Step == "bag-client-over-capacity-held")
+            {
+                releaseE = true;
+                releaseB = true;
+            }
+            else if (phase.Step == "bag-host-unheld-before-hold-threshold"
+                || phase.Action == MultiplayerInteractionAction.StoreInBag)
+            {
+                releaseE = false;
+                releaseB = true;
+            }
+            else
+            {
+                releaseE = false;
+                releaseB = false;
+            }
+        }
+
         /// <summary>
         /// [기능]: 관찰 종료 후 로컬 상태형 입력을 해제하여 다음 단계로 입력이 누수되지 않게 합니다.
         /// [작성자]: 윤승종
         /// </summary>
-        private void ReleaseLocalStatefulAction(MultiplayerInteractionPhase phase)
+        public void ReleaseLocalStatefulAction(MultiplayerInteractionPhase phase)
         {
-            if (phase.Action != MultiplayerInteractionAction.StoreInBag
-                || !IsLocalActor(phase.Actor))
+            if (!IsLocalActor(phase.Actor))
             {
                 return;
+            }
+
+            ResolveActionKeyReleases(phase, out bool releaseE, out bool releaseB);
+            if (releaseE)
+            {
+                ReleaseKey(Key.E);
+            }
+            if (releaseB)
+            {
+                ReleaseKey(Key.B);
             }
 
             NetworkManager networkManager = FindNetworkManager();
@@ -662,6 +728,173 @@ namespace GW_Devpirot.Automation.Multiplayer
             if (inputHandler != null)
             {
                 s_storeInBagInputProperty.SetValue(inputHandler, false);
+            }
+        }
+
+        public bool IsKeyHeld(Key key) => m_pressedKeys.Contains(key);
+
+        public void SetKeyHeldForTest(Key key, bool held)
+        {
+            if (held)
+            {
+                m_pressedKeys.Add(key);
+            }
+            else
+            {
+                m_pressedKeys.Remove(key);
+            }
+        }
+
+        private PlayerInput EnsureAutomationDevices(PlayerInputHandler inputHandler = null)
+        {
+            if (m_automationKeyboard == null)
+            {
+                m_automationKeyboard = InputSystem.AddDevice<Keyboard>("AutomationKeyboard");
+            }
+            if (m_automationMouse == null)
+            {
+                m_automationMouse = InputSystem.AddDevice<Mouse>("AutomationMouse");
+            }
+
+            if (inputHandler == null)
+            {
+                NetworkManager networkManager = FindNetworkManager();
+                inputHandler = networkManager != null ? networkManager.LocalInput : null;
+            }
+            if (inputHandler == null)
+            {
+                return null;
+            }
+
+            PlayerInput playerInput = inputHandler.GetComponentInChildren<PlayerInput>() ?? inputHandler.GetComponent<PlayerInput>();
+            if (playerInput == null)
+            {
+                throw new InvalidOperationException("PlayerInput component was not found on local player object.");
+            }
+            if (!playerInput.enabled)
+            {
+                playerInput.enabled = true;
+            }
+
+            playerInput.SwitchCurrentControlScheme("Keyboard&Mouse", m_automationKeyboard, m_automationMouse);
+
+            bool isKeyboardPaired = false;
+            if (playerInput.user.valid)
+            {
+                foreach (InputDevice device in playerInput.user.pairedDevices)
+                {
+                    if (device == m_automationKeyboard)
+                    {
+                        isKeyboardPaired = true;
+                        break;
+                    }
+                }
+                if (!isKeyboardPaired)
+                {
+                    InputUser.PerformPairingWithDevice(m_automationKeyboard, playerInput.user);
+                    if (m_automationMouse != null)
+                    {
+                        InputUser.PerformPairingWithDevice(m_automationMouse, playerInput.user);
+                    }
+                    foreach (InputDevice device in playerInput.user.pairedDevices)
+                    {
+                        if (device == m_automationKeyboard)
+                        {
+                            isKeyboardPaired = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!isKeyboardPaired)
+            {
+                throw new InvalidOperationException(
+                    $"AutomationKeyboard is not paired to PlayerInput.user. Valid={playerInput.user.valid}, PairedCount={playerInput.user.pairedDevices.Count}");
+            }
+
+            if (playerInput.currentActionMap == null || playerInput.currentActionMap.name != "Player")
+            {
+                playerInput.SwitchCurrentActionMap("Player");
+            }
+            if (playerInput.currentActionMap != null && !playerInput.currentActionMap.enabled)
+            {
+                playerInput.currentActionMap.Enable();
+            }
+            if (playerInput.currentActionMap == null || !playerInput.currentActionMap.enabled || playerInput.currentActionMap.name != "Player")
+            {
+                throw new InvalidOperationException(
+                    $"PlayerInput currentActionMap 'Player' is not active/enabled. Current={playerInput.currentActionMap?.name}, Enabled={playerInput.currentActionMap?.enabled}");
+            }
+
+            InputAction collectAction = playerInput.actions?.FindAction("Collect");
+            if (collectAction == null)
+            {
+                throw new InvalidOperationException("Collect action was not found in PlayerInput.actions.");
+            }
+            if (!collectAction.enabled)
+            {
+                collectAction.Enable();
+            }
+            if (!collectAction.enabled)
+            {
+                throw new InvalidOperationException("Collect action in PlayerInput could not be enabled.");
+            }
+
+            InputAction storeInBagAction = playerInput.actions?.FindAction("StoreInBag");
+            if (storeInBagAction != null && !storeInBagAction.enabled)
+            {
+                storeInBagAction.Enable();
+            }
+            return playerInput;
+        }
+
+        private void ApplyKeyboardState()
+        {
+            if (m_automationKeyboard == null)
+            {
+                return;
+            }
+
+            var keys = new Key[m_pressedKeys.Count];
+            m_pressedKeys.CopyTo(keys);
+            var state = new KeyboardState(keys);
+            InputSystem.QueueStateEvent(m_automationKeyboard, state);
+            InputSystem.Update();
+        }
+
+        private void PressKey(Key key)
+        {
+            EnsureAutomationDevices();
+            m_pressedKeys.Add(key);
+            ApplyKeyboardState();
+        }
+
+        private void ReleaseKey(Key key)
+        {
+            if (m_pressedKeys.Remove(key))
+            {
+                ApplyKeyboardState();
+            }
+        }
+
+        private void ReleaseAllKeys()
+        {
+            m_pressedKeys.Clear();
+            ApplyKeyboardState();
+        }
+
+        private void CleanupAutomationDevices()
+        {
+            ReleaseAllKeys();
+            if (m_automationKeyboard != null)
+            {
+                InputSystem.RemoveDevice(m_automationKeyboard);
+                m_automationKeyboard = null;
+            }
+            if (m_automationMouse != null)
+            {
+                InputSystem.RemoveDevice(m_automationMouse);
+                m_automationMouse = null;
             }
         }
 
@@ -676,7 +909,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 inventory.BagCapacityPolicy,
                 inventory.UsedBagCapacity,
                 inventory.MaxBagCapacity);
-            observed.HeldObjectId = GetHeldObjectIdRaw(interaction);
+            observed.HeldObjectId = GetHeldObjectIdRaw(interaction, observed);
         }
 
         private void ValidateBagAndHudState(
@@ -686,6 +919,14 @@ namespace GW_Devpirot.Automation.Multiplayer
             if (!MultiplayerInteractionVerifier.IsBagStateMatch(expected, observed, out string bagError))
             {
                 AppendObservationError(observed, $"Bag replication mismatch. {bagError}");
+            }
+
+            if (expected.HeldObjectId != observed.HeldObjectId)
+            {
+                string cause = s_heldObjectIdProperty == null
+                    ? "reflection property 'm_heldObjectId' is null"
+                    : $"reflection property exists but value is default(0) (interaction controller present, Raw={observed.HeldObjectId})";
+                AppendObservationError(observed, $"[HeldObjectId RootCause: {cause}]");
             }
 
             if (expected.CheckHud && IsLocalActor(expected.ActorRole))
@@ -864,15 +1105,43 @@ namespace GW_Devpirot.Automation.Multiplayer
             return holdPoint;
         }
 
-        private int GetHeldObjectIdRaw(PlayerInteractionController interaction)
+        private int GetHeldObjectIdRaw(
+            PlayerInteractionController interaction,
+            MultiplayerInteractionObservationDTO observed = null)
         {
-            if (interaction == null || s_heldObjectIdProperty == null)
+            if (interaction == null)
             {
+                if (observed != null)
+                {
+                    AppendObservationError(observed, "[HeldObjectIdDiagnostic: PlayerInteractionController is null]");
+                }
+                return 0;
+            }
+
+            if (s_heldObjectIdProperty == null)
+            {
+                string nullPropError = "[HeldObjectIdDiagnostic: reflection property 'm_heldObjectId' is null]";
+                Debug.LogError($"[MultiplayerInteractionTestCoordinator] {nullPropError}");
+                if (observed != null)
+                {
+                    AppendObservationError(observed, nullPropError);
+                }
                 return 0;
             }
 
             NetworkId heldObjectId = (NetworkId)s_heldObjectIdProperty.GetValue(interaction);
-            return MultiplayerInteractionVerifier.GetRawNetworkObjectId(heldObjectId);
+            int rawId = MultiplayerInteractionVerifier.GetRawNetworkObjectId(heldObjectId);
+            if (rawId == 0)
+            {
+                string defaultValDiagnostic = $"[HeldObjectIdDiagnostic: property value is default(0). Raw={heldObjectId.Raw}, IsValid={heldObjectId.IsValid}]";
+                Debug.Log($"[MultiplayerInteractionTestCoordinator] {defaultValDiagnostic}");
+                if (observed != null && observed.HeldObjectId != 0)
+                {
+                    AppendObservationError(observed, defaultValDiagnostic);
+                }
+            }
+
+            return rawId;
         }
 
         private async UniTask<MultiplayerInteractionObservationDTO> WaitForObservationFileAsync(
@@ -981,7 +1250,9 @@ namespace GW_Devpirot.Automation.Multiplayer
                 throw new InvalidOperationException($"Player object {actorIndex} is unavailable for bag pickup setup.");
             }
 
-            Vector3 interactionOrigin = playerObject.transform.position + Vector3.up * 1.6f;
+            Vector3 interactionOrigin = (m_players[actorIndex] == m_runner.LocalPlayer && Camera.main != null)
+                ? Camera.main.transform.position
+                : playerObject.transform.position + Vector3.up * 1.6f;
             const float spawnDistance = 1.0f;
             Vector3[] candidateDirections =
             {
@@ -1039,10 +1310,27 @@ namespace GW_Devpirot.Automation.Multiplayer
                         pickup.SetItemID(itemData.ID);
                     }
                 });
-            if (pickupObject == null || pickupObject.GetComponentInChildren<ItemPickup>(true) == null)
+            ItemPickup spawnedPickup = pickupObject.GetComponentInChildren<ItemPickup>(true);
+            if (pickupObject == null || spawnedPickup == null)
             {
                 throw new InvalidOperationException("Failed to spawn a production ItemPickup for the bag scenario.");
             }
+
+            NetworkObject parentNetworkObject = spawnedPickup.GetComponentInParent<NetworkObject>();
+            if (parentNetworkObject == null)
+            {
+                throw new InvalidOperationException(
+                    $"[SpawnPickupForActor] Spawned ItemPickup does not have a parent NetworkObject. RootName={pickupObject.gameObject.name}, RootId={pickupObject.Id}");
+            }
+
+            if (pickupObject.Id != parentNetworkObject.Id)
+            {
+                throw new InvalidOperationException(
+                    $"[SpawnPickupForActor] Returned pickupObject.Id ({pickupObject.Id}) does not match pickup.GetComponentInParent<NetworkObject>().Id ({parentNetworkObject.Id}). " +
+                    $"RootName={pickupObject.gameObject.name}, ParentName={parentNetworkObject.gameObject.name}");
+            }
+
+            Debug.Log($"[MultiplayerInteractionTestCoordinator] SpawnPickupForActor verified: returned pickupObject.Id ({pickupObject.Id}) matches pickup parent NetworkObject ({parentNetworkObject.Id}).");
 
             SetBodyPose(pickupObject.gameObject, spawnPosition, Quaternion.identity, true);
             return pickupObject;

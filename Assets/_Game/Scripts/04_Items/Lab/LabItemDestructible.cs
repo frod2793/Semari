@@ -20,20 +20,30 @@ namespace GW_Devpirot.Items
         private TickTimer m_despawnTimer;
         private ItemPickup m_itemPickup;
 
+        /// <summary>
+        /// [기능]: 스폰 및 풀 재사용 시 남은 체력 또는 공격 횟수와 파괴 상태를 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public override void Spawned()
         {
             m_itemPickup = GetComponent<ItemPickup>();
             if (HasStateAuthority && m_itemPickup.ItemData is LabItemData itemData)
             {
-                CurrentHealth = itemData.MaxHealth;
+                CurrentHealth = itemData.HitsToDestroy > 0 ? itemData.HitsToDestroy : itemData.MaxHealth;
+                IsDestroyed = false;
+                m_despawnTimer = TickTimer.None;
             }
 
             ApplyDestroyedPresentation();
         }
 
+        /// <summary>
+        /// [기능]: 파괴 다음 틱에 유효한 권위 오브젝트를 한 번 디스폰합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         public override void FixedUpdateNetwork()
         {
-            if (!HasStateAuthority || !IsDestroyed || !m_despawnTimer.Expired(Runner))
+            if (Object == null || !Object.IsValid || !HasStateAuthority || !IsDestroyed || !m_despawnTimer.Expired(Runner))
             {
                 return;
             }
@@ -46,22 +56,27 @@ namespace GW_Devpirot.Items
         }
 
         /// <summary>
-        /// [기능]: 상태 권위에서만 양수 피해를 적용하고 최초 치명타 한 번만 파괴를 처리합니다.
+        /// [기능]: 유효한 상태 권위의 양수 유한 공격만 적용합니다. 상자는 공격당 1회, 다른 아이템은 피해량을 차감합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         public bool ApplyDamage(float damage)
         {
-            if (damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage) || !HasStateAuthority || IsDestroyed)
+            if (Object == null || !Object.IsValid || !HasStateAuthority
+                || damage <= 0f || float.IsNaN(damage) || float.IsInfinity(damage) || IsDestroyed)
             {
                 return false;
             }
 
-            m_itemPickup ??= GetComponent<ItemPickup>();
-            if (m_itemPickup.ItemData is not LabItemData itemData || !itemData.IsDestructible)
+            if (m_itemPickup == null)
+            {
+                m_itemPickup = GetComponent<ItemPickup>();
+            }
+            if (m_itemPickup == null || m_itemPickup.ItemData is not LabItemData itemData || !itemData.IsDestructible)
             {
                 return false;
             }
 
-            float remainingHealth = Mathf.Max(0f, CurrentHealth - damage);
+            float remainingHealth = Mathf.Max(0f, CurrentHealth - (itemData.HitsToDestroy > 0 ? 1f : damage));
             CurrentHealth = remainingHealth;
             if (remainingHealth > 0f)
             {

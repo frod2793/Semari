@@ -128,14 +128,15 @@ namespace GW_Devpirot.Tests
                         ItemData itemData = itemDatabase.GetItem(item.ItemID);
                         if (itemData is EmojiCardData)
                         {
+                            Assert.That(item.Amount, Is.EqualTo(5), "시작 이모지 카드마다 5장이 지급되어야 합니다.");
                             emojiTypeCount++;
                             totalEmojiCards += item.Amount;
                         }
                     }
                 }
             }
-            Assert.That(emojiTypeCount, Is.EqualTo(0), "게임 시작 시 이모지 카드는 자동 지급되지 않아야 합니다.");
-            Assert.That(totalEmojiCards, Is.EqualTo(0), "게임 시작 시 핫바의 이모지 카드 총 수량은 0이어야 합니다.");
+            Assert.That(emojiTypeCount, Is.EqualTo(3), "게임 시작 시 이모지 카드 3종이 지급되어야 합니다.");
+            Assert.That(totalEmojiCards, Is.EqualTo(15), "게임 시작 시 핫바의 이모지 카드 총 수량은 15장이어야 합니다.");
 
             Assert.That(clueHandler.Clues.Count, Is.GreaterThan(0));
             await UniTask.DelayFrame(5);
@@ -230,6 +231,15 @@ namespace GW_Devpirot.Tests
             InGameHUDView hudView = Object.FindFirstObjectByType<InGameHUDView>();
             Assert.That(hudView, Is.Not.Null, "GameScene 씬 내에 InGameHUDView가 존재해야 합니다.");
 
+            FieldInfo vmField = typeof(InGameHUDView).GetField("m_viewModel", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(vmField, Is.Not.Null, "InGameHUDView에 m_viewModel 필드가 존재해야 합니다.");
+            InGameHUDViewModel hudViewModel = vmField.GetValue(hudView) as InGameHUDViewModel;
+            Assert.That(hudViewModel, Is.Not.Null, "InGameHUDView의 m_viewModel이 InGameHUDViewModel이어야 합니다.");
+
+            MethodInfo bindMethod = typeof(InGameHUDViewModel).GetMethod("BindLocalSources", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(bindMethod, Is.Not.Null, "InGameHUDViewModel에 BindLocalSources 메서드가 존재해야 합니다.");
+            bindMethod.Invoke(hudViewModel, new object[] { inventory, null, null });
+
             FieldInfo fieldInfo = typeof(InGameHUDView).GetField("m_walletText", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.That(fieldInfo, Is.Not.Null, "InGameHUDView에 m_walletText 필드가 존재해야 합니다.");
 
@@ -238,6 +248,7 @@ namespace GW_Devpirot.Tests
 
             await UniTask.DelayFrame(2);
             string expectedWalletText = "$" + inventory.StageCurrency;
+            await UniTask.WaitUntil(() => walletText.text == expectedWalletText).Timeout(System.TimeSpan.FromSeconds(1));
             Assert.That(walletText.text, Is.EqualTo(expectedWalletText), "HUD walletText가 $" + inventory.StageCurrency + " 형태로 갱신되어야 합니다.");
 
             // 2. 중복 요청 거부 테스트 (Duplicate Request Rejection)
@@ -313,7 +324,7 @@ namespace GW_Devpirot.Tests
             ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
             Assert.That(itemDatabase, Is.Not.Null);
 
-            EmojiCardData startingCard = itemDatabase.GetItem(200) as EmojiCardData;
+            EmojiCardData startingCard = gameManager.StartingEmojiLoadout.Card1;
             Assert.That(startingCard, Is.Not.Null);
 
             for (int i = 0; i < 5; i++)
@@ -335,27 +346,42 @@ namespace GW_Devpirot.Tests
         });
 
         [UnityTest]
-        public IEnumerator StartingEmojiLoadout_RemainsEmptyAcrossNetworkTicks() => UniTask.ToCoroutine(async () =>
+        public IEnumerator StartingEmojiLoadout_RemainsGrantedOnceAcrossNetworkTicks() => UniTask.ToCoroutine(async () =>
         {
             await StartGameSceneAsync(false);
             PlayerRef localPlayer = m_runner.LocalPlayer;
             NetworkObject playerObject = await WaitForPlayerObjectAsync(localPlayer);
             PlayerInventory inventory = playerObject.GetComponentInChildren<PlayerInventory>();
+            NetworkManager networkManager = playerObject.GetComponentInParent<NetworkManager>() ?? Object.FindFirstObjectByType<NetworkManager>();
+            ItemDatabase itemDatabase = networkManager != null ? networkManager.ItemDatabase : null;
 
             for (int i = 0; i < 10; i++)
             {
                 await UniTask.DelayFrame(1);
             }
 
+            int emojiTypeCount = 0;
             int totalCards = 0;
-            for (int i = 0; i < inventory.Items.Length; i++)
+            if (itemDatabase != null)
             {
-                if (!inventory.Items[i].IsEmpty)
+                for (int i = 0; i < inventory.Items.Length; i++)
                 {
-                    totalCards += inventory.Items[i].Amount;
+                    InventoryItem item = inventory.Items[i];
+                    if (!item.IsEmpty)
+                    {
+                        ItemData itemData = itemDatabase.GetItem(item.ItemID);
+                        if (itemData is EmojiCardData)
+                        {
+                            emojiTypeCount++;
+                            totalCards += item.Amount;
+                        }
+                    }
                 }
             }
-            Assert.That(totalCards, Is.EqualTo(0), "여러 네트워크 틱 이후에도 시작 아이템이 자동 지급되면 안 됩니다.");
+
+            Assert.That(totalCards, Is.EqualTo(15), "여러 네트워크 틱 이후에도 시작 이모지 카드는 총 15장이어야 합니다.");
+            Assert.That(emojiTypeCount, Is.EqualTo(3), "여러 네트워크 틱 이후에도 시작 이모지 카드는 3종이어야 합니다.");
+            Assert.That((bool)inventory.HasGrantedStartingLoadout, Is.True, "시작 로드아웃은 한 번 지급 완료 상태여야 합니다.");
         });
 
         [UnityTest]

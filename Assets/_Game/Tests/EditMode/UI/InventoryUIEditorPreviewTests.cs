@@ -4,7 +4,9 @@ using System.Reflection;
 using GW_Devpirot.UI;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -172,6 +174,56 @@ namespace GW_Devpirot.Tests
             SetField(inventoryUI, "m_slotPrefab", null);
             InvokeRefreshEditorPreview(inventoryUI);
             Assert.That(m_slotParentObject.transform.childCount, Is.EqualTo(1), "프리팹 참조가 없어지면 기존 미리보기를 정리해야 합니다.");
+        }
+
+        [Test]
+        public void RefreshEditorPreview_PreservesSceneDirtyStateAndMarksNestedPreviewObjectsDontSave()
+        {
+            Scene previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            string scenePath = "Assets/__InventoryUIEditorPreviewTests_Temporary.unity";
+
+            try
+            {
+                m_inventoryObject = new GameObject("Inventory UI");
+                m_slotParentObject = new GameObject("Slot Parent", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                m_slotPrefab = CreateSlotPrefab();
+                SceneManager.MoveGameObjectToScene(m_inventoryObject, previewScene);
+                SceneManager.MoveGameObjectToScene(m_slotParentObject, previewScene);
+                SceneManager.MoveGameObjectToScene(m_slotPrefab, previewScene);
+
+                InventoryUI inventoryUI = m_inventoryObject.AddComponent<InventoryUI>();
+                SetField(inventoryUI, "m_slotParent", m_slotParentObject.transform);
+                SetField(inventoryUI, "m_slotPrefab", m_slotPrefab);
+                Assert.That(EditorSceneManager.SaveScene(previewScene, scenePath), Is.True);
+                Assert.That(previewScene.isDirty, Is.False);
+
+                InvokeRefreshEditorPreview(inventoryUI);
+                InvokeRefreshEditorPreview(inventoryUI);
+                Assert.That(previewScene.isDirty, Is.False);
+
+                for (int i = 0; i < m_slotParentObject.transform.childCount; i++)
+                {
+                    Transform preview = m_slotParentObject.transform.GetChild(i);
+                    Assert.That(preview.gameObject.hideFlags & HideFlags.DontSaveInEditor, Is.Not.EqualTo(0));
+                    Assert.That(preview.gameObject.hideFlags & HideFlags.DontSaveInBuild, Is.Not.EqualTo(0));
+
+                    Transform overlay = preview.Find("SelectionOverlay");
+                    if (overlay != null)
+                    {
+                        Assert.That(overlay.gameObject.hideFlags & HideFlags.DontSaveInEditor, Is.Not.EqualTo(0));
+                        Assert.That(overlay.gameObject.hideFlags & HideFlags.DontSaveInBuild, Is.Not.EqualTo(0));
+                    }
+                }
+
+                EditorSceneManager.MarkSceneDirty(previewScene);
+                InvokePlayModeStateChange(inventoryUI, PlayModeStateChange.ExitingEditMode);
+                Assert.That(previewScene.isDirty, Is.True);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(previewScene, true);
+                AssetDatabase.DeleteAsset(scenePath);
+            }
         }
 
         private GameObject CreateSlotPrefab()

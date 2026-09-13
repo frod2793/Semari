@@ -1,4 +1,5 @@
 using GW_Devpirot.Player;
+using GW_Devpirot.Systems;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -172,6 +173,66 @@ namespace GW_Devpirot.Tests
 
             float speedWhenCrouchReleased = logic.CalculateMoveSpeed(4.0f, 7.0f, isSprinting: true, isCrouching: false);
             Assert.AreEqual(7.0f, speedWhenCrouchReleased, 0.0001f);
+        }
+
+        /// <summary>
+        /// [기능]: 외부 속도가 지면/공중 감쇠율에 따라 0으로 점진 감쇠되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 외부 속도 감쇠 단위 테스트 추가 (M1 ID 04)
+        /// </summary>
+        [Test]
+        public void DecayExternalVelocity_GroundedAndAir_DecaysTowardZero()
+        {
+            var logic = new PlayerMovementLogic();
+            Vector3 initial = new Vector3(5f, 0f, 0f);
+
+            // Ground decay: rate 10f, dt 0.1s -> decays by 1.0f -> magnitude 4.0f
+            Vector3 groundDecayed = logic.DecayExternalVelocity(initial, isGrounded: true, deltaTime: 0.1f, groundDecayRate: 10f, airDecayRate: 2f);
+            Assert.AreEqual(4.0f, groundDecayed.x, 0.0001f);
+
+            // Air decay: rate 2f, dt 0.1s -> decays by 0.2f -> magnitude 4.8f
+            Vector3 airDecayed = logic.DecayExternalVelocity(initial, isGrounded: false, deltaTime: 0.1f, groundDecayRate: 10f, airDecayRate: 2f);
+            Assert.AreEqual(4.8f, airDecayed.x, 0.0001f);
+
+            // Small magnitude clamps to zero
+            Vector3 tiny = new Vector3(0.001f, 0f, 0f);
+            Vector3 zeroClamped = logic.DecayExternalVelocity(tiny, isGrounded: true, deltaTime: 1f);
+            Assert.AreEqual(Vector3.zero, zeroClamped);
+        }
+
+        private class MockGravityObject : IGravityObject
+        {
+            public float GravityScale { get; set; } = 1.0f;
+            public bool UseFixedGravity { get; set; } = false;
+            public float FixedGravityValue { get; set; } = -9.81f;
+            public float CurrentGravity { get; set; } = -9.81f;
+            public void SetGravityScale(float scale) => GravityScale = scale;
+        }
+
+        /// <summary>
+        /// [기능]: 고정 중력(UseFixedGravity) 사용 시 기준 중력 대비 배수로 환산되는지 검증합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 고정 중력 배수 환산 단위 테스트 추가 (M1 ID 14)
+        /// </summary>
+        [Test]
+        public void CalculateEffectiveGravityScale_FixedGravity_ConvertsToRatio()
+        {
+            var logic = new PlayerMovementLogic();
+
+            // 1. 일반 중력 오브젝트 (GravityScale 직접 반환)
+            var normalObj = new MockGravityObject { UseFixedGravity = false, GravityScale = 0.5f };
+            Assert.AreEqual(0.5f, logic.CalculateEffectiveGravityScale(normalObj, 9.81f), 0.0001f);
+
+            // 2. 고정 중력 오브젝트 (-4.905f를 기준 9.81f로 환산 -> 0.5f)
+            var fixedObj = new MockGravityObject { UseFixedGravity = true, FixedGravityValue = -4.905f };
+            Assert.AreEqual(0.5f, logic.CalculateEffectiveGravityScale(fixedObj, 9.81f), 0.0001f);
+
+            // 3. Null 오브젝트 기본값 -> 1.0f
+            Assert.AreEqual(1.0f, logic.CalculateEffectiveGravityScale(null, 9.81f), 0.0001f);
         }
         #endregion
     }

@@ -39,8 +39,17 @@ namespace GW_Devpirot.Player
         [Inject]
         public void Construct(GameSettingsManager settingsManager, PauseMenuLogic pauseMenuLogic)
         {
+            if (m_pauseMenuLogic != null)
+            {
+                m_pauseMenuLogic.OnInputBlockChanged -= HandleInputBlockChanged;
+            }
             m_settingsManager = settingsManager;
             m_pauseMenuLogic = pauseMenuLogic;
+            if (m_pauseMenuLogic != null)
+            {
+                m_pauseMenuLogic.OnInputBlockChanged += HandleInputBlockChanged;
+                HandleInputBlockChanged(m_pauseMenuLogic.IsInputBlocked);
+            }
 
             UpdateSensitivity();
             
@@ -63,6 +72,8 @@ namespace GW_Devpirot.Player
         public bool StoreInBagInput { get; private set; }
         public int HotbarInput { get; private set; }
         public int HotbarDirectionInput { get; private set; }
+
+        public event Action ClueToggleRequested;
         
         public float SensitivityMultiplier { get; set; } = 1.0f;
         public float ViewPitch { get; private set; }
@@ -92,7 +103,7 @@ namespace GW_Devpirot.Player
 
             if (IsInputBlocked())
             {
-                MoveInput = Vector2.zero;
+                ResetAllInputs();
             }
         }
 
@@ -102,17 +113,29 @@ namespace GW_Devpirot.Player
         /// </summary>
         private void OnDisable()
         {
-            StoreInBagInput = false;
+            ResetAllInputs();
         }
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            // [설명]: 퍼즈 상태가 아닐 때만 커서 상태 강제 설정
-            if (m_pauseMenuLogic == null || !m_pauseMenuLogic.IsPaused)
+            if (hasFocus)
             {
                 SetCursorState(m_cursorLocked);
             }
         }
+
+        /// <summary>
+        /// [기능]: 입력 차단 상태의 구독을 해제합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void OnDestroy()
+        {
+            if (m_pauseMenuLogic != null)
+            {
+                m_pauseMenuLogic.OnInputBlockChanged -= HandleInputBlockChanged;
+            }
+        }
+
         #endregion
 
         #region 초기화 및 바인딩 로직
@@ -139,12 +162,15 @@ namespace GW_Devpirot.Player
                     m_playerInput.actions = m_inputActionAsset;
                 }
 
-                m_playerInput.notificationBehavior = PlayerNotifications.SendMessages;
+                m_playerInput.defaultControlScheme = "Keyboard&Mouse";
                 m_playerInput.defaultActionMap = "Player";
-                
-                if (m_playerInput.actions != null)
+                m_playerInput.notificationBehavior = PlayerNotifications.SendMessages;
+
+                m_playerInput.enabled = false;
+                m_playerInput.enabled = true;
+
+                if (m_playerInput.isActiveAndEnabled && m_playerInput.actions != null)
                 {
-                    m_playerInput.actions.Enable();
                     m_playerInput.SwitchCurrentActionMap("Player");
                 }
                 
@@ -154,7 +180,25 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 입력 콜백
-        private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsPaused;
+        private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsInputBlocked;
+
+        /// <summary>
+        /// [기능]: 활성 로컬 Player 입력에서 Tab을 누른 순간만 HUD 단서 토글을 요청합니다.
+        /// 커서와 네트워크 입력 데이터는 변경하지 않습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void OnToggleClues(InputValue value)
+        {
+            if (!value.isPressed || IsInputBlocked() || !isActiveAndEnabled
+                || m_playerInput == null || !m_playerInput.isActiveAndEnabled || !m_playerInput.inputIsActive
+                || m_playerInput.currentActionMap == null || !m_playerInput.currentActionMap.enabled
+                || m_playerInput.currentActionMap.name != "Player")
+            {
+                return;
+            }
+
+            ClueToggleRequested?.Invoke();
+        }
 
         /// <summary>
         /// [기능]: Fusion 입력 틱에서 현재 가방 보관 액션의 눌림 상태를 읽습니다.
@@ -197,8 +241,11 @@ namespace GW_Devpirot.Player
 
         public void OnLook(InputValue value)
         {
-            // [Fix]: 퍼즈 상태여도 데이터 누적을 위해 조기 리턴을 제거합니다.
-            // 입력 유실 없이 다음 프레임에서 소모될 수 있도록 합니다.
+            if (IsInputBlocked())
+            {
+                LookInput = Vector2.zero;
+                return;
+            }
             Vector2 delta = value.Get<Vector2>();
             
             // [Fix]: 대입(=)이 아닌 누적(+=) 방식을 사용하여 고주사율 마우스 입력 누락 방지
@@ -232,7 +279,7 @@ namespace GW_Devpirot.Player
         public void OnCollect(InputValue value)
         {
             if (IsInputBlocked()) { InteractInput = false; return; }
-            if (value.isPressed) InteractInput = true;
+            InteractInput = value.isPressed;
         }
 
         public void OnDrop(InputValue value)
@@ -432,6 +479,12 @@ namespace GW_Devpirot.Player
 
         private void SetCursorState(bool newState)
         {
+            if (IsInputBlocked())
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                return;
+            }
             Cursor.lockState = newState ? CursorLockMode.Locked : CursorLockMode.None;
         }
 
@@ -449,6 +502,33 @@ namespace GW_Devpirot.Player
             ViewYaw = yaw;
         }
 
+        /// <summary>
+        /// [기능]: 결과 진입 시 이미 눌린 입력도 즉시 비워 다음 네트워크 틱에 전달하지 않습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HandleInputBlockChanged(bool blocked)
+        {
+            if (blocked)
+            {
+                ResetAllInputs();
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 유지 입력과 일회성 입력을 함께 초기화합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void ResetAllInputs()
+        {
+            ResetOneShotInputs();
+            MoveInput = Vector2.zero;
+            LookInput = Vector2.zero;
+            SprintInput = false;
+            InteractInput = false;
+            StoreInBagInput = false;
+            m_lastKickTime = float.NegativeInfinity;
+        }
+
         public void ResetOneShotInputs()
         {
             // [Fix]: One-Shot 정책을 다시 적용하여 입력 소모 후 클리어합니다.
@@ -457,7 +537,6 @@ namespace GW_Devpirot.Player
             DropInput = false;
             ThrowInput = false;
             JumpInput = false;
-            InteractInput = false;
             KickInput = false;
             StrongKickInput = false;
             CrouchInput = false;

@@ -1,3 +1,4 @@
+using System;
 using GW_Devpirot.Items;
 using UnityEngine;
 
@@ -17,7 +18,37 @@ namespace GW_Devpirot.Player
         /// <summary>
         /// [기능]: 핫바 아이템 타입당 최대 스택 수량입니다. (9개)
         /// </summary>
-        public const int MaxStackPerType = 9;
+        public const int MaxStackPerType = InventoryItem.RecoveryCapacity;
+
+        /// <summary>
+        /// [기능]: 종류당 한 슬롯을 선택하고 전체 수량과 개별 수명을 원자적으로 추가합니다.
+        /// 기존 종류가 가득 차면 빈 슬롯으로 분산하지 않습니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public static bool TryAdd(Span<InventoryItem> slots, int itemId, int amount, int recoveryCount, int maxStack)
+        {
+            int existingIndex = -1;
+            int emptyIndex = -1;
+            for (int index = 0; index < slots.Length; index++)
+            {
+                if (slots[index].ItemID == itemId && !slots[index].IsEmpty)
+                {
+                    if (existingIndex >= 0)
+                    {
+                        return false;
+                    }
+
+                    existingIndex = index;
+                }
+                else if (slots[index].IsEmpty && emptyIndex < 0)
+                {
+                    emptyIndex = index;
+                }
+            }
+
+            int targetIndex = existingIndex >= 0 ? existingIndex : emptyIndex;
+            return targetIndex >= 0 && slots[targetIndex].TryAppend(itemId, amount, recoveryCount, maxStack);
+        }
 
         /// <summary>
         /// [기능]: 이모지 카드만 손 핫바 저장 대상으로 허용합니다.
@@ -52,4 +83,3 @@ namespace GW_Devpirot.Player
         }
     }
 }
-

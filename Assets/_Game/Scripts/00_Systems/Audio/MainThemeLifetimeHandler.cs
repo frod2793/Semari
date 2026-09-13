@@ -53,6 +53,7 @@ namespace GW_Devpirot.Systems.Audio
             if (buildIndex == targetGameIndex)
             {
                 m_audioService.StopMainTheme();
+                m_audioService.PlayStageBgm();
             }
             else
             {

@@ -250,7 +250,7 @@ namespace GW_Devpirot.Player
                     if (input.IsKickPressed)
                     {
                         return new InteractionStateTransition(
-                            new InteractionActionState(PlayerInteractionMode.KickWindup, 0f),
+                            new InteractionActionState(PlayerInteractionMode.KickWindup, deltaSeconds),
                             InteractionStateCommand.None,
                             movementLocked: true,
                             isCrouching: false
@@ -260,7 +260,7 @@ namespace GW_Devpirot.Player
                     if (input.IsGrabPressed || input.IsGrabHeld)
                     {
                         return new InteractionStateTransition(
-                            new InteractionActionState(PlayerInteractionMode.GrabWindup, 0f),
+                            new InteractionActionState(PlayerInteractionMode.GrabWindup, deltaSeconds),
                             InteractionStateCommand.None,
                             movementLocked: false,
                             isCrouching: false

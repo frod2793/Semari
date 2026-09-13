@@ -18,32 +18,14 @@ namespace GW_Devpirot.Props
         [SerializeField] private Collider m_triggerCollider;
         [SerializeField] private GameObject m_marker;
 
-        private const float k_CountdownDuration = 10f;
-
-        [Networked] private TickTimer EscapeCountdown { get; set; }
-
         private readonly HashSet<int> m_playersInside = new HashSet<int>();
         private readonly HashSet<int> m_activePlayerIds = new HashSet<int>();
-        private readonly HashSet<int> m_previousActivePlayerIds = new HashSet<int>();
         private readonly Dictionary<int, HashSet<int>> m_playerColliderIds = new Dictionary<int, HashSet<int>>();
         private readonly List<int> m_disconnectedPlayerIds = new List<int>();
         private bool m_hasAttemptedGameManagerResolution;
 
         /// <summary>현재 탈출 구역이 금고 개방 단계에 활성화됐는지 반환합니다.</summary>
         public bool IsActive { get; private set; }
-
-        /// <summary>서버 권위 탈출 카운트다운이 진행 중인지 반환합니다.</summary>
-        public bool IsEscapeCountdownActive => IsActive
-            && Object != null
-            && Object.IsValid
-            && Runner != null
-            && EscapeCountdown.RemainingTime(Runner).HasValue
-            && EscapeCountdown.RemainingTime(Runner).Value > 0f;
-
-        /// <summary>클라이언트/프록시가 표시할 올림 처리된 탈출 남은 초를 반환합니다.</summary>
-        public int EscapeCountdownRemainingSeconds => IsEscapeCountdownActive
-            ? Mathf.CeilToInt(EscapeCountdown.RemainingTime(Runner).Value)
-            : 0;
 
         /// <summary>탈출 구역 안에 있는 입력 권한 플레이어 ID의 읽기 전용 진단 뷰입니다.</summary>
         public IReadOnlyCollection<int> PlayersInside => m_playersInside;
@@ -73,19 +55,13 @@ namespace GW_Devpirot.Props
             RefreshActiveState();
         }
 
-        /// <summary>서버 tick마다 활성 참가자를 재조정하고 전원 집결 10초 카운트다운을 처리합니다.</summary>
+        /// <summary>서버 tick마다 활성 참가자를 재조정하고 전원 집결 즉시 탈출 완료를 처리합니다.</summary>
         public override void FixedUpdateNetwork()
         {
             ResolveGameManager();
             RefreshActiveState();
             if (!Runner.IsServer || !IsActive || m_gameManager == null)
             {
-                if (Object != null && Object.HasStateAuthority)
-                {
-                    EscapeCountdown = default;
-                }
-
-                m_previousActivePlayerIds.Clear();
                 return;
             }
 
@@ -97,43 +73,11 @@ namespace GW_Devpirot.Props
 
             ReconcileActivePlayers(m_activePlayerIds);
 
-            if (!m_activePlayerIds.SetEquals(m_previousActivePlayerIds))
-            {
-                if (Object != null && Object.HasStateAuthority)
-                {
-                    EscapeCountdown = default;
-                }
-                m_previousActivePlayerIds.Clear();
-                m_previousActivePlayerIds.UnionWith(m_activePlayerIds);
-            }
-
             if (AreAllActivePlayersInside())
             {
-                if (EscapeCountdown.Expired(Runner))
+                if (m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened)
                 {
-                    if (m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened)
-                    {
-                        m_gameManager.TryCompleteEscape(m_playersInside);
-                    }
-
-                    if (Object != null && Object.HasStateAuthority)
-                    {
-                        EscapeCountdown = default;
-                    }
-                }
-                else if (!EscapeCountdown.RemainingTime(Runner).HasValue)
-                {
-                    if (Object != null && Object.HasStateAuthority)
-                    {
-                        EscapeCountdown = TickTimer.CreateFromSeconds(Runner, k_CountdownDuration);
-                    }
-                }
-            }
-            else
-            {
-                if (Object != null && Object.HasStateAuthority)
-                {
-                    EscapeCountdown = default;
+                    m_gameManager.TryCompleteEscape(m_playersInside);
                 }
             }
         }
@@ -255,14 +199,8 @@ namespace GW_Devpirot.Props
 
             if (!isActive)
             {
-                if (Object != null && Object.HasStateAuthority)
-                {
-                    EscapeCountdown = default;
-                }
-
                 m_playersInside.Clear();
                 m_playerColliderIds.Clear();
-                m_previousActivePlayerIds.Clear();
             }
         }
 

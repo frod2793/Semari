@@ -65,6 +65,8 @@ namespace GW_Devpirot.UI
         private Sequence m_entranceSequence;
         private Tween m_emojiTween;
         private Color m_clockDefaultColor;
+        private float m_clueBaseHeight;
+        private float m_clueVerticalPadding;
         private Vector2 m_clueTargetPosition;
         private Vector2 m_clockTargetPosition;
         private Vector2 m_minimapTargetPosition;
@@ -145,6 +147,10 @@ namespace GW_Devpirot.UI
             PrepareBagCapacityIndicator();
 
             BindEvents();
+            if (m_viewModel != null)
+            {
+                HandleWalletChanged(m_viewModel.CurrentWalletText);
+            }
         }
         #endregion
 
@@ -498,6 +504,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
             m_areEventsBound = true;
+            HandleClueChanged(m_viewModel.CurrentClueText);
         }
 
         /// <summary>
@@ -528,7 +535,7 @@ namespace GW_Devpirot.UI
 
         #region 이벤트 핸들러 (Event Handlers)
         /// <summary>
-        /// [기능]: 단서 텍스트를 갱신합니다.
+        /// [기능]: 단서 텍스트와 기존 패널 높이를 함께 갱신하여 펼친 개인 단서 전체를 표시합니다.
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-14
         /// [마지막 수정 작성자]: 윤승종
@@ -539,6 +546,19 @@ namespace GW_Devpirot.UI
             if (m_clueText != null)
             {
                 m_clueText.text = clue;
+                if (m_clueRect != null)
+                {
+                    if (m_clueBaseHeight <= 0f)
+                    {
+                        m_clueBaseHeight = m_clueRect.rect.height;
+                        m_clueVerticalPadding = Mathf.Max(0f, m_clueBaseHeight - m_clueText.rectTransform.rect.height);
+                    }
+
+                    float preferredHeight = m_clueText.GetPreferredValues(
+                        clue, m_clueText.rectTransform.rect.width, Mathf.Infinity).y;
+                    m_clueRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
+                        Mathf.Max(m_clueBaseHeight, preferredHeight + m_clueVerticalPadding));
+                }
             }
         }
 

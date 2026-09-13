@@ -26,6 +26,9 @@ namespace GW_Devpirot.Systems.Audio
         /// <summary>메인 테마 BGM 정지</summary>
         void StopMainTheme();
 
+        /// <summary>스테이지 개별 BGM 재생 (반복 재생, null 시 no-op, 중복 진입 시 재사용)</summary>
+        void PlayStageBgm();
+
         /// <summary>오디오 볼륨 설정 적용</summary>
         void ApplySettings(AudioSettingsDTO settings);
     }

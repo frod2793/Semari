@@ -155,6 +155,24 @@ namespace GW_Devpirot.Tests
             return (NetworkPrefabRef)method.Invoke(m_spawner, new object[] { spawnIndex });
         }
 
+        [TestCase("Assets/_Game/Prefabs/Player.prefab", 0)]
+        [TestCase("Assets/_Game/Prefabs/Players/Player_Cat.prefab", 1)]
+        [TestCase("Assets/_Game/Prefabs/Players/Player_Dog.prefab", 2)]
+        public void ActualPrefab_StoresCharacterIdentityIndependentOfPlayerId(string path, int expected)
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var bridge = prefab.GetComponentInChildren<GW_Devpirot.Player.NetworkCharacterBridge>(true);
+            Assert.That(bridge, Is.Not.Null);
+            Assert.That(bridge.CharacterId, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void UnconfiguredCharacterIdentity_IsUnknown()
+        {
+            var bridge = m_gameObject.AddComponent<GW_Devpirot.Player.NetworkCharacterBridge>();
+            Assert.That(bridge.CharacterId, Is.EqualTo(-1));
+        }
+
         private void SetTestCharacterIndex(int characterIndex)
         {
             FieldInfo field = typeof(PlayerSpawner).GetField("m_testCharacterIndex", InstancePrivate);

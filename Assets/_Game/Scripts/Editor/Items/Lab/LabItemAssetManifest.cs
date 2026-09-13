@@ -177,6 +177,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             public bool IsPickable { get; }
             public bool IsDestructible { get; }
             public int MaxHealth { get; }
+            public int HitsToDestroy => Id is 1141 or 1142 ? 3 : 0;
             public int DropCount { get; }
             public LabKeyIdentity LabKeyIdentity { get; }
             public LabItemAvailability Availability { get; }
@@ -271,7 +272,7 @@ namespace GW_Devpirot.Editor.Items.Lab
             K(1132, 4, "blue", "LabSmallKeyBlue", "파란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyBlue),
             K(1133, 4, "yellow", "LabSmallKeyYellow", "노란색 작은 키", $"{Horror}/SmallKey/Prefabs/SmallKey_Rusty.prefab", LabKeyIdentity.SmallKeyYellow),
             E(1141, 5, "default", "LabSuspiciousCrate", "수상한 상자", $"{Stuff}/box_A.fbx", 0, 1, false, 1f, true, true, true, 100, 4),
-            E(1142, 6, "default", "LabCrate", "상자", $"{Stuff}/Pickup_Crate.fbx", 0, 1, false, 0.7f, true, true, true, 100, 2),
+            E(1142, 6, "default", "LabCrate", "상자", $"{Stuff}/Pickup_Crate.fbx", 0, 1, false, 1f, true, true, true, 100, 2),
             E(1151, 7, "default", "LabRadio", "라디오", $"{Stuff}/Radio.fbx", 40, 40, true, 1f, true, true, true),
             E(1152, 8, "default", "LabPistol", "권총", $"{Stuff}/Pistol_3.fbx", 500, 10, true, 1f, false, true, false),
             E(1153, 9, "default", "LabRobotHead", "로봇 머리", $"{Stuff}/Robot Kit v.1 by Jarlan Perez - 9L2Lt-sxzdp/model.obj", 3000, 200, true, 1.3f, true, true, true),

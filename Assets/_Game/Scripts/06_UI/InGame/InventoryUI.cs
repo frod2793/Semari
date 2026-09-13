@@ -169,12 +169,14 @@ namespace GW_Devpirot.UI
             m_editorPreviewRefreshScheduled = false;
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             if (!Application.isPlaying)
             {
                 ClearEditorPreview();
             }
+
+            base.OnDestroy();
         }
 
         private void ScheduleEditorPreviewRefresh()
@@ -223,7 +225,6 @@ namespace GW_Devpirot.UI
 
             if (TryUpdateExistingEditorPreview())
             {
-                RebuildEditorPreviewLayout();
                 return;
             }
 
@@ -231,9 +232,9 @@ namespace GW_Devpirot.UI
 
             for (int i = 0; i < k_MaxHudSlots; i++)
             {
-                GameObject slotObject = Instantiate(m_slotPrefab, m_slotParent);
+                GameObject slotObject = Instantiate(m_slotPrefab);
+                SetEditorPreviewHideFlags(slotObject);
                 slotObject.name = $"Hotbar Slot {i + 1}{k_EditorPreviewSuffix}";
-                slotObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
 
                 InventorySlotUI slot = slotObject.GetComponent<InventorySlotUI>();
                 if (slot == null)
@@ -243,9 +244,9 @@ namespace GW_Devpirot.UI
                 }
 
                 ConfigureEditorPreviewSlot(slot, i);
+                SetEditorPreviewHideFlags(slotObject);
+                slotObject.transform.SetParent(m_slotParent, false);
             }
-
-            RebuildEditorPreviewLayout();
         }
 
         private bool TryUpdateExistingEditorPreview()
@@ -275,8 +276,9 @@ namespace GW_Devpirot.UI
                     return false;
                 }
 
-                child.gameObject.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+                SetEditorPreviewHideFlags(child.gameObject);
                 ConfigureEditorPreviewSlot(slot, previewIndex);
+                SetEditorPreviewHideFlags(child.gameObject);
                 previewIndex++;
             }
 
@@ -290,11 +292,16 @@ namespace GW_Devpirot.UI
             slot.SetSelected(index == 0);
         }
 
-        private void RebuildEditorPreviewLayout()
+        /// <summary>
+        /// [설명]: 편집기 미리보기와 그 런타임 생성 하위 오브젝트를 씬 직렬화에서 제외합니다.
+        /// </summary>
+        private static void SetEditorPreviewHideFlags(GameObject previewObject)
         {
-            if (m_slotParent is RectTransform slotParentRect)
+            HideFlags previewFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+            Transform[] previewTransforms = previewObject.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < previewTransforms.Length; i++)
             {
-                LayoutRebuilder.ForceRebuildLayoutImmediate(slotParentRect);
+                previewTransforms[i].gameObject.hideFlags = previewFlags;
             }
         }
 

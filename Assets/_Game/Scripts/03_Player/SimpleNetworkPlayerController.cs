@@ -96,6 +96,11 @@ namespace GW_Devpirot.Player
         [Networked] private Vector3 Velocity { get; set; }
 
         /// <summary>
+        /// [설명]: 외부 충격(발차기 등)으로 인한 추가 속도 벡터입니다. 네트워크 동기화됩니다.
+        /// </summary>
+        [Networked] private Vector3 ExternalVelocity { get; set; }
+
+        /// <summary>
         /// [설명]: 캐릭터가 지면에 닿아있는지 여부입니다. 네트워크 동기화됩니다.
         /// </summary>
         [Networked] private NetworkBool IsGrounded { get; set; }
@@ -318,8 +323,7 @@ namespace GW_Devpirot.Player
             HandleCrouch(data);
 
             var interactionController = GetComponentInChildren<PlayerInteractionController>();
-            bool isKickPressedOrHeld = data.Buttons.IsSet(MyButtons.Kick) || data.Buttons.IsSet(MyButtons.StrongKick);
-            bool isMovementLocked = (interactionController != null && interactionController.IsMovementLocked) || isKickPressedOrHeld;
+            bool isMovementLocked = interactionController != null && interactionController.IsMovementLocked;
 
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
             targetSpeed *= speedMultiplier;
@@ -333,7 +337,7 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !IsCrouching && !isMovementLocked)
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !isMovementLocked)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
@@ -349,6 +353,14 @@ namespace GW_Devpirot.Player
 
             Vector3 finalVelocity = horizontalVelocity;
             finalVelocity.y = verticalVelocity;
+
+            if (ExternalVelocity.sqrMagnitude > 0.0001f)
+            {
+                finalVelocity.x += ExternalVelocity.x;
+                finalVelocity.z += ExternalVelocity.z;
+                ExternalVelocity = m_movementLogic.DecayExternalVelocity(ExternalVelocity, IsGrounded, Runner.DeltaTime);
+            }
+
             Velocity = finalVelocity;
 
             if (m_controller != null)
@@ -506,10 +518,46 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            float finalPushPower = m_movementLogic.CalculatePushPower(m_pushPower, GravityScale);
+            float targetGravityScale = 1.0f;
+            if (hit.collider.TryGetComponent<IGravityObject>(out var gravityObj) ||
+                (hit.collider.attachedRigidbody != null && hit.collider.attachedRigidbody.TryGetComponent<IGravityObject>(out gravityObj)))
+            {
+                float refGravity = (m_physicsManager != null) ? Mathf.Abs(m_physicsManager.CurrentGravity) : 9.81f;
+                targetGravityScale = m_movementLogic.CalculateEffectiveGravityScale(gravityObj, refGravity);
+            }
+            else if (!body.useGravity)
+            {
+                targetGravityScale = 0.1f;
+            }
+
+            float finalPushPower = m_movementLogic.CalculatePushPower(m_pushPower, targetGravityScale);
             Vector3 pushDir = new Vector3(hit.moveDirection.x, 0, hit.moveDirection.z);
 
             body.AddForce(pushDir * finalPushPower, ForceMode.Impulse);
+        }
+
+        /// <summary>
+        /// [기능]: 외부 충격량(발차기 등)을 플레이어에게 적용합니다. 수직 충격은 Velocity.y에 1회 가산하고, ExternalVelocity는 수평 전용으로 누적합니다.
+        /// [작성자]: 윤승종
+        /// [수정 날짜]: 2026-09-06
+        /// [마지막 수정 작성자]: 윤승종
+        /// [수정 내용]: 미스폰/무권한 조기 반환, 접지 시 기존 음수 속도 0 정리 후 수직 충격 적용 (M1 독립 검수 반영)
+        /// </summary>
+        public void ApplyKickImpulse(Vector3 impulse)
+        {
+            if (Object == null || !Object.IsValid || !HasStateAuthority)
+            {
+                return;
+            }
+
+            float baseVertical = Velocity.y;
+            if (IsGrounded && baseVertical < 0f)
+            {
+                baseVertical = 0f;
+            }
+
+            Velocity = new Vector3(Velocity.x, baseVertical + impulse.y, Velocity.z);
+            ExternalVelocity += new Vector3(impulse.x, 0f, impulse.z);
         }
 
         /// <summary>

@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 namespace GW_Devpirot.Tests
 {
     /// <summary>
-    /// [기능]: 이모지 카드 17종 교체 계약을 검증합니다.
+    /// [기능]: 현행 17종과 복원된 !217의 18종 계약을 검증합니다.
     /// [작성자]: 윤승종
     /// </summary>
     public class EmojiCards17ReplacementContractTests
@@ -25,23 +25,24 @@ namespace GW_Devpirot.Tests
 
         private static readonly CardContract[] Contracts =
         {
-            new(200, "Bad", "bad.png", 8, 45, 225),
-            new(201, "Bell", "bell.png", 4, 60, 300),
-            new(202, "Check", "check.png", 7, 85, 425),
-            new(203, "ColorBlue", "color-blue.png", 10, 1, 10),
-            new(204, "ColorRed", "color-red.png", 10, 1, 10),
-            new(205, "ColorYellow", "color-yellow.png", 10, 1, 10),
+            new(200, "Bad", "bad.png", 3, 45, 225),
+            new(201, "Bell", "bell.png", 1, 60, 300),
+            new(202, "Check", "check.png", 3, 85, 425),
+            new(203, "ColorBlue", "color-blue.png", 1, 1, 10),
+            new(204, "ColorRed", "color-red.png", 1, 1, 10),
+            new(205, "ColorYellow", "color-yellow.png", 1, 1, 10),
             new(206, "Downward", "downward.png", 7, 70, 350),
-            new(207, "Good", "good.png", 8, 40, 200),
-            new(208, "Hmm", "hmm.png", 6, 50, 250),
-            new(209, "Num1", "num_1.png", 10, 1, 10),
-            new(210, "Num2", "num_2.png", 10, 1, 10),
-            new(211, "Num3", "num_3.png", 10, 1, 10),
-            new(212, "Num4", "num_4.png", 10, 1, 10),
-            new(213, "Police", "police.png", 10, 1, 10),
+            new(207, "Good", "good.png", 3, 40, 200),
+            new(208, "Hmm", "hmm.png", 3, 50, 250),
+            new(209, "Num1", "num_1.png", 1, 1, 10),
+            new(210, "Num2", "num_2.png", 1, 1, 10),
+            new(211, "Num3", "num_3.png", 1, 1, 10),
+            new(212, "Num4", "num_4.png", 1, 1, 10),
+            new(213, "Police", "police.png", 2, 1, 10),
             new(214, "Right", "right.png", 7, 80, 400),
             new(215, "Upward", "upward.png", 7, 65, 325),
-            new(216, "Watch", "watch.png", 4, 55, 275),
+            new(216, "Watch", "watch.png", 2, 55, 275),
+            new(217, "Exclamation", null, 3, 20, 100),
         };
 
         private static readonly ScenePickupContract[] SceneContracts =
@@ -103,16 +104,34 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void EmojiCardAssets_MatchApprovedSeventeenCardContract()
+        public void EmojiCardAssets_MatchApprovedEighteenCardContract()
         {
+            Assert.AreEqual(18, AssetDatabase.FindAssets("t:EmojiCardData", new[] { CardRoot }).Length);
             foreach (CardContract contract in Contracts)
             {
-                string expectedPath = $"{CardRoot}/Emoji_{contract.Id:000}_{contract.Name}.asset";
+                string expectedPath = contract.Id == 217
+                    ? $"{CardRoot}/Emoji_00_Exclamation.asset"
+                    : $"{CardRoot}/Emoji_{contract.Id:000}_{contract.Name}.asset";
                 EmojiCardData cardData = AssetDatabase.LoadAssetAtPath<EmojiCardData>(expectedPath);
                 Assert.IsNotNull(cardData, $"에셋 누락: {expectedPath}");
 
                 Assert.AreEqual(contract.Id, cardData.ID);
-                Assert.AreEqual(contract.Name, cardData.ItemName);
+                string[] koreanNames = { "안좋아요", "종", "확인", "파란색", "빨간색", "노란색", "아래", "좋아요", "흠..", "숫자1", "숫자2", "숫자3", "숫자4", "경찰", "오른쪽", "위", "시계", "느낌표" };
+                Assert.AreEqual(koreanNames[contract.Id - 200], cardData.ItemName);
+                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>("Assets/_Game/Data/Items/KoreanItemNames.asset"));
+                var nameProperties = new SerializedObject(cardData);
+                Assert.AreEqual($"item.{contract.Id}.name", nameProperties.FindProperty("m_itemNameKey").stringValue);
+                Assert.AreSame(AssetDatabase.LoadAssetAtPath<KoreanItemNameTable>("Assets/_Game/Data/Items/KoreanItemNames.asset"),
+                    nameProperties.FindProperty("m_itemNameTable").objectReferenceValue);
+                var clone = UnityEngine.Object.Instantiate(cardData);
+                try
+                {
+                    var cloneProperties = new SerializedObject(clone);
+                    cloneProperties.FindProperty("m_itemNameTable").objectReferenceValue = null;
+                    cloneProperties.ApplyModifiedPropertiesWithoutUndo();
+                    Assert.AreEqual(koreanNames[contract.Id - 200], clone.ItemName);
+                }
+                finally { UnityEngine.Object.DestroyImmediate(clone); }
                 Assert.AreEqual(contract.MaxStack, cardData.MaxStack);
                 Assert.AreEqual(contract.Weight, cardData.Weight);
                 Assert.AreEqual(contract.BagCapacityCost, cardData.BagCapacityCost);
@@ -120,7 +139,10 @@ namespace GW_Devpirot.Tests
                 Assert.AreEqual(5, cardData.MaxRecoveryCount);
                 Assert.IsFalse(cardData.CanStoreInBag);
 
-                Sprite expectedSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{PngRoot}/{contract.Png}");
+                string spritePath = contract.Id == 217
+                    ? AssetDatabase.GUIDToAssetPath("dcde657e9065c496fad105d2094a885b")
+                    : $"{PngRoot}/{contract.Png}";
+                Sprite expectedSprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
                 Assert.IsNotNull(expectedSprite, $"PNG 누락: {contract.Png}");
                 Assert.AreSame(expectedSprite, cardData.Icon);
                 Assert.AreSame(expectedSprite, cardData.DecalSprite);
@@ -133,7 +155,7 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void ItemDatabase_ContainsExactlyNewSeventeenEmojiCardsInIdOrder()
+        public void ItemDatabase_ContainsExactlyApprovedEighteenEmojiCardsInIdOrder()
         {
             ItemDatabase database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(DatabasePath);
             Assert.IsNotNull(database, $"ItemDatabase 누락: {DatabasePath}");
@@ -212,7 +234,7 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void ProjectOwnedConsumers_ContainNoLegacyEmojiCardGuidReferences()
+        public void ProjectOwnedConsumers_OnlyApprovedExclamationMayReferenceLegacyGuid()
         {
             string[] legacyGuids = LegacyEmojiCardGuids;
 
@@ -238,6 +260,18 @@ namespace GW_Devpirot.Tests
                     })
                     .ToArray();
 
+                if (guid == "cd04193a242dd493aadde6c3d185c148")
+                {
+                    Assert.AreEqual($"{CardRoot}/Emoji_00_Exclamation.asset", AssetDatabase.GUIDToAssetPath(guid));
+                    CollectionAssert.AreEquivalent(new[]
+                    {
+                        DatabasePath,
+                        "Assets/_Game/Data/Items/EmojiStartingLoadout.asset",
+                        "Assets/_Game/Data/Items/Lab/LabEmojiDropTable.asset"
+                    }, referencedFiles, "복원된 ! GUID 소비자는 승인된 세 에셋으로 제한합니다.");
+                    continue;
+                }
+
                 Assert.IsEmpty(referencedFiles,
                     $"레거시 GUID가 살아있습니다: {guid}, 참조 경로: {string.Join(", ", referencedFiles)}");
             }
@@ -258,7 +292,7 @@ namespace GW_Devpirot.Tests
                 Name = name;
                 Png = png;
                 Weight = weight;
-                MaxStack = 1;
+                MaxStack = 9;
                 BagCapacityCost = bagCapacityCost;
                 SellPrice = sellPrice;
             }

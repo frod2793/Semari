@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4bcc788ef0649cfbce5d97f87297432, type: 3}
+  m_Name: KoreanItemNames
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Items.KoreanItemNameTable
+  m_entries:
+  - m_key: item.1101.name
+    m_koreanValue: "검은색 노트북"
+  - m_key: item.1102.name
+    m_koreanValue: "파란색 노트북"
+  - m_key: item.1141.name
+    m_koreanValue: "수상한 상자"
+  - m_key: item.1142.name
+    m_koreanValue: "상자"
+  - m_key: item.1151.name
+    m_koreanValue: "라디오"
+  - m_key: item.1152.name
+    m_koreanValue: "권총"
+  - m_key: item.1153.name
+    m_koreanValue: "로봇 머리"
+  - m_key: item.1154.name
+    m_koreanValue: "후라이팬"
+  - m_key: item.1155.name
+    m_koreanValue: "전등"
+  - m_key: item.1156.name
+    m_koreanValue: "레이더"
+  - m_key: item.1157.name
+    m_koreanValue: "그래픽 카드"
+  - m_key: item.1158.name
+    m_koreanValue: "DDR5 RAM"
+  - m_key: item.217.name
+    m_koreanValue: "느낌표"
+  - m_key: item.200.name
+    m_koreanValue: "안좋아요"
+  - m_key: item.201.name
+    m_koreanValue: "종"
+  - m_key: item.202.name
+    m_koreanValue: "확인"
+  - m_key: item.203.name
+    m_koreanValue: "파란색"
+  - m_key: item.204.name
+    m_koreanValue: "빨간색"
+  - m_key: item.205.name
+    m_koreanValue: "노란색"
+  - m_key: item.206.name
+    m_koreanValue: "아래"
+  - m_key: item.207.name
+    m_koreanValue: "좋아요"
+  - m_key: item.208.name
+    m_koreanValue: "흠.."
+  - m_key: item.209.name
+    m_koreanValue: "숫자1"
+  - m_key: item.210.name
+    m_koreanValue: "숫자2"
+  - m_key: item.211.name
+    m_koreanValue: "숫자3"
+  - m_key: item.212.name
+    m_koreanValue: "숫자4"
+  - m_key: item.213.name
+    m_koreanValue: "경찰"
+  - m_key: item.214.name
+    m_koreanValue: "오른쪽"
+  - m_key: item.215.name
+    m_koreanValue: "위"
+  - m_key: item.216.name
+    m_koreanValue: "시계"
+  - m_key: item.1111.name
+    m_koreanValue: "빨간색 카드 키"
+  - m_key: item.1112.name
+    m_koreanValue: "파란색 카드 키"
+  - m_key: item.1113.name
+    m_koreanValue: "노란색 카드 키"
+  - m_key: item.1121.name
+    m_koreanValue: "빨간색 플로피 디스크"
+  - m_key: item.1122.name
+    m_koreanValue: "파란색 플로피 디스크"
+  - m_key: item.1123.name
+    m_koreanValue: "노란색 플로피 디스크"
+  - m_key: item.1131.name
+    m_koreanValue: "빨간색 작은 키"
+  - m_key: item.1132.name
+    m_koreanValue: "파란색 작은 키"
+  - m_key: item.1133.name
+    m_koreanValue: "노란색 작은 키"

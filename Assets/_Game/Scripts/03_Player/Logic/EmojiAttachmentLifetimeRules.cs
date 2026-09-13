@@ -43,7 +43,7 @@ namespace GW_Devpirot.Player
             int safeMaximum = configuredMaximum < 1 ? 1 : configuredMaximum;
             int nextCount = safeCurrentCount + 1;
 
-            return new EmojiAttachmentLifetimeResult(nextCount, nextCount >= safeMaximum);
+            return new EmojiAttachmentLifetimeResult(nextCount, nextCount > safeMaximum);
         }
     }
 }

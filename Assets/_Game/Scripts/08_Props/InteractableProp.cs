@@ -68,6 +68,7 @@ namespace GW_Devpirot.Props
         [Header("정보 설정 (Info Settings)")]
         [Tooltip("오브젝트 이름 로컬라이징 키")]
         [SerializeField] private string m_objectNameKey = "";
+        [SerializeField] private GW_Devpirot.Items.KoreanItemNameTable m_itemNameTable;
 
         [Tooltip("오브젝트 설명 로컬라이징 키")]
         [SerializeField] private string m_objectDescKey = "";
@@ -326,13 +327,17 @@ namespace GW_Devpirot.Props
         }
 
         /// <summary>
-        /// [설명]: UI에 표시할 텍스트를 반환합니다.
+        /// [설명]: 유효한 네트워크 키 또는 기존 직렬화 키를 공통 한국어 테이블로 해석합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         public string GetInteractText()
         {
-            string displayName = string.IsNullOrEmpty(ObjectNameKey) ? gameObject.name : ObjectNameKey;
-            
-            if (CanGrab)
+            bool isSpawned = Object != null && Object.IsValid;
+            string key = isSpawned ? ObjectNameKey : m_objectNameKey;
+            string fallback = string.IsNullOrEmpty(key) ? gameObject.name : key;
+            string displayName = m_itemNameTable != null ? m_itemNameTable.Resolve(key, fallback) : fallback;
+
+            if (isSpawned ? (bool)CanGrab : m_isGrabbable)
             {
                 return $"[E] {displayName} 들기";
             }

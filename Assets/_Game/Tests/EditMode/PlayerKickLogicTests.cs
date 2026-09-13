@@ -37,8 +37,9 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(trans.MovementLocked);
         }
 
-        [Test]
-        public void ExecuteKick_AppliesNormalizedImpulse_And_DeduplicatesColliders()
+        [TestCase(false, 25f)]
+        [TestCase(true, 50f)]
+        public void ExecuteKick_AppliesNormalizedImpulse_And_DeduplicatesColliders(bool strong, float expectedDamage)
         {
             var kickLogic = new PlayerKickLogic(LayerMask.GetMask("Default"), 10f, 20f, 25f, 50f);
 
@@ -58,13 +59,13 @@ namespace GW_Devpirot.Tests
                     currentTime: 1.0f,
                     runner: null,
                     playerTransform: playerObj.transform,
-                    isStrongKick: false
+                    isStrongKick: strong
                 );
 
                 // Both col1 and col2 belong to the same root, so deduplicated targetCount should be 1
                 Assert.AreEqual(1, targetCount);
                 Assert.AreEqual(1, destructible.DamageCallCount);
-                Assert.AreEqual(25f, destructible.DamageReceived);
+                Assert.AreEqual(expectedDamage, destructible.DamageReceived);
             }
             finally
             {
