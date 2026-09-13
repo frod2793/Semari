@@ -83,6 +83,11 @@ namespace GW_Devpirot.Network
         private int m_gameStartOperationState = 0;
 
         /// <summary>
+        /// [설명]: 게임 씬 전환 요청의 중복 실행을 차단하는 상태 값입니다.
+        /// </summary>
+        private int m_sceneTransitionOperationState = 0;
+
+        /// <summary>
         /// [설명]: Runner 교체 중 발생하는 정상 종료 콜백을 사용자 연결 해제로 처리하지 않도록 구분합니다.
         /// </summary>
         private bool m_isReplacingRunner = false;
@@ -103,9 +108,9 @@ namespace GW_Devpirot.Network
         private RoomPhase m_authoritativeRoomPhase = RoomPhase.Waiting;
 
         /// <summary>
-        /// [설명]: 현재 씬 전환 또는 게임 시작 작업이 진행 중인지 여부입니다.
+        /// [설명]: 실제 게임 씬 전환이 진행 중인지 여부입니다.
         /// </summary>
-        private bool IsSceneTransitionInProgress => Volatile.Read(ref m_gameStartOperationState) != 0;
+        private bool IsSceneTransitionInProgress => Volatile.Read(ref m_sceneTransitionOperationState) != 0;
         #endregion
 
         #region 프로퍼티
@@ -797,7 +802,7 @@ namespace GW_Devpirot.Network
         /// </summary>
         private bool TryAcquireSceneTransitionGate()
         {
-            return Interlocked.CompareExchange(ref m_gameStartOperationState, 1, 0) == 0;
+            return Interlocked.CompareExchange(ref m_sceneTransitionOperationState, 1, 0) == 0;
         }
 
         /// <summary>
@@ -809,7 +814,7 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void ReleaseSceneTransitionGate()
         {
-            Interlocked.Exchange(ref m_gameStartOperationState, 0);
+            Interlocked.Exchange(ref m_sceneTransitionOperationState, 0);
         }
 
         /// <summary>
@@ -969,6 +974,39 @@ namespace GW_Devpirot.Network
             finally
             {
                 Interlocked.Exchange(ref m_recoveryOperationState, 0);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 게임 시작 작업 중 발생한 종료 콜백의 복구 지연 필요 여부를 판정합니다.
+        /// </summary>
+        private static bool ShouldDeferShutdownRecovery(bool isGameStartOperationInProgress)
+        {
+            return isGameStartOperationInProgress;
+        }
+
+        /// <summary>
+        /// [기능]: StartGameAsync가 Runner 작업 게이트를 해제한 뒤 세션 로비 복구를 시작합니다.
+        /// </summary>
+        private async UniTaskVoid RecoverAfterGameStartAsync(NetworkRunner failedRunner, ShutdownReason shutdownReason)
+        {
+            CancellationToken cancellationToken = this.GetCancellationTokenOnDestroy();
+
+            try
+            {
+                while (Volatile.Read(ref m_gameStartOperationState) != 0 && !cancellationToken.IsCancellationRequested)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                RecoverToLobbyAsync(failedRunner, shutdownReason).Forget();
             }
         }
 
@@ -1139,6 +1177,13 @@ namespace GW_Devpirot.Network
             if (m_isReplacingRunner)
             {
                 Debug.Log("[NetworkManager] Runner 교체 과정의 정상 종료 콜백을 연결 해제로 처리하지 않습니다.");
+                return;
+            }
+
+            if (ShouldDeferShutdownRecovery(Volatile.Read(ref m_gameStartOperationState) != 0))
+            {
+                Debug.Log("[NetworkManager] 게임 시작 작업이 끝난 뒤 네트워크 종료 복구를 시작합니다.");
+                RecoverAfterGameStartAsync(runner, shutdownReason).Forget();
                 return;
             }
 

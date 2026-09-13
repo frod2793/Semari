@@ -301,7 +301,9 @@ namespace GW_Devpirot.Editor.Items.Lab
             {
                 ProcessStartInfo info = new ProcessStartInfo
                 {
-                    FileName = "/usr/bin/bsdtar",
+                    FileName = Environment.OSVersion.Platform == PlatformID.Win32NT
+                        ? "tar.exe"
+                        : "/usr/bin/bsdtar",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -784,7 +786,7 @@ namespace GW_Devpirot.Editor.Items.Lab
                 {
                     throw new InvalidOperationException("Fusion NetworkRigidbody3D 타입을 찾을 수 없습니다.");
                 }
-                root.AddComponent(networkRigidbodyType);
+                Component networkRigidbody = root.AddComponent(networkRigidbodyType);
                 NetworkObjectGravity gravity = root.AddComponent<NetworkObjectGravity>();
                 SetSerialized(gravity, "m_initialGravityScale", entry.GravityScale);
                 ItemPickup pickup = root.AddComponent<ItemPickup>();
@@ -806,9 +808,11 @@ namespace GW_Devpirot.Editor.Items.Lab
                 visual.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 visual.transform.localScale = Vector3.one;
                 visual.SetActive(true);
+                SetReference(networkRigidbody, "_interpolationTarget", visual.transform);
                 if (entry.Id == 1153)
                 {
                     visual = SelectRobotHeadOnly(root.transform, visual);
+                    SetReference(networkRigidbody, "_interpolationTarget", visual.transform);
                 }
                 RemoveSourceBehaviours(visual);
                 ApplyOwnedMaterials(entry, visual, graphicsMaterials, keyMaterials, notebookMaterials);
@@ -846,6 +850,12 @@ namespace GW_Devpirot.Editor.Items.Lab
                 if (prefab == null)
                 {
                     throw new InvalidOperationException($"프리팹 저장 실패: {path}");
+                }
+
+                prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null)
+                {
+                    throw new InvalidOperationException($"저장된 프리팹 로드 실패: {path}");
                 }
 
                 AssetDatabase.SetLabels(prefab, new[] { "FusionPrefab" });
@@ -1398,33 +1408,41 @@ namespace GW_Devpirot.Editor.Items.Lab
 
             public void Restore(BuildPaths paths)
             {
-                foreach (string target in m_targets.OrderByDescending(path => path.Length))
+                AssetDatabase.StartAssetEditing();
+                try
                 {
-                    if (AssetDatabase.IsValidFolder(target)
-                        || File.Exists(target)
-                        || File.Exists(target + ".meta"))
+                    foreach (string target in m_targets.OrderByDescending(path => path.Length))
                     {
-                        AssetDatabase.DeleteAsset(target);
+                        if (AssetDatabase.IsValidFolder(target)
+                            || File.Exists(target)
+                            || File.Exists(target + ".meta"))
+                        {
+                            AssetDatabase.DeleteAsset(target);
+                        }
+                    }
+
+                    foreach (KeyValuePair<string, byte[]> file in m_files)
+                    {
+                        string parent = Path.GetDirectoryName(file.Key);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        File.WriteAllBytes(file.Key, file.Value);
+                    }
+
+                    IEnumerable<string> parents = paths.WritableRoots
+                        .SelectMany(root => EnumerateParents(root))
+                        .Distinct()
+                        .OrderByDescending(path => path.Count(character => character == '/'));
+                    foreach (string folder in parents)
+                    {
+                        if (!m_existingFolders.Contains(folder) && AssetDatabase.IsValidFolder(folder))
+                        {
+                            AssetDatabase.DeleteAsset(folder);
+                        }
                     }
                 }
-
-                foreach (KeyValuePair<string, byte[]> file in m_files)
+                finally
                 {
-                    string parent = Path.GetDirectoryName(file.Key);
-                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    File.WriteAllBytes(file.Key, file.Value);
-                }
-
-                IEnumerable<string> parents = paths.WritableRoots
-                    .SelectMany(root => EnumerateParents(root))
-                    .Distinct()
-                    .OrderByDescending(path => path.Count(character => character == '/'));
-                foreach (string folder in parents)
-                {
-                    if (!m_existingFolders.Contains(folder) && AssetDatabase.IsValidFolder(folder))
-                    {
-                        AssetDatabase.DeleteAsset(folder);
-                    }
+                    AssetDatabase.StopAssetEditing();
                 }
             }
 

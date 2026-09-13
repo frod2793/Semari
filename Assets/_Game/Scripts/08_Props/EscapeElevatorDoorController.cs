@@ -81,16 +81,26 @@ namespace GW_Devpirot.Props
                 return;
             }
 
-            if (m_gameManager.ObjectivePhase == RoundObjectivePhase.Locked)
+            ApplyObjectivePhase(m_gameManager.ObjectivePhase, immediate);
+        }
+
+        private void HandleObjectivePhaseChanged(RoundObjectivePhase phase) => ApplyObjectivePhase(phase, false);
+
+        private void ApplyObjectivePhase(RoundObjectivePhase phase, bool immediate)
+        {
+            if (m_door == null)
+            {
+                return;
+            }
+
+            if (phase == RoundObjectivePhase.Locked)
             {
                 m_door.SetOpen(false, immediate);
             }
-            else if (m_gameManager.ObjectivePhase == RoundObjectivePhase.VaultOpened)
+            else if (phase == RoundObjectivePhase.VaultOpened)
             {
                 m_door.SetOpen(true, immediate);
             }
         }
-
-        private void HandleObjectivePhaseChanged(RoundObjectivePhase phase) => RefreshFromCurrentPhase(false);
     }
 }

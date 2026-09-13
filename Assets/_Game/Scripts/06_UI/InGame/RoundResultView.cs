@@ -99,6 +99,7 @@ namespace GW_Devpirot.UI
 
         [Header("버튼 설정")]
         [SerializeField] private Button m_lobbyButton;
+        [SerializeField] private Button m_nextStageButton;
         [SerializeField] private Button m_detailsButton;
         [SerializeField] private Button m_backButton;
         [SerializeField] private GameObject m_playerCards;
@@ -346,6 +347,12 @@ namespace GW_Devpirot.UI
                 m_lobbyButton.interactable = interactable;
             }
 
+            // 데모 버전에서는 다음 스테이지 진행을 제공하지 않습니다.
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.interactable = false;
+            }
+
             if (m_detailsButton != null)
             {
                 m_detailsButton.interactable = interactable;
@@ -410,6 +417,11 @@ namespace GW_Devpirot.UI
         {
             if (m_playerCards != null) m_playerCards.SetActive(m_isDetailVisible);
             if (m_rewardAmounts != null) m_rewardAmounts.SetActive(m_isDetailVisible);
+            if (m_nextStageButton != null)
+            {
+                m_nextStageButton.gameObject.SetActive(m_isSuccess);
+                m_nextStageButton.interactable = false;
+            }
             if (m_detailsButton != null) m_detailsButton.gameObject.SetActive(!m_isSuccess && !m_isDetailVisible);
             if (m_backButton != null) m_backButton.gameObject.SetActive(!m_isSuccess && m_isDetailVisible);
         }

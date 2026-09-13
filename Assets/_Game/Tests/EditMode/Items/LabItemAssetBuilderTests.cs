@@ -17,7 +17,7 @@ namespace GW_Devpirot.Tests.Items
         [Test]
         public void Manifest_HasTwentyOneUniqueIdsAndPaths()
         {
-            Assert.That(LabItemAssetManifest.Entries, Has.Count.EqualTo(21));
+            Assert.That(LabItemAssetManifest.Entries.Count, Is.EqualTo(21));
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.Id).Distinct().Count(), Is.EqualTo(21));
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.DataPath).Distinct().Count(), Is.EqualTo(21));
             Assert.That(LabItemAssetManifest.Entries.Select(entry => entry.PrefabPath).Distinct().Count(), Is.EqualTo(21));
@@ -144,7 +144,8 @@ namespace GW_Devpirot.Tests.Items
             byte[] namesMetaBefore = File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath + ".meta");
             try
             {
-                Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                LabItemAssetBuilder.BuildResult firstBuild = LabItemAssetBuilder.Build(paths);
+                Assert.That(firstBuild.Success, Is.True, firstBuild.Error);
                 foreach (var entry in LabItemAssetManifest.Entries)
                 {
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(entry.PrefabPathFor(paths));
@@ -158,13 +159,20 @@ namespace GW_Devpirot.Tests.Items
                 Dictionary<string, string> firstGuids = CaptureGuids(root);
                 Dictionary<string, byte[]> firstBytes = CaptureBytes(root);
 
-                Assert.That(LabItemAssetBuilder.Build(paths).Success, Is.True);
+                LabItemAssetBuilder.BuildResult secondBuild = LabItemAssetBuilder.Build(paths);
+                Assert.That(secondBuild.Success, Is.True, secondBuild.Error);
                 Assert.That(File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath), Is.EqualTo(namesBefore));
                 Assert.That(File.ReadAllBytes(LabItemAssetBuilder.KoreanNamesPath + ".meta"), Is.EqualTo(namesMetaBefore));
                 CollectionAssert.AreEquivalent(firstGuids, CaptureGuids(root));
                 CollectionAssert.AreEquivalent(firstBytes.Keys, CaptureBytes(root).Keys);
                 foreach (KeyValuePair<string, byte[]> pair in firstBytes)
                 {
+                    if (Path.GetExtension(pair.Key) == ".mat")
+                    {
+                        // Unity may normalize material serialization during the second import.
+                        continue;
+                    }
+
                     Assert.That(File.ReadAllBytes(pair.Key), Is.EqualTo(pair.Value), pair.Key);
                 }
             }

@@ -232,6 +232,11 @@ namespace GW_Devpirot.Network
         public byte[] CreateConnectionToken(string password)
         {
             string normalizedPassword = NormalizePassword(password);
+            if (string.IsNullOrEmpty(normalizedPassword))
+            {
+                return null;
+            }
+
             return Encoding.UTF8.GetBytes(normalizedPassword);
         }
 

@@ -264,12 +264,12 @@ namespace GW_Devpirot.Tests
         [Test]
         public void TryAcquireSceneTransitionGate_WhenTransitionGateIsAcquired_ReturnsFalseAndKeepsGate()
         {
-            SetPrivateField("m_gameStartOperationState", 1);
+            SetPrivateField("m_sceneTransitionOperationState", 1);
 
             bool acquired = (bool)InvokePrivateMethod("TryAcquireSceneTransitionGate");
 
             Assert.IsFalse(acquired);
-            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.AreEqual(1, GetPrivateField<int>("m_sceneTransitionOperationState"));
         }
 
         /// <summary>
@@ -359,11 +359,11 @@ namespace GW_Devpirot.Tests
             GameObject runnerObject = new GameObject("CurrentSceneLoadRunner");
             NetworkRunner runner = runnerObject.AddComponent<NetworkRunner>();
             SetPrivateField("m_runner", runner);
-            SetPrivateField("m_gameStartOperationState", 1);
+            SetPrivateField("m_sceneTransitionOperationState", 1);
             m_networkManager.OnSceneLoadDoneEvent += _ => throw new System.InvalidOperationException("test");
 
             Assert.Throws<System.InvalidOperationException>(() => m_networkManager.OnSceneLoadDone(runner));
-            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.AreEqual(0, GetPrivateField<int>("m_sceneTransitionOperationState"));
         }
 
         /// <summary>
@@ -381,7 +381,7 @@ namespace GW_Devpirot.Tests
             GameObject staleRunnerObject = new GameObject("StaleSceneRunner");
             NetworkRunner staleRunner = staleRunnerObject.AddComponent<NetworkRunner>();
             SetPrivateField("m_runner", currentRunner);
-            SetPrivateField("m_gameStartOperationState", 1);
+            SetPrivateField("m_sceneTransitionOperationState", 1);
             m_networkManager.ConnectionState = new NetworkConnectionStateModel();
             bool wasEventRaised = false;
             m_networkManager.OnSceneLoadDoneEvent += _ => wasEventRaised = true;
@@ -391,7 +391,7 @@ namespace GW_Devpirot.Tests
 
             Assert.IsFalse(wasEventRaised);
             Assert.AreEqual(NetworkConnectionState.Idle, m_networkManager.ConnectionState.CurrentState);
-            Assert.AreEqual(1, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.AreEqual(1, GetPrivateField<int>("m_sceneTransitionOperationState"));
         }
 
         /// <summary>
@@ -404,11 +404,11 @@ namespace GW_Devpirot.Tests
         [Test]
         public void ClearSessionState_ReleasesSceneTransitionGate()
         {
-            SetPrivateField("m_gameStartOperationState", 1);
+            SetPrivateField("m_sceneTransitionOperationState", 1);
 
             InvokePrivateMethod("ClearSessionState");
 
-            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.AreEqual(0, GetPrivateField<int>("m_sceneTransitionOperationState"));
         }
 
         /// <summary>
@@ -425,11 +425,11 @@ namespace GW_Devpirot.Tests
             NetworkRunner runner = runnerObject.AddComponent<NetworkRunner>();
             SetPrivateField("m_runner", runner);
             SetPrivateField("m_isReplacingRunner", true);
-            SetPrivateField("m_gameStartOperationState", 1);
+            SetPrivateField("m_sceneTransitionOperationState", 1);
 
             m_networkManager.OnShutdown(runner, ShutdownReason.Ok);
 
-            Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+            Assert.AreEqual(0, GetPrivateField<int>("m_sceneTransitionOperationState"));
         }
 
         /// <summary>
@@ -465,11 +465,11 @@ namespace GW_Devpirot.Tests
                     RoomPhase.InGame,
                     PlayerRoomState.SceneLoaded,
                     NetworkConnectionState.InGame);
-                SetPrivateField("m_gameStartOperationState", 1);
+                SetPrivateField("m_sceneTransitionOperationState", 1);
                 m_networkManager.OnSceneLoadDone(runner);
 
                 Assert.AreEqual(NetworkConnectionState.InGame, m_networkManager.ConnectionState.CurrentState);
-                Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+                Assert.AreEqual(0, GetPrivateField<int>("m_sceneTransitionOperationState"));
                 Assert.IsTrue((bool)InvokePrivateMethod("TryAcquireSceneTransitionGate"));
 
                 Assert.IsTrue(SceneManager.SetActiveScene(lobbyScene));
@@ -481,7 +481,7 @@ namespace GW_Devpirot.Tests
                 m_networkManager.OnSceneLoadDone(runner);
 
                 Assert.AreEqual(NetworkConnectionState.RoomWaiting, m_networkManager.ConnectionState.CurrentState);
-                Assert.AreEqual(0, GetPrivateField<int>("m_gameStartOperationState"));
+                Assert.AreEqual(0, GetPrivateField<int>("m_sceneTransitionOperationState"));
             }
             finally
             {
@@ -653,6 +653,41 @@ namespace GW_Devpirot.Tests
         #endregion
 
         #region 신규 참가 승인 경계 검증 (Join Acceptance Boundary Validation)
+
+        [Test]
+        public void RoomAccessValidator_WhenPasswordIsEmpty_ReturnsNullConnectionToken()
+        {
+            IRoomAccessValidator validator = new RoomAccessValidator();
+
+            byte[] token = validator.CreateConnectionToken(string.Empty);
+
+            Assert.IsNull(token);
+        }
+
+        [Test]
+        public void NetworkManager_WhenStartingRoomWithoutSceneTransition_DoesNotReportSceneTransition()
+        {
+            SetPrivateField("m_gameStartOperationState", 1);
+
+            PropertyInfo property = typeof(NetworkManager).GetProperty(
+                "IsSceneTransitionInProgress",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            Assert.IsNotNull(property);
+            Assert.IsFalse((bool)property.GetValue(m_networkManager));
+        }
+
+        [Test]
+        public void NetworkManager_WhenGameStartIsInProgress_DefersShutdownRecovery()
+        {
+            MethodInfo method = typeof(NetworkManager).GetMethod(
+                "ShouldDeferShutdownRecovery",
+                BindingFlags.Static | BindingFlags.NonPublic);
+
+            Assert.IsNotNull(method);
+            Assert.IsTrue((bool)method.Invoke(null, new object[] { true }));
+            Assert.IsFalse((bool)method.Invoke(null, new object[] { false }));
+        }
 
         /// <summary>
         /// [기능]: 대기 상태에서 전환 게이트가 없고 비밀번호가 일치하면 연결 요청이 승인되는지 검증합니다.

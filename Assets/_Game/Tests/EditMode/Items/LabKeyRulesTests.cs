@@ -37,9 +37,9 @@ namespace GW_Devpirot.Tests.Items
         {
             IReadOnlyList<LabKeyIdentity> identities = LabKeyRules.All;
 
-            Assert.That(identities, Has.Count.EqualTo(9));
+            Assert.That(identities.Count, Is.EqualTo(9));
             Assert.That(identities, Has.None.EqualTo(LabKeyIdentity.None));
-            Assert.That(identities.Distinct(), Has.Count.EqualTo(9));
+            Assert.That(identities.Distinct().Count(), Is.EqualTo(9));
         }
 
         [Test]
@@ -50,7 +50,7 @@ namespace GW_Devpirot.Tests.Items
                 .Select(entry => entry.LabKeyIdentity)
                 .ToList();
 
-            Assert.That(manifestKeys, Has.Count.EqualTo(9));
+            Assert.That(manifestKeys.Count, Is.EqualTo(9));
             CollectionAssert.AreEquivalent(LabKeyRules.All, manifestKeys);
         }
 

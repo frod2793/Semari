@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using GW_Devpirot.Data;
 using GW_Devpirot.Items;
+using GW_Devpirot.Items.Lab;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -88,6 +89,7 @@ namespace GW_Devpirot.Tests
                 if (item != null
                     && !(item is VaultKeyData)
                     && !(item is EmojiCardData)
+                    && !IsExplicitlyNonStorableLabItem(item)
                     && !item.CanStoreInBag)
                 {
                     nonStorablePaths.Add(path);
@@ -97,5 +99,9 @@ namespace GW_Devpirot.Tests
             Assert.That(nonStorablePaths, Is.Empty,
                 $"금고 열쇠와 이모지 카드를 제외한 ItemData 에셋은 저장 가능해야 합니다: {string.Join(", ", nonStorablePaths)}");
         }
+
+        private static bool IsExplicitlyNonStorableLabItem(ItemData item)
+            => item is LabItemData labItem
+               && (labItem.LabKeyIdentity != LabKeyIdentity.None || labItem.DropCount > 0);
     }
 }

@@ -174,7 +174,7 @@ namespace GW_Devpirot.Tests.Items
         {
             IReadOnlyList<LabItemAssetManifest.Entry> entries = LabItemAssetManifest.Entries;
 
-            Assert.That(entries, Has.Count.EqualTo(21));
+            Assert.That(entries.Count, Is.EqualTo(21));
             CollectionAssert.AllItemsAreUnique(entries.Select(entry => entry.Id).ToArray());
 
             int[] logicalRowIds = entries.Select(entry => entry.LogicalRowId).Distinct().OrderBy(id => id).ToArray();
@@ -202,14 +202,14 @@ namespace GW_Devpirot.Tests.Items
         {
             IReadOnlyList<LabItemAssetManifest.Entry> entries = LabItemAssetManifest.Entries;
 
-            Assert.That(entries, Has.Count.EqualTo(21));
+            Assert.That(entries.Count, Is.EqualTo(21));
             Assert.That(entries, Has.All.Matches<LabItemAssetManifest.Entry>(e => !string.IsNullOrWhiteSpace(e.VariantId)));
 
             List<(int LogicalRowId, string VariantId)> identityPairs = entries
                 .Select(e => (e.LogicalRowId, e.VariantId))
                 .ToList();
             CollectionAssert.AllItemsAreUnique(identityPairs);
-            Assert.That(identityPairs, Has.Count.EqualTo(21));
+            Assert.That(identityPairs.Count, Is.EqualTo(21));
 
             Assert.That(entries.Where(e => e.LogicalRowId == 1).Select(e => e.VariantId), Is.EquivalentTo(new[] { "black", "blue" }));
             Assert.That(entries.Where(e => e.LogicalRowId == 2).Select(e => e.VariantId), Is.EquivalentTo(new[] { "red", "blue", "yellow" }));
@@ -232,7 +232,7 @@ namespace GW_Devpirot.Tests.Items
             List<LabItemAssetManifest.Entry> keyEntries = LabItemAssetManifest.Entries
                 .Where(e => e.LabKeyIdentity != LabKeyIdentity.None)
                 .ToList();
-            Assert.That(keyEntries, Has.Count.EqualTo(9));
+            Assert.That(keyEntries.Count, Is.EqualTo(9));
             CollectionAssert.AllItemsAreUnique(keyEntries.Select(e => e.LabKeyIdentity).ToArray());
             Assert.That(keyEntries, Has.All.Matches<LabItemAssetManifest.Entry>(e =>
                 !e.CanStoreInBag && !e.IsDestructible && e.SellPrice == 0 && e.DropCount == 0 && !e.UsesCollision));
@@ -382,8 +382,8 @@ namespace GW_Devpirot.Tests.Items
                 SerializedObject pickupObject = new SerializedObject(pickup);
                 SerializedObject gravityObject = new SerializedObject(gravity);
                 {
-                    Assert.That(data.WorldPrefab, Is.SameAs(prefab), expected.Name);
-                    Assert.That(data.Icon, Is.SameAs(AssetDatabase.LoadAssetAtPath<Sprite>(expected.IconPath)), expected.Name);
+                    Assert.That(AssetDatabase.GetAssetPath(data.WorldPrefab), Is.EqualTo(expected.PrefabPath), expected.Name);
+                    Assert.That(AssetDatabase.GetAssetPath(data.Icon), Is.EqualTo(expected.IconPath), expected.Name);
                     Assert.That(
                         pickupObject.FindProperty("m_itemData").objectReferenceValue,
                         Is.SameAs(data),

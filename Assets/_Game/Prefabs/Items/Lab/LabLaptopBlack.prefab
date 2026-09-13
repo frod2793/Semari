@@ -103,7 +103,7 @@ MonoBehaviour:
   _stateAuthorityChangeErrorCorrectionDelta: 0
   SyncScale: 0
   SyncParent: 1
-  _interpolationTarget: {fileID: 0}
+  _interpolationTarget: {fileID: 5152257231003738596}
   UsePreciseRotation: 0
   UseRenderSleepThresholds: 1
   RenderThresholds:

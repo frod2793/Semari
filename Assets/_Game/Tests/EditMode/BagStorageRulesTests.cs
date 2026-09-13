@@ -261,28 +261,23 @@ namespace GW_Devpirot.Tests.EditMode
         }
 
         [Test]
-        public void IndependentPlayerInventories_CommitOnPlayerA_LeavesPlayerBZero()
+        public void IndependentBagStates_CommittingPlayerAPlan_LeavesPlayerBStateUnchanged()
         {
-            GameObject playerAObj = new GameObject("PlayerA");
-            GameObject playerBObj = new GameObject("PlayerB");
-            try
-            {
-                PlayerInventory invA = playerAObj.AddComponent<PlayerInventory>();
-                PlayerInventory invB = playerBObj.AddComponent<PlayerInventory>();
+            BagSlotState[] playerASlots = { new BagSlotState(0, 0) };
+            BagSlotState[] playerBSlots = { new BagSlotState(0, 0) };
 
-                invA.StageCurrency = 0;
-                invB.StageCurrency = 0;
+            bool success = BagStorageRules.TryCreate(
+                playerASlots, 0f, 100f, 0f, 100f, 0,
+                itemId: 101, amount: 3, unitWeight: 2f, unitVolume: 2f, unitPrice: 100,
+                out BagStoragePlan plan);
 
-                invA.StageCurrency += 300;
+            Assert.That(success, Is.True);
+            playerASlots[plan.TargetIndex] = plan.After;
 
-                Assert.That(invA.StageCurrency, Is.EqualTo(300));
-                Assert.That(invB.StageCurrency, Is.EqualTo(0));
-            }
-            finally
-            {
-                Object.DestroyImmediate(playerAObj);
-                Object.DestroyImmediate(playerBObj);
-            }
+            Assert.That(playerASlots[0].ItemId, Is.EqualTo(101));
+            Assert.That(playerASlots[0].Amount, Is.EqualTo(3));
+            Assert.That(playerBSlots[0].ItemId, Is.EqualTo(0));
+            Assert.That(playerBSlots[0].Amount, Is.EqualTo(0));
         }
     }
 }

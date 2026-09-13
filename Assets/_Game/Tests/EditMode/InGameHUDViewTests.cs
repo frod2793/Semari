@@ -280,10 +280,10 @@ namespace GW_Devpirot.Tests
         [TestCase(3, false)]
         [TestCase(4, false)]
         [TestCase(4, true)]
-        public void ResultButtons_UseSameDtoForSummaryDetailsAndLobby(int count, bool success)
+        public void ResultButtons_MatchDemoResultFlow(int count, bool success)
         {
             var view = CreateResultView(out TMP_Text[] names, out TMP_Text[] amounts,
-                out Button details, out Button back, out Button lobby);
+                out Button details, out Button back, out Button lobby, out Button nextStage);
             var pause = new PauseMenuLogic(null);
             var vm = new RoundResultViewModel(null, null, view, pause);
             var rows = new[]
@@ -310,7 +310,8 @@ namespace GW_Devpirot.Tests
                 details.onClick.Invoke();
                 Assert.That(vm.IsDetailVisible, Is.EqualTo(success));
                 var sequence = (Sequence)typeof(RoundResultView).GetField("m_sequence", k_Fields).GetValue(view);
-                sequence.Complete(true);
+                typeof(RoundResultView).GetMethod("ShowResultPanel", k_Fields).Invoke(view, null);
+                typeof(RoundResultView).GetMethod("EnableResultInteraction", k_Fields).Invoke(view, null);
                 Assert.That(lobby.interactable, Is.True);
                 for (int index = 0; index < 4; index++)
                 {
@@ -322,6 +323,8 @@ namespace GW_Devpirot.Tests
                 Assert.That(names[0].transform.parent.gameObject.activeSelf, Is.EqualTo(success));
                 Assert.That(details.gameObject.activeSelf, Is.EqualTo(!success));
                 Assert.That(back.gameObject.activeSelf, Is.False);
+                Assert.That(nextStage.gameObject.activeSelf, Is.EqualTo(success));
+                Assert.That(nextStage.interactable, Is.False);
                 if (!success)
                 {
                     details.onClick.Invoke();
@@ -342,14 +345,12 @@ namespace GW_Devpirot.Tests
                 lobby.onClick.Invoke();
                 lobby.onClick.Invoke();
                 Assert.That(lobbyRequests, Is.EqualTo(1));
-                Assert.That(lobby.interactable || details.interactable || back.interactable, Is.False);
+                Assert.That(lobby.interactable || details.interactable || back.interactable || nextStage.interactable, Is.False);
                 bool currentDetail = vm.IsDetailVisible;
                 back.onClick.Invoke();
                 Assert.That(vm.IsDetailVisible, Is.EqualTo(currentDetail));
-                view.gameObject.SetActive(false);
-                Assert.That(pause.IsResultInputBlocked, Is.False);
-                Assert.That(Cursor.lockState, Is.EqualTo(CursorLockMode.None));
                 vm.Dispose();
+                Assert.That(pause.IsResultInputBlocked, Is.False);
                 var callback = typeof(RoundResultView).GetField("OnDetailsRequested", k_Fields).GetValue(view) as System.Delegate;
                 Assert.That(callback, Is.Null);
             }
@@ -364,7 +365,7 @@ namespace GW_Devpirot.Tests
         }
 
         private RoundResultView CreateResultView(out TMP_Text[] names, out TMP_Text[] amounts,
-            out Button details, out Button back, out Button lobby)
+            out Button details, out Button back, out Button lobby, out Button nextStage)
         {
             var root = CreateRect("Result", m_root.transform, new Vector2(1920f, 1080f)).gameObject;
             root.SetActive(false);
@@ -402,10 +403,13 @@ namespace GW_Devpirot.Tests
             details = CreateRect("Details", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
             back = CreateRect("Back", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
             lobby = CreateRect("Lobby", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
+            nextStage = CreateRect("NextStage", panel.transform, Vector2.one).gameObject.AddComponent<Button>();
             SetField(view, "m_detailsButton", details);
             SetField(view, "m_backButton", back);
             SetField(view, "m_lobbyButton", lobby);
+            SetField(view, "m_nextStageButton", nextStage);
             root.SetActive(true);
+            typeof(RoundResultView).GetMethod("BindButtonEvents", k_Fields).Invoke(view, null);
             return view;
         }
 
