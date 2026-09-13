@@ -1,127 +1,89 @@
-# GW_Devpirot Project
+# GW Devpirot
 
-## 📖 프로젝트 개요 (Overview)
-이 프로젝트는 **Unity**와 **Photon Fusion**을 기반으로 한 멀티플레이어 게임 프로젝트입니다.
-**'Clean Code'** 철학을 바탕으로 유지보수성, 확장성, 성능 최적화를 최우선으로 고려합니다.
+Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 프로젝트입니다. 플레이어는 각자 받은 단서를 공유하고, 금고 조건을 해결해 귀중품을 확보한 뒤 체포 시간 전에 탈출해야 합니다.
 
-## 🛠 기술 스택 (Tech Stack)
-*   **Engine**: Unity 6.3
-*   **Networking**: Photon Fusion 2.x
-*   **Async**: Cysharp.Threading.Tasks (UniTask)
-*   **Animation**: DG.Tweening (DOTween)
-*   **Input**: Unity Input System (New)
+## 주요 흐름
 
----
+`스플래시 → 타이틀 → 멀티플레이 로비 → 맵 로딩 → 인게임 → 결과 화면`
 
-## 📂 폴더 구조 (Folder Structure)
+- 로비에서 방을 생성하거나 목록의 방에 참가합니다.
+- 플레이어별 단서와 시작 이모지 카드를 바탕으로 금고 조건을 추론합니다.
+- 이모지 카드를 발사·부착해 위치, 위험, 행동 의도를 동료에게 전달합니다.
+- 전리품을 가방에 넣어 재화를 획득하고, 가방 용량에 따라 이동 속도가 감소합니다.
+- 금고 개방 후 탈출구가 활성화되며, 체포 시각 전에 전원이 탈출하면 성공입니다.
+- 성공 결과 화면에는 `LOBBY`와 데모용 비활성 `NEXT STAGE`가 표시됩니다. 실패 결과 화면에서는 `RESULT`로 상세 결과를 확인할 수 있습니다.
 
-프로젝트의 에셋은 **서드 파티 라이브러리**와 **게임 고유 에셋**을 명확히 분리하여 관리하며, SOLID 원칙과 MVVM 패턴을 기반으로 인덱싱된 구조를 따릅니다.
+## 개발 환경
 
-### 📦 핵심 폴더 구조 (Assets/_Game)
+| 구분 | 구성 |
+| --- | --- |
+| Engine | Unity `6000.3.19f1` |
+| Networking | Photon Fusion 2 |
+| DI | VContainer |
+| Async | UniTask |
+| Animation | DOTween |
+| Input | Unity Input System |
+| Rendering | URP |
+
+## 시작하기
+
+1. Unity Hub에서 Unity `6000.3.19f1`을 설치합니다.
+2. 이 저장소 루트를 Unity 프로젝트로 엽니다.
+3. 패키지 임포트와 스크립트 컴파일이 끝날 때까지 기다립니다.
+4. Build Settings에 등록된 씬 순서를 확인합니다.
+
+   1. `Assets/_Game/Scenes/TitleScene.unity`
+   2. `Assets/_Game/Scenes/GameScene.unity`
+   3. `Assets/_Game/Scenes/OutGameScene.unity`
+
+5. Photon Fusion App ID 등 네트워크 설정이 팀 환경과 일치하는지 확인한 뒤 실행합니다.
+
+## 프로젝트 구조
+
 ```text
-Assets/
-└── _Game/                     # 🏠 메인 프로젝트 루트 (팀 작업 공간)
-    ├── _DesignSource/         # 🎨 기획 및 원천 디자인 리소스 (Mesh, Texture 등)
-    ├── Art/                   # ✨ 인게임용 가공 리소스 (Animations, Fonts)
-    ├── Scripts/               # 📜 게임 로직 (구조화된 C#)
-    │   ├── 00_Systems/        # 코어 시스템 (모듈 관리)
-    │   ├── 01_Managers/       # 도메인별 매니저 (DI 주입 대상)
-    │   ├── 02_Network/        # Fusion 기반 동기화 로직
-    │   ├── 03_Player/         # 플레이어 행동 및 물리 제어
-    │   ├── 04_Items/          # 데이터 위주의 DTO 클래스
-    │   ├── 05_Interfaces/     # 추상화 및 결합도 감소를 위한 규격
-    │   └── 06_UI/             # UI View & ViewModel (MVVM)
-    ├── Prefabs/               # 🧱 게임 프리팹 (EmojiCards, 캐릭터 등)
-    ├── Scenes/                # 🎬 빌드용 인게임 씬 (Lobby, Battle)
-    └── Settings/              # ⚙ URP Asset 및 프로젝트 전역 설정
+Assets/_Game/
+├── Art_2D/              # UI, 아이콘, 폰트
+├── Art_3D/              # 모델, 머티리얼, 물리 리소스
+├── Data/                # ItemData, 데이터베이스, 로드아웃
+├── Prefabs/             # 플레이어, 아이템, 네트워크 프리팹
+├── Scenes/              # Title / Game / OutGame 씬
+├── Scripts/
+│   ├── 00_Systems/      # 공통 시스템, DI, 서비스
+│   ├── 01_Managers/     # 게임 진행 및 전역 관리
+│   ├── 02_Network/      # Fusion 세션·로비·Runner 관리
+│   ├── 03_Player/       # 이동, 상호작용, 인벤토리
+│   ├── 04_Items/        # 아이템 및 전리품 로직
+│   ├── 06_UI/           # UI View / ViewModel
+│   └── 08_Props/        # 문, 금고 등 월드 오브젝트
+└── Tests/EditMode/      # EditMode 회귀 테스트
 ```
 
-### 🛠️ 외부 플러그인 (Assets/ThirdParty)
-| 폴더 명 | 역할 및 설명 |
-| :--- | :--- |
-| **Plugins** | DOTween 등 런타임 최적화 플러그인 |
-| **ThirdParty** | 외부 라이브러리 (Fusion, TextMesh Pro, UniTask 등) |
+## 테스트
 
----
+Unity Test Runner에서 **EditMode** 테스트를 실행합니다. Unity CLI가 설치된 환경에서는 다음 명령으로 전체 테스트를 실행할 수 있습니다.
 
-## 📜 협업 및 스크립트 작성 규칙 (Collaboration & Scripting Rules)
-
-모든 팀원은 아래 규칙을 준수하여 코드의 일관성을 유지하고 협업 효율을 높여야 합니다.
-
-### 1. 코딩 컨벤션 (Coding Conventions)
-
-#### 네이밍 규칙 (Naming)
-*   **클래스/메서드/프로퍼티**: `PascalCase`
-    *   `public class PlayerController`
-    *   `public void Attack()`
-    *   `public int Health { get; private set; }`
-*   **Private/Internal 필드**: `m_` 접두사 + `camelCase`
-    *   `[SerializeField] private float m_moveSpeed;`
-    *   `private NetworkRunner m_runner;`
-*   **인터페이스**: `I` 접두사
-    *   `public interface IDamageable`
-*   **Bool 변수**: `is`, `has`, `can` 등으로 시작 권장
-    *   `private bool m_isGrounded;`
-
-#### 아키텍처 및 패턴 (Architecture & Patterns)
-*   **SOLID 원칙 준수**: 특히 단일 책임 원칙(SRP)을 지켜 클래스가 비대해지는 것을 방지합니다.
-*   **비동기 처리**: Unity Coroutine 대신 **`UniTask`**를 적극 활용합니다. (`async void` 사용 금지 -> `async UniTaskVoid`)
-*   **트위닝**: 움직임 제어 시 **`DOTween`**을 사용합니다.
-*   **최적화**: `Update` 루프 내 메모리 할당(new), Boxing, LINQ 사용을 엄격히 지양합니다 (Zero Allocation).
-
----
-
-### 2. 주석 및 문서화 규칙 (Comments & Documentation)
-
-모든 스크립트 작성 시 **작성자**와 **기능**을 명시해야 합니다.
-
-#### 파일/클래스 헤더 (File Header)
-스크립트 최상단 클래스 정의 위에 다음 형식의 XML 주석을 반드시 작성합니다.
-
-```csharp
-/// <summary>
-/// [기능]: 이 클래스가 수행하는 주요 역할에 대해 간략히 기술합니다.
-/// [작성자]: (팀원 이름 또는 닉네임)
-/// </summary>
-public class MyScript : MonoBehaviour
-{
-    ...
-}
+```powershell
+unity command run_tests --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --mode editor --timeout 600 --format json
 ```
 
-**예시:**
-```csharp
-/// <summary>
-/// [기능]: 대기실 UI 및 로딩 상태를 통합 관리합니다.
-/// [작성자]: DevPirot Team
-/// </summary>
-public class LoadingPanelView : MonoBehaviour
-{
-    ...
-}
+현재 기준 EditMode 테스트는 `608/608` 통과합니다.
+
+## 코드 규칙
+
+- 공개 타입·메서드·프로퍼티는 `PascalCase`를 사용합니다.
+- private 필드는 `m_` 접두사와 `camelCase`를 사용합니다.
+- 비동기 처리에는 UniTask를 우선 사용합니다.
+- UI는 View와 ViewModel을 분리하고, 네트워크 상태는 `NetworkManager`를 통해 관리합니다.
+- 네트워크 물리 프리팹은 시각 자식 Transform을 Fusion 보간 대상으로 지정합니다.
+- 기능 변경은 해당 EditMode 회귀 테스트를 함께 추가하거나 갱신합니다.
+
+## Git 규칙
+
+- 기능 작업은 목적이 드러나는 브랜치에서 진행합니다.
+- 커밋 메시지는 한글로 작성합니다.
+
+```text
+기능: 로비 방 목록 갱신
+수정: 멀티플레이 참가 복구
+테스트: 이모지 시작 로드아웃 계약 갱신
 ```
-
-#### 리전 관리 (Region Management)
-코드의 가독성을 위해 `#region`을 사용하여 논리적인 블록을 구분합니다. **모든 리전 이름은 한글로 작성합니다.**
-
-*   **권장 리전 목록**:
-    *   `#region UI 참조 (Inspector)`
-    *   `#region 내부 필드 (Private Fields)`
-    *   `#region 유니티 생명주기 (Unity Lifecycle)`
-    *   `#region 초기화 (Initialization)`
-    *   `#region 네트워크 콜백 (Network Callbacks)`
-    *   `#region 공개 메서드 (Public Methods)`
-    *   `#region 이벤트 핸들러 (Event Handlers)`
-
-#### 디버그 로그
-*   로그 메시지는 **한글**로 작성하며, 어떤 클래스에서 호출되었는지 명확히 알 수 있도록 합니다.
-    *   `Debug.Log($"[ClassName] 플레이어가 접속했습니다: {player}");`
-
----
-
-## ⚡ Git 커밋 및 워크플로우
-*   **Feature Branch**: 기능 개발 시 `feature/기능명` 브랜치를 생성하여 작업합니다.
-*   **Commit Message**: `[태그] 내용` 형식을 따릅니다.
-    *   `[Feat] 로비 UI 구현`
-    *   `[Fix] 네트워크 연결 오류 수정`
-    *   `[Refactor] 플레이어 이동 로직 최적화`
