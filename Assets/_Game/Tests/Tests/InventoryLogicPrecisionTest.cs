@@ -493,6 +493,7 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(gameManager.Object, "GameManager의 baked NetworkObject가 Runner에 등록되지 않았습니다.");
             Assert.IsTrue(gameManager.Object.IsValid, "GameManager의 baked NetworkObject가 유효하지 않습니다.");
             gameManager.NetworkManagerInjected = m_networkManager;
+            SetPrivateField(gameManager, "m_isTestMode", true);
             SetPrivateField(gameManager, "m_roundTime", 0.05f);
             SetPrivateField(gameManager, "m_lobbyReturnRetryDelaySeconds", 0.05f);
 
