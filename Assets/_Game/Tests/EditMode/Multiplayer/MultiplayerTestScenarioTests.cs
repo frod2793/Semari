@@ -313,6 +313,8 @@ namespace GW_Devpirot.Tests
                     MultiplayerInteractionActor.Client,
                     MultiplayerInteractionActor.Client,
                     MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Client
                 },
                 phases.Select(phase => phase.Actor).ToArray());
