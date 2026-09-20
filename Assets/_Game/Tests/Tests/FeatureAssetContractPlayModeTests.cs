@@ -410,7 +410,7 @@ namespace GW_Devpirot.Tests
         {
 #if UNITY_EDITOR
             const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
-            string sceneYaml = File.ReadAllText(gameScenePath);
+            string sceneYaml = File.ReadAllText(gameScenePath).Replace("\r\n", "\n");
 
             StringAssert.Contains("m_minimapDefinition: {fileID: 11400000, guid: 586de018c35134429b880121da7170a4, type: 2}", sceneYaml);
             StringAssert.Contains("m_minimapMapImage: {fileID: 2040000022}", sceneYaml);
@@ -422,8 +422,10 @@ namespace GW_Devpirot.Tests
                 sceneYaml,
                 "로컬 플레이어 마커는 전용 방향 스프라이트를 사용해야 합니다.");
             StringAssert.Contains("m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D", sceneYaml);
+            StringAssert.Contains("m_Children:\n  - {fileID: 2040000011}", sceneYaml,
+                "MinimapContent는 viewport의 자식이어야 합니다.");
             StringAssert.Contains("m_Children:\n  - {fileID: 2040000021}\n  m_Father: {fileID: 594475458}", sceneYaml,
-                "지도 Image는 viewport 아래 MinimapContent의 첫 자식이어야 합니다.");
+                "지도 Image는 MinimapContent의 자식이어야 합니다.");
             StringAssert.Contains("m_Father: {fileID: 594475458}\n  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}\n  m_AnchorMin: {x: 0.5, y: 0.5}", sceneYaml,
                 "로컬, 원격 및 이모지 마커는 회전 콘텐츠 밖 viewport 좌표계에 있어야 합니다.");
             Assert.AreEqual(16, CountOccurrences(sceneYaml, "  - {fileID: 791708509}")

@@ -494,7 +494,6 @@ namespace GW_Devpirot.Tests
             Assert.IsTrue(gameManager.Object.IsValid, "GameManager의 baked NetworkObject가 유효하지 않습니다.");
             gameManager.NetworkManagerInjected = m_networkManager;
             SetPrivateField(gameManager, "m_roundTime", 0.05f);
-            SetPrivateField(gameManager, "m_endingDuration", 0.05f);
             SetPrivateField(gameManager, "m_lobbyReturnRetryDelaySeconds", 0.05f);
 
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8112, Amount = 3 });
