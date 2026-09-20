@@ -591,6 +591,9 @@ namespace GW_Devpirot.UI
                             new Vector2(state.WorldX, state.WorldZ),
                             new Vector2(m_lastMinimapFrame.LocalWorldX, m_lastMinimapFrame.LocalWorldZ),
                             m_lastMinimapFrame.LocalHeadingDegrees,
+                            m_minimapDefinition != null ? m_minimapDefinition.NorthRotation : 0f,
+                            m_minimapDefinition != null ? m_minimapDefinition.WorldBounds : default,
+                            m_minimapDefinition != null ? m_minimapDefinition.DefaultZoom : 1f,
                             m_minimapRect.rect.size);
 
                         m_emojiMarkerPool[i].rectTransform.anchoredPosition = projection.AnchoredPosition;
