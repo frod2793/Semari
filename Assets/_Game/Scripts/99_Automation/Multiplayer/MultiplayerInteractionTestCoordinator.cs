@@ -41,7 +41,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private const float k_FileTimeoutSeconds = 3.0f;
         private const float k_EmojiCollisionTimeoutSeconds = 4.0f;
         private const int k_PollMilliseconds = 50;
-        private const int k_ExpectedChecks = 14;
+        private const int k_ExpectedChecks = 19;
         private const int k_InputSettleMilliseconds = 250;
         private const int k_InteractHoldMilliseconds = 500;
         private const int k_BagStoreHoldMilliseconds = 1650;
@@ -723,7 +723,10 @@ namespace GW_Devpirot.Automation.Multiplayer
 
         public static bool ShouldRetainStatefulAction(MultiplayerInteractionPhase phase)
         {
-            return phase.Step == "bag-host-picked-with-e" || phase.Step == "bag-client-picked-with-e";
+            return phase.Step == "bag-host-picked-with-e"
+                || phase.Step == "bag-client-picked-with-e"
+                || phase.Step == "cooperative-carry-host-grab"
+                || phase.Step == "cooperative-carry-client-grab";
         }
 
         public static void ResolveActionKeyReleases(

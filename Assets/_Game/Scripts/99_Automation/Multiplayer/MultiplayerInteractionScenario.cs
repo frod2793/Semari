@@ -51,17 +51,37 @@ namespace GW_Devpirot.Automation.Multiplayer
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionAction.Observe),
                 new MultiplayerInteractionPhase(
-                    "numeric-key-fire-and-marker-check",
+                    "numeric-key-fire-host",
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionAction.FireEmoji),
                 new MultiplayerInteractionPhase(
-                    "cooperative-carry-join-check",
+                    "numeric-key-fire-client",
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionAction.FireEmoji),
+                new MultiplayerInteractionPhase(
+                    "numeric-key-fire-and-marker-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.Observe),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-host-grab",
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionAction.Interact),
                 new MultiplayerInteractionPhase(
-                    "cooperative-carry-loss-check",
+                    "cooperative-carry-client-grab",
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionAction.Interact),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-quorum-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.Observe),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-client-drop",
                     MultiplayerInteractionActor.Client,
                     MultiplayerInteractionAction.Drop),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-loss-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.Observe),
                 new MultiplayerInteractionPhase(
                     "bag-host-unheld-before-hold-threshold",
                     MultiplayerInteractionActor.Host,
