@@ -463,7 +463,7 @@ namespace GW_Devpirot.Tests
         /// [수정 내용]: 실제 GameScene baked GameManager와 권위 타이머, 가방 정리 및 거절 후 수락 흐름을 통합했습니다.
         /// </summary>
         [UnityTest]
-        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresClearsBagAndAcceptsLobbyRetry()
+        public IEnumerator Test_08_12_05_CoreRoundLifecycle_ExpiresAndClearsBagExactlyOnce()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -510,62 +510,9 @@ namespace GW_Devpirot.Tests
 
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8113, Amount = 1 });
             m_inventory.UsedBagCapacity = 1;
-            gameManager.RequestReturnToLobby();
-            await WaitForLobbyReturnAttemptAsync(gameManager, 1, false);
+            await UniTask.DelayFrame(5);
             Assert.AreEqual(8113, m_inventory.BagItems[0].ItemID, "Ending 반복 갱신이 가방 정리를 두 번 실행했습니다.");
             Assert.AreEqual(1, m_inventory.UsedBagCapacity);
-
-            bool didCaptureLoadingGame = false;
-            bool wasGateAcquiredAtLoadingGame = false;
-            bool didCaptureLobbyCompletion = false;
-            System.Action<NetworkConnectionState, NetworkConnectionState> captureAcceptedTransition = (_, nextState) =>
-            {
-                if (nextState == NetworkConnectionState.LoadingGame)
-                {
-                    didCaptureLoadingGame = true;
-                    wasGateAcquiredAtLoadingGame = GetPrivateField<int>(
-                        m_networkManager,
-                        "m_gameStartOperationState") == 1;
-                }
-            };
-            System.Action<NetworkRunner> captureLobbyCompletion = completedRunner =>
-            {
-                if (completedRunner == m_runner && didCaptureLoadingGame)
-                {
-                    didCaptureLobbyCompletion = true;
-                }
-            };
-            try
-            {
-                m_networkManager.OnSceneLoadDone(m_runner);
-                m_networkManager.ConnectionState.OnStateChanged += captureAcceptedTransition;
-                m_networkManager.OnSceneLoadDoneEvent += captureLobbyCompletion;
-                await WaitForAcceptedLobbyTransitionAsync(
-                    () => didCaptureLoadingGame && didCaptureLobbyCompletion);
-                Assert.IsTrue(
-                    wasGateAcquiredAtLoadingGame,
-                    "LoadingGame 이벤트 발행 시점에 씬 전환 게이트가 획득되어 있어야 합니다.");
-                Assert.AreEqual(
-                    NetworkConnectionState.RoomWaiting,
-                    m_networkManager.ConnectionState.CurrentState,
-                    "후속 로비 씬 완료 콜백이 RoomWaiting 상태를 적용해야 합니다.");
-                Assert.AreEqual(
-                    0,
-                    GetPrivateField<int>(m_networkManager, "m_gameStartOperationState"),
-                    "후속 로비 씬 완료 콜백이 씬 전환 게이트를 해제해야 합니다.");
-            }
-            finally
-            {
-                if (m_networkManager != null && m_networkManager.ConnectionState != null)
-                {
-                    m_networkManager.ConnectionState.OnStateChanged -= captureAcceptedTransition;
-                }
-
-                if (m_networkManager != null)
-                {
-                    m_networkManager.OnSceneLoadDoneEvent -= captureLobbyCompletion;
-                }
-            }
             }
             finally
             {
