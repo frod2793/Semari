@@ -56,9 +56,28 @@ namespace GW_Devpirot.UI
         /// [설명]: 접근 중인 아이템의 이름 또는 가격 정보가 변경되었을 때 발생합니다.
         /// </summary>
         public event Action OnItemDetailsChanged;
+
+        /// <summary>
+        /// [설명]: 크로스헤어 상태가 변경되었을 때 발생합니다.
+        /// </summary>
+        public event Action<GW_Devpirot.Player.Logic.CrosshairState> OnCrosshairStateChanged;
         #endregion
 
         #region 공개 프로퍼티 (Public Properties)
+        private GW_Devpirot.Player.Logic.CrosshairState m_crosshairState = GW_Devpirot.Player.Logic.CrosshairState.Default;
+
+        public GW_Devpirot.Player.Logic.CrosshairState CrosshairState
+        {
+            get => m_crosshairState;
+            set
+            {
+                if (m_crosshairState != value)
+                {
+                    m_crosshairState = value;
+                    OnCrosshairStateChanged?.Invoke(m_crosshairState);
+                }
+            }
+        }
         /// <summary>
         /// [설명]: 화면에 표시될 상호작용 안내 문자열입니다.
         /// </summary>

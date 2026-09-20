@@ -35,6 +35,9 @@ namespace GW_Devpirot.UI
         [SerializeField, Tooltip("[설명]: 현재 선택된 슬롯에 표시할 강조 배경 Sprite입니다.")]
         private Sprite m_selectedSlotSprite;
 
+        [SerializeField, Tooltip("[설명]: 쿨다운 오버레이 Image 컴포넌트입니다.")]
+        private Image m_cooldownOverlay;
+
         private Image m_selectionOverlay;
         #endregion
 
@@ -252,6 +255,29 @@ namespace GW_Devpirot.UI
             else if (m_selectionOverlay != null)
             {
                 m_selectionOverlay.enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 슬롯 쿨다운 비율(0~1)을 반투명 오버레이로 표시합니다. 0 이하일 때 오버레이를 숨깁니다.
+        /// </summary>
+        public void SetCooldown(float ratio)
+        {
+            float clampedRatio = Mathf.Clamp01(ratio);
+            if (m_cooldownOverlay != null)
+            {
+                if (clampedRatio <= 0f)
+                {
+                    m_cooldownOverlay.enabled = false;
+                    m_cooldownOverlay.gameObject.SetActive(false);
+                }
+                else
+                {
+                    m_cooldownOverlay.type = Image.Type.Filled;
+                    m_cooldownOverlay.fillAmount = clampedRatio;
+                    m_cooldownOverlay.enabled = true;
+                    m_cooldownOverlay.gameObject.SetActive(true);
+                }
             }
         }
 

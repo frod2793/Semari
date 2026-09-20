@@ -36,4 +36,12 @@ namespace GW_Devpirot.Data
         public float WorldZ;
     }
 
+    /// <summary>
+    /// [기능]: 핫바 슬롯 쿨다운 상태를 전달합니다.
+    /// </summary>
+    public struct HotbarCooldownDTO
+    {
+        public int SlotIndex;
+        public float RemainingRatio;
+    }
 }

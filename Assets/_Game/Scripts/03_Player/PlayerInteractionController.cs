@@ -669,13 +669,20 @@ namespace GW_Devpirot.Player
                     if (pickableNb.Object == null || !pickableNb.Object.IsValid) isNetworkValid = false;
                 }
 
+                bool canInteract = interactable != null && interactable.CanInteract();
+                bool canGrab = pickable != null && pickable.CanPick;
+                bool canBagStore = pickable is ItemPickup aimedItem && aimedItem.ItemData != null && aimedItem.ItemData.CanStoreInBag;
+                bool blocked = !isNetworkValid;
+                CrosshairState crosshair = GW_Devpirot.Player.Logic.CrosshairStatePolicy.Resolve(true, canInteract, canGrab, canBagStore, blocked);
+                InteractionViewModel.CrosshairState = crosshair;
+
                 if (isNetworkValid)
                 {
-                    if (interactable != null && interactable.CanInteract())
+                    if (canInteract)
                     {
                         promptText = interactable.GetInteractText();
                     }
-                    else if (pickable != null && pickable.CanPick)
+                    else if (canGrab)
                     {
                         promptText = $"[E] {hitObj.name} 집기";
                     }
@@ -703,6 +710,7 @@ namespace GW_Devpirot.Player
             }
 
             // 4. 아무것도 없으면 숨기기
+            InteractionViewModel.CrosshairState = GW_Devpirot.Player.Logic.CrosshairState.Default;
             if (InteractionViewModel.IsVisible)
             {
                 InteractionViewModel.Hide();
