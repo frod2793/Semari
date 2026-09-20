@@ -987,12 +987,6 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            if (!m_interactionCooldown.ExpiredOrNotRunning(Runner))
-            {
-                ResetPendingBagStore();
-                return;
-            }
-
             if (TryGetBagStoreTargetServer(input, out var pickup, out var itemData, out var isHeldItem))
             {
                 if (pickup == null || pickup.Object == null || !pickup.Object.IsValid || itemData is EmojiCardData || !itemData.CanStoreInBag)

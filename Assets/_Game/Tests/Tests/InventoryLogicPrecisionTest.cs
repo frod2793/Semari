@@ -954,7 +954,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07L_ThrownValuableItem_CanBeRePickedUpWithE()
+        public IEnumerator Test_09_07L_ThrownValuableItem_CanBeRePickedUpAfterGrabHold()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -971,8 +971,7 @@ namespace GW_Devpirot.Tests
             NetworkInputData input = default;
             NetworkButtons pressed = default;
             pressed.Set(MyButtons.Interact, true);
-            InvokePressedInputHandler(interaction, input, pressed);
-            await UniTask.DelayFrame(1);
+            Assert.IsTrue(interaction.AcquireNearestTarget(interactionOrigin, Vector3.forward));
             Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "1. 아이템을 손에 들어야 합니다.");
 
             SetPrivateField(interaction, "m_cooldown", 0.0f);
@@ -982,18 +981,20 @@ namespace GW_Devpirot.Tests
 
             SetPrivateField(interaction, "m_cooldown", 0.0f);
             pickupObject.transform.position = InvokeGetInteractionOrigin(interaction) + Vector3.forward * 1.25f;
+            pickupBody.position = pickupObject.transform.position;
+            pickupBody.linearVelocity = Vector3.zero;
+            pickupBody.angularVelocity = Vector3.zero;
             Physics.SyncTransforms();
 
-            InvokePressedInputHandler(interaction, input, pressed);
-            await UniTask.DelayFrame(1);
+            Assert.IsTrue(interaction.AcquireNearestTarget(InvokeGetInteractionOrigin(interaction), Vector3.forward));
 
-            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "3. 던진 아이템에 E를 눌러 재회수(pickup)할 수 있어야 합니다.");
+            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "3. 던진 아이템을 잡기 홀드 완료 후 재회수할 수 있어야 합니다.");
             Assert.IsTrue(((IPickable)pickup).IsPicked, "재회수된 아이템은 IsPicked 상태가 되어야 합니다.");
         });
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07M_SimultaneousInteractAndThrow_PicksUpWithoutThrowing()
+        public IEnumerator Test_09_07M_SimultaneousInteractAndThrow_DoesNotBypassGrabHold()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1016,9 +1017,9 @@ namespace GW_Devpirot.Tests
             InvokePressedInputHandler(interaction, input, pressed);
             await UniTask.DelayFrame(1);
 
-            Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "E와 Throw가 동시 입력되었을 때 E 상호작용(집기)이 우선 적용되어 아이템을 손에 들어야 합니다.");
-            Assert.IsTrue(((IPickable)pickup).IsPicked, "동시 입력 시 집은 아이템은 바로 던져지지 않고 IsPicked 상태로 손에 유지되어야 합니다.");
-            Assert.AreEqual(Vector3.zero, pickupBody.linearVelocity, "동시 입력 시 집은 아이템에 투척 속도가 적용되면 안 됩니다.");
+            Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "E와 Throw 동시 탭 입력은 250ms 잡기 홀드를 우회하면 안 됩니다.");
+            Assert.IsFalse(((IPickable)pickup).IsPicked, "잡기 홀드 완료 전에는 아이템이 손에 들어오면 안 됩니다.");
+            Assert.AreEqual(Vector3.zero, pickupBody.linearVelocity, "손에 들지 않은 가치 아이템에 투척 속도가 적용되면 안 됩니다.");
         });
         }
 
@@ -1054,7 +1055,6 @@ namespace GW_Devpirot.Tests
                 Physics.SyncTransforms();
 
                 InvokeInteractionHandler(interaction, "HandleInteract", default);
-                await UniTask.DelayFrame(1);
                 Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
 
                 NetworkInputData input = default;
@@ -1062,7 +1062,6 @@ namespace GW_Devpirot.Tests
                 NetworkButtons pressed = default;
                 pressed.Set(MyButtons.StoreInBag, true);
                 InvokePressedInputHandler(interaction, input, pressed);
-                await UniTask.DelayFrame(1);
 
                 Assert.AreNotEqual(item.ID, m_inventory.BagItems[0].ItemID, "소지 중 B 입력도 1.5초 홀드 전에는 즉시 저장되지 않아야 합니다.");
                 Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "1.5초 홀드 완료 전에는 아이템을 계속 들고 있어야 합니다.");
@@ -1171,7 +1170,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07F_HeldItem_StoreInBagPressed_IgnoresPickupCooldown()
+        public IEnumerator Test_09_07F_HeldItem_BagHoldStartsDuringPickupCooldown()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1189,7 +1188,6 @@ namespace GW_Devpirot.Tests
                 Physics.SyncTransforms();
 
                 InvokeInteractionHandler(interaction, "HandleInteract", default);
-                await UniTask.DelayFrame(1);
                 Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
 
                 NetworkInputData input = default;
@@ -1197,11 +1195,14 @@ namespace GW_Devpirot.Tests
                 NetworkButtons pressed = default;
                 pressed.Set(MyButtons.StoreInBag, true);
                 InvokePressedInputHandler(interaction, input, pressed);
-                await UniTask.DelayFrame(1);
 
-                Assert.AreEqual(item.ID, m_inventory.BagItems[0].ItemID, "집기 쿨다운 중에도 소지 B 입력은 즉시 가방에 저장해야 합니다.");
-                Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "즉시 가방 저장 성공 후 held 상태를 해제해야 합니다.");
-                Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");
+                Assert.AreEqual(0, m_inventory.BagItems[0].ItemID, "집기 쿨다운 중에도 B 입력은 홀드 완료 전에 즉시 저장되면 안 됩니다.");
+                Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "가방 홀드 완료 전에는 아이템을 계속 들고 있어야 합니다.");
+                Assert.AreEqual(
+                    pickupObject.Id,
+                    GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId"),
+                    "집기 쿨다운과 독립적으로 가방 홀드 타이머가 시작되어야 합니다.");
+                interaction.enabled = false;
             }
             finally
             {
@@ -1243,7 +1244,7 @@ namespace GW_Devpirot.Tests
         }
 
         [UnityTest]
-        public IEnumerator Test_09_07G_StoreInBagLatch_RequiresReleaseBeforeAimedHoldCanStart()
+        public IEnumerator Test_09_07G_IncompleteBagHold_DoesNotLatchNextTarget()
         {
             yield return RunUnityTestAsync(async () =>
         {
@@ -1257,7 +1258,6 @@ namespace GW_Devpirot.Tests
             Physics.SyncTransforms();
 
             InvokeInteractionHandler(interaction, "HandleInteract", default);
-            await UniTask.DelayFrame(1);
 
             NetworkInputData heldInput = default;
             heldInput.Buttons.Set(MyButtons.StoreInBag, true);
@@ -1270,20 +1270,10 @@ namespace GW_Devpirot.Tests
             Physics.SyncTransforms();
             InvokePressedInputHandler(interaction, heldInput, default);
 
-            Assert.IsFalse(
-                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
-                "B release 전에는 다음 조준 아이템의 홀드 타겟을 시작하면 안 됩니다.");
-            Assert.IsTrue(secondPickupObject != null && secondPickupObject.IsValid, "B가 계속 true인 동안 다음 아이템을 수집하면 안 됩니다.");
-
-            InvokePressedInputHandler(interaction, default, default);
-            Assert.IsFalse(
-                GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
-                "B release를 확인한 tick에는 조준 홀드를 시작하면 안 됩니다.");
-
-            InvokePressedInputHandler(interaction, heldInput, pressed);
             Assert.IsTrue(
                 GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId").IsValid,
-                "B release 확인 후 새 press부터 조준 아이템 홀드를 시작해야 합니다.");
+                "완료되지 않은 이전 홀드는 release latch를 만들지 않으므로 현재 조준 아이템 홀드를 계속할 수 있어야 합니다.");
+            Assert.IsTrue(secondPickupObject != null && secondPickupObject.IsValid, "홀드 완료 전에는 다음 아이템을 수집하면 안 됩니다.");
         });
         }
 
@@ -2078,6 +2068,7 @@ namespace GW_Devpirot.Tests
             inputA.Yaw = 0;
             PlayerInputHandler networkInput = ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, inputA, itemA.ID);
+            interaction.enabled = false;
 
             for (int frame = 0; frame < 30; frame++)
             {
@@ -2137,6 +2128,10 @@ namespace GW_Devpirot.Tests
             input.Buttons.Set(MyButtons.StoreInBag, true);
             ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, input, item.ID);
+            Assert.IsTrue(
+                m_inventory.Internal_TryCreateBagStoragePlan(item, 1, m_inventory.StageCurrency, out _),
+                "홀드 완료 전 가방 저장 계획을 생성할 수 있어야 합니다.");
+            interaction.enabled = false;
 
             for (int frame = 0; frame < 60; frame++)
             {
@@ -2179,6 +2174,10 @@ namespace GW_Devpirot.Tests
             input.Buttons.Set(MyButtons.StoreInBag, true);
             ConfigureBagStoreNetworkInput(0f);
             AssertBagStoreTarget(interaction, input, item.ID);
+            Assert.IsTrue(
+                m_inventory.Internal_TryCreateBagStoragePlan(item, 1, m_inventory.StageCurrency, out _),
+                "홀드 완료 전 가방 저장 계획을 생성할 수 있어야 합니다.");
+            interaction.enabled = false;
 
             float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
             while (m_inventory.BagItems[0].ItemID != item.ID && Time.realtimeSinceStartup < timeoutAt)
@@ -2330,6 +2329,12 @@ namespace GW_Devpirot.Tests
 
             m_runner.SetPlayerObject(m_runner.LocalPlayer, fixturePlayer);
             gameManager.NetworkManagerInjected = m_networkManager;
+            PlayerInteractionController interaction = fixturePlayer.GetComponentInChildren<PlayerInteractionController>(true);
+            Assert.IsNotNull(interaction, "Bag store fixture requires PlayerInteractionController.");
+            GameObject isolatedOrigin = new GameObject("BagStoreInteractionOrigin");
+            isolatedOrigin.transform.SetParent(m_env.transform, false);
+            isolatedOrigin.transform.position = new Vector3(10000.0f, 10000.0f, 10000.0f);
+            SetPrivateField(interaction, "m_cameraTransform", isolatedOrigin.transform);
             NetworkManager[] networkManagers = Object.FindObjectsByType<NetworkManager>(
                 FindObjectsInactive.Include,
                 FindObjectsSortMode.None);
@@ -2351,16 +2356,18 @@ namespace GW_Devpirot.Tests
             NetworkObject pickupObject)
         {
             Physics.SyncTransforms();
-            InvokeInteractionHandler(interaction, "HandleInteract", default);
-            await UniTask.DelayFrame(1);
+            Assert.IsTrue(interaction.AcquireNearestTarget(InvokeGetInteractionOrigin(interaction), Vector3.forward));
             Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "테스트 준비 단계에서 가치 아이템을 손에 들어야 합니다.");
 
             NetworkInputData input = default;
             input.Buttons.Set(MyButtons.StoreInBag, true);
-            NetworkButtons pressed = default;
-            pressed.Set(MyButtons.StoreInBag, true);
-            InvokePressedInputHandler(interaction, input, pressed);
-            await UniTask.DelayFrame(1);
+            interaction.enabled = false;
+            float timeoutAt = Time.realtimeSinceStartup + k_NetworkConditionTimeoutSeconds;
+            while (pickupObject != null && pickupObject.IsValid && Time.realtimeSinceStartup < timeoutAt)
+            {
+                InvokeInteractionHandler(interaction, "ProcessBagStoreHoldServer", input);
+                await WaitForFixedFramesAsync(1);
+            }
 
             Assert.IsFalse(GetHeldObjectId(interaction).IsValid, "가방 저장 성공 후 held 상태를 해제해야 합니다.");
             Assert.IsTrue(pickupObject == null || !pickupObject.IsValid, "가방 저장 성공 후 월드 아이템을 제거해야 합니다.");

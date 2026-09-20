@@ -252,6 +252,10 @@ namespace GW_Devpirot.Items
                 return;
             }
 
+            // 투척과 일반 놓기 모두 동일한 드롭 진입점을 사용하므로 잡기 잠금도 여기서 해제합니다.
+            // 그렇지 않으면 투척된 아이템이 계속 CanPick=false로 남아 다시 집을 수 없습니다.
+            m_isGrabLocked = false;
+
             var carryState = GetComponent<CooperativeCarryState>();
             if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
             if (carryState != null)
