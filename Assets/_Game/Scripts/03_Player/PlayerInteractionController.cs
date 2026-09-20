@@ -120,6 +120,11 @@ namespace GW_Devpirot.Player
         public BagStoreHoldState BagStoreState => m_bagStoreState;
 
         /// <summary>
+        /// 협동 운반 중 이 플레이어가 물체를 지지하는 월드 좌표입니다.
+        /// </summary>
+        public Vector3 CarryAnchorPosition => m_holdPoint != null ? m_holdPoint.position : transform.position;
+
+        /// <summary>
         /// [설명]: 현재 가방 보관 차징 진행도(0.0f ~ 1.0f)입니다.
         /// </summary>
         public float BagStoreHoldProgress => m_bagStoreHoldDurationSeconds > 0f ? Mathf.Clamp01(m_bagStoreHoldTimer / m_bagStoreHoldDurationSeconds) : 0f;

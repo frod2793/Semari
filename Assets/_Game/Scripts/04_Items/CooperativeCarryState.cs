@@ -15,6 +15,9 @@ namespace GW_Devpirot.Items
         private int m_localCarrierCount = 0;
         private bool m_localIsCarryActive = false;
         private readonly List<PlayerRef> m_localCarriers = new List<PlayerRef>();
+        private readonly PlayerRef[] m_cachedCarrierRefs = new PlayerRef[4];
+        private readonly GW_Devpirot.Player.PlayerInteractionController[] m_cachedCarrierControllers =
+            new GW_Devpirot.Player.PlayerInteractionController[4];
         private bool m_isSpawned = false;
 
         [Networked] public int RequiredCarrierCountNet { get; set; } = 1;
@@ -71,32 +74,50 @@ namespace GW_Devpirot.Items
 
         public Vector3 CalculateAverageCarrierPosition(Vector3 fallbackPosition)
         {
-            var pics = UnityEngine.Object.FindObjectsByType<GW_Devpirot.Player.PlayerInteractionController>(FindObjectsSortMode.None);
-            if (pics == null || pics.Length == 0) return fallbackPosition;
-
-            List<PlayerRef> activeCarriers = GetCarriers().ToList();
-            if (activeCarriers.Count == 0) return fallbackPosition;
+            if (!IsNetworkReady || Runner == null || CarrierCountNet <= 0)
+            {
+                return fallbackPosition;
+            }
 
             Vector3 sumPos = Vector3.zero;
             int count = 0;
-
-            foreach (var pic in pics)
+            int carrierCount = Mathf.Min(CarrierCountNet, m_cachedCarrierRefs.Length);
+            for (int index = 0; index < carrierCount; index++)
             {
-                if (pic != null && pic.Object != null && activeCarriers.Contains(pic.Object.InputAuthority))
+                PlayerRef carrier = Carriers[index];
+                if (carrier == PlayerRef.None)
                 {
-                    Transform holdPoint = pic.transform;
-                    var holdPointField = typeof(GW_Devpirot.Player.PlayerInteractionController).GetField("m_holdPoint", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                    if (holdPointField != null)
-                    {
-                        var hp = holdPointField.GetValue(pic) as Transform;
-                        if (hp != null) holdPoint = hp;
-                    }
-                    sumPos += holdPoint.position;
-                    count++;
+                    continue;
                 }
+
+                GW_Devpirot.Player.PlayerInteractionController controller = ResolveCarrierController(index, carrier);
+                if (controller == null)
+                {
+                    continue;
+                }
+
+                sumPos += controller.CarryAnchorPosition;
+                count++;
             }
 
             return count > 0 ? sumPos / count : fallbackPosition;
+        }
+
+        private GW_Devpirot.Player.PlayerInteractionController ResolveCarrierController(int index, PlayerRef carrier)
+        {
+            GW_Devpirot.Player.PlayerInteractionController cached = m_cachedCarrierControllers[index];
+            if (m_cachedCarrierRefs[index] == carrier && cached != null)
+            {
+                return cached;
+            }
+
+            m_cachedCarrierRefs[index] = carrier;
+            NetworkObject playerObject = Runner.GetPlayerObject(carrier);
+            cached = playerObject != null
+                ? playerObject.GetComponentInChildren<GW_Devpirot.Player.PlayerInteractionController>(true)
+                : null;
+            m_cachedCarrierControllers[index] = cached;
+            return cached;
         }
 
         private void Awake()
