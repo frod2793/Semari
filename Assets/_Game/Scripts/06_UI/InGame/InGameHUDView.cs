@@ -60,6 +60,8 @@ namespace GW_Devpirot.UI
         [Inject]
         public InteractionViewModel InteractionViewModelInjected { get; set; }
 
+        #endregion
+
         #region 내부 필드 (Private Fields)
         private InGameHUDViewModel m_viewModel;
         private Sequence m_clockWarningSequence;

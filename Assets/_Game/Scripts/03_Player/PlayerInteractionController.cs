@@ -617,6 +617,29 @@ namespace GW_Devpirot.Player
                 var heldMono = m_heldObject as MonoBehaviour;
                 if (heldMono != null)
                 {
+                    var carryState = heldMono.GetComponent<GW_Devpirot.Items.CooperativeCarryState>();
+                    if (carryState == null) carryState = heldMono.GetComponentInParent<GW_Devpirot.Items.CooperativeCarryState>();
+
+                    if (carryState != null)
+                    {
+                        if (!carryState.IsCarryActive)
+                        {
+                            return;
+                        }
+
+                        Vector3 avgPos = carryState.CalculateAverageCarrierPosition(m_holdPoint.position);
+                        var rbAvg = heldMono.GetComponent<Rigidbody>();
+                        if (rbAvg != null)
+                        {
+                            rbAvg.position = avgPos;
+                        }
+                        else
+                        {
+                            heldMono.transform.position = avgPos;
+                        }
+                        return;
+                    }
+
                     var rb = heldMono.GetComponent<Rigidbody>();
                     if (rb != null)
                     {

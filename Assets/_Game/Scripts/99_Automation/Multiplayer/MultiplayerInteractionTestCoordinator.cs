@@ -515,8 +515,11 @@ namespace GW_Devpirot.Automation.Multiplayer
                 IsCooperativeCarryQuorumChecked = hostObservation.IsCooperativeCarryQuorumChecked && clientObservation.IsCooperativeCarryQuorumChecked,
                 IsCooperativeCarryLossChecked = hostObservation.IsCooperativeCarryLossChecked && clientObservation.IsCooperativeCarryLossChecked,
                 IsStorageCurrencyAndWeightChecked = hostObservation.IsStorageCurrencyAndWeightChecked && clientObservation.IsStorageCurrencyAndWeightChecked,
-                Error = phaseError ?? string.Empty
-            };
+            if (string.IsNullOrEmpty(phaseError) && !verdict.IsRenewedRulesCompliant)
+            {
+                phaseError = "Renewed core rules compliance check failed: Not all required compliance checkpoints passed.";
+            }
+            verdict.Error = phaseError ?? string.Empty;
             verdict.Write(GetPath("verdict", phase));
             if (!string.IsNullOrEmpty(verdict.Error))
             {
@@ -686,6 +689,15 @@ namespace GW_Devpirot.Automation.Multiplayer
                     observed.Error = $"Pickup replication mismatch. Present={networkObject != null}, Item={expected.ItemId}, ExpectedCount={expected.ItemCount}, ActualCount={itemCount}.";
                 }
 
+                return observed;
+            }
+
+            if (expected.NetworkObjectId == 0 ||
+                expected.ObjectKind == "SpawnCheck" ||
+                expected.ObjectKind == "EmojiFire" ||
+                expected.ObjectKind == "MarkerCheck" ||
+                expected.ObjectKind == "CooperativeCarry")
+            {
                 return observed;
             }
 

@@ -63,8 +63,39 @@ namespace GW_Devpirot.Items
                 if (IsNetworkReady && HasStateAuthority)
                 {
                     IsCarryActiveNet = value;
+            }
+        }
+
+        public bool IsFull => CarrierCount >= RequiredCarrierCount;
+
+        public Vector3 CalculateAverageCarrierPosition(Vector3 fallbackPosition)
+        {
+            var pics = UnityEngine.Object.FindObjectsByType<GW_Devpirot.Player.PlayerInteractionController>(FindObjectsSortMode.None);
+            if (pics == null || pics.Length == 0) return fallbackPosition;
+
+            List<PlayerRef> activeCarriers = GetCarriers().ToList();
+            if (activeCarriers.Count == 0) return fallbackPosition;
+
+            Vector3 sumPos = Vector3.zero;
+            int count = 0;
+
+            foreach (var pic in pics)
+            {
+                if (pic != null && pic.Object != null && activeCarriers.Contains(pic.Object.InputAuthority))
+                {
+                    Transform holdPoint = pic.transform;
+                    var holdPointField = typeof(GW_Devpirot.Player.PlayerInteractionController).GetField("m_holdPoint", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (holdPointField != null)
+                    {
+                        var hp = holdPointField.GetValue(pic) as Transform;
+                        if (hp != null) holdPoint = hp;
+                    }
+                    sumPos += holdPoint.position;
+                    count++;
                 }
             }
+
+            return count > 0 ? sumPos / count : fallbackPosition;
         }
 
         private void Awake()
