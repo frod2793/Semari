@@ -28,10 +28,13 @@ namespace GW_Devpirot.Items
 
         [SerializeField, Min(0), Tooltip("가방 저장 성공 시 공용 스테이지 재화에 더해지는 개당 가격입니다.")]
         private int m_sellPrice = 10;
-        
+
+        [SerializeField, Range(1, 4), Tooltip("운반에 필요한 최소 정족 인원입니다. (1~4, 기본 1)")]
+        private int m_requiredCarrierCount = 1;
+
         [UnityEngine.Serialization.FormerlySerializedAs("m_worldPrefab")]
         [SerializeField] private GameObject m_worldItemPrefab; // 이름을 변경하여 상속 구조 충돌 방지
-        
+
         [SerializeField] private GameObject m_equipPrefab; // [New] 장착 시 모델
 
         public int ID => m_id;
@@ -43,6 +46,7 @@ namespace GW_Devpirot.Items
         public virtual float Weight => BagCapacityCost;
         public virtual float Volume => BagCapacityCost;
         public int SellPrice => m_sellPrice;
+        public int RequiredCarrierCount => Mathf.Clamp(m_requiredCarrierCount, 1, 4);
         public GameObject WorldPrefab => m_worldItemPrefab;
         public GameObject EquipPrefab => m_equipPrefab;
     }

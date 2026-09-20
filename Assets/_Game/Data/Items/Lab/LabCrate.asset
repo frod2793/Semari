@@ -21,6 +21,7 @@ MonoBehaviour:
   m_canStoreInBag: 0
   m_bagCapacityCost: 1
   m_sellPrice: 0
+  m_requiredCarrierCount: 2
   m_worldItemPrefab: {fileID: 1668246339129483417, guid: 68802ad8084a1455e928531301b50836, type: 3}
   m_equipPrefab: {fileID: 0}
   m_gravityScale: 1
