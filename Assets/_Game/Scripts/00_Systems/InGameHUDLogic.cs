@@ -1,5 +1,54 @@
 namespace GW_Devpirot.Systems
 {
+    public readonly struct BagHudState
+    {
+        public string WeightText { get; }
+        public string SpeedText { get; }
+        public float SpeedMultiplier { get; }
+        public bool IsSlowed { get; }
+        public float FillAmount { get; }
+        public bool IsWarning { get; }
+
+        public BagHudState(
+            string weightText,
+            string speedText,
+            float speedMultiplier,
+            bool isSlowed,
+            float fillAmount,
+            bool isWarning)
+        {
+            WeightText = weightText;
+            SpeedText = speedText;
+            SpeedMultiplier = speedMultiplier;
+            IsSlowed = isSlowed;
+            FillAmount = fillAmount;
+            IsWarning = isWarning;
+        }
+
+        public static BagHudState Create(
+            IBagCapacityPolicy policy,
+            int usedCapacity,
+            int maxCapacity,
+            float currentWeight = 0f,
+            float maxWeight = 0f)
+        {
+            float effectiveMaxWeight = maxWeight > 0f ? maxWeight : maxCapacity;
+            int displayWeight = UnityEngine.Mathf.FloorToInt(currentWeight > 0f ? currentWeight : usedCapacity);
+            int displayMaxWeight = UnityEngine.Mathf.FloorToInt(effectiveMaxWeight);
+            string weightText = $"무게 {displayWeight} / {displayMaxWeight}";
+
+            float speedMult = policy != null ? policy.CalculateSpeedMultiplier(usedCapacity, maxCapacity) : 1.0f;
+            bool isSlowed = speedMult < 0.999f;
+            int speedPercent = UnityEngine.Mathf.RoundToInt(speedMult * 100f);
+            string speedText = isSlowed ? $"이동 속도 {speedPercent}%" : string.Empty;
+
+            float fill = policy != null ? policy.CalculateUsageRatio(usedCapacity, maxCapacity) : 0f;
+            bool warning = policy != null && policy.IsWarning(usedCapacity, maxCapacity);
+
+            return new BagHudState(weightText, speedText, speedMult, isSlowed, fill, warning);
+        }
+    }
+
     public readonly struct BagCapacityHudState
     {
         public float FillAmount { get; }

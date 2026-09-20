@@ -661,6 +661,16 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void BagHudState_FormatsWeightAndSlowdown()
+        {
+            IBagCapacityPolicy policy = new LinearBagCapacityPolicy();
+            BagHudState state = BagHudState.Create(policy, 800, 1000, 125f, 1000f);
+            Assert.That(state.WeightText, Is.EqualTo("무게 125 / 1000"));
+            Assert.That(state.SpeedText, Is.EqualTo("이동 속도 68%"));
+            Assert.That(state.IsSlowed, Is.True);
+        }
+
+        [Test]
         public void BagHud_ViewModelEventCarriesVisualStateInsteadOfNumericString()
         {
             System.Reflection.EventInfo bagChangedEvent = typeof(InGameHUDViewModel).GetEvent("OnBagChanged");
