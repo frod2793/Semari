@@ -47,6 +47,7 @@ namespace GW_Devpirot.UI
         public event Action<string> OnWalletChanged;
         public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
+        public event Action<string> OnToastRequested;
         public event Action<MinimapExitMarkerDTO> OnExitMarkerChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapWorldChanged;
@@ -87,6 +88,29 @@ namespace GW_Devpirot.UI
         public bool IsClueExpanded { get; private set; }
         public string CurrentClueText => m_lastClue;
         public string CurrentWalletText => m_lastWallet == int.MinValue ? "$0" : $"${m_lastWallet}";
+
+        public void RequestToast(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+            {
+                OnToastRequested?.Invoke(message);
+            }
+        }
+
+        public void HandleHotbarAddResult(HotbarAddResult result)
+        {
+            string message = result switch
+            {
+                HotbarAddResult.TypeSlotsFull => "새 이모지 슬롯이 가득 찼습니다.",
+                HotbarAddResult.StackFull => "이모지 카드는 종류별로 9장까지 보유할 수 있습니다.",
+                _ => string.Empty
+            };
+
+            if (!string.IsNullOrEmpty(message))
+            {
+                RequestToast(message);
+            }
+        }
 
         #region 초기화
         /// <summary>
@@ -211,6 +235,7 @@ namespace GW_Devpirot.UI
             if (!ReferenceEquals(m_inventory, null))
             {
                 m_inventory.OnStageCurrencyChangedEvent -= HandleStageCurrencyChanged;
+                m_inventory.OnPickupFailedEvent -= HandleHotbarAddResult;
             }
             if (!ReferenceEquals(m_roundClueHandler, null))
             {
@@ -235,6 +260,7 @@ namespace GW_Devpirot.UI
             if (m_inventory != null)
             {
                 m_inventory.OnStageCurrencyChangedEvent += HandleStageCurrencyChanged;
+                m_inventory.OnPickupFailedEvent += HandleHotbarAddResult;
                 HandleStageCurrencyChanged(m_inventory.StageCurrency);
             }
             if (m_inputHandler != null)

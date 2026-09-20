@@ -358,7 +358,7 @@ namespace GW_Devpirot.Player
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 최대 스택과 잔여 슬롯을 사전 검증하고 성공 여부를 반환하도록 개선했습니다.
         /// </summary>
-        public bool Internal_TryAddItem(int itemId, int amount, int recoveryCount = 0)
+        public HotbarAddResult Internal_TryAddItemDetailed(int itemId, int amount, int recoveryCount = 0)
         {
             if (!HasStateAuthority
                 || itemId <= 0
@@ -367,26 +367,41 @@ namespace GW_Devpirot.Player
                 || NetworkManagerInjected == null
                 || NetworkManagerInjected.ItemDatabase == null)
             {
-                return false;
+                return HotbarAddResult.InvalidRequest;
             }
 
             ItemData itemData = NetworkManagerInjected.ItemDatabase.GetItem(itemId);
             if (!HotbarItemPolicy.CanStore(itemData))
             {
                 Debug.LogWarning($"[PlayerInventory] 이모지 카드가 아닌 아이템은 핫바에 저장할 수 없습니다: ID={itemId}");
-                return false;
+                return HotbarAddResult.InvalidRequest;
             }
 
             Span<InventoryItem> slots = stackalloc InventoryItem[HandSlotCount];
             CopyHandSlots(slots);
-            if (!HotbarItemPolicy.TryAdd(slots, itemId, amount, recoveryCount, HotbarItemPolicy.ResolveMaxStack(itemData)))
+            HotbarAddResult result = HotbarItemPolicy.TryAddDetailed(slots, itemId, amount, recoveryCount, HotbarItemPolicy.ResolveMaxStack(itemData));
+            if (result != HotbarAddResult.Success)
             {
-                return false;
+                RPC_NotifyPickupFailed(result);
+                return result;
             }
 
             CommitHandSlots(slots);
             Debug.Log($"[PlayerInventory] 아이템 추가 완료: ID={itemId}, 수량={amount}, 회수={recoveryCount}");
-            return true;
+            return HotbarAddResult.Success;
+        }
+
+        public bool Internal_TryAddItem(int itemId, int amount, int recoveryCount = 0)
+        {
+            return Internal_TryAddItemDetailed(itemId, amount, recoveryCount) == HotbarAddResult.Success;
+        }
+
+        public event Action<HotbarAddResult> OnPickupFailedEvent;
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+        private void RPC_NotifyPickupFailed(HotbarAddResult result)
+        {
+            OnPickupFailedEvent?.Invoke(result);
         }
 
         /// <summary>

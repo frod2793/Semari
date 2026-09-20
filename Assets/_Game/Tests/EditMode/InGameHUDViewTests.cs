@@ -435,5 +435,18 @@ namespace GW_Devpirot.Tests
             Assert.IsNotNull(field, $"{target.GetType().Name}.{fieldName} 필드가 필요합니다.");
             field.SetValue(target, value);
         }
+
+        [Test]
+        public void HandleToastRequested_SetsLegacyFeedTextAndActivates()
+        {
+            var textObj = CreateRect("ToastText", m_root.transform, Vector2.one).gameObject;
+            var text = textObj.AddComponent<TextMeshProUGUI>();
+            SetField(m_view, "m_legacyEmojiFeedText", text);
+
+            m_view.ShowToast("새 이모지 슬롯이 가득 찼습니다.");
+
+            Assert.That(text.text, Is.EqualTo("새 이모지 슬롯이 가득 찼습니다."));
+            Assert.That(textObj.activeSelf, Is.True);
+        }
     }
 }

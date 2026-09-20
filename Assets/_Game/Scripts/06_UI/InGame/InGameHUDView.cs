@@ -499,6 +499,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged += HandleWalletChanged;
             m_viewModel.OnBagChanged += HandleBagChanged;
             m_viewModel.OnClockChanged += HandleClockChanged;
+            m_viewModel.OnToastRequested += HandleToastRequested;
             m_viewModel.OnExitMarkerChanged += HandleExitMarkerChanged;
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
@@ -525,6 +526,7 @@ namespace GW_Devpirot.UI
             m_viewModel.OnWalletChanged -= HandleWalletChanged;
             m_viewModel.OnBagChanged -= HandleBagChanged;
             m_viewModel.OnClockChanged -= HandleClockChanged;
+            m_viewModel.OnToastRequested -= HandleToastRequested;
             m_viewModel.OnExitMarkerChanged -= HandleExitMarkerChanged;
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
@@ -654,6 +656,20 @@ namespace GW_Devpirot.UI
         {
             m_lastExitMarker = exitMarker;
             UpdateExitMarker();
+        }
+
+        private void HandleToastRequested(string message)
+        {
+            ShowToast(message);
+        }
+
+        public void ShowToast(string message)
+        {
+            if (m_legacyEmojiFeedText != null)
+            {
+                m_legacyEmojiFeedText.text = message;
+                m_legacyEmojiFeedText.gameObject.SetActive(!string.IsNullOrEmpty(message));
+            }
         }
 
         /// <summary>

@@ -196,5 +196,37 @@ namespace GW_Devpirot.Tests
         {
             Assert.IsFalse(HotbarItemPolicy.CanDrop(null));
         }
+
+        [Test]
+        public void TryAddDetailed_SixTypes_ReturnsTypeSlotsFullWithoutMutation()
+        {
+            var slots = System.Linq.Enumerable.Range(200, 6)
+                .Select(id => new InventoryItem { ItemID = id, Amount = 1 }).ToArray();
+            InventoryItem[] before = (InventoryItem[])slots.Clone();
+            Assert.That(HotbarItemPolicy.TryAddDetailed(slots, 217, 1, 0, 9),
+                Is.EqualTo(HotbarAddResult.TypeSlotsFull));
+            CollectionAssert.AreEqual(before, slots);
+        }
+
+        [Test]
+        public void TryAddDetailed_NineCards_ReturnsStackFullWithoutMutation()
+        {
+            var slots = new InventoryItem[6];
+            Assert.That(HotbarItemPolicy.TryAddDetailed(slots, 217, 9, 0, 9),
+                Is.EqualTo(HotbarAddResult.Success));
+            InventoryItem before = slots[0];
+            Assert.That(HotbarItemPolicy.TryAddDetailed(slots, 217, 1, 0, 9),
+                Is.EqualTo(HotbarAddResult.StackFull));
+            Assert.That(slots[0], Is.EqualTo(before));
+        }
+
+        [Test]
+        public void TryAddDetailed_ZeroAmount_ReturnsInvalidRequest()
+        {
+            var slots = new InventoryItem[6];
+            Assert.That(HotbarItemPolicy.TryAddDetailed(slots, 217, 0, 0, 9),
+                Is.EqualTo(HotbarAddResult.InvalidRequest));
+            CollectionAssert.AreEqual(new InventoryItem[6], slots);
+        }
     }
 }

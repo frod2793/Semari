@@ -4,6 +4,14 @@ using UnityEngine;
 
 namespace GW_Devpirot.Player
 {
+    public enum HotbarAddResult
+    {
+        Success,
+        InvalidRequest,
+        TypeSlotsFull,
+        StackFull
+    }
+
     /// <summary>
     /// [기능]: 손 핫바에 저장할 수 있는 아이템 종류 및 스택/드롭 정책을 관리합니다.
     /// [작성자]: 윤승종
@@ -21,12 +29,15 @@ namespace GW_Devpirot.Player
         public const int MaxStackPerType = InventoryItem.RecoveryCapacity;
 
         /// <summary>
-        /// [기능]: 종류당 한 슬롯을 선택하고 전체 수량과 개별 수명을 원자적으로 추가합니다.
-        /// 기존 종류가 가득 차면 빈 슬롯으로 분산하지 않습니다.
-        /// [작성자]: 윤승종
+        /// [기능]: 종류당 한 슬롯을 선택하고 상세 결과를 반환합니다.
         /// </summary>
-        public static bool TryAdd(Span<InventoryItem> slots, int itemId, int amount, int recoveryCount, int maxStack)
+        public static HotbarAddResult TryAddDetailed(Span<InventoryItem> slots, int itemId, int amount, int recoveryCount, int maxStack)
         {
+            if (itemId <= 0 || amount <= 0 || recoveryCount < 0 || maxStack <= 0)
+            {
+                return HotbarAddResult.InvalidRequest;
+            }
+
             int existingIndex = -1;
             int emptyIndex = -1;
             for (int index = 0; index < slots.Length; index++)
@@ -35,7 +46,7 @@ namespace GW_Devpirot.Player
                 {
                     if (existingIndex >= 0)
                     {
-                        return false;
+                        return HotbarAddResult.InvalidRequest;
                     }
 
                     existingIndex = index;
@@ -46,8 +57,34 @@ namespace GW_Devpirot.Player
                 }
             }
 
+            if (existingIndex < 0 && emptyIndex < 0)
+            {
+                return HotbarAddResult.TypeSlotsFull;
+            }
+
             int targetIndex = existingIndex >= 0 ? existingIndex : emptyIndex;
-            return targetIndex >= 0 && slots[targetIndex].TryAppend(itemId, amount, recoveryCount, maxStack);
+
+            if (existingIndex >= 0 && slots[existingIndex].Amount >= maxStack)
+            {
+                return HotbarAddResult.StackFull;
+            }
+
+            bool appended = slots[targetIndex].TryAppend(itemId, amount, recoveryCount, maxStack);
+            if (!appended)
+            {
+                if (existingIndex >= 0 || slots[targetIndex].Amount + amount > maxStack)
+                {
+                    return HotbarAddResult.StackFull;
+                }
+                return HotbarAddResult.InvalidRequest;
+            }
+
+            return HotbarAddResult.Success;
+        }
+
+        public static bool TryAdd(Span<InventoryItem> slots, int itemId, int amount, int recoveryCount, int maxStack)
+        {
+            return TryAddDetailed(slots, itemId, amount, recoveryCount, maxStack) == HotbarAddResult.Success;
         }
 
         /// <summary>
