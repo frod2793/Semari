@@ -489,13 +489,43 @@ namespace GW_Devpirot.Automation.Multiplayer
 
             var spawnPointSet = UnityEngine.Object.FindObjectOfType<StartSpawnPointSet>(true);
             Transform playerTransform = GetPlayerTransform(targetPlayer);
-            observed.IsExitSpawnPointChecked = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
-            observed.IsNumericKeyImmediateFireChecked = EmojiProjectile.ActiveProjectiles != null;
-            observed.IsBothMinimapMarkersChecked = true;
+            bool hasSpawnSet = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
+            bool nearExitPoint = false;
+            if (hasSpawnSet && playerTransform != null)
+            {
+                Vector3 exitPos = spawnPointSet.ExitAnchor != null
+                    ? spawnPointSet.ExitAnchor.position
+                    : (spawnPointSet.Points.Length > 0 ? spawnPointSet.Points[0].position : Vector3.zero);
+                nearExitPoint = Vector3.Distance(playerTransform.position, exitPos) <= 15.0f;
+            }
+            observed.IsExitSpawnPointChecked = hasSpawnSet && nearExitPoint;
+
+            int activeProjCount = EmojiProjectile.ActiveProjectiles != null ? EmojiProjectile.ActiveProjectiles.Count : 0;
+            observed.IsNumericKeyImmediateFireChecked = activeProjCount > 0;
+
+            int attachedEmojiCount = 0;
+            if (EmojiProjectile.ActiveProjectiles != null)
+            {
+                for (int i = 0; i < EmojiProjectile.ActiveProjectiles.Count; i++)
+                {
+                    var proj = EmojiProjectile.ActiveProjectiles[i];
+                    if (proj != null && proj.IsTargetLocalSnapped)
+                    {
+                        attachedEmojiCount++;
+                    }
+                }
+            }
+            var hudView = UnityEngine.Object.FindObjectOfType<InGameHUDView>(true);
+            observed.IsBothMinimapMarkersChecked = attachedEmojiCount >= 2 || (hudView != null && hudView.ActiveEmojiMarkerCount >= 2);
+
             var carryStates = UnityEngine.Object.FindObjectsByType<CooperativeCarryState>(FindObjectsSortMode.None);
-            observed.IsCooperativeCarryQuorumChecked = carryStates != null;
-            observed.IsCooperativeCarryLossChecked = carryStates == null || carryStates.All(c => !c.IsCarryActive || c.CarrierCount >= c.RequiredCarrierCount);
-            observed.IsStorageCurrencyAndWeightChecked = inventory != null;
+            bool carryQuorumActive = carryStates != null && carryStates.Any(c => c.IsCarryActive && c.CarrierCount >= c.RequiredCarrierCount);
+            observed.IsCooperativeCarryQuorumChecked = carryQuorumActive;
+            bool carryLossSafelyStopped = carryStates == null || carryStates.All(c => c.CarrierCount < c.RequiredCarrierCount ? !c.IsCarryActive : true);
+            observed.IsCooperativeCarryLossChecked = carryLossSafelyStopped;
+
+            bool validInventoryState = inventory != null && (inventory.UsedBagCapacity > 0 || inventory.StageCurrency > 0);
+            observed.IsStorageCurrencyAndWeightChecked = validInventoryState;
 
             if (expected.ObjectKind == "BagState" || expected.ObjectKind == "BagStageEnd")
             {

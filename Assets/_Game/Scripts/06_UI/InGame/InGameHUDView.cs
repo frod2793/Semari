@@ -99,6 +99,22 @@ namespace GW_Devpirot.UI
         private bool m_isMinimapFallbackActive;
         private readonly List<Image> m_emojiMarkerPool = new List<Image>();
 
+        public int ActiveEmojiMarkerCount
+        {
+            get
+            {
+                int activeCount = 0;
+                for (int i = 0; i < m_emojiMarkerPool.Count; i++)
+                {
+                    if (m_emojiMarkerPool[i] != null && m_emojiMarkerPool[i].gameObject.activeSelf)
+                    {
+                        activeCount++;
+                    }
+                }
+                return activeCount;
+            }
+        }
+
         private const float k_ClueEntranceStartTime = 0.60f;
         private const float k_InfoEntranceStartTime = 0.63f;
         private const float k_WalletEntranceStartTime = 0.63f;
