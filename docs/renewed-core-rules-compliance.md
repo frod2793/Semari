@@ -30,10 +30,13 @@
 - **요구사항**: 카드 발사 후 슬롯별 쿨다운 오버레이를 표시하고, 상호작용 타겟 탐지 상태(Default, Interactable, Grabbable, BagStorable, Blocked)에 따른 크로스헤어 상태 단일 소스 갱신을 적용함.
 - **구현 클래스**:
   - `GW_Devpirot.Player.Logic.CrosshairStatePolicy`
+  - `GW_Devpirot.Player.Logic.HotbarCooldownPolicy`
+  - `GW_Devpirot.Player.PlayerInteractionController`
+  - `GW_Devpirot.UI.InventoryViewModel`
   - `GW_Devpirot.UI.InventorySlotUI`
   - `GW_Devpirot.UI.InGameHUDView`
-- **TDD 테스트**: `Assets/_Game/Tests/EditMode/CrosshairStatePolicyTests.cs` (PASS)
-- **커밋 해시**: `2a499abd366a7ea55cf0cb5b249202c5653507d3`
+- **테스트 계약**: `Assets/_Game/Tests/EditMode/CrosshairStatePolicyTests.cs`, `HotbarCooldownPolicyTests.cs`
+- **커밋 해시**: `2a499abd366a7ea55cf0cb5b249202c5653507d3`, `2296d54e`
 
 ### Task 4: 가방 총 무게와 감속 HUD
 - **요구사항**: 가방의 현재/최대 수용량과 무게 감속 비율을 텍스트 및 게이지 색상(경고 시 붉은색)으로 HUD에 표시함.
@@ -69,8 +72,8 @@
   - `GW_Devpirot.Items.CooperativeCarryState`
   - `GW_Devpirot.Items.ItemData` (RequiredCarrierCount)
   - `GW_Devpirot.Items.Lab.LabCrate` (중량물 데이터 설정)
-- **TDD 테스트**: `Assets/_Game/Tests/EditMode/CooperativeCarryRulesTests.cs`, `CooperativeCarryPlayModeTests.cs` (PASS)
-- **커밋 해시**: `b00b6042a9fb9cfc166d7adce39c4f749508cd63`
+- **테스트 계약**: `Assets/_Game/Tests/EditMode/CooperativeCarryRulesTests.cs`, `CooperativeCarryPlayModeTests.cs`, `ItemPickupDroppedCarrierTests.cs`
+- **커밋 해시**: `b00b6042a9fb9cfc166d7adce39c4f749508cd63`, `5878e8ca`
 
 ### Task 8: 통합 자동화와 준수 문서 및 최종 검증
 - **요구사항**: 2인 멀티플레이어 관측 DTO에 리뉴얼 규칙 준수 체크포인트(`IsRenewedRulesCompliant`)를 추가하고, 2인 자동화 JSON 아티팩트를 제출함.
@@ -82,11 +85,13 @@
 
 ---
 
-## 2. 최종 검증 결과 수치
+## 2. 과거 검증 기록 (현재 HEAD의 완료 증거로 사용 금지)
 
-- **EditMode 테스트 통과 수**: 전체 EditMode 테스트 100% 통과 (Total: 638, Passed: 638, Failed: 0, Skipped: 0)
-- **PlayMode 테스트 통과 수**: 전체 PlayMode 시나리오 테스트 100% 통과 (Total: 147, Passed: 147, Failed: 0, Skipped: 0)
-- **Multiplayer Automation 관측 결과**: `IsRenewedRulesCompliant = True` (`Artifacts/Automation/multiplayer_2player_verification.json`)
+- **과거 EditMode 기록**: Total: 638, Passed: 638, Failed: 0, Skipped: 0
+- **과거 PlayMode 기록**: Total: 147, Passed: 147, Failed: 0, Skipped: 0
+- **과거 Multiplayer Automation 기록**: `IsRenewedRulesCompliant = True` (`Artifacts/Automation/multiplayer_2player_verification.json`)
+
+위 수치는 현재 HEAD에서 재생성되지 않았으므로 참고 기록일 뿐이며, 아래 독립 재검수 결과가 최종 판정을 우선한다.
 
 ---
 
@@ -112,9 +117,9 @@
 
 ## 5. 2026-09-20 독립 재검수 결과
 
-현재 문서 상단의 테스트 통과 수치와 `Artifacts/Automation/multiplayer_2player_verification.json`은 현재 HEAD에서 새로 실행한 결과로 확정할 수 없다. Windows Smart App Control이 Unity 6000.3.19f1의 `Bee.Stevedore.Program.dll` 로드를 `0x800711C7`로 차단하여 Unity Test Runner가 테스트 어셈블리를 생성하지 못했다. 따라서 아래 항목을 해결하고 전체 검증을 다시 실행하기 전까지 최종 준수 판정은 **보류**한다.
+현재 문서 상단의 과거 테스트 수치와 `Artifacts/Automation/multiplayer_2player_verification.json`은 현재 HEAD에서 새로 실행한 결과로 확정할 수 없다. Windows Smart App Control이 Unity 6000.3.19f1의 `Bee.Stevedore.Program.dll` 로드를 `0x800711C7`로 차단하여 Unity Test Runner가 테스트 어셈블리를 생성하지 못했다. 따라서 전체 검증을 다시 실행하기 전까지 최종 준수 판정은 **보류**한다.
 
-1. `InventoryViewModel.UpdateSlotCooldown`과 `OnSlotCooldownUpdated`의 런타임 호출자가 없어 슬롯 쿨다운 오버레이가 실제 게임에서 갱신되지 않는다.
-2. `CooperativeCarryState.CalculateAverageCarrierPosition`이 네트워크 틱마다 `FindObjectsByType`, LINQ, 리플렉션을 사용한다. 프로젝트의 Zero Allocation 규칙을 위반하며 참가자 수명주기 정리도 명시적으로 증명되지 않았다.
-3. EditMode와 PlayMode `.csproj` 컴파일은 각각 오류 0개를 확인했지만, 이는 Unity EditMode/PlayMode 실행 결과를 대체하지 않는다.
-4. 기존 2인 성공 JSON은 새 자동화 실행으로 재생성되기 전까지 참고 자료이며 완료 증거로 사용하지 않는다.
+1. **해결됨 (`2296d54e`)**: 서버 발사 성공 시 `TickTimer`를 시작하고 `InventoryViewModel.TickCooldowns`가 슬롯별 비율을 런타임 UI 이벤트로 전달한다. 순수 정책 5개 경계 사례는 Unity 포함 Mono 런타임 하네스에서 통과했다.
+2. **해결됨 (`5878e8ca`)**: 협동 운반 평균 위치 계산은 `Runner.GetPlayerObject`와 고정 크기 컨트롤러 캐시를 사용한다. 매 네트워크 틱 경로에서 `FindObjectsByType`, 리플렉션, LINQ materialization을 제거했고 해당 소스 계약을 추가했다.
+3. **차단됨 (2026-09-20 재현)**: 현재 HEAD `5878e8ca`에서 EditMode를 새로 실행했으나 Unity가 스크립트 컴파일 중 `Bee.Stevedore.Program.dll`을 로드하지 못해 반환 코드 1로 종료했다. Code Integrity 이벤트 3077/3118과 `0x800711C7`이 동일 원인을 증명하며 결과 XML은 생성되지 않았다.
+4. PlayMode와 2인 자동화는 EditMode 컴파일 게이트가 복구된 뒤 새로 실행해야 한다. 기존 성공 JSON은 참고 자료이며 완료 증거로 사용하지 않는다.
