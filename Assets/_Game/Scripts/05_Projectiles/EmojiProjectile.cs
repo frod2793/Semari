@@ -178,8 +178,22 @@ namespace GW_Devpirot.Projectiles
             }
         }
 
+        private static readonly HashSet<EmojiProjectile> s_activeProjectiles = new HashSet<EmojiProjectile>();
+        public static IReadOnlyCollection<EmojiProjectile> ActiveProjectiles => s_activeProjectiles;
+
+        private void OnEnable()
+        {
+            s_activeProjectiles.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            s_activeProjectiles.Remove(this);
+        }
+
         public override void Spawned()
         {
+            s_activeProjectiles.Add(this);
             // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
             TryRecoverDependency();
 
@@ -190,7 +204,7 @@ namespace GW_Devpirot.Projectiles
                 Debug.LogWarning($"[EmojiProjectile] m_collisionLayer가 0이라 Default/Environment/Map 레이어로 자동 폴백 매핑했습니다.");
             }
 
-            m_rb = GetComponent<Rigidbody>(); 
+            m_rb = GetComponent<Rigidbody>();
             m_isDecalGenerated = false;
             m_hasPlayedExplosionVisuals = false;
             if (m_flyingGraphic != null)
@@ -209,9 +223,9 @@ namespace GW_Devpirot.Projectiles
                 OnEmojiUsed?.Invoke(Object.InputAuthority.RawEncoded, CardItemID, transform.position.x, transform.position.z);
             }
 
-            if (m_rb != null) 
-            { 
-                m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; 
+            if (m_rb != null)
+            {
+                m_rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 m_rb.useGravity = false;
 
                 if (HasStateAuthority)
@@ -247,23 +261,23 @@ namespace GW_Devpirot.Projectiles
                 return;
             }
 
-            if (IsStuck) 
+            if (IsStuck)
             {
                 if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
-                { 
-                    m_rb.linearVelocity = Vector3.zero; 
-                    m_rb.angularVelocity = Vector3.zero; 
-                    m_rb.isKinematic = true; 
+                {
+                    m_rb.linearVelocity = Vector3.zero;
+                    m_rb.angularVelocity = Vector3.zero;
+                    m_rb.isKinematic = true;
                 }
-                
+
                 // [Redesign]: 프록시 클라이언트도 서버와 완전 동일한 로컬 위치 및 회전 오프셋으로 강제 스냅 동기화 처리
-                if (IsTargetLocalSnapped) 
-                { 
-                    transform.localPosition = TargetLocalPos; 
-                    transform.localRotation = TargetLocalRot; 
+                if (IsTargetLocalSnapped)
+                {
+                    transform.localPosition = TargetLocalPos;
+                    transform.localRotation = TargetLocalRot;
                 }
-            } 
-            else if (HasStateAuthority && m_rb != null && !m_rb.isKinematic) 
+            }
+            else if (HasStateAuthority && m_rb != null && !m_rb.isKinematic)
             {
                 m_rb.AddForce(Physics.gravity * m_gravityRatio, ForceMode.Acceleration);
             }
@@ -354,7 +368,7 @@ namespace GW_Devpirot.Projectiles
 
             foreach (var c in colliders) c.enabled = true;
 
-            Vector3 finalPos = point; 
+            Vector3 finalPos = point;
             Vector3 finalNormal = normal;
 
             // 서버 측 엣지 벤딩 계산 및 데이터 동기화
@@ -586,7 +600,7 @@ namespace GW_Devpirot.Projectiles
             if (!stateChanged && m_isDecalGenerated == isStuck) return;
             m_lastSyncedItemID = cardItemID;
             m_lastSyncedStuckState = isStuck;
-            
+
             if (cardItemID == 0) return;
 
             // [Fix]: 비주얼 갱신 전 의존성 복구 기전 재작동 및 Fake Null 방지 명시적 널 가드
@@ -603,8 +617,8 @@ namespace GW_Devpirot.Projectiles
 
             if (isStuck && !m_isDecalGenerated)
             {
-                InitializeDecalGraphic(emojiData); 
-                m_isDecalGenerated = true; 
+                InitializeDecalGraphic(emojiData);
+                m_isDecalGenerated = true;
             }
         }
 
@@ -637,18 +651,18 @@ namespace GW_Devpirot.Projectiles
                         decalMaterial.SetFloat("_ReceiveShadows", 0f);
                     }
                 }
-                
+
                 if (emojiData.DecalSprite != null) {
                     float w = emojiData.DecalSprite.rect.width / emojiData.DecalSprite.pixelsPerUnit;
                     float h = emojiData.DecalSprite.rect.height / emojiData.DecalSprite.pixelsPerUnit;
-                    cubeSize = Mathf.Max(w, h); 
+                    cubeSize = Mathf.Max(w, h);
                 }
             }
 
             // 정육면체 볼륨 및 투영 설정
             decalComp.size = new Vector2(cubeSize, cubeSize);
             decalComp.meshScale = new Vector2(cubeSize, cubeSize);
-            decalComp.maxDistance = cubeSize; 
+            decalComp.maxDistance = cubeSize;
             decalComp.surfaceOffset = 0.02f;
             decalComp.wrapMask = m_collisionLayer;
             decalComp.projectionDirection = ProjectionDirection.Forward;
@@ -657,7 +671,7 @@ namespace GW_Devpirot.Projectiles
             Vector3 lookDir = -StuckNormal;
             Vector3 projUp = Vector3.ProjectOnPlane(Vector3.up, StuckNormal).normalized;
             if (projUp.sqrMagnitude < 0.01f) projUp = InitialForward;
-            
+
             m_decalGraphic.transform.rotation = Quaternion.LookRotation(lookDir, projUp);
             m_decalGraphic.transform.position = transform.position - lookDir * (cubeSize * 0.5f);
 
@@ -675,12 +689,12 @@ namespace GW_Devpirot.Projectiles
             }
         }
 
-        private bool CheckExceedsLimit() 
+        private bool CheckExceedsLimit()
         {
-            int count = 0; 
+            int count = 0;
             foreach (var p in s_stuckProjectiles)
             {
-                if (p != null && p.Object != null && p.Object.InputAuthority == Object.InputAuthority) 
+                if (p != null && p.Object != null && p.Object.InputAuthority == Object.InputAuthority)
                 {
                     count++;
                 }
@@ -700,7 +714,7 @@ namespace GW_Devpirot.Projectiles
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 자기 자신(InputAuthority 일치) 및 NetworkCharacterBridge 감지를 통한 플레이어 오폭 방지 보강
         /// </summary>
-        private bool IsValidCollision(Collision c) 
+        private bool IsValidCollision(Collision c)
         {
             if (c == null)
             {
@@ -719,12 +733,12 @@ namespace GW_Devpirot.Projectiles
             }
 
             // [Fix]: 태그 또는 컴포넌트 분석을 통해 모든 플레이어 캐릭터(분할 프리팹 구조 포함)와의 충돌을 예외 처리
-            if (c.transform.root.CompareTag("Player") || c.transform.GetComponentInParent<NetworkCharacterBridge>() != null) 
+            if (c.transform.root.CompareTag("Player") || c.transform.GetComponentInParent<NetworkCharacterBridge>() != null)
             {
                 return false;
             }
 
-            if (c.collider != null && c.collider.isTrigger) 
+            if (c.collider != null && c.collider.isTrigger)
             {
                 return false;
             }
@@ -784,6 +798,6 @@ namespace GW_Devpirot.Projectiles
             ApplyReplicatedStatePresentation(stuck, IsExploding);
         }
 
-        public override void Despawned(NetworkRunner runner, bool hasState) { s_stuckProjectiles.Remove(this); base.Despawned(runner, hasState); }
+        public override void Despawned(NetworkRunner runner, bool hasState) { s_stuckProjectiles.Remove(this); s_activeProjectiles.Remove(this); base.Despawned(runner, hasState); }
     }
 }

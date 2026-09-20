@@ -57,7 +57,8 @@ namespace GW_Devpirot.UI
         [SerializeField] private RectTransform m_emojiRect;
         [SerializeField] private CanvasGroup m_emojiCanvasGroup;
         [SerializeField, Range(0.1f, 3f)] private float m_entranceSpeed = 1f;
-        #endregion
+        [Inject]
+        public InteractionViewModel InteractionViewModelInjected { get; set; }
 
         #region 내부 필드 (Private Fields)
         private InGameHUDViewModel m_viewModel;
@@ -95,8 +96,8 @@ namespace GW_Devpirot.UI
         private Vector2 m_emojiMapWorldPosition;
         private float m_emojiMapExpiryTime;
         private bool m_hasMinimapFrame;
-        private bool m_hasEmojiMapMarker;
         private bool m_isMinimapFallbackActive;
+        private readonly List<Image> m_emojiMarkerPool = new List<Image>();
 
         private const float k_ClueEntranceStartTime = 0.60f;
         private const float k_InfoEntranceStartTime = 0.63f;
@@ -504,6 +505,11 @@ namespace GW_Devpirot.UI
             m_viewModel.OnEmojiFeedChanged += HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged += HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged += HandleMinimapFrameChanged;
+            m_viewModel.OnAttachedEmojisChanged += HandleAttachedEmojisChanged;
+            if (InteractionViewModelInjected != null)
+            {
+                InteractionViewModelInjected.OnCrosshairStateChanged += HandleCrosshairStateChanged;
+            }
             m_areEventsBound = true;
             HandleClueChanged(m_viewModel.CurrentClueText);
         }
@@ -531,7 +537,75 @@ namespace GW_Devpirot.UI
             m_viewModel.OnEmojiFeedChanged -= HandleEmojiFeedChanged;
             m_viewModel.OnEmojiMapWorldChanged -= HandleEmojiMapWorldChanged;
             m_viewModel.OnMinimapFrameChanged -= HandleMinimapFrameChanged;
+            m_viewModel.OnAttachedEmojisChanged -= HandleAttachedEmojisChanged;
+            if (InteractionViewModelInjected != null)
+            {
+                InteractionViewModelInjected.OnCrosshairStateChanged -= HandleCrosshairStateChanged;
+            }
             m_areEventsBound = false;
+        }
+
+        private void HandleAttachedEmojisChanged(Systems.MinimapWorldEmojiState[] attachedEmojis, int count)
+        {
+            if (m_minimapRect == null) return;
+
+            while (m_emojiMarkerPool.Count < count)
+            {
+                var markerGO = new GameObject($"AttachedEmojiMarker_{m_emojiMarkerPool.Count}", typeof(RectTransform), typeof(Image));
+                markerGO.transform.SetParent(m_minimapRect, false);
+                var img = markerGO.GetComponent<Image>();
+                img.rectTransform.sizeDelta = new Vector2(10f, 10f);
+                img.color = Color.yellow;
+                m_emojiMarkerPool.Add(img);
+            }
+
+            for (int i = 0; i < m_emojiMarkerPool.Count; i++)
+            {
+                if (i < count && attachedEmojis != null && i < attachedEmojis.Length && attachedEmojis[i].IsAttached)
+                {
+                    var state = attachedEmojis[i];
+                    m_emojiMarkerPool[i].gameObject.SetActive(true);
+
+                    if (m_hasMinimapFrame)
+                    {
+                        var projection = MinimapProjection.Project(
+                            new Vector2(state.WorldX, state.WorldZ),
+                            new Vector2(m_lastMinimapFrame.LocalWorldX, m_lastMinimapFrame.LocalWorldZ),
+                            m_lastMinimapFrame.LocalHeadingDegrees,
+                            m_minimapRect.rect.size);
+
+                        m_emojiMarkerPool[i].rectTransform.anchoredPosition = projection.AnchoredPosition;
+                    }
+                }
+                else
+                {
+                    m_emojiMarkerPool[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void HandleCrosshairStateChanged(Player.Logic.CrosshairState state)
+        {
+            if (m_crosshairImage == null) return;
+            switch (state)
+            {
+                case Player.Logic.CrosshairState.Interactable:
+                    m_crosshairImage.color = Color.green;
+                    break;
+                case Player.Logic.CrosshairState.Grabbable:
+                    m_crosshairImage.color = Color.yellow;
+                    break;
+                case Player.Logic.CrosshairState.BagStorable:
+                    m_crosshairImage.color = Color.cyan;
+                    break;
+                case Player.Logic.CrosshairState.Blocked:
+                    m_crosshairImage.color = Color.red;
+                    break;
+                case Player.Logic.CrosshairState.Default:
+                default:
+                    m_crosshairImage.color = Color.white;
+                    break;
+            }
         }
         #endregion
 

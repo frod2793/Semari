@@ -43,6 +43,7 @@ namespace GW_Devpirot.Network
         [Header("스폰 영역 설정 (Area Spawn)")]
         [Tooltip("영역 내 임의의 위치에서 스폰됩니다. (BoxCollider 필수)")]
         [SerializeField] private BoxCollider m_spawnArea;
+        [SerializeField] private StartSpawnPointSet m_startSpawnPointSet;
         #endregion
 
         #region 내부 필드
@@ -52,7 +53,7 @@ namespace GW_Devpirot.Network
         private NetworkManager m_networkManager;
 
         /// <summary>
-        /// [설명]: VContainer의 컨테이너 리졸버입니다. 
+        /// [설명]: VContainer의 컨테이너 리졸버입니다.
         /// 스폰된 오브젝트에 명시적으로 의존성을 주입하기 위해 사용됩니다.
         /// </summary>
         private IObjectResolver m_resolver;
@@ -264,7 +265,7 @@ namespace GW_Devpirot.Network
                 if (await TryConnectToScenePlayer(player))
                 {
                     // 씬 플레이어를 사용하더라도 카운터는 소비해야 다음 유저가 올바른 자리에 배치됩니다.
-                    SpawnIndexCounter++; 
+                    SpawnIndexCounter++;
                     return;
                 }
                 Debug.LogWarning("[PlayerSpawner] 씬 플레이어 연결 실패. 일반 프리팹 스폰으로 전환합니다.");
@@ -279,8 +280,19 @@ namespace GW_Devpirot.Network
                 Vector3 spawnPos;
                 Quaternion spawnRot = Quaternion.identity;
 
+                if (m_startSpawnPointSet == null)
+                {
+                    m_startSpawnPointSet = GetComponentInChildren<StartSpawnPointSet>();
+                }
+
+                if (m_startSpawnPointSet != null && m_startSpawnPointSet.TryResolve(spawnIndex, m_spawnArea != null ? m_spawnArea.bounds : new Bounds(Vector3.zero, Vector3.one * 10), out Pose pose))
+                {
+                    spawnPos = pose.position;
+                    spawnRot = pose.rotation;
+                    Debug.Log($"[PlayerSpawner] StartSpawnPointSet 스폰 수행: Index={spawnIndex}, Pos={spawnPos}");
+                }
                 // [Fix]: 영역(Area) 기반 랜덤 스폰
-                if (m_spawnArea != null)
+                else if (m_spawnArea != null)
                 {
                     spawnPos = GetRandomPointInBounds(m_spawnArea.bounds);
                     spawnRot = m_spawnArea.transform.rotation;
@@ -407,7 +419,7 @@ namespace GW_Devpirot.Network
             // [Strict DI]: FindGameObjectWithTag 및 FindFirstObjectByType 제거.
             // 씬 플레이어 연결이 필요한 경우, NetworkManager의 Runner를 통해 이미 등록된 객체를 탐색하거나
             // 개발용 프리셋에서 명시적으로 참조를 전달해야 합니다.
-            
+
             // 대체 로직: Runner에 등록된 모든 네트워크 객체 중 InputAuthority가 없는 로컬 가능 객체 검색
             NetworkObject sceneObject = null;
             foreach (var no in CurrentRunner.GetAllNetworkObjects())
@@ -538,7 +550,7 @@ namespace GW_Devpirot.Network
             while (retryCount < 20)
             {
                 var existingObj = runner.GetPlayerObject(player);
-                if (existingObj != null) 
+                if (existingObj != null)
                 {
                     Debug.Log($"[PlayerSpawner] 로컬 캐릭터 기등록 확인: {existingObj.name}");
                     return;
@@ -567,14 +579,26 @@ namespace GW_Devpirot.Network
         /// </summary>
         private void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
-            if (IsServer && m_spawnedCharacters.TryGetValue(player, out NetworkObject obj))
+            if (IsServer)
             {
-                if (obj != null)
+                var carryStates = FindObjectsByType<Items.CooperativeCarryState>(FindObjectsSortMode.None);
+                foreach (var cs in carryStates)
                 {
-                    CurrentRunner.Despawn(obj);
+                    if (cs != null && cs.Object != null && cs.Object.IsValid)
+                    {
+                        cs.RemoveCarrier(player);
+                    }
                 }
-                m_spawnedCharacters.Remove(player);
-                Debug.Log($"[PlayerSpawner] 플레이어 {player} 캐릭터 제거됨.");
+
+                if (m_spawnedCharacters.TryGetValue(player, out NetworkObject obj))
+                {
+                    if (obj != null)
+                    {
+                        runner.Despawn(obj);
+                    }
+                    m_spawnedCharacters.Remove(player);
+                    Debug.Log($"[PlayerSpawner] 플레이어 {player} 캐릭터 제거됨.");
+                }
             }
         }
 

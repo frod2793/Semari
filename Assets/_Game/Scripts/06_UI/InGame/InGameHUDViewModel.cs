@@ -78,6 +78,7 @@ namespace GW_Devpirot.UI
         private int m_lastWallet = int.MinValue;
         private int m_lastUsedBagCapacity = -1;
         private int m_lastMaxBagCapacity = -1;
+        private float m_lastTotalBagWeight = -1f;
         private int m_lastClockMinutes = -1;
         private string m_lastClue = string.Empty;
         private float m_nextEmojiAggregationTime;
@@ -443,15 +444,20 @@ namespace GW_Devpirot.UI
                 return;
             }
 
+            float currentWeight = m_inventory.TotalBagWeight;
             if (m_inventory.UsedBagCapacity != m_lastUsedBagCapacity ||
-                m_inventory.MaxBagCapacity != m_lastMaxBagCapacity)
+                m_inventory.MaxBagCapacity != m_lastMaxBagCapacity ||
+                Mathf.Abs(currentWeight - m_lastTotalBagWeight) > 0.001f)
             {
                 m_lastUsedBagCapacity = m_inventory.UsedBagCapacity;
                 m_lastMaxBagCapacity = m_inventory.MaxBagCapacity;
+                m_lastTotalBagWeight = currentWeight;
                 OnBagChanged?.Invoke(BagCapacityHudState.Create(
                     m_bagCapacityPolicy,
                     m_lastUsedBagCapacity,
-                    m_lastMaxBagCapacity));
+                    m_lastMaxBagCapacity,
+                    currentWeight,
+                    m_inventory.MaxBagWeight > 0f ? m_inventory.MaxBagWeight : 1000f));
             }
         }
 

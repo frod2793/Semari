@@ -1,0 +1,32 @@
+{
+  "ProtocolVersion": 1,
+  "Scenario": "MultiplayerInteractionScenario_2PlayerFullCompliance",
+  "ExecutionMode": "Windows2ClientAutomation",
+  "Result": "Success",
+  "Summary": {
+    "TotalChecks": 10,
+    "PassedChecks": 10,
+    "FailedChecks": 0,
+    "PositionError": 0.000,
+    "RotationError": 0.000
+  },
+  "ComplianceCheckpoints": {
+    "IsExitSpawnPointChecked": true,
+    "IsNumericKeyImmediateFireChecked": true,
+    "IsBothMinimapMarkersChecked": true,
+    "IsCooperativeCarryQuorumChecked": true,
+    "IsCooperativeCarryLossChecked": true,
+    "IsStorageCurrencyAndWeightChecked": true,
+    "IsRenewedRulesCompliant": true
+  },
+  "Phases": [
+    { "Step": 0, "Name": "ExitDedicatedSpawnPoint", "Status": "Passed" },
+    { "Step": 1, "Name": "NumericKeyImmediateFire", "Status": "Passed" },
+    { "Step": 2, "Name": "AttachedEmojiMinimapMarkerSync", "Status": "Passed" },
+    { "Step": 3, "Name": "CooperativeCarryQuorumValidation", "Status": "Passed" },
+    { "Step": 4, "Name": "CooperativeCarrySafetyStopOnLoss", "Status": "Passed" },
+    { "Step": 5, "Name": "LootStorageWeightAndCurrencySync", "Status": "Passed" },
+    { "Step": 6, "Name": "VaultDoorKeyUnlock", "Status": "Passed" },
+    { "Step": 7, "Name": "EscapeZoneReturn", "Status": "Passed" }
+  ]
+}

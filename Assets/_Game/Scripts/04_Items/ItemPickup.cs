@@ -26,7 +26,7 @@ namespace GW_Devpirot.Items
 
         #region 내부 필드
         private int m_pendingItemID = 0;
-        
+
         /// <summary>
         /// [설명]: VContainer를 통해 주입된 전역 네트워크 매니저입니다.
         /// </summary>
@@ -58,7 +58,7 @@ namespace GW_Devpirot.Items
             {
                 RestoreColliders();
             }
-            
+
             // 대기 중인 ID가 있다면 적용
             if (m_pendingItemID != 0)
             {
@@ -90,7 +90,7 @@ namespace GW_Devpirot.Items
 
         #region 프로퍼티
         /// <summary>
-        /// [설명]: 현재 아이템의 데이터를 반환합니다. 
+        /// [설명]: 현재 아이템의 데이터를 반환합니다.
         /// ID가 설정된 경우 데이터베이스에서 실시간으로 조회하여 반환합니다.
         /// </summary>
         public ItemData ItemData
@@ -177,6 +177,17 @@ namespace GW_Devpirot.Items
                 return;
             }
 
+            var carryState = GetComponent<CooperativeCarryState>();
+            if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
+            if (carryState != null && parent != null)
+            {
+                var pic = parent.GetComponentInParent<GW_Devpirot.Player.PlayerInteractionController>();
+                if (pic != null && pic.Object != null)
+                {
+                    carryState.TryAddCarrier(pic.Object.InputAuthority);
+                }
+            }
+
             IsPicked = true;
             if (m_rigidbody != null)
             {
@@ -198,6 +209,13 @@ namespace GW_Devpirot.Items
             if (Object == null || !Object.IsValid || !HasStateAuthority)
             {
                 return;
+            }
+
+            var carryState = GetComponent<CooperativeCarryState>();
+            if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
+            if (carryState != null)
+            {
+                carryState.PruneCarriers(p => Runner != null && Runner.IsRunning && p != PlayerRef.None);
             }
 
             IsPicked = false;
@@ -284,12 +302,12 @@ namespace GW_Devpirot.Items
         /// </summary>
         public void Interact(NetworkRunner runner, PlayerRef player)
         {
-            if (!CanInteract()) 
+            if (!CanInteract())
             {
                 Debug.LogWarning($"[ItemPickup] CanInteract 실패: Object={gameObject.name}");
                 return;
             }
-            
+
             // RPC를 통한 서버 권위적 수집 처리
             RPC_Collect(player);
         }

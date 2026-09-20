@@ -341,18 +341,18 @@ namespace GW_Devpirot.UI
         public override void Initialize(InventoryViewModel viewModel)
         {
             base.Initialize(viewModel);
-            
+
             if (m_mainPanel != null) m_mainPanel.SetActive(true);
 
             EnsureSlotCount(k_MaxHudSlots);
-            
+
             m_cts = new CancellationTokenSource();
             InitializeViewModelAsync(m_cts.Token).Forget();
         }
 
         protected override void BindEvents()
         {
-            // [Note]: 실제 이벤트 바인딩은 InitializeViewModelAsync 내에서 
+            // [Note]: 실제 이벤트 바인딩은 InitializeViewModelAsync 내에서
             // 뷰모델 초기화가 완전히 완료된 후 수행됩니다.
         }
 
@@ -369,6 +369,7 @@ namespace GW_Devpirot.UI
             {
                 m_viewModel.OnInventoryUpdated -= RefreshUI;
                 m_viewModel.OnSelectionChanged -= OnSelectionChanged;
+                m_viewModel.OnSlotCooldownUpdated -= HandleSlotCooldownUpdated;
             }
         }
         #endregion
@@ -388,8 +389,17 @@ namespace GW_Devpirot.UI
             {
                 m_viewModel.OnInventoryUpdated += RefreshUI;
                 m_viewModel.OnSelectionChanged += OnSelectionChanged;
-                
+                m_viewModel.OnSlotCooldownUpdated += HandleSlotCooldownUpdated;
+
                 RefreshUI();
+            }
+        }
+
+        private void HandleSlotCooldownUpdated(int slotIndex, float ratio)
+        {
+            if (slotIndex >= 0 && slotIndex < m_slots.Count && m_slots[slotIndex] != null)
+            {
+                m_slots[slotIndex].SetCooldown(ratio);
             }
         }
 

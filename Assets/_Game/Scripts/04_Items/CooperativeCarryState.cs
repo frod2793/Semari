@@ -9,30 +9,131 @@ namespace GW_Devpirot.Items
 {
     public class CooperativeCarryState : NetworkBehaviour
     {
-        [Networked] public int RequiredCarrierCount { get; set; } = 1;
-        [Networked] public int CarrierCount { get; set; }
-        [Networked] public NetworkBool IsCarryActive { get; set; }
+        [SerializeField] private int m_defaultRequiredCarrierCount = 1;
+
+        private int m_localRequiredCarrierCount = 1;
+        private int m_localCarrierCount = 0;
+        private bool m_localIsCarryActive = false;
+        private readonly List<PlayerRef> m_localCarriers = new List<PlayerRef>();
+        private bool m_isSpawned = false;
+
+        [Networked] public int RequiredCarrierCountNet { get; set; } = 1;
+        [Networked] public int CarrierCountNet { get; set; }
+        [Networked] public NetworkBool IsCarryActiveNet { get; set; }
 
         [Networked, Capacity(4)]
         private NetworkArray<PlayerRef> Carriers => default;
 
-        public IReadOnlyList<PlayerRef> GetCarriers()
+        private Rigidbody m_rigidbody;
+
+        private bool IsNetworkReady => Object != null && Object.IsValid && m_isSpawned;
+
+        public int RequiredCarrierCount
         {
-            var list = new List<PlayerRef>();
-            for (int i = 0; i < CarrierCount; i++)
+            get => IsNetworkReady ? RequiredCarrierCountNet : m_localRequiredCarrierCount;
+            set
             {
-                if (Carriers[i] != PlayerRef.None)
+                m_localRequiredCarrierCount = value;
+                if (IsNetworkReady && HasStateAuthority)
                 {
-                    list.Add(Carriers[i]);
+                    RequiredCarrierCountNet = value;
                 }
             }
-            return list;
+        }
+
+        public int CarrierCount
+        {
+            get => IsNetworkReady ? CarrierCountNet : m_localCarrierCount;
+            private set
+            {
+                m_localCarrierCount = value;
+                if (IsNetworkReady && HasStateAuthority)
+                {
+                    CarrierCountNet = value;
+                }
+            }
+        }
+
+        public NetworkBool IsCarryActive
+        {
+            get => IsNetworkReady ? IsCarryActiveNet : (NetworkBool)m_localIsCarryActive;
+            private set
+            {
+                m_localIsCarryActive = value;
+                if (IsNetworkReady && HasStateAuthority)
+                {
+                    IsCarryActiveNet = value;
+                }
+            }
+        }
+
+        private void Awake()
+        {
+            m_localRequiredCarrierCount = m_defaultRequiredCarrierCount;
+            m_rigidbody = GetComponent<Rigidbody>();
+            if (m_rigidbody == null)
+            {
+                m_rigidbody = GetComponentInParent<Rigidbody>();
+            }
+        }
+
+        public override void Spawned()
+        {
+            m_isSpawned = true;
+            if (HasStateAuthority)
+            {
+                RequiredCarrierCountNet = m_localRequiredCarrierCount;
+                CarrierCountNet = m_localCarrierCount;
+                IsCarryActiveNet = (NetworkBool)m_localIsCarryActive;
+                for (int i = 0; i < m_localCarriers.Count && i < 4; i++)
+                {
+                    Carriers.Set(i, m_localCarriers[i]);
+                }
+            }
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            m_isSpawned = false;
+        }
+
+        public override void FixedUpdateNetwork()
+        {
+            if (!IsNetworkReady || !HasStateAuthority) return;
+
+            if (!IsCarryActive)
+            {
+                if (m_rigidbody != null)
+                {
+                    m_rigidbody.velocity = Vector3.zero;
+                    m_rigidbody.angularVelocity = Vector3.zero;
+                }
+            }
+        }
+
+        public IReadOnlyList<PlayerRef> GetCarriers()
+        {
+            if (IsNetworkReady)
+            {
+                var list = new List<PlayerRef>();
+                int count = CarrierCountNet;
+                for (int i = 0; i < count; i++)
+                {
+                    if (Carriers[i] != PlayerRef.None)
+                    {
+                        list.Add(Carriers[i]);
+                    }
+                }
+                return list;
+            }
+            return m_localCarriers;
         }
 
         public bool TryAddCarrier(PlayerRef player)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority || player == PlayerRef.None) return false;
-            
+            if (player == PlayerRef.None) return false;
+            if (IsNetworkReady && !HasStateAuthority) return false;
+
             List<PlayerRef> current = GetCarriers().ToList();
             if (current.Contains(player)) return false;
             if (current.Count >= 4) return false;
@@ -41,15 +142,24 @@ namespace GW_Devpirot.Items
             CarryTransition transition = CooperativeCarryRules.Join(snapshot, player.RawEncoded);
             if (!transition.Accepted) return false;
 
-            Carriers.Set(CarrierCount, player);
-            CarrierCount++;
-            IsCarryActive = transition.State.IsCarryActive;
+            if (IsNetworkReady)
+            {
+                Carriers.Set(CarrierCountNet, player);
+                CarrierCountNet++;
+                IsCarryActiveNet = transition.State.IsCarryActive;
+            }
+
+            m_localCarriers.Add(player);
+            m_localCarrierCount = m_localCarriers.Count;
+            m_localIsCarryActive = transition.State.IsCarryActive;
+
             return true;
         }
 
         public bool RemoveCarrier(PlayerRef player)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority || player == PlayerRef.None) return false;
+            if (player == PlayerRef.None) return false;
+            if (IsNetworkReady && !HasStateAuthority) return false;
 
             List<PlayerRef> current = GetCarriers().ToList();
             if (!current.Contains(player)) return false;
@@ -58,29 +168,59 @@ namespace GW_Devpirot.Items
             CarryTransition transition = CooperativeCarryRules.Leave(snapshot, player.RawEncoded);
 
             List<PlayerRef> nextCarriers = current.Where(p => p != player).ToList();
-            for (int i = 0; i < 4; i++)
+            if (IsNetworkReady)
             {
-                Carriers.Set(i, i < nextCarriers.Count ? nextCarriers[i] : PlayerRef.None);
+                for (int i = 0; i < 4; i++)
+                {
+                    Carriers.Set(i, i < nextCarriers.Count ? nextCarriers[i] : PlayerRef.None);
+                }
+                CarrierCountNet = nextCarriers.Count;
+                IsCarryActiveNet = transition.State.IsCarryActive;
             }
-            CarrierCount = nextCarriers.Count;
-            IsCarryActive = transition.State.IsCarryActive;
+
+            m_localCarriers.Clear();
+            m_localCarriers.AddRange(nextCarriers);
+            m_localCarrierCount = nextCarriers.Count;
+            m_localIsCarryActive = transition.State.IsCarryActive;
+
+            if (!IsCarryActive && m_rigidbody != null)
+            {
+                m_rigidbody.velocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+            }
+
             return true;
         }
 
         public void PruneCarriers(Predicate<PlayerRef> remainsValid)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority || remainsValid == null) return;
+            if (remainsValid == null) return;
+            if (IsNetworkReady && !HasStateAuthority) return;
 
             List<PlayerRef> current = GetCarriers().ToList();
             List<PlayerRef> validCarriers = current.Where(p => remainsValid(p)).ToList();
             if (validCarriers.Count == current.Count) return;
 
-            for (int i = 0; i < 4; i++)
+            if (IsNetworkReady)
             {
-                Carriers.Set(i, i < validCarriers.Count ? validCarriers[i] : PlayerRef.None);
+                for (int i = 0; i < 4; i++)
+                {
+                    Carriers.Set(i, i < validCarriers.Count ? validCarriers[i] : PlayerRef.None);
+                }
+                CarrierCountNet = validCarriers.Count;
+                IsCarryActiveNet = validCarriers.Count >= RequiredCarrierCount;
             }
-            CarrierCount = validCarriers.Count;
-            IsCarryActive = CarrierCount >= RequiredCarrierCount;
+
+            m_localCarriers.Clear();
+            m_localCarriers.AddRange(validCarriers);
+            m_localCarrierCount = validCarriers.Count;
+            m_localIsCarryActive = validCarriers.Count >= RequiredCarrierCount;
+
+            if (!IsCarryActive && m_rigidbody != null)
+            {
+                m_rigidbody.velocity = Vector3.zero;
+                m_rigidbody.angularVelocity = Vector3.zero;
+            }
         }
     }
 }

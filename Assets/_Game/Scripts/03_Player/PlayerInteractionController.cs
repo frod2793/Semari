@@ -37,26 +37,26 @@ namespace GW_Devpirot.Player
         [Header("탐지 설정")]
         [Tooltip("상호작용 가능한 거리입니다.")]
         [SerializeField] private float m_interactionRange = 3.0f;
-        
+
         [Tooltip("상호작용 탐지 대상 레이어입니다. (기본값: 6번 Interaction)")]
         [SerializeField] private LayerMask m_interactionLayer;
 
         [Tooltip("서버가 주변 이모지 카드를 자동 획득하는 거리입니다.")]
         [SerializeField, Min(0.1f)] private float m_emojiAutoPickupRadius = 1.5f;
-        
+
         [Tooltip("아이템을 들었을 때 고정될 위치(Transform)입니다.")]
         [SerializeField] private Transform m_holdPoint;
 
         [Header("투척 및 보조 설정")]
         [Tooltip("물건 투척 시 가해지는 전방 힘입니다.")]
         [SerializeField] private float m_throwForce = 25.0f;
-        
+
         [Tooltip("물건 투척 시 가해지는 상향 힘입니다.")]
         [SerializeField] private float m_throwUpwardForce = 2.0f;
-        
+
         [Tooltip("상호작용 및 투척 사이의 쿨다운 시간입니다.")]
         [SerializeField] private float m_cooldown = 0.5f;
-        
+
         [Tooltip("이모지 카드 투척 시의 스폰 오프셋입니다.")]
         [SerializeField] private Vector3 m_emojiSpawnOffset = new Vector3(0, 1.5f, 0.5f);
 
@@ -77,7 +77,7 @@ namespace GW_Devpirot.Player
         private IInteractable m_currentInteractable;
         private IPickable m_heldObject;
         private SimpleNetworkPlayerController m_playerController;
-        
+
         [Networked] private TickTimer m_interactionCooldown { get; set; }
         [Networked] private NetworkButtons m_prevButtons { get; set; }
         [Networked] private NetworkId m_heldObjectId { get; set; }
@@ -96,6 +96,7 @@ namespace GW_Devpirot.Player
         private ItemPickup m_bagStoreTargetPickup;
         private bool m_isTargetHeldItem;
         private string m_bagStoreTargetItemName = string.Empty;
+        private PlayerInputHandler m_inputHandler;
 
         // 상수 정의
         private const float k_EyeHeightStanding = 1.6f;
@@ -188,9 +189,9 @@ namespace GW_Devpirot.Player
             {
                 m_inventory = GetComponentInChildren<PlayerInventory>();
             }
-            
+
             m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
-            
+
             // 초기 카메라 참조 구성
             RefreshCameraReference();
 
@@ -205,7 +206,7 @@ namespace GW_Devpirot.Player
             {
                 m_interactionLayer = 1 << 6;
             }
-            
+
             // 서버 권한으로 들고 있는 물건 상태 복구 시도 (있을 경우)
             if (Runner.IsServer && m_heldObjectId.IsValid)
             {
@@ -272,7 +273,7 @@ namespace GW_Devpirot.Player
             }
 
             float eyeHeight = k_EyeHeightStanding;
-            
+
             // [중요]: Networked 프로퍼티는 객체가 유효(Spawned)할 때만 접근 가능
             if (m_playerController != null && Application.isPlaying && m_playerController.Object != null && m_playerController.Object.IsValid)
             {
@@ -421,7 +422,15 @@ namespace GW_Devpirot.Player
             int currentSlot = m_inventory != null ? m_inventory.SelectedSlotIndex : 0;
             int slotCount = m_inventory != null ? m_inventory.HandSlotCount : 6;
             bool throwPressed = pressed.IsSet(MyButtons.Throw);
-            bool inputBlocked = false;
+            if (m_inputHandler == null)
+            {
+                m_inputHandler = GetComponent<PlayerInputHandler>();
+                if (m_inputHandler == null)
+                {
+                    m_inputHandler = GetComponentInParent<PlayerInputHandler>();
+                }
+            }
+            bool inputBlocked = m_inputHandler != null && m_inputHandler.IsInputBlocked();
 
             EmojiFireInputDecision fireDecision = EmojiFireInputPolicy.Evaluate(
                 input.ImmediateFireSlot, throwPressed, inputBlocked, currentSlot, slotCount);
@@ -1060,7 +1069,7 @@ namespace GW_Devpirot.Player
             LayerMask combinedMask = interactionMask | obstacleMask;
 
             float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
-            
+
             // SphereCast 수행
             int hitCount = Runner.GetPhysicsScene().SphereCast(origin, k_SphereRadius, direction, s_hitBuffer, castDistance, combinedMask, QueryTriggerInteraction.Ignore);
 
@@ -1176,6 +1185,15 @@ namespace GW_Devpirot.Player
                             {
                                 m_heldObjectId = no.Id;
                                 m_heldObject = pickable;
+                                var carryState = no.GetComponentInChildren<CooperativeCarryState>(true);
+                                if (carryState != null)
+                                {
+                                    if (pickable is ItemPickup itemPickup && itemPickup.ItemData != null)
+                                    {
+                                        carryState.RequiredCarrierCount = itemPickup.ItemData.RequiredCarrierCount;
+                                    }
+                                    carryState.TryAddCarrier(interactionPlayer);
+                                }
                                 pickable.OnPickedUp(m_holdPoint != null ? m_holdPoint : transform);
                                 RPC_PlayInteractAnimation();
                                 RPC_PlayPickupSFX(transform.position);
@@ -1457,10 +1475,10 @@ namespace GW_Devpirot.Player
                         {
                             continue;
                         }
-                        try 
-                        { 
-                            Resolver.Inject(comp); 
-                        } 
+                        try
+                        {
+                            Resolver.Inject(comp);
+                        }
                         catch (System.Exception exception)
                         {
                             Debug.LogWarning($"[PlayerInteractionController] 투사체 의존성 주입 실패: Component={comp.GetType().Name}, Error={exception.Message}");
@@ -1550,7 +1568,7 @@ namespace GW_Devpirot.Player
             // 상호작용 볼륨 시각화
             Vector3 origin = GetInteractionOrigin();
             Vector3 direction = (Application.isPlaying && m_cameraTransform != null) ? m_cameraTransform.forward : transform.forward;
-            
+
             // SphereCast의 실제 도달 거리는 maxDistance + radius 임을 고려하여 시각화
             float castDistance = Mathf.Max(0, m_interactionRange - k_SphereRadius);
             Vector3 endPoint = origin + direction * castDistance;
@@ -1562,7 +1580,7 @@ namespace GW_Devpirot.Player
             // 2. 캐스팅 경로 (시작점과 끝점 구체)
             Gizmos.color = new Color(0, 1, 1, 0.4f);
             Gizmos.DrawWireSphere(origin, k_SphereRadius);
-            
+
             Gizmos.color = new Color(0, 1, 1, 0.2f);
             Gizmos.DrawSphere(endPoint, k_SphereRadius);
             Gizmos.DrawWireSphere(endPoint, k_SphereRadius);
@@ -1570,14 +1588,14 @@ namespace GW_Devpirot.Player
             // 3. 부피를 나타내는 연결선 (Sweep Volume)
             Gizmos.color = new Color(0, 1, 1, 0.5f);
             Gizmos.DrawLine(origin, endPoint);
-            
+
             // 캡슐 측면 라인 계산 (부피 시각화 가이드)
             Vector3 upDir = Vector3.up;
             if (Mathf.Abs(Vector3.Dot(direction, upDir)) > 0.9f) upDir = Vector3.right;
-            
+
             Vector3 sideRight = Vector3.Cross(direction, upDir).normalized * k_SphereRadius;
             Vector3 sideUp = Vector3.Cross(sideRight, direction).normalized * k_SphereRadius;
-            
+
             Gizmos.DrawLine(origin + sideRight, endPoint + sideRight);
             Gizmos.DrawLine(origin - sideRight, endPoint - sideRight);
             Gizmos.DrawLine(origin + sideUp, endPoint + sideUp);
@@ -1586,7 +1604,7 @@ namespace GW_Devpirot.Player
             // 4. 정보 텍스트 표시
             #if UNITY_EDITOR
             string state = "Standing";
-            
+
             // [중요]: Networked 프로퍼티 안전 접근 체크
             if (m_playerController != null && Application.isPlaying && m_playerController.Object != null && m_playerController.Object.IsValid)
             {
@@ -1670,7 +1688,19 @@ namespace GW_Devpirot.Player
                 if (mono != null && Runner != null && Runner.IsRunning)
                 {
                     var no = mono.GetComponentInParent<NetworkObject>();
-                    if (no != null) m_heldObjectId = no.Id;
+                    if (no != null)
+                    {
+                        m_heldObjectId = no.Id;
+                        var carryState = no.GetComponentInChildren<CooperativeCarryState>(true);
+                        if (carryState != null)
+                        {
+                            if (selected.Target is ItemPickup itemPickup && itemPickup.ItemData != null)
+                            {
+                                carryState.RequiredCarrierCount = itemPickup.ItemData.RequiredCarrierCount;
+                            }
+                            carryState.TryAddCarrier(Object.InputAuthority);
+                        }
+                    }
                 }
                 selected.Target.LockForGrab(m_holdPoint != null ? m_holdPoint : transform);
                 RPC_PlayInteractAnimation();
@@ -1696,6 +1726,16 @@ namespace GW_Devpirot.Player
 
             if (m_heldObject != null)
             {
+                var mono = m_heldObject as MonoBehaviour;
+                if (mono != null && Runner != null && Runner.IsRunning)
+                {
+                    var carryState = mono.GetComponentInParent<CooperativeCarryState>();
+                    if (carryState != null)
+                    {
+                        carryState.RemoveCarrier(Object.InputAuthority);
+                    }
+                }
+
                 Vector3 dropPos = GetInteractionOrigin() + forwardDirection.normalized * 1.0f;
                 m_heldObject.ReleaseFromGrab(dropPos);
                 m_heldObject = null;

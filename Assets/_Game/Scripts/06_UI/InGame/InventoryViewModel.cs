@@ -34,6 +34,16 @@ namespace GW_Devpirot.UI
         public event Action<int> OnSelectionChanged;
 
         /// <summary>
+        /// [설명]: 슬롯 쿨다운 상태가 변경되었을 때 호출되는 이벤트입니다.
+        /// </summary>
+        public event Action<int, float> OnSlotCooldownUpdated;
+
+        public void UpdateSlotCooldown(int slotIndex, float remainingRatio)
+        {
+            OnSlotCooldownUpdated?.Invoke(slotIndex, remainingRatio);
+        }
+
+        /// <summary>
         /// [설명]: 초기화 완료 여부를 반환합니다.
         /// </summary>
         public bool IsInitialized => m_isInitialized;
@@ -57,7 +67,7 @@ namespace GW_Devpirot.UI
         public InventoryViewModel(NetworkManager networkManager)
         {
             m_networkManager = networkManager;
-            
+
             // [Strict DI]: 주입 시점에 정품 인스턴스 여부를 검증합니다.
             if (m_networkManager == null || m_networkManager.gameObject == null)
             {
@@ -122,9 +132,9 @@ namespace GW_Devpirot.UI
                     m_inventory.InventoryChangedEvent += HandleInventoryChanged;
                     m_inventory.OnSelectionChangedEvent += HandleSelectionChanged;
                     m_isInitialized = true;
-                    
+
                     Debug.Log($"[InventoryViewModel] 초기화 완료: Player={localPlayerNO.name}");
-                    
+
                     // 초기 상태 로드
                     HandleInventoryChanged();
                     HandleSelectionChanged(m_inventory.SelectedSlotIndex);
@@ -175,7 +185,7 @@ namespace GW_Devpirot.UI
                 }
                 return data;
             }
-            
+
             if (m_networkManager == null) Debug.LogError("[InventoryViewModel] NetworkManager가 누락되었습니다.");
             return null;
         }

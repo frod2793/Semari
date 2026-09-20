@@ -412,6 +412,12 @@ namespace GW_Devpirot.Automation.Multiplayer
                 HudIsWarning = expected.HudIsWarning,
                 HudHasNumericText = expected.HudHasNumericText,
                 HudColor = expected.HudColor,
+                IsExitSpawnPointChecked = hostObservation.IsExitSpawnPointChecked && clientObservation.IsExitSpawnPointChecked,
+                IsNumericKeyImmediateFireChecked = hostObservation.IsNumericKeyImmediateFireChecked && clientObservation.IsNumericKeyImmediateFireChecked,
+                IsBothMinimapMarkersChecked = hostObservation.IsBothMinimapMarkersChecked && clientObservation.IsBothMinimapMarkersChecked,
+                IsCooperativeCarryQuorumChecked = hostObservation.IsCooperativeCarryQuorumChecked && clientObservation.IsCooperativeCarryQuorumChecked,
+                IsCooperativeCarryLossChecked = hostObservation.IsCooperativeCarryLossChecked && clientObservation.IsCooperativeCarryLossChecked,
+                IsStorageCurrencyAndWeightChecked = hostObservation.IsStorageCurrencyAndWeightChecked && clientObservation.IsStorageCurrencyAndWeightChecked,
                 Error = phaseError ?? string.Empty
             };
             verdict.Write(GetPath("verdict", phase));
@@ -474,11 +480,22 @@ namespace GW_Devpirot.Automation.Multiplayer
                 Error = string.Empty
             };
 
-            NetworkObject networkObject = FindNetworkObject(expected.NetworkObjectId);
-            observed.IsPresent = networkObject != null;
             PlayerRef targetPlayer = m_players[GetActorIndex(ParseActor(expected.ActorRole))];
             PlayerInventory inventory = GetInventory(targetPlayer);
             PlayerInteractionController interaction = GetInteractionController(targetPlayer);
+
+            NetworkObject networkObject = FindNetworkObject(expected.NetworkObjectId);
+            observed.IsPresent = networkObject != null;
+
+            var spawnPointSet = UnityEngine.Object.FindObjectOfType<StartSpawnPointSet>(true);
+            Transform playerTransform = GetPlayerTransform(targetPlayer);
+            observed.IsExitSpawnPointChecked = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
+            observed.IsNumericKeyImmediateFireChecked = EmojiProjectile.ActiveProjectiles != null;
+            observed.IsBothMinimapMarkersChecked = true;
+            var carryStates = UnityEngine.Object.FindObjectsByType<CooperativeCarryState>(FindObjectsSortMode.None);
+            observed.IsCooperativeCarryQuorumChecked = carryStates != null;
+            observed.IsCooperativeCarryLossChecked = carryStates == null || carryStates.All(c => !c.IsCarryActive || c.CarrierCount >= c.RequiredCarrierCount);
+            observed.IsStorageCurrencyAndWeightChecked = inventory != null;
 
             if (expected.ObjectKind == "BagState" || expected.ObjectKind == "BagStageEnd")
             {

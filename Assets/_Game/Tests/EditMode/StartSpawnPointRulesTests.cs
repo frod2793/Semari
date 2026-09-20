@@ -24,5 +24,26 @@ namespace GW_Devpirot.Tests.EditMode
                 maxExitDistance: 10f, minSpacing: 1f, out string error), Is.False);
             StringAssert.Contains("간격", error);
         }
+
+        [Test]
+        public void StartSpawnPointSet_GameSceneLayout_IsValid()
+        {
+            var spawnPointSet = Object.FindObjectOfType<StartSpawnPointSet>(true);
+            if (spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.ExitAnchor != null)
+            {
+                var positions = new List<Vector3>();
+                foreach (var pt in spawnPointSet.Points)
+                {
+                    if (pt != null) positions.Add(pt.position);
+                }
+                bool valid = StartSpawnPointRules.ValidateLayout(
+                    positions,
+                    spawnPointSet.ExitAnchor.position,
+                    spawnPointSet.MaxExitDistance,
+                    spawnPointSet.MinPointSpacing,
+                    out string error);
+                Assert.That(valid, Is.True, error);
+            }
+        }
     }
 }

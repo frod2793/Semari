@@ -121,24 +121,26 @@ namespace GW_Devpirot.Minimap
             return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
+        private readonly System.Collections.Generic.List<Systems.MinimapWorldEmojiState> m_cachedEmojiStateList = new System.Collections.Generic.List<Systems.MinimapWorldEmojiState>();
+
         public int CaptureAttachedEmojis(Systems.MinimapWorldEmojiState[] destination)
         {
             if (destination == null || destination.Length == 0) return 0;
 
-            var projectiles = Object.FindObjectsByType<Projectiles.EmojiProjectile>(FindObjectsSortMode.None);
-            var list = new System.Collections.Generic.List<Systems.MinimapWorldEmojiState>();
+            m_cachedEmojiStateList.Clear();
+            var activeProjectiles = Projectiles.EmojiProjectile.ActiveProjectiles;
 
-            foreach (var proj in projectiles)
+            foreach (var proj in activeProjectiles)
             {
                 if (proj != null && proj.Object != null && proj.Object.IsValid && proj.IsAttached)
                 {
                     Vector3 pos = proj.transform.position;
-                    int itemId = proj != null ? proj.CardItemID : 0;
-                    list.Add(new Systems.MinimapWorldEmojiState(proj.Object.Id, itemId, pos.x, pos.z, true));
+                    int itemId = proj.CardItemID;
+                    m_cachedEmojiStateList.Add(new Systems.MinimapWorldEmojiState(proj.Object.Id, itemId, pos.x, pos.z, true));
                 }
             }
 
-            return Systems.MinimapEmojiStatePolicy.SelectAttached(list, destination);
+            return Systems.MinimapEmojiStatePolicy.SelectAttached(m_cachedEmojiStateList, destination);
         }
     }
 }
