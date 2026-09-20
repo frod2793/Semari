@@ -1067,6 +1067,7 @@ namespace GW_Devpirot.Tests
                 Assert.IsTrue(GetHeldObjectId(interaction).IsValid, "1.5초 홀드 완료 전에는 아이템을 계속 들고 있어야 합니다.");
                 NetworkId pendingTargetId = GetPrivateProperty<NetworkId>(interaction, "m_pendingBagTargetId");
                 Assert.AreEqual(pickupObject.Id, pendingTargetId, "소지 중 B 입력 시 1.5초 홀드 타겟으로 등록되어야 합니다.");
+                interaction.enabled = false;
             }
             finally
             {

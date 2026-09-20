@@ -17,7 +17,7 @@ namespace GW_Devpirot.Tests
     /// [기능]: PlayMode 환경에서 PlayerInput의 실제 InputUser 생성과 Tab 입력 단서 토글을 검증합니다.
     /// [작성자]: 윤승종
     /// </summary>
-    public sealed class PlayerInputTabPlayModeTests
+    public sealed class PlayerInputTabPlayModeTests : InputTestFixture
     {
         [UnityTest]
         public IEnumerator TabInput_PressTogglesClueExpanded_AndDeactivatedInputDoesNotToggle()
@@ -112,15 +112,21 @@ namespace GW_Devpirot.Tests
             }
         }
 
-        private static void SendTab(Keyboard keyboard, bool pressed)
+        private void SendTab(Keyboard keyboard, bool pressed)
         {
             SendKey(keyboard, Key.Tab, pressed);
         }
 
-        private static void SendKey(Keyboard keyboard, Key key, bool pressed)
+        private void SendKey(Keyboard keyboard, Key key, bool pressed)
         {
-            InputSystem.QueueStateEvent(keyboard, pressed ? new KeyboardState(key) : new KeyboardState());
-            InputSystem.Update();
+            if (pressed)
+            {
+                Press(keyboard[key]);
+            }
+            else
+            {
+                Release(keyboard[key]);
+            }
         }
 
         [UnityTest]

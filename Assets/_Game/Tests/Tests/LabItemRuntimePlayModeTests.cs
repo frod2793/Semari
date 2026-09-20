@@ -67,7 +67,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator OnDropped_WithNetworkObjectGravity_KeepsBuiltInGravityDisabled() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            NetworkObject itemObject = SpawnItemObject(withGravity: true);
+            NetworkObject itemObject = await SpawnItemObjectAsync(withGravity: true);
             Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
             ItemPickup pickup = itemObject.GetComponent<ItemPickup>();
 
@@ -80,7 +80,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator OnDropped_WithoutNetworkObjectGravity_EnablesBuiltInGravity() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            NetworkObject itemObject = SpawnItemObject();
+            NetworkObject itemObject = await SpawnItemObjectAsync();
             Rigidbody rigidbody = itemObject.GetComponent<Rigidbody>();
             ItemPickup pickup = itemObject.GetComponent<ItemPickup>();
 
@@ -110,7 +110,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator ApplyDamage_LethalTwice_ProcessesDestructionOnce() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 2);
             int before = CountSpawnedObjects();
 
             Assert.That(destructible.ApplyDamage(0.01f), Is.True);
@@ -131,7 +131,7 @@ namespace GW_Devpirot.Tests
                 LabItemData data = CreateLabItemData(0, false);
                 SetPrivateField(data, "m_id", id);
                 SetPrivateField(data, "m_maxHealth", id == 1141 ? 1 : 10000);
-                NetworkObject itemObject = SpawnItemObject(data);
+                NetworkObject itemObject = await SpawnItemObjectAsync(data);
                 var destructible = itemObject.GetComponent<LabItemDestructible>();
                 Assert.That(destructible.CurrentHealth, Is.EqualTo(3f));
                 foreach (float invalid in new[] { 0f, -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
@@ -153,7 +153,7 @@ namespace GW_Devpirot.Tests
                 Assert.That(destructible.ApplyDamage(25f), Is.False);
                 await UniTask.WaitUntil(() => itemObject == null || !itemObject.IsValid)
                     .Timeout(System.TimeSpan.FromSeconds(3));
-                itemObject = SpawnItemObject(data);
+                itemObject = await SpawnItemObjectAsync(data);
                 destructible = itemObject.GetComponent<LabItemDestructible>();
                 Assert.That(destructible.CurrentHealth, Is.EqualTo(3f));
                 Assert.That((bool)destructible.IsDestroyed, Is.False);
@@ -165,7 +165,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator ApplyDamage_NonFiniteDamage_DoesNotChangeHealth() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 0);
 
             Assert.That(destructible.ApplyDamage(float.NaN), Is.False);
             Assert.That(destructible.ApplyDamage(float.PositiveInfinity), Is.False);
@@ -178,7 +178,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator PlayerKickContract_IDestructibleCall_ReachesLabItemDestructible() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 0);
             IDestructible kickTarget = destructible;
 
             kickTarget.OnDamage(4f, Vector3.one, Vector3.forward);
@@ -190,7 +190,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator DestroySuspiciousCrate_SpawnsExactlyFourCards() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 4, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 4);
             int before = CountSpawnedObjects();
 
             Assert.That(destructible.ApplyDamage(0.01f), Is.True);
@@ -205,7 +205,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator DestroyCrate_SpawnsExactlyTwoCards() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 2);
             int before = CountSpawnedObjects();
 
             Assert.That(destructible.ApplyDamage(0.01f), Is.True);
@@ -220,7 +220,7 @@ namespace GW_Devpirot.Tests
         public IEnumerator DestroyNonCrate_SpawnsNoCards() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 0, out _);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(dropCount: 0);
             int before = CountSpawnedObjects();
 
             Assert.That(destructible.ApplyDamage(10f), Is.True);
@@ -232,7 +232,9 @@ namespace GW_Devpirot.Tests
         public IEnumerator DestroyCrate_WithAnyMissingWorldPrefab_SpawnsNothingAndLogsOnce() => UniTask.ToCoroutine(async () =>
         {
             await StartRunnerAsync();
-            LabItemDestructible destructible = CreateDestructible(dropCount: 2, out _, includeMissingWorldPrefab: true);
+            (LabItemDestructible destructible, _) = await CreateDestructibleAsync(
+                dropCount: 2,
+                includeMissingWorldPrefab: true);
             int before = CountSpawnedObjects();
             LogAssert.Expect(
                 LogType.Error,
@@ -259,7 +261,11 @@ namespace GW_Devpirot.Tests
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
-            NetworkObject keyObject = SpawnLabKey(gameManager.CorrectLabKeyIdentity);
+            NetworkObject keyObject = await SpawnLabKeyAsync(gameManager.CorrectLabKeyIdentity);
+            ItemPickup keyPickup = keyObject.GetComponent<ItemPickup>();
+            Assert.That(keyPickup.ItemData, Is.TypeOf<LabItemData>());
+            Assert.That(((LabItemData)keyPickup.ItemData).LabKeyIdentity, Is.EqualTo(gameManager.CorrectLabKeyIdentity));
+            Assert.That(keyObject.GetComponent<Collider>(), Is.Not.Null);
 
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(3);
@@ -275,8 +281,10 @@ namespace GW_Devpirot.Tests
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
             LabKeyIdentity wrongIdentity = LabKeyRules.All.First(identity =>
-                identity != gameManager.CorrectLabKeyIdentity);
-            NetworkObject keyObject = SpawnLabKey(wrongIdentity);
+                identity != LabKeyIdentity.None
+                && identity != gameManager.CorrectLabKeyIdentity
+                && identity != gameManager.TrapLabKeyIdentity);
+            NetworkObject keyObject = await SpawnLabKeyAsync(wrongIdentity);
 
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(1);
@@ -291,7 +299,7 @@ namespace GW_Devpirot.Tests
             await StartRunnerAsync();
             GameManager gameManager = await WaitForGameManagerAsync();
             VaultController vault = CreateVault(gameManager);
-            NetworkObject keyObject = SpawnLegacyKey(gameManager.CorrectKeyColor);
+            NetworkObject keyObject = await SpawnLegacyKeyAsync(gameManager.CorrectKeyColor);
 
             InvokeVaultTrigger(vault, keyObject.GetComponent<Collider>());
             await UniTask.DelayFrame(3);
@@ -376,32 +384,38 @@ namespace GW_Devpirot.Tests
             return vault;
         }
 
-        private NetworkObject SpawnLabKey(LabKeyIdentity identity)
+        private async UniTask<NetworkObject> SpawnLabKeyAsync(LabKeyIdentity identity)
         {
             LabItemData itemData = ScriptableObject.CreateInstance<LabItemData>();
             m_runtimeAssets.Add(itemData);
             SetPrivateField(itemData, "m_labKeyIdentity", identity);
-            return SpawnKeyObject(itemData);
+            return await SpawnKeyObjectAsync(itemData);
         }
 
-        private NetworkObject SpawnLegacyKey(VaultKeyColor color)
+        private async UniTask<NetworkObject> SpawnLegacyKeyAsync(VaultKeyColor color)
         {
             VaultKeyData itemData = ScriptableObject.CreateInstance<VaultKeyData>();
             m_runtimeAssets.Add(itemData);
             SetPrivateField(itemData, "m_color", color);
-            return SpawnKeyObject(itemData);
+            return await SpawnKeyObjectAsync(itemData);
         }
 
-        private NetworkObject SpawnKeyObject(ItemData itemData)
+        private async UniTask<NetworkObject> SpawnKeyObjectAsync(ItemData itemData)
         {
             NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(k_ItemFixturePath);
             Assert.That(prefab, Is.Not.Null);
-            return m_runner.Spawn(
+            NetworkObject keyObject = await m_runner.SpawnAsync(
                 prefab,
                 Vector3.zero,
                 Quaternion.identity,
                 null,
                 (runner, networkObject) => networkObject.GetComponent<ItemPickup>().SetItemData(itemData));
+            if (keyObject.GetComponent<Collider>() == null)
+            {
+                keyObject.gameObject.AddComponent<BoxCollider>();
+            }
+
+            return keyObject;
         }
 
         private static void InvokeVaultTrigger(VaultController vault, Collider other)
@@ -431,14 +445,13 @@ namespace GW_Devpirot.Tests
             return method.Invoke(target, arguments);
         }
 
-        private LabItemDestructible CreateDestructible(
+        private async UniTask<(LabItemDestructible Destructible, NetworkObject ItemObject)> CreateDestructibleAsync(
             int dropCount,
-            out NetworkObject itemObject,
             bool includeMissingWorldPrefab = false)
         {
             LabItemData itemData = CreateLabItemData(dropCount, includeMissingWorldPrefab);
-            itemObject = SpawnItemObject(itemData);
-            return itemObject.GetComponent<LabItemDestructible>();
+            NetworkObject itemObject = await SpawnItemObjectAsync(itemData);
+            return (itemObject.GetComponent<LabItemDestructible>(), itemObject);
         }
 
         private LabItemData CreateLabItemData(int dropCount, bool includeMissingWorldPrefab)
@@ -489,12 +502,12 @@ namespace GW_Devpirot.Tests
             return itemData;
         }
 
-        private NetworkObject SpawnItemObject(ItemData itemData = null, bool withGravity = false)
+        private async UniTask<NetworkObject> SpawnItemObjectAsync(ItemData itemData = null, bool withGravity = false)
         {
             string fixturePath = withGravity ? k_ItemWithGravityFixturePath : k_ItemFixturePath;
             NetworkObject prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(fixturePath);
             Assert.That(prefab, Is.Not.Null, fixturePath);
-            return m_runner.Spawn(
+            return await m_runner.SpawnAsync(
                 prefab,
                 Vector3.zero,
                 Quaternion.identity,
@@ -506,13 +519,16 @@ namespace GW_Devpirot.Tests
 
         private int CountSpawnedObjects()
         {
-            int count = 0;
-            foreach (NetworkObject ignored in m_runner.GetAllNetworkObjects())
+            var roots = new HashSet<GameObject>();
+            foreach (NetworkObject networkObject in m_runner.GetAllNetworkObjects())
             {
-                count++;
+                if (networkObject != null)
+                {
+                    roots.Add(networkObject.transform.root.gameObject);
+                }
             }
 
-            return count;
+            return roots.Count;
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)
