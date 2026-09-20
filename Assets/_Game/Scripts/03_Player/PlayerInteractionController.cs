@@ -417,6 +417,14 @@ namespace GW_Devpirot.Player
                 ResetPendingBagStore();
             }
 
+            int currentSlot = m_inventory != null ? m_inventory.SelectedSlotIndex : 0;
+            int slotCount = m_inventory != null ? m_inventory.HandSlotCount : 6;
+            bool throwPressed = pressed.IsSet(MyButtons.Throw);
+            bool inputBlocked = false;
+
+            EmojiFireInputDecision fireDecision = EmojiFireInputPolicy.Evaluate(
+                input.ImmediateFireSlot, throwPressed, inputBlocked, currentSlot, slotCount);
+
             if (pressed.IsSet(MyButtons.Interact))
             {
                 if (wasHeldAtFrameStart)
@@ -436,10 +444,14 @@ namespace GW_Devpirot.Player
                     }
                 }
             }
-            else if (pressed.IsSet(MyButtons.Throw))
+            else if (fireDecision.ShouldFire)
             {
                 if (!wasHeldAtFrameStart)
                 {
+                    if (m_inventory != null)
+                    {
+                        m_inventory.SelectedSlotIndex = fireDecision.SlotIndex;
+                    }
                     HandleThrow(input);
                 }
             }

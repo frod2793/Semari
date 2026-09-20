@@ -71,6 +71,7 @@ namespace GW_Devpirot.Player
         public bool CrouchInput { get; private set; }
         public bool StoreInBagInput { get; private set; }
         public int HotbarInput { get; private set; }
+        public int ImmediateFireSlotInput { get; private set; }
         public int HotbarDirectionInput { get; private set; }
 
         public event Action ClueToggleRequested;
@@ -457,6 +458,7 @@ namespace GW_Devpirot.Player
             if (value.isPressed)
             {
                 HotbarInput = slotNumber;
+                ImmediateFireSlotInput = slotNumber;
             }
         }
 
@@ -534,6 +536,7 @@ namespace GW_Devpirot.Player
             // [Fix]: One-Shot 정책을 다시 적용하여 입력 소모 후 클리어합니다.
             // PlayerInventory에서 엣지 트리거(이전값과 비교)를 통해 처리하므로 틱 타이밍 문제를 방지합니다.
             HotbarInput = 0;
+            ImmediateFireSlotInput = 0;
             DropInput = false;
             ThrowInput = false;
             JumpInput = false;

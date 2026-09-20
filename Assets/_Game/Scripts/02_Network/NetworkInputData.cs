@@ -37,6 +37,7 @@ namespace GW_Devpirot.Network
         public Vector3 CameraForward; // 정규화된 카메라 전방 방향
         public int HotbarSlot;       // 활성화된 핫바 슬롯 인덱스
         public int HotbarDirection;  // 마우스 휠 슬롯 순환 방향 (-1 또는 1)
+        public int ImmediateFireSlot; // 0은 없음, 1~6은 선택 후 발사
         #endregion
 
         /// <summary>
