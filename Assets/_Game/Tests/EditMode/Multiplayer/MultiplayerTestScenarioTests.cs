@@ -140,6 +140,21 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void MultiplayerEditorTestEntrypoint_ResumesAcrossDomainReloadAndExitsFromResult()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "_Game/Scripts/Editor/MultiplayerTests/MultiplayerEditorTestEntrypoint.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.Contains("[InitializeOnLoadMethod]", source);
+            StringAssert.Contains("SessionState", source);
+            StringAssert.Contains("EditorApplication.EnterPlaymode()", source);
+            StringAssert.Contains("MultiplayerTestResultDTO.TryRead", source);
+            StringAssert.Contains("EditorApplication.Exit(exitCode)", source);
+        }
+
+        [Test]
         public void InteractionCoordinator_DuplicateStoreUsesCapturedIdentityAfterDespawn()
         {
             string sourcePath = Path.Combine(
