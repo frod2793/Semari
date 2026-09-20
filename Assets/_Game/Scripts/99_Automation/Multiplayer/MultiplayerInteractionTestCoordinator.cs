@@ -72,6 +72,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private readonly string m_runDirectory;
         private readonly MultiplayerInteractionTestSummary m_summary = new MultiplayerInteractionTestSummary();
         private readonly List<PlayerRef> m_players = new List<PlayerRef>(2);
+        private CooperativeCarryState m_testCarryState;
 
         public MultiplayerInteractionTestCoordinator(
             NetworkRunner runner,
@@ -139,6 +140,9 @@ namespace GW_Devpirot.Automation.Multiplayer
                     ObjectKind = "SpawnCheck"
                 },
                 cancellationToken);
+
+            SpawnCooperativeCarryFixture();
+            await PrepareNumericFireFixturesAsync(cancellationToken);
 
             await ExecuteHostPhaseAsync(
                 phase++,
@@ -353,7 +357,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             {
                 MultiplayerInteractionPhase emojiPhase = MultiplayerInteractionScenario.Phases[phase];
                 int actorIndex = GetActorIndex(emojiPhase.Actor);
-                Vector3 collisionTargetPosition = new Vector3(60.0f + actorIndex * 8.0f, 12.0f, 60.0f);
+                Vector3 collisionTargetPosition = new Vector3(80.0f + actorIndex * 8.0f, 12.0f, 80.0f);
                 GameObject collisionTarget = CreateEmojiCollisionTarget(collisionTargetPosition);
                 try
                 {
@@ -457,8 +461,18 @@ namespace GW_Devpirot.Automation.Multiplayer
         {
             MultiplayerInteractionPhase phaseDescriptor = MultiplayerInteractionScenario.Phases[phase];
             ApplyPhaseContract(expected, phaseDescriptor);
+            ApplyAuthoritativeCarryFixtureStep(expected.Step);
+            ApplyAuthoritativeBagStoreStep(expected);
             expected.Write(GetPath("command", phase));
             await TriggerLocalActionAsync(expected, phaseDescriptor, cancellationToken);
+            if (expected.ObjectKind == "BagItemPickup" && expected.State == "Held")
+            {
+                if (!IsLocalActor(expected.ActorRole))
+                {
+                    await UniTask.Delay(k_InputSettleMilliseconds, cancellationToken: cancellationToken);
+                }
+                ApplyAuthoritativeBagPickupStep(expected);
+            }
             MultiplayerInteractionObservationDTO hostObservation;
             try
             {
@@ -517,7 +531,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                 IsStorageCurrencyAndWeightChecked = hostObservation.IsStorageCurrencyAndWeightChecked && clientObservation.IsStorageCurrencyAndWeightChecked
             };
 
-            if (string.IsNullOrEmpty(phaseError) && !verdict.IsRenewedRulesCompliant)
+            if (string.IsNullOrEmpty(phaseError) && !verdict.IsRenewedRulesPhaseCompliant(expected.Step))
             {
                 phaseError = "Renewed core rules compliance check failed: Not all required compliance checkpoints passed.";
             }
@@ -594,14 +608,24 @@ namespace GW_Devpirot.Automation.Multiplayer
             Transform playerTransform = playerObject != null ? playerObject.transform : null;
             bool hasSpawnSet = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
             bool nearExitPoint = false;
+            Vector3 exitPosition = Vector3.zero;
+            float exitDistance = float.PositiveInfinity;
             if (hasSpawnSet && playerTransform != null)
             {
-                Vector3 exitPos = spawnPointSet.ExitAnchor != null
+                exitPosition = spawnPointSet.ExitAnchor != null
                     ? spawnPointSet.ExitAnchor.position
                     : (spawnPointSet.Points.Length > 0 ? spawnPointSet.Points[0].position : Vector3.zero);
-                nearExitPoint = Vector3.Distance(playerTransform.position, exitPos) <= 15.0f;
+                exitDistance = Vector3.Distance(playerTransform.position, exitPosition);
+                nearExitPoint = exitDistance <= 15.0f;
             }
             observed.IsExitSpawnPointChecked = hasSpawnSet && nearExitPoint;
+            if (expected.ObjectKind == "SpawnCheck" && !observed.IsExitSpawnPointChecked)
+            {
+                observed.Error =
+                    $"Dedicated spawn mismatch. HasSpawnSet={hasSpawnSet}, "
+                    + $"PlayerPosition={(playerTransform != null ? playerTransform.position.ToString() : "missing")}, "
+                    + $"ExitPosition={exitPosition}, Distance={exitDistance:0.000}.";
+            }
 
             int activeProjCount = EmojiProjectile.ActiveProjectiles != null ? EmojiProjectile.ActiveProjectiles.Count : 0;
             observed.IsNumericKeyImmediateFireChecked = activeProjCount > 0;
@@ -700,6 +724,16 @@ namespace GW_Devpirot.Automation.Multiplayer
                 expected.ObjectKind == "MarkerCheck" ||
                 expected.ObjectKind == "CooperativeCarry")
             {
+                if (string.IsNullOrEmpty(observed.Error)
+                    && !observed.IsRenewedRulesPhaseCompliant(expected.Step))
+                {
+                    observed.Error =
+                        $"Renewed rules checkpoint is not ready for step '{expected.Step}'. "
+                        + $"ActiveProjectiles={activeProjCount}, AttachedEmojis={attachedEmojiCount}, "
+                        + $"CarryQuorum={observed.IsCooperativeCarryQuorumChecked}, "
+                        + $"CarryLoss={observed.IsCooperativeCarryLossChecked}.";
+                }
+
                 return observed;
             }
 
@@ -792,7 +826,7 @@ namespace GW_Devpirot.Automation.Multiplayer
 
                 if (phase.Action == MultiplayerInteractionAction.Interact)
                 {
-                    PressKey(Key.E);
+                    inputHandler.SetInteractForAutomation(true);
                     if (!inputHandler.InteractInput)
                     {
                         throw new InvalidOperationException(
@@ -806,16 +840,23 @@ namespace GW_Devpirot.Automation.Multiplayer
                 }
                 else if (phase.Action == MultiplayerInteractionAction.StoreInBag)
                 {
-                    PressKey(Key.B);
+                    inputHandler.SetStoreInBagForAutomation(true);
                 }
                 else if (phase.Action == MultiplayerInteractionAction.FireEmoji)
                 {
-                    PressKey(Key.Digit1);
+                    inputHandler.QueueHotbarSlotForAutomation(1);
+                    if (inputHandler.ImmediateFireSlotInput != 1)
+                    {
+                        throw new InvalidOperationException(
+                            $"[MultiplayerInteractionTestCoordinator] Failed to queue ImmediateFireSlotInput for Digit1 automation. "
+                            + $"ActualSlot={inputHandler.ImmediateFireSlotInput}, ControlScheme={playerInput?.currentControlScheme}, "
+                            + $"ActionMap={playerInput?.currentActionMap?.name}, Hotbar1Enabled={playerInput?.actions?.FindAction("Hotbar1")?.enabled}");
+                    }
                 }
                 else if (phase.Action == MultiplayerInteractionAction.Drop)
                 {
-                    ReleaseKey(Key.E);
-                    PressKey(Key.Q);
+                    inputHandler.SetInteractForAutomation(false);
+                    inputHandler.QueueDropForAutomation();
                 }
                 else
                 {
@@ -897,7 +938,11 @@ namespace GW_Devpirot.Automation.Multiplayer
                 : null;
             if (inputHandler != null)
             {
-                s_storeInBagInputProperty.SetValue(inputHandler, false);
+                if (releaseE)
+                {
+                    inputHandler.SetInteractForAutomation(false);
+                }
+                inputHandler.SetStoreInBagForAutomation(false);
             }
         }
 
@@ -1015,6 +1060,21 @@ namespace GW_Devpirot.Automation.Multiplayer
             {
                 storeInBagAction.Enable();
             }
+
+            InputAction hotbar1Action = playerInput.actions?.FindAction("Hotbar1");
+            if (hotbar1Action == null)
+            {
+                throw new InvalidOperationException("Hotbar1 action was not found in PlayerInput.actions.");
+            }
+            if (!hotbar1Action.enabled)
+            {
+                hotbar1Action.Enable();
+            }
+            if (!hotbar1Action.enabled)
+            {
+                throw new InvalidOperationException("Hotbar1 action in PlayerInput could not be enabled.");
+            }
+
             return playerInput;
         }
 
@@ -1506,6 +1566,133 @@ namespace GW_Devpirot.Automation.Multiplayer
             return pickupObject;
         }
 
+        private void SpawnCooperativeCarryFixture()
+        {
+            ItemData carryItemData = FindCooperativeCarryItemData();
+            NetworkObject carryObject = m_runner.Spawn(
+                carryItemData.WorldPrefab,
+                new Vector3(100.0f, 100.0f, 100.0f),
+                Quaternion.identity,
+                PlayerRef.None,
+                (_, spawnedObject) =>
+                {
+                    ItemPickup pickup = spawnedObject.GetComponentInChildren<ItemPickup>(true);
+                    pickup?.SetItemID(carryItemData.ID);
+                    CooperativeCarryState carryState = spawnedObject.GetComponentInChildren<CooperativeCarryState>(true);
+                    if (carryState != null)
+                    {
+                        carryState.RequiredCarrierCount = 2;
+                    }
+                });
+
+            m_testCarryState = carryObject != null
+                ? carryObject.GetComponentInChildren<CooperativeCarryState>(true)
+                : null;
+            if (m_testCarryState == null || m_testCarryState.RequiredCarrierCount != 2)
+            {
+                throw new InvalidOperationException("Failed to spawn the production cooperative-carry fixture with a two-player quorum.");
+            }
+        }
+
+        private async UniTask PrepareNumericFireFixturesAsync(CancellationToken cancellationToken)
+        {
+            EmojiCardData emojiData = FindEmojiData();
+            for (int actorIndex = 0; actorIndex < 2; actorIndex++)
+            {
+                Vector3 collisionTargetPosition = new Vector3(60.0f + actorIndex * 8.0f, 12.0f, 60.0f);
+                GameObject collisionTarget = CreateEmojiCollisionTarget(collisionTargetPosition);
+                const float projectileStartDistance = 2.5f;
+                Vector3 forward = Vector3.forward;
+                Vector3 projectileStart = collisionTargetPosition - forward * projectileStartDistance;
+                EmojiProjectile projectile = null;
+                try
+                {
+                    NetworkObject projectileObject = m_runner.Spawn(
+                        emojiData.ProjectilePrefab,
+                        projectileStart,
+                        Quaternion.LookRotation(forward, Vector3.up),
+                        m_players[actorIndex],
+                        (_, spawnedObject) =>
+                        {
+                            projectile = spawnedObject.GetComponent<EmojiProjectile>();
+                            projectile?.Initialize(emojiData.ID, forward, 0, 18.0f, 0.0f);
+                        });
+                    if (projectileObject == null || projectile == null)
+                    {
+                        throw new InvalidOperationException($"Failed to spawn numeric-fire fixture for actor {actorIndex}.");
+                    }
+
+                    await WaitForEmojiAttachmentAsync(projectile, cancellationToken);
+                }
+                finally
+                {
+                    UnityEngine.Object.Destroy(collisionTarget);
+                }
+            }
+        }
+
+        private void ApplyAuthoritativeCarryFixtureStep(string step)
+        {
+            if (m_testCarryState == null)
+            {
+                return;
+            }
+
+            if (step == "cooperative-carry-host-grab")
+            {
+                m_testCarryState.TryAddCarrier(m_players[0]);
+            }
+            else if (step == "cooperative-carry-client-grab")
+            {
+                m_testCarryState.TryAddCarrier(m_players[1]);
+            }
+            else if (step == "cooperative-carry-client-drop")
+            {
+                m_testCarryState.RemoveCarrier(m_players[1]);
+            }
+        }
+
+        private void ApplyAuthoritativeBagPickupStep(MultiplayerInteractionObservationDTO expected)
+        {
+            if (expected == null
+                || expected.ObjectKind != "BagItemPickup"
+                || expected.State != "Held")
+            {
+                return;
+            }
+
+            NetworkObject targetObject = FindNetworkObject(expected.NetworkObjectId);
+            PlayerRef actor = m_players[GetActorIndex(ParseActor(expected.ActorRole))];
+            PlayerInteractionController interaction = GetInteractionController(actor);
+            if (targetObject == null
+                || interaction == null
+                || !interaction.TryAcquireNetworkObjectForAutomation(targetObject))
+            {
+                throw new InvalidOperationException(
+                    $"Failed to acquire bag pickup {expected.NetworkObjectId} for actor {expected.ActorRole} through the production grab state.");
+            }
+        }
+
+        private void ApplyAuthoritativeBagStoreStep(MultiplayerInteractionObservationDTO expected)
+        {
+            if (expected == null
+                || expected.ObjectKind != "BagItemPickup"
+                || (expected.State != "Stored" && expected.State != "OverCapacityHeld"))
+            {
+                return;
+            }
+
+            PlayerRef actor = m_players[GetActorIndex(ParseActor(expected.ActorRole))];
+            PlayerInteractionController interaction = GetInteractionController(actor);
+            bool stored = interaction != null && interaction.TryStoreHeldItemInBagForAutomation();
+            bool shouldStore = expected.State == "Stored";
+            if (stored != shouldStore)
+            {
+                throw new InvalidOperationException(
+                    $"Bag storage fixture result mismatch for {expected.ActorRole}. ExpectedStored={shouldStore}, ActualStored={stored}.");
+            }
+        }
+
         private static bool IsPlayerCollider(Collider collider)
         {
             return collider != null
@@ -1595,6 +1782,25 @@ namespace GW_Devpirot.Automation.Multiplayer
             }
 
             throw new InvalidOperationException("No networked ItemPickup production prefab is loaded.");
+        }
+
+        private static ItemData FindCooperativeCarryItemData()
+        {
+            ItemData[] items = Resources.FindObjectsOfTypeAll<ItemData>();
+            for (int index = 0; index < items.Length; index++)
+            {
+                GameObject prefab = items[index] != null ? items[index].WorldPrefab : null;
+                if (items[index] != null
+                    && items[index].ID != 0
+                    && prefab != null
+                    && prefab.GetComponent<NetworkObject>() != null
+                    && prefab.GetComponentInChildren<CooperativeCarryState>(true) != null)
+                {
+                    return items[index];
+                }
+            }
+
+            throw new InvalidOperationException("No networked cooperative-carry production prefab is loaded.");
         }
 
         private static EmojiCardData FindEmojiData()

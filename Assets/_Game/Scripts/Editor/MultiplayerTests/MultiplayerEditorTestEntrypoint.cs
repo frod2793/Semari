@@ -19,6 +19,7 @@ namespace GW_Devpirot.Editor.MultiplayerTests
         private const string PendingExitCodeKey = "GW.MultiplayerEditorTest.PendingExitCode";
         private const int ConfigurationFailureExitCode = 2;
         private const double ExitGraceSeconds = 30.0d;
+        private const string GameScenePath = "Assets/_Game/Scenes/GameScene.unity";
 
         [InitializeOnLoadMethod]
         private static void ResumeAfterDomainReload()
@@ -57,6 +58,10 @@ namespace GW_Devpirot.Editor.MultiplayerTests
                     .ToString("R", CultureInfo.InvariantCulture));
             SessionState.SetInt(PendingExitCodeKey, -1);
             SubscribeMonitor();
+
+            AssetDatabase.ImportAsset(
+                GameScenePath,
+                ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
 
             EditorApplication.delayCall += BeginPlayMode;
         }

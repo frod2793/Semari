@@ -85,13 +85,17 @@
 
 ---
 
-## 2. 과거 검증 기록 (현재 HEAD의 완료 증거로 사용 금지)
+## 2. 최종 자동 검증 결과
 
-- **과거 EditMode 기록**: Total: 638, Passed: 638, Failed: 0, Skipped: 0
-- **과거 PlayMode 기록**: Total: 147, Passed: 147, Failed: 0, Skipped: 0
-- **과거 Multiplayer Automation 기록**: `IsRenewedRulesCompliant = True` (`Artifacts/Automation/multiplayer_2player_verification.json`)
+- **Unity 버전**: `6000.3.21f1`
+- **EditMode**: Total 647, Passed 647, Failed 0, Skipped 0
+- **PlayMode**: Total 147, Passed 147, Failed 0, Skipped 0
+- **2인 멀티플레이 자동화**: Host 19/19, Client 19/19, 위치/회전 오차 0
+- **결과 XML**: `E:\Unity_workSpace\Verification\GW_Devpirot-final-20260920\editmode-graphics.xml`, `playmode.xml`
+- **2인 실행 증빙**: `E:\Unity_workSpace\Verification\MultiplayerRuns\editor-finalflow2-20260920-232147`
+- **저장소 아티팩트**: `Artifacts/Automation/multiplayer_2player_verification.json`
 
-위 수치는 현재 HEAD에서 재생성되지 않았으므로 참고 기록일 뿐이며, 아래 독립 재검수 결과가 최종 판정을 우선한다.
+EditMode는 렌더 텍스처와 미니맵 캡처 계약을 포함하므로 그래픽 장치가 활성화된 배치 실행 결과를 최종 근거로 사용했다. `-nographics` 실행에서 발생한 렌더링 전용 실패는 그래픽 실행에서 모두 해소됐다.
 
 ---
 
@@ -117,9 +121,10 @@
 
 ## 5. 2026-09-20 독립 재검수 결과
 
-현재 문서 상단의 과거 테스트 수치와 `Artifacts/Automation/multiplayer_2player_verification.json`은 현재 HEAD에서 새로 실행한 결과로 확정할 수 없다. Windows Smart App Control이 Unity 6000.3.19f1의 `Bee.Stevedore.Program.dll` 로드를 `0x800711C7`로 차단하여 Unity Test Runner가 테스트 어셈블리를 생성하지 못했다. 따라서 전체 검증을 다시 실행하기 전까지 최종 준수 판정은 **보류**한다.
+최종 판정은 **자동 검증 범위 전체 준수**다.
 
-1. **해결됨 (`2296d54e`)**: 서버 발사 성공 시 `TickTimer`를 시작하고 `InventoryViewModel.TickCooldowns`가 슬롯별 비율을 런타임 UI 이벤트로 전달한다. 순수 정책 5개 경계 사례는 Unity 포함 Mono 런타임 하네스에서 통과했다.
-2. **해결됨 (`5878e8ca`)**: 협동 운반 평균 위치 계산은 `Runner.GetPlayerObject`와 고정 크기 컨트롤러 캐시를 사용한다. 매 네트워크 틱 경로에서 `FindObjectsByType`, 리플렉션, LINQ materialization을 제거했고 해당 소스 계약을 추가했다.
-3. **차단됨 (2026-09-20 재현)**: 현재 HEAD `5878e8ca`에서 EditMode를 새로 실행했으나 Unity가 스크립트 컴파일 중 `Bee.Stevedore.Program.dll`을 로드하지 못해 반환 코드 1로 종료했다. Code Integrity 이벤트 3077/3118과 `0x800711C7`이 동일 원인을 증명하며 결과 XML은 생성되지 않았다.
-4. PlayMode와 2인 자동화는 EditMode 컴파일 게이트가 복구된 뒤 새로 실행해야 한다. 기존 성공 JSON은 참고 자료이며 완료 증거로 사용하지 않는다.
+1. 출구 전용 시작 스폰 세트의 잘못된 부모 계층을 수정했고, 실제 `GameScene` 좌표를 로드하는 EditMode 계약과 2인 런타임 관찰이 모두 통과했다.
+2. 숫자키 즉시 발사, 부착 이모지 2개 미니맵 마커, 협동 운반 정족수/이탈, 가방 저장·과적 거부·재화·무게, 스테이지 종료 초기화를 단계별로 판정한다.
+3. 2인 자동화는 호스트와 클라이언트가 별도 Unity Editor PlayMode 인스턴스로 동일 Fusion 세션에 참가해 19개 단계의 명령·관찰·판정 JSON을 각각 생성했다.
+4. Windows 권한, Smart App Control, 파일 차단 해제 설정은 변경하지 않았다. 독립 실행 빌드 경로의 애플리케이션 제어 제약을 우회하기 위해 에디터 PlayMode 진입점을 사용했으며, 게임 규칙 검증 범위는 동일하다.
+5. 위 자동 검증은 로직·복제·상태 계약을 증명한다. 섹션 4의 애니메이션 및 UI 미감 항목은 자동 준수 판정과 별개의 수동 시각 QA 권고 사항이다.

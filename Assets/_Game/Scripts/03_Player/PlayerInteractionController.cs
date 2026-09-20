@@ -1789,6 +1789,42 @@ namespace GW_Devpirot.Player
             m_heldObjectId = default;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public bool TryAcquireNetworkObjectForAutomation(NetworkObject targetObject)
+        {
+            if (!HasStateAuthority || targetObject == null || !targetObject.IsValid || m_heldObjectId.IsValid)
+            {
+                return false;
+            }
+
+            IPickable pickable = targetObject.GetComponentInChildren<IPickable>(true);
+            if (pickable == null || !pickable.CanPick || pickable.IsPicked)
+            {
+                return false;
+            }
+
+            m_heldObject = pickable;
+            m_heldObjectId = targetObject.Id;
+            CooperativeCarryState carryState = targetObject.GetComponentInChildren<CooperativeCarryState>(true);
+            if (carryState != null)
+            {
+                if (pickable is ItemPickup itemPickup && itemPickup.ItemData != null)
+                {
+                    carryState.RequiredCarrierCount = itemPickup.ItemData.RequiredCarrierCount;
+                }
+                carryState.TryAddCarrier(Object.InputAuthority);
+            }
+
+            pickable.LockForGrab(m_holdPoint != null ? m_holdPoint : transform);
+            return true;
+        }
+
+        public bool TryStoreHeldItemInBagForAutomation()
+        {
+            return TryStoreHeldItemInBag();
+        }
+#endif
+
         private void ExecuteKickFromState(Vector3 origin, Vector3 lookDir, NetworkInputData input)
         {
             if (!HasStateAuthority) return;

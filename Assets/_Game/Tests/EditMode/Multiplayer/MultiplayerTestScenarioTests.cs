@@ -229,7 +229,7 @@ namespace GW_Devpirot.Tests
             string source = File.ReadAllText(sourcePath);
 
             StringAssert.Contains("ReleaseLocalStatefulAction(phaseDescriptor);", source);
-            StringAssert.Contains("s_storeInBagInputProperty.SetValue(inputHandler, false);", source);
+            StringAssert.Contains("inputHandler.SetStoreInBagForAutomation(false);", source);
         }
 
         /// <summary>

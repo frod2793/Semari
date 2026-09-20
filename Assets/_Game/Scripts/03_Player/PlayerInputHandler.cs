@@ -462,6 +462,39 @@ namespace GW_Devpirot.Player
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public void SetInteractForAutomation(bool isPressed)
+        {
+            InteractInput = !IsInputBlocked() && isPressed;
+        }
+
+        public void SetStoreInBagForAutomation(bool isPressed)
+        {
+            StoreInBagInput = !IsInputBlocked() && isPressed;
+        }
+
+        public void QueueDropForAutomation()
+        {
+            DropInput = !IsInputBlocked();
+        }
+
+        public void QueueHotbarSlotForAutomation(int slotNumber)
+        {
+            if (slotNumber < 1 || slotNumber > 6)
+            {
+                throw new ArgumentOutOfRangeException(nameof(slotNumber), slotNumber, "Hotbar slot must be between 1 and 6.");
+            }
+
+            if (IsInputBlocked())
+            {
+                return;
+            }
+
+            HotbarInput = slotNumber;
+            ImmediateFireSlotInput = slotNumber;
+        }
+#endif
+
         private void AccumulateLookInput()
         {
             // [Fix]: 입력이 차단된 상태(퍼즈 등)에서는 누적된 델타만 비우고 회전값은 갱신하지 않습니다.

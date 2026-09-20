@@ -37171,7 +37171,6 @@ Transform:
   - {fileID: 2100192337}
   - {fileID: 1931955741}
   - {fileID: 1747465506}
-  - {fileID: 918237410294}
   m_Father: {fileID: 1503057589}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1612083763
@@ -50809,6 +50808,7 @@ SceneRoots:
   - {fileID: 238733908}
   - {fileID: 401646742}
   - {fileID: 550754367}
+  - {fileID: 918237410294}
 --- !u!1 &918237410293
 GameObject:
   m_ObjectHideFlags: 0
@@ -50843,7 +50843,7 @@ Transform:
   - {fileID: 918237410296}
   - {fileID: 918237410297}
   - {fileID: 918237410299}
-  m_Father: {fileID: 1657193229}
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &918237410298
 MonoBehaviour:

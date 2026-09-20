@@ -22,7 +22,7 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 
 | 구분 | 구성 |
 | --- | --- |
-| Engine | Unity `6000.3.19f1` |
+| Engine | Unity `6000.3.21f1` |
 | Networking | Photon Fusion 2 |
 | DI | VContainer |
 | Async | UniTask |
@@ -32,7 +32,7 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 
 ## 시작하기
 
-1. Unity Hub에서 Unity `6000.3.19f1`을 설치합니다.
+1. Unity Hub에서 Unity `6000.3.21f1`을 설치합니다.
 2. 이 저장소 루트를 Unity 프로젝트로 엽니다.
 3. 패키지 임포트와 스크립트 컴파일이 끝날 때까지 기다립니다.
 4. Build Settings에 등록된 씬 순서를 확인합니다.
@@ -65,13 +65,15 @@ Assets/_Game/
 
 ## 테스트
 
-Unity Test Runner에서 **EditMode** 테스트를 실행합니다. Unity CLI가 설치된 환경에서는 다음 명령으로 전체 테스트를 실행할 수 있습니다.
+Unity Test Runner에서 **EditMode**와 **PlayMode** 테스트를 실행합니다. Windows CLI에서는 Unity 에디터 실행 파일로 직접 테스트할 수 있습니다.
 
 ```powershell
-unity command run_tests --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --mode editor --timeout 600 --format json
+& "E:\Unity_workSpace\Install\6000.3.21f1\Editor\Unity.exe" -batchmode `
+  -projectPath "E:\Unity_workSpace\Projects\GW_Devpirot" `
+  -runTests -testPlatform EditMode -testResults "editmode.xml" -logFile "editmode.log"
 ```
 
-현재 기준 EditMode 테스트는 `627/627` 통과합니다.
+2026-09-20 최종 검증 기준으로 EditMode `647/647`, PlayMode `147/147`, 2인 멀티플레이 자동화 `19/19`가 통과했습니다. 2인 자동화 결과는 `Artifacts/Automation/multiplayer_2player_verification.json`에서 확인할 수 있습니다.
 
 ## 코드 규칙
 

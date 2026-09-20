@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -31,12 +32,10 @@ namespace GW_Devpirot.Tests.EditMode
         public void StartSpawnPointSet_GameSceneLayout_IsValid()
         {
             const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
-            Scene scene = SceneManager.GetSceneByPath(gameScenePath);
-            bool openedByTest = !scene.isLoaded;
-            if (openedByTest)
-            {
-                scene = EditorSceneManager.OpenScene(gameScenePath, OpenSceneMode.Additive);
-            }
+            AssetDatabase.ImportAsset(
+                gameScenePath,
+                ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            Scene scene = EditorSceneManager.OpenPreviewScene(gameScenePath);
 
             try
             {
@@ -51,7 +50,6 @@ namespace GW_Devpirot.Tests.EditMode
                 Assert.That(spawnPointSet.Points, Is.Not.Null);
                 Assert.That(spawnPointSet.Points.Length, Is.GreaterThanOrEqualTo(4));
                 Assert.That(spawnPointSet.ExitAnchor, Is.Not.Null);
-
                 var positions = new List<Vector3>();
                 foreach (var pt in spawnPointSet.Points)
                 {
@@ -60,17 +58,17 @@ namespace GW_Devpirot.Tests.EditMode
                 bool valid = StartSpawnPointRules.ValidateLayout(
                     positions,
                     spawnPointSet.ExitAnchor.position,
-                    spawnPointSet.MaxExitDistance,
+                    Mathf.Min(spawnPointSet.MaxExitDistance, 15.0f),
                     spawnPointSet.MinPointSpacing,
                     out string error);
-                Assert.That(valid, Is.True, error);
+                Assert.That(
+                    valid,
+                    Is.True,
+                    $"{error} Exit={spawnPointSet.ExitAnchor.position}, Points={string.Join(", ", positions)}");
             }
             finally
             {
-                if (openedByTest)
-                {
-                    EditorSceneManager.CloseScene(scene, true);
-                }
+                EditorSceneManager.ClosePreviewScene(scene);
             }
         }
     }

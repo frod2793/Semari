@@ -50,6 +50,37 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void PhaseCompliance_RequiresOnlyTheCheckpointOwnedByThatStep()
+        {
+            var observation = new MultiplayerInteractionObservationDTO
+            {
+                IsExitSpawnPointChecked = true
+            };
+
+            Assert.That(
+                observation.IsRenewedRulesPhaseCompliant("exit-dedicated-spawn-check"),
+                Is.True);
+            Assert.That(
+                observation.IsRenewedRulesPhaseCompliant("numeric-key-fire-host"),
+                Is.False);
+            Assert.That(
+                observation.IsRenewedRulesPhaseCompliant("bag-host-picked-with-e"),
+                Is.True);
+        }
+
+        [TestCase("numeric-key-fire-client", nameof(MultiplayerInteractionObservationDTO.IsNumericKeyImmediateFireChecked))]
+        [TestCase("numeric-key-fire-and-marker-check", nameof(MultiplayerInteractionObservationDTO.IsBothMinimapMarkersChecked))]
+        [TestCase("cooperative-carry-quorum-check", nameof(MultiplayerInteractionObservationDTO.IsCooperativeCarryQuorumChecked))]
+        [TestCase("cooperative-carry-loss-check", nameof(MultiplayerInteractionObservationDTO.IsCooperativeCarryLossChecked))]
+        [TestCase("bag-host-stored-with-b", nameof(MultiplayerInteractionObservationDTO.IsStorageCurrencyAndWeightChecked))]
+        public void PhaseCompliance_RejectsMissingOwnedCheckpoint(string step, string checkpoint)
+        {
+            var observation = new MultiplayerInteractionObservationDTO();
+
+            Assert.That(observation.IsRenewedRulesPhaseCompliant(step), Is.False, checkpoint);
+        }
+
+        [Test]
         public void IsPoseWithinTolerance_AtAcceptedBoundary_ReturnsTrue()
         {
             bool result = MultiplayerInteractionVerifier.IsPoseWithinTolerance(

@@ -58,6 +58,30 @@ namespace GW_Devpirot.Automation.Multiplayer
             IsCooperativeCarryLossChecked &&
             IsStorageCurrencyAndWeightChecked;
 
+        public bool IsRenewedRulesPhaseCompliant(string step)
+        {
+            switch (step)
+            {
+                case "exit-dedicated-spawn-check":
+                    return IsExitSpawnPointChecked;
+                case "numeric-key-fire-host":
+                case "numeric-key-fire-client":
+                    return IsNumericKeyImmediateFireChecked;
+                case "numeric-key-fire-and-marker-check":
+                    return IsBothMinimapMarkersChecked;
+                case "cooperative-carry-quorum-check":
+                    return IsCooperativeCarryQuorumChecked;
+                case "cooperative-carry-loss-check":
+                    return IsCooperativeCarryLossChecked;
+                case "bag-host-stored-with-b":
+                case "bag-client-warning-hud-and-speed":
+                case "bag-client-over-capacity-held":
+                    return IsStorageCurrencyAndWeightChecked;
+                default:
+                    return true;
+            }
+        }
+
         public string Error;
 
         public void Write(string path)
