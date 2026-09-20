@@ -1194,16 +1194,10 @@ namespace GW_Devpirot.Player
 
             if (TryGetInteractionTarget(rayOrigin, rayDir, out var hit, out var interactable, out var pickable))
             {
-                if (interactable != null && interactable.CanInteract())
-                {
-                    if (Runner.IsServer)
-                    {
-                        interactable.Interact(Runner, interactionPlayer);
-                        RPC_PlayInteractAnimation();
-                    }
-                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
-                }
-                else if (pickable != null && pickable.CanPick)
+                // ItemPickup implements both IInteractable (legacy instant collection)
+                // and IPickable. The renewed rules require field valuables to be held,
+                // so the physical pickup contract must take precedence.
+                if (pickable != null && pickable.CanPick)
                 {
                     if (Runner.IsServer)
                     {
@@ -1229,6 +1223,15 @@ namespace GW_Devpirot.Player
                                 RPC_PlayPickupSFX(transform.position);
                             }
                         }
+                    }
+                    m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
+                }
+                else if (interactable != null && interactable.CanInteract())
+                {
+                    if (Runner.IsServer)
+                    {
+                        interactable.Interact(Runner, interactionPlayer);
+                        RPC_PlayInteractAnimation();
                     }
                     m_interactionCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
                 }
