@@ -48,6 +48,8 @@ namespace GW_Devpirot.UI
         public event Action<BagCapacityHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
         public event Action<string> OnToastRequested;
+        public event Action<MinimapWorldPlayerState, bool> OnLocalPlayerStateChanged;
+        public event Action<MinimapWorldEmojiState[], int> OnAttachedEmojisChanged;
         public event Action<MinimapExitMarkerDTO> OnExitMarkerChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;
         public event Action<int, float, float> OnEmojiMapWorldChanged;
@@ -64,6 +66,7 @@ namespace GW_Devpirot.UI
         private readonly MinimapMarkerDTO[] m_markerBuffer = new MinimapMarkerDTO[k_MaxMinimapMarkers];
         private readonly MinimapWorldPlayerState[] m_worldPlayerBuffer =
             new MinimapWorldPlayerState[k_MaxMinimapMarkers];
+        private readonly GW_Devpirot.Systems.MinimapWorldEmojiState[] m_emojiStateBuffer = new GW_Devpirot.Systems.MinimapWorldEmojiState[16];
         private readonly EmojiFeedHistory m_emojiFeedHistory = new EmojiFeedHistory(k_MaxEmojiFeedEntries, k_MaxEmojiIconsPerPlayer);
         private readonly EmojiFeedEntryViewState[] m_emojiFeedBuffer = new EmojiFeedEntryViewState[k_MaxEmojiFeedEntries];
         private NetworkObject m_localPlayerObject;
@@ -512,6 +515,11 @@ namespace GW_Devpirot.UI
                 WorldX = exitX,
                 WorldZ = exitZ
             });
+
+            int attachedEmojiCount = m_minimapWorldStateSource != null
+                ? m_minimapWorldStateSource.CaptureAttachedEmojis(m_emojiStateBuffer)
+                : 0;
+            OnAttachedEmojisChanged?.Invoke(m_emojiStateBuffer, attachedEmojiCount);
         }
 
         /// <summary>

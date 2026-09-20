@@ -58,15 +58,12 @@ namespace GW_Devpirot.Minimap
 
         /// <summary>
         /// [기능]: 출구의 월드 X/Z 좌표를 반환합니다.
-        /// [작성자]: 윤승종
-        /// [수정 날짜]: 2026-07-26
-        /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 출구 월드 좌표 조회 계약을 추가합니다.
         /// </summary>
-        /// <returns>
-        /// <see langword="true"/>이면 반환 좌표가 유효하며,
-        /// <see langword="false"/>이면 반환 좌표를 사용하지 않습니다.
-        /// </returns>
         bool TryGetExitWorldPosition(out float worldX, out float worldZ);
+
+        /// <summary>
+        /// [기능]: 월드에 부착된 이모지 상태를 캡처하여 버퍼에 기록합니다.
+        /// </summary>
+        int CaptureAttachedEmojis(Systems.MinimapWorldEmojiState[] destination);
     }
 }

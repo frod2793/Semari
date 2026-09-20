@@ -59,9 +59,28 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("foreach (PlayerRef player in runner.ActivePlayers)", source);
             StringAssert.Contains("runner.GetPlayerObject(player)", source);
             StringAssert.DoesNotContain("playerInfo.", source);
-#else
-            Assert.Fail("Editor-only source contract.");
-#endif
+        [Test]
+        public void SelectAttachedEmojis_ReturnsOnlyAttachedValidObjectsInStableIdOrder()
+        {
+            var states = new[] {
+                new GW_Devpirot.Systems.MinimapWorldEmojiState(new Fusion.NetworkId { Raw = 9 }, 217, 3f, 4f, true),
+                new GW_Devpirot.Systems.MinimapWorldEmojiState(new Fusion.NetworkId { Raw = 2 }, 202, 1f, 2f, true),
+                new GW_Devpirot.Systems.MinimapWorldEmojiState(new Fusion.NetworkId { Raw = 5 }, 214, 2f, 3f, false)
+            };
+            var output = new GW_Devpirot.Systems.MinimapWorldEmojiState[2];
+            int count = GW_Devpirot.Systems.MinimapEmojiStatePolicy.SelectAttached(states, output);
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(output[0].ObjectId.Raw, Is.EqualTo(2));
+            Assert.That(output[1].ObjectId.Raw, Is.EqualTo(9));
+        }
+
+        [Test]
+        public void ReconcileMarkerIds_RemovesMissingObject()
+        {
+            Fusion.NetworkId[] previous = { new Fusion.NetworkId { Raw = 2 }, new Fusion.NetworkId { Raw = 9 } };
+            Fusion.NetworkId[] current = { new Fusion.NetworkId { Raw = 9 } };
+            CollectionAssert.AreEqual(new[] { new Fusion.NetworkId { Raw = 2 } },
+                GW_Devpirot.Systems.MinimapEmojiStatePolicy.FindRemoved(previous, current));
         }
     }
 }

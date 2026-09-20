@@ -62,7 +62,9 @@ namespace GW_Devpirot.Projectiles
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 비행 또는 폭발 중 투사체는 수집하지 않고, 안정화된 부착 카드만 회수하도록 상태 계약을 노출합니다.
         /// </summary>
-        public bool IsRecoverableByAutoPickup => Object != null && Object.IsValid && IsStuck && !IsExploding;
+        public bool IsAttached => Object != null && Object.IsValid && IsStuck && !IsExploding;
+
+        public bool IsRecoverableByAutoPickup => IsAttached;
 
         /// <summary>
         /// [기능]: 자동 획득 가능한 상호작용 레이어로 전환됐는지 반환합니다.
