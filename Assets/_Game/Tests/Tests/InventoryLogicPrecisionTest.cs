@@ -510,6 +510,7 @@ namespace GW_Devpirot.Tests
 
             m_inventory.BagItems.Set(0, new InventoryItem { ItemID = 8113, Amount = 1 });
             m_inventory.UsedBagCapacity = 1;
+            gameManager.RequestReturnToLobby();
             await WaitForLobbyReturnAttemptAsync(gameManager, 1, false);
             Assert.AreEqual(8113, m_inventory.BagItems[0].ItemID, "Ending 반복 갱신이 가방 정리를 두 번 실행했습니다.");
             Assert.AreEqual(1, m_inventory.UsedBagCapacity);
