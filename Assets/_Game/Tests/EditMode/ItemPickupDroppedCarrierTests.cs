@@ -1,7 +1,9 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using GW_Devpirot.Items;
 using Fusion;
+using Assert = NUnit.Framework.Assert;
 
 namespace GW_Devpirot.Tests.EditMode
 {

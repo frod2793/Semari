@@ -25,7 +25,7 @@ namespace GW_Devpirot.Tests
                 IsPicked = true;
             }
 
-            public void OnDropped(Vector3 force)
+            public void OnDropped(Vector3 force, Fusion.PlayerRef droppingPlayer = default)
             {
                 IsPicked = false;
             }

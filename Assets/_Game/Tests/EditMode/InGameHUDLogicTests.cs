@@ -686,7 +686,7 @@ namespace GW_Devpirot.Tests
             System.Reflection.EventInfo bagChangedEvent = typeof(InGameHUDViewModel).GetEvent("OnBagChanged");
 
             Assert.IsNotNull(bagChangedEvent);
-            Assert.AreEqual(typeof(System.Action<BagCapacityHudState>), bagChangedEvent.EventHandlerType);
+            Assert.AreEqual(typeof(System.Action<BagHudState>), bagChangedEvent.EventHandlerType);
         }
 
         [Test]

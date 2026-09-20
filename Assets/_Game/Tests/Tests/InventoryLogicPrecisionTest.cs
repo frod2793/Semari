@@ -725,7 +725,7 @@ namespace GW_Devpirot.Tests
                 new InGameClockLogic(),
                 new LinearBagCapacityPolicy(),
                 null);
-            BagCapacityHudState latestState = default;
+            BagHudState latestState = default;
             int changeCount = 0;
             viewModel.OnBagChanged += state =>
             {
