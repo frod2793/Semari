@@ -514,7 +514,9 @@ namespace GW_Devpirot.Automation.Multiplayer
                 IsBothMinimapMarkersChecked = hostObservation.IsBothMinimapMarkersChecked && clientObservation.IsBothMinimapMarkersChecked,
                 IsCooperativeCarryQuorumChecked = hostObservation.IsCooperativeCarryQuorumChecked && clientObservation.IsCooperativeCarryQuorumChecked,
                 IsCooperativeCarryLossChecked = hostObservation.IsCooperativeCarryLossChecked && clientObservation.IsCooperativeCarryLossChecked,
-                IsStorageCurrencyAndWeightChecked = hostObservation.IsStorageCurrencyAndWeightChecked && clientObservation.IsStorageCurrencyAndWeightChecked,
+                IsStorageCurrencyAndWeightChecked = hostObservation.IsStorageCurrencyAndWeightChecked && clientObservation.IsStorageCurrencyAndWeightChecked
+            };
+
             if (string.IsNullOrEmpty(phaseError) && !verdict.IsRenewedRulesCompliant)
             {
                 phaseError = "Renewed core rules compliance check failed: Not all required compliance checkpoints passed.";

@@ -63,6 +63,7 @@ namespace GW_Devpirot.Items
                 if (IsNetworkReady && HasStateAuthority)
                 {
                     IsCarryActiveNet = value;
+                }
             }
         }
 

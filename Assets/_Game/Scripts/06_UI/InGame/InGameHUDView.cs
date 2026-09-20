@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DG.Tweening;
 using GW_Devpirot.Data;
 using GW_Devpirot.Minimap;
@@ -996,7 +997,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void UpdateEmojiMapMarker()
         {
-            if (m_emojiMapMarker == null || !m_hasEmojiMapMarker ||
+            if (m_emojiMapMarker == null || Time.time > m_emojiMapExpiryTime ||
                 m_minimapDefinition == null || !m_minimapDefinition.IsValid || m_minimapViewport == null)
             {
                 if (m_emojiMapMarker != null)
