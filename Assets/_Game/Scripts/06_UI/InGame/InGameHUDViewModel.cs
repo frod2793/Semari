@@ -45,7 +45,7 @@ namespace GW_Devpirot.UI
         #region 이벤트
         public event Action<string> OnClueChanged;
         public event Action<string> OnWalletChanged;
-        public event Action<BagCapacityHudState> OnBagChanged;
+        public event Action<BagHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
         public event Action<string> OnToastRequested;
         public event Action<MinimapWorldPlayerState, bool> OnLocalPlayerStateChanged;
@@ -452,7 +452,7 @@ namespace GW_Devpirot.UI
                 m_lastUsedBagCapacity = m_inventory.UsedBagCapacity;
                 m_lastMaxBagCapacity = m_inventory.MaxBagCapacity;
                 m_lastTotalBagWeight = currentWeight;
-                OnBagChanged?.Invoke(BagCapacityHudState.Create(
+                OnBagChanged?.Invoke(BagHudState.Create(
                     m_bagCapacityPolicy,
                     m_lastUsedBagCapacity,
                     m_lastMaxBagCapacity,

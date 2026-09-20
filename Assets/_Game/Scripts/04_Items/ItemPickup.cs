@@ -127,11 +127,44 @@ namespace GW_Devpirot.Items
         private bool m_wasKinematicBeforeGrab = false;
         private bool m_wasUseGravityBeforeGrab = false;
 
-        public bool CanPick => Object != null && Object.IsValid && HasStateAuthority && !IsPicked && !m_isGrabLocked;
+        public bool CanPick
+        {
+            get
+            {
+                if (Object != null && Object.IsValid && !HasStateAuthority) return false;
+                var carryState = GetComponent<CooperativeCarryState>();
+                if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
+                if (carryState != null)
+                {
+                    return !carryState.IsFull;
+                }
+                return !IsPicked && !m_isGrabLocked;
+            }
+        }
 
         public void LockForGrab(Transform parent)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
+
+            var carryState = GetComponent<CooperativeCarryState>();
+            if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
+            if (carryState != null)
+            {
+                if (parent != null)
+                {
+                    var pic = parent.GetComponentInParent<GW_Devpirot.Player.PlayerInteractionController>();
+                    if (pic != null && pic.Object != null)
+                    {
+                        carryState.TryAddCarrier(pic.Object.InputAuthority);
+                    }
+                }
+
+                if (!carryState.IsCarryActive)
+                {
+                    return;
+                }
+            }
+
             if (m_isGrabLocked || IsPicked) return;
 
             m_isGrabLocked = true;
@@ -148,7 +181,7 @@ namespace GW_Devpirot.Items
 
         public void ReleaseFromGrab(Vector3 dropPosition)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority) return;
+            if (Object != null && Object.IsValid && !HasStateAuthority) return;
             if (!m_isGrabLocked && !IsPicked) return;
 
             m_isGrabLocked = false;
@@ -172,19 +205,27 @@ namespace GW_Devpirot.Items
 
         public void OnPickedUp(Transform parent)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority)
+            if (Object != null && Object.IsValid && !HasStateAuthority)
             {
                 return;
             }
 
             var carryState = GetComponent<CooperativeCarryState>();
             if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
-            if (carryState != null && parent != null)
+            if (carryState != null)
             {
-                var pic = parent.GetComponentInParent<GW_Devpirot.Player.PlayerInteractionController>();
-                if (pic != null && pic.Object != null)
+                if (parent != null)
                 {
-                    carryState.TryAddCarrier(pic.Object.InputAuthority);
+                    var pic = parent.GetComponentInParent<GW_Devpirot.Player.PlayerInteractionController>();
+                    if (pic != null && pic.Object != null)
+                    {
+                        carryState.TryAddCarrier(pic.Object.InputAuthority);
+                    }
+                }
+
+                if (!carryState.IsCarryActive)
+                {
+                    return;
                 }
             }
 

@@ -676,7 +676,7 @@ namespace GW_Devpirot.UI
         /// [마지막 수정 작성자]: 윤승종
         /// [수정 내용]: 가방 적재 상태 표시를 추가했습니다.
         /// </summary>
-        private void HandleBagChanged(GW_Devpirot.Systems.BagCapacityHudState state)
+        private void HandleBagChanged(GW_Devpirot.Systems.BagHudState state)
         {
             if (m_bagCapacityIndicator != null)
             {

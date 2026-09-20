@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -128,6 +129,102 @@ namespace GW_Devpirot.Automation.Multiplayer
         private async UniTask RunHostAsync(CancellationToken cancellationToken)
         {
             int phase = 0;
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "exit-dedicated-spawn-check",
+                    ActorRole = "Host",
+                    ObjectKind = "SpawnCheck"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "numeric-key-fire-host",
+                    ActorRole = "Host",
+                    ObjectKind = "EmojiFire",
+                    InputAction = "FireEmoji"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "numeric-key-fire-client",
+                    ActorRole = "Client",
+                    ObjectKind = "EmojiFire",
+                    InputAction = "FireEmoji"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "numeric-key-fire-and-marker-check",
+                    ActorRole = "Host",
+                    ObjectKind = "MarkerCheck"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "cooperative-carry-host-grab",
+                    ActorRole = "Host",
+                    ObjectKind = "CooperativeCarry",
+                    InputAction = "Interact"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "cooperative-carry-client-grab",
+                    ActorRole = "Client",
+                    ObjectKind = "CooperativeCarry",
+                    InputAction = "Interact"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "cooperative-carry-quorum-check",
+                    ActorRole = "Host",
+                    ObjectKind = "CooperativeCarry"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "cooperative-carry-client-drop",
+                    ActorRole = "Client",
+                    ObjectKind = "CooperativeCarry",
+                    InputAction = "Drop"
+                },
+                cancellationToken);
+
+            await ExecuteHostPhaseAsync(
+                phase++,
+                new MultiplayerInteractionObservationDTO
+                {
+                    Step = "cooperative-carry-loss-check",
+                    ActorRole = "Host",
+                    ObjectKind = "CooperativeCarry"
+                },
+                cancellationToken);
+
             ItemData bagItemData = FindPickupItemData();
             PlayerInventory hostInventory = GetInventory(m_players[0]);
             int hostInitialCapacity = hostInventory.UsedBagCapacity;
