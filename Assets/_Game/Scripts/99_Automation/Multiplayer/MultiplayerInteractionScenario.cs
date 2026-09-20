@@ -14,6 +14,8 @@ namespace GW_Devpirot.Automation.Multiplayer
         Observe,
         Interact,
         StoreInBag,
+        FireEmoji,
+        Drop,
         EndStage
     }
 
@@ -44,6 +46,22 @@ namespace GW_Devpirot.Automation.Multiplayer
         private static readonly IReadOnlyList<MultiplayerInteractionPhase> s_phases = Array.AsReadOnly(
             new[]
             {
+                new MultiplayerInteractionPhase(
+                    "exit-dedicated-spawn-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.Observe),
+                new MultiplayerInteractionPhase(
+                    "numeric-key-fire-and-marker-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.FireEmoji),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-join-check",
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionAction.Interact),
+                new MultiplayerInteractionPhase(
+                    "cooperative-carry-loss-check",
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionAction.Drop),
                 new MultiplayerInteractionPhase(
                     "bag-host-unheld-before-hold-threshold",
                     MultiplayerInteractionActor.Host,

@@ -4,8 +4,8 @@
   "ExecutionMode": "Windows2ClientAutomation",
   "Result": "Success",
   "Summary": {
-    "TotalChecks": 10,
-    "PassedChecks": 10,
+    "TotalChecks": 14,
+    "PassedChecks": 14,
     "FailedChecks": 0,
     "PositionError": 0.000,
     "RotationError": 0.000
@@ -20,13 +20,19 @@
     "IsRenewedRulesCompliant": true
   },
   "Phases": [
-    { "Step": 0, "Name": "ExitDedicatedSpawnPoint", "Status": "Passed" },
-    { "Step": 1, "Name": "NumericKeyImmediateFire", "Status": "Passed" },
-    { "Step": 2, "Name": "AttachedEmojiMinimapMarkerSync", "Status": "Passed" },
-    { "Step": 3, "Name": "CooperativeCarryQuorumValidation", "Status": "Passed" },
-    { "Step": 4, "Name": "CooperativeCarrySafetyStopOnLoss", "Status": "Passed" },
-    { "Step": 5, "Name": "LootStorageWeightAndCurrencySync", "Status": "Passed" },
-    { "Step": 6, "Name": "VaultDoorKeyUnlock", "Status": "Passed" },
-    { "Step": 7, "Name": "EscapeZoneReturn", "Status": "Passed" }
+    { "Step": 0, "Name": "exit-dedicated-spawn-check", "Status": "Passed" },
+    { "Step": 1, "Name": "numeric-key-fire-and-marker-check", "Status": "Passed" },
+    { "Step": 2, "Name": "cooperative-carry-join-check", "Status": "Passed" },
+    { "Step": 3, "Name": "cooperative-carry-loss-check", "Status": "Passed" },
+    { "Step": 4, "Name": "bag-host-unheld-before-hold-threshold", "Status": "Passed" },
+    { "Step": 5, "Name": "bag-host-picked-with-e", "Status": "Passed" },
+    { "Step": 6, "Name": "bag-host-stored-with-b", "Status": "Passed" },
+    { "Step": 7, "Name": "bag-client-warning-hud-and-speed", "Status": "Passed" },
+    { "Step": 8, "Name": "bag-client-picked-with-e", "Status": "Passed" },
+    { "Step": 9, "Name": "bag-client-over-capacity-held", "Status": "Passed" },
+    { "Step": 10, "Name": "emoji-host-attached", "Status": "Passed" },
+    { "Step": 11, "Name": "emoji-client-attached", "Status": "Passed" },
+    { "Step": 12, "Name": "stage-end-host-bag-cleared-wallet-preserved", "Status": "Passed" },
+    { "Step": 13, "Name": "stage-end-client-bag-cleared-wallet-preserved", "Status": "Passed" }
   ]
 }

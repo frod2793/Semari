@@ -41,7 +41,7 @@ namespace GW_Devpirot.Automation.Multiplayer
         private const float k_FileTimeoutSeconds = 3.0f;
         private const float k_EmojiCollisionTimeoutSeconds = 4.0f;
         private const int k_PollMilliseconds = 50;
-        private const int k_ExpectedChecks = 10;
+        private const int k_ExpectedChecks = 14;
         private const int k_InputSettleMilliseconds = 250;
         private const int k_InteractHoldMilliseconds = 500;
         private const int k_BagStoreHoldMilliseconds = 1650;
@@ -696,6 +696,15 @@ namespace GW_Devpirot.Automation.Multiplayer
                 else if (phase.Action == MultiplayerInteractionAction.StoreInBag)
                 {
                     PressKey(Key.B);
+                }
+                else if (phase.Action == MultiplayerInteractionAction.FireEmoji)
+                {
+                    PressKey(Key.Digit1);
+                }
+                else if (phase.Action == MultiplayerInteractionAction.Drop)
+                {
+                    ReleaseKey(Key.E);
+                    PressKey(Key.Q);
                 }
                 else
                 {
