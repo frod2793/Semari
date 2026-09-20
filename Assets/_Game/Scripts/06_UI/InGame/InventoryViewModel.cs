@@ -18,8 +18,10 @@ namespace GW_Devpirot.UI
     {
         #region 내부 필드
         private PlayerInventory m_inventory;
+        private PlayerInteractionController m_interactionController;
         private NetworkManager m_networkManager;
         private bool m_isInitialized;
+        private readonly float[] m_lastCooldownRatios = new float[HotbarItemPolicy.SlotCount];
         #endregion
 
         #region 프로퍼티 및 이벤트
@@ -41,6 +43,27 @@ namespace GW_Devpirot.UI
         public void UpdateSlotCooldown(int slotIndex, float remainingRatio)
         {
             OnSlotCooldownUpdated?.Invoke(slotIndex, remainingRatio);
+        }
+
+        public void TickCooldowns()
+        {
+            if (!m_isInitialized || m_inventory == null || m_interactionController == null)
+            {
+                return;
+            }
+
+            int slotCount = Mathf.Min(m_inventory.HandSlotCount, m_lastCooldownRatios.Length);
+            for (int slotIndex = 0; slotIndex < slotCount; slotIndex++)
+            {
+                float ratio = m_interactionController.GetEmojiCooldownRatio(slotIndex);
+                if (Mathf.Approximately(ratio, m_lastCooldownRatios[slotIndex]))
+                {
+                    continue;
+                }
+
+                m_lastCooldownRatios[slotIndex] = ratio;
+                UpdateSlotCooldown(slotIndex, ratio);
+            }
         }
 
         /// <summary>
@@ -127,6 +150,7 @@ namespace GW_Devpirot.UI
 
                 // 3. 인벤토리 컴포넌트 획득
                 m_inventory = localPlayerNO.GetComponentInChildren<PlayerInventory>();
+                m_interactionController = localPlayerNO.GetComponentInChildren<PlayerInteractionController>();
                 if (m_inventory != null)
                 {
                     m_inventory.InventoryChangedEvent += HandleInventoryChanged;

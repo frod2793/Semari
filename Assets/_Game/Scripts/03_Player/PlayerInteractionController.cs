@@ -79,6 +79,8 @@ namespace GW_Devpirot.Player
         private SimpleNetworkPlayerController m_playerController;
 
         [Networked] private TickTimer m_interactionCooldown { get; set; }
+        [Networked] private TickTimer m_emojiFireCooldown { get; set; }
+        [Networked] private int m_emojiFireCooldownSlot { get; set; } = -1;
         [Networked] private NetworkButtons m_prevButtons { get; set; }
         [Networked] private NetworkId m_heldObjectId { get; set; }
         [Networked] private TickTimer m_emojiAutoPickupTimer { get; set; }
@@ -1307,6 +1309,21 @@ namespace GW_Devpirot.Player
             return true;
         }
 
+        public float GetEmojiCooldownRatio(int slotIndex)
+        {
+            if (Runner == null || !Runner.IsRunning)
+            {
+                return 0f;
+            }
+
+            float remainingSeconds = m_emojiFireCooldown.RemainingTime(Runner) ?? 0f;
+            return HotbarCooldownPolicy.ResolveRatio(
+                slotIndex,
+                m_emojiFireCooldownSlot,
+                remainingSeconds,
+                m_cooldown);
+        }
+
         private void HandleThrow(NetworkInputData data)
         {
             if (!HasStateAuthority)
@@ -1451,6 +1468,9 @@ namespace GW_Devpirot.Player
                     {
                         Debug.LogError($"[PlayerInteractionController] 투사체 스폰 후 핫바 소비에 실패했습니다: Slot={selectedIndex}, Item={emojiCard.ItemName}");
                     }
+
+                    m_emojiFireCooldownSlot = selectedIndex;
+                    m_emojiFireCooldown = TickTimer.CreateFromSeconds(Runner, m_cooldown);
                 }
                 else
                 {

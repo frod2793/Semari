@@ -356,6 +356,14 @@ namespace GW_Devpirot.UI
             // 뷰모델 초기화가 완전히 완료된 후 수행됩니다.
         }
 
+        private void Update()
+        {
+            if (Application.isPlaying)
+            {
+                m_viewModel?.TickCooldowns();
+            }
+        }
+
         protected override void UnbindEvents()
         {
             if (m_cts != null)
