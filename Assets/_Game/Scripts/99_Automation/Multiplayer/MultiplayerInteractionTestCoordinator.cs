@@ -590,7 +590,8 @@ namespace GW_Devpirot.Automation.Multiplayer
             observed.IsPresent = networkObject != null;
 
             var spawnPointSet = UnityEngine.Object.FindObjectOfType<StartSpawnPointSet>(true);
-            Transform playerTransform = GetPlayerTransform(targetPlayer);
+            NetworkObject playerObject = m_runner != null ? m_runner.GetPlayerObject(targetPlayer) : null;
+            Transform playerTransform = playerObject != null ? playerObject.transform : null;
             bool hasSpawnSet = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
             bool nearExitPoint = false;
             if (hasSpawnSet && playerTransform != null)
@@ -608,9 +609,8 @@ namespace GW_Devpirot.Automation.Multiplayer
             int attachedEmojiCount = 0;
             if (EmojiProjectile.ActiveProjectiles != null)
             {
-                for (int i = 0; i < EmojiProjectile.ActiveProjectiles.Count; i++)
+                foreach (EmojiProjectile proj in EmojiProjectile.ActiveProjectiles)
                 {
-                    var proj = EmojiProjectile.ActiveProjectiles[i];
                     if (proj != null && proj.IsTargetLocalSnapped)
                     {
                         attachedEmojiCount++;

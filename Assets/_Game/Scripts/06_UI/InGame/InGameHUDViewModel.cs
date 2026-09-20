@@ -444,7 +444,7 @@ namespace GW_Devpirot.UI
                 return;
             }
 
-            float currentWeight = m_inventory.TotalBagWeight;
+            float currentWeight = m_inventory.CurrentBagWeight;
             if (m_inventory.UsedBagCapacity != m_lastUsedBagCapacity ||
                 m_inventory.MaxBagCapacity != m_lastMaxBagCapacity ||
                 Mathf.Abs(currentWeight - m_lastTotalBagWeight) > 0.001f)

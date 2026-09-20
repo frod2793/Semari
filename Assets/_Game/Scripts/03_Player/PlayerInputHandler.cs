@@ -181,7 +181,7 @@ namespace GW_Devpirot.Player
         #endregion
 
         #region 입력 콜백
-        private bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsInputBlocked;
+        public bool IsInputBlocked() => m_pauseMenuLogic != null && m_pauseMenuLogic.IsInputBlocked;
 
         /// <summary>
         /// [기능]: 활성 로컬 Player 입력에서 Tab을 누른 순간만 HUD 단서 토글을 요청합니다.

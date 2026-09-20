@@ -99,6 +99,7 @@ namespace GW_Devpirot.UI
         private Vector2 m_emojiMapWorldPosition;
         private float m_emojiMapExpiryTime;
         private bool m_hasMinimapFrame;
+        private bool m_hasEmojiMapMarker;
         private bool m_isMinimapFallbackActive;
         private readonly List<Image> m_emojiMarkerPool = new List<Image>();
 
