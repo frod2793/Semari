@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using GW_Devpirot.Network;
 
 namespace GW_Devpirot.Tests.EditMode
@@ -28,9 +30,28 @@ namespace GW_Devpirot.Tests.EditMode
         [Test]
         public void StartSpawnPointSet_GameSceneLayout_IsValid()
         {
-            var spawnPointSet = Object.FindObjectOfType<StartSpawnPointSet>(true);
-            if (spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.ExitAnchor != null)
+            const string gameScenePath = "Assets/_Game/Scenes/GameScene.unity";
+            Scene scene = SceneManager.GetSceneByPath(gameScenePath);
+            bool openedByTest = !scene.isLoaded;
+            if (openedByTest)
             {
+                scene = EditorSceneManager.OpenScene(gameScenePath, OpenSceneMode.Additive);
+            }
+
+            try
+            {
+                StartSpawnPointSet spawnPointSet = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    spawnPointSet = root.GetComponentInChildren<StartSpawnPointSet>(true);
+                    if (spawnPointSet != null) break;
+                }
+
+                Assert.That(spawnPointSet, Is.Not.Null, "GameScene에 StartSpawnPointSet이 필요합니다.");
+                Assert.That(spawnPointSet.Points, Is.Not.Null);
+                Assert.That(spawnPointSet.Points.Length, Is.GreaterThanOrEqualTo(4));
+                Assert.That(spawnPointSet.ExitAnchor, Is.Not.Null);
+
                 var positions = new List<Vector3>();
                 foreach (var pt in spawnPointSet.Points)
                 {
@@ -43,6 +64,13 @@ namespace GW_Devpirot.Tests.EditMode
                     spawnPointSet.MinPointSpacing,
                     out string error);
                 Assert.That(valid, Is.True, error);
+            }
+            finally
+            {
+                if (openedByTest)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
             }
         }
     }
