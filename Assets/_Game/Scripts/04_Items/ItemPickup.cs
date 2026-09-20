@@ -204,9 +204,9 @@ namespace GW_Devpirot.Items
             CacheAndDisableColliders();
         }
 
-        public void OnDropped(Vector3 force)
+        public void OnDropped(Vector3 force, PlayerRef droppingPlayer = default)
         {
-            if (Object == null || !Object.IsValid || !HasStateAuthority)
+            if (Object != null && Object.IsValid && !HasStateAuthority)
             {
                 return;
             }
@@ -215,7 +215,14 @@ namespace GW_Devpirot.Items
             if (carryState == null) carryState = GetComponentInParent<CooperativeCarryState>();
             if (carryState != null)
             {
-                carryState.PruneCarriers(p => Runner != null && Runner.IsRunning && p != PlayerRef.None);
+                if (droppingPlayer != PlayerRef.None)
+                {
+                    carryState.RemoveCarrier(droppingPlayer);
+                }
+                else
+                {
+                    carryState.PruneCarriers(p => Runner != null && Runner.IsRunning && p != PlayerRef.None);
+                }
             }
 
             IsPicked = false;

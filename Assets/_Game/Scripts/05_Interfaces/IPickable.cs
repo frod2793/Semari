@@ -35,7 +35,8 @@ namespace GW_Devpirot
         /// [설명]: 오브젝트를 놓거나 던졌을 때 호출됩니다.
         /// </summary>
         /// <param name="force">적용할 물리적 힘 (Impulse)</param>
-        void OnDropped(Vector3 force);
+        /// <param name="droppingPlayer">놓은 플레이어 레퍼런스</param>
+        void OnDropped(Vector3 force, Fusion.PlayerRef droppingPlayer = default);
 
         /// <summary>
         /// [설명]: 홀드 잡기를 해제하고 원래 물리/콜라이더 상태를 복구합니다 (Idempotent).

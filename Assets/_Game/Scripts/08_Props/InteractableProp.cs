@@ -304,7 +304,7 @@ namespace GW_Devpirot.Props
             }
         }
 
-        public void OnDropped(Vector3 force)
+        public void OnDropped(Vector3 force, Fusion.PlayerRef droppingPlayer = default)
         {
             if (Object != null && Object.IsValid && !HasStateAuthority) return;
 

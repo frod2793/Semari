@@ -1311,7 +1311,7 @@ namespace GW_Devpirot.Player
                         Quaternion lookRotation = Quaternion.Euler(data.Pitch, data.Yaw, 0);
                         Vector3 throwDir = lookRotation * Vector3.forward;
                         Vector3 force = throwDir * m_throwForce;
-                        pickable.OnDropped(force);
+                        pickable.OnDropped(force, Object != null ? Object.InputAuthority : Fusion.PlayerRef.None);
                     }
 
                     m_heldObjectId = default;
