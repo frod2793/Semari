@@ -257,15 +257,24 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void InteractionScenario_DefinesExactlyTenUniqueOrderedSteps()
+        public void InteractionScenario_DefinesExactlyNineteenUniqueOrderedSteps()
         {
             IReadOnlyList<MultiplayerInteractionPhase> phases = MultiplayerInteractionScenario.Phases;
 
-            Assert.AreEqual(10, phases.Count);
-            Assert.AreEqual(10, phases.Select(phase => phase.Step).Distinct().Count());
+            Assert.AreEqual(19, phases.Count);
+            Assert.AreEqual(19, phases.Select(phase => phase.Step).Distinct().Count());
             CollectionAssert.AreEqual(
                 new[]
                 {
+                    "exit-dedicated-spawn-check",
+                    "numeric-key-fire-host",
+                    "numeric-key-fire-client",
+                    "numeric-key-fire-and-marker-check",
+                    "cooperative-carry-host-grab",
+                    "cooperative-carry-client-grab",
+                    "cooperative-carry-quorum-check",
+                    "cooperative-carry-client-drop",
+                    "cooperative-carry-loss-check",
                     "bag-host-unheld-before-hold-threshold",
                     "bag-host-picked-with-e",
                     "bag-host-stored-with-b",
@@ -290,11 +299,18 @@ namespace GW_Devpirot.Tests
                 {
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Client,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
+                    MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Client,
                     MultiplayerInteractionActor.Client,
-                    MultiplayerInteractionActor.Client,
-                    MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Client,
                     MultiplayerInteractionActor.Host,
                     MultiplayerInteractionActor.Client
@@ -303,6 +319,15 @@ namespace GW_Devpirot.Tests
             CollectionAssert.AreEqual(
                 new[]
                 {
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.FireEmoji,
+                    MultiplayerInteractionAction.FireEmoji,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.Interact,
+                    MultiplayerInteractionAction.Observe,
+                    MultiplayerInteractionAction.Drop,
+                    MultiplayerInteractionAction.Observe,
                     MultiplayerInteractionAction.StoreInBag,
                     MultiplayerInteractionAction.Interact,
                     MultiplayerInteractionAction.StoreInBag,
@@ -488,26 +513,26 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
-        public void Result_IsSuccessfulInteractionRun_AcceptsCurrentTenOfTenRun()
+        public void Result_IsSuccessfulInteractionRun_AcceptsCurrentNineteenOfNineteenRun()
         {
             var result = new MultiplayerTestResultDTO
             {
                 IsSuccess = true,
-                InteractionChecksPassed = 10,
-                InteractionChecksTotal = 10
+                InteractionChecksPassed = 19,
+                InteractionChecksTotal = 19
             };
 
             Assert.IsTrue(result.IsSuccessfulInteractionRun);
         }
 
         [Test]
-        public void Result_IsSuccessfulInteractionRun_RejectsFailedTenOfTenRun()
+        public void Result_IsSuccessfulInteractionRun_RejectsFailedNineteenOfNineteenRun()
         {
             var result = new MultiplayerTestResultDTO
             {
                 IsSuccess = false,
-                InteractionChecksPassed = 10,
-                InteractionChecksTotal = 10
+                InteractionChecksPassed = 19,
+                InteractionChecksTotal = 19
             };
 
             Assert.IsFalse(result.IsSuccessfulInteractionRun);

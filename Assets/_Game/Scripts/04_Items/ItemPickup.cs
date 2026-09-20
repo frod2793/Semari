@@ -266,7 +266,12 @@ namespace GW_Devpirot.Items
                 }
             }
 
-            IsPicked = false;
+            // Networked properties are unavailable on editor/test objects that have not
+            // completed Fusion spawning. Runtime pickups still clear the replicated flag.
+            if (Object != null && Object.IsValid)
+            {
+                IsPicked = false;
+            }
             if (m_rigidbody != null)
             {
                 m_rigidbody.isKinematic = false;
