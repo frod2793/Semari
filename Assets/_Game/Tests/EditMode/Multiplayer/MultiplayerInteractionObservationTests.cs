@@ -35,6 +35,21 @@ namespace GW_Devpirot.Tests
         }
 
         [Test]
+        public void FullComplianceObservation_RequiresEveryCheckpoint()
+        {
+            var observation = new MultiplayerInteractionObservationDTO();
+            Assert.That(observation.IsRenewedRulesCompliant, Is.False);
+
+            observation.IsExitSpawnPointChecked = true;
+            observation.IsNumericKeyImmediateFireChecked = true;
+            observation.IsBothMinimapMarkersChecked = true;
+            observation.IsCooperativeCarryQuorumChecked = true;
+            observation.IsCooperativeCarryLossChecked = true;
+            observation.IsStorageCurrencyAndWeightChecked = true;
+            Assert.That(observation.IsRenewedRulesCompliant, Is.True);
+        }
+
+        [Test]
         public void IsPoseWithinTolerance_AtAcceptedBoundary_ReturnsTrue()
         {
             bool result = MultiplayerInteractionVerifier.IsPoseWithinTolerance(

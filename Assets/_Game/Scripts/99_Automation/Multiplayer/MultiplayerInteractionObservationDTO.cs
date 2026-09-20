@@ -43,6 +43,21 @@ namespace GW_Devpirot.Automation.Multiplayer
         public bool HudIsWarning;
         public bool HudHasNumericText;
         public Color HudColor;
+        public bool IsExitSpawnPointChecked;
+        public bool IsNumericKeyImmediateFireChecked;
+        public bool IsBothMinimapMarkersChecked;
+        public bool IsCooperativeCarryQuorumChecked;
+        public bool IsCooperativeCarryLossChecked;
+        public bool IsStorageCurrencyAndWeightChecked;
+
+        public bool IsRenewedRulesCompliant =>
+            IsExitSpawnPointChecked &&
+            IsNumericKeyImmediateFireChecked &&
+            IsBothMinimapMarkersChecked &&
+            IsCooperativeCarryQuorumChecked &&
+            IsCooperativeCarryLossChecked &&
+            IsStorageCurrencyAndWeightChecked;
+
         public string Error;
 
         public void Write(string path)
