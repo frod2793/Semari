@@ -107,3 +107,14 @@
 1. **에디터 2인 멀티플레이 연동 시각 확인**: 숫자키 1~6 눌렀을 때 핫바 슬롯 선택 및 이모지 발사 애니메이션 연동 시각 확인.
 2. **이모지 부착 미니맵 마커 UI 연출**: 미니맵 상에 부착된 카드의 고유 아이콘 및 쿨다운 표시 연출 확인.
 3. **2인 협동 운반 연출**: 중량물 상자(Crate) 주변 플레이어 2인의 이송 라인 UI 연출 및 애니메이션 동기화 시각 검증.
+
+---
+
+## 5. 2026-09-20 독립 재검수 결과
+
+현재 문서 상단의 테스트 통과 수치와 `Artifacts/Automation/multiplayer_2player_verification.json`은 현재 HEAD에서 새로 실행한 결과로 확정할 수 없다. Windows Smart App Control이 Unity 6000.3.19f1의 `Bee.Stevedore.Program.dll` 로드를 `0x800711C7`로 차단하여 Unity Test Runner가 테스트 어셈블리를 생성하지 못했다. 따라서 아래 항목을 해결하고 전체 검증을 다시 실행하기 전까지 최종 준수 판정은 **보류**한다.
+
+1. `InventoryViewModel.UpdateSlotCooldown`과 `OnSlotCooldownUpdated`의 런타임 호출자가 없어 슬롯 쿨다운 오버레이가 실제 게임에서 갱신되지 않는다.
+2. `CooperativeCarryState.CalculateAverageCarrierPosition`이 네트워크 틱마다 `FindObjectsByType`, LINQ, 리플렉션을 사용한다. 프로젝트의 Zero Allocation 규칙을 위반하며 참가자 수명주기 정리도 명시적으로 증명되지 않았다.
+3. EditMode와 PlayMode `.csproj` 컴파일은 각각 오류 0개를 확인했지만, 이는 Unity EditMode/PlayMode 실행 결과를 대체하지 않는다.
+4. 기존 2인 성공 JSON은 새 자동화 실행으로 재생성되기 전까지 참고 자료이며 완료 증거로 사용하지 않는다.
