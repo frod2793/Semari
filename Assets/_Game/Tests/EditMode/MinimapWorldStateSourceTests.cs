@@ -59,6 +59,11 @@ namespace GW_Devpirot.Tests
             StringAssert.Contains("foreach (PlayerRef player in runner.ActivePlayers)", source);
             StringAssert.Contains("runner.GetPlayerObject(player)", source);
             StringAssert.DoesNotContain("playerInfo.", source);
+#else
+            Assert.Fail("Editor-only source contract.");
+#endif
+        }
+
         [Test]
         public void SelectAttachedEmojis_ReturnsOnlyAttachedValidObjectsInStableIdOrder()
         {

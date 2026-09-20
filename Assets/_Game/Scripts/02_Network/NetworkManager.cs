@@ -1068,6 +1068,48 @@ namespace GW_Devpirot.Network
             if (LocalInput == null)
             {
                 Debug.LogWarning($"[네트워크] PopulateInputData 실패 (ID: {gameObject.GetInstanceID()}): LocalInput이 NULL입니다.");
+                return;
+            }
+
+            data.Move = LocalInput.MoveInput;
+
+            data.Buttons.Set(MyButtons.Jump, LocalInput.JumpInput);
+            data.Buttons.Set(MyButtons.Sprint, LocalInput.SprintInput);
+            data.Buttons.Set(MyButtons.Interact, LocalInput.InteractInput);
+            data.Buttons.Set(MyButtons.Drop, LocalInput.DropInput);
+            data.Buttons.Set(MyButtons.Throw, LocalInput.ThrowInput);
+            data.Buttons.Set(MyButtons.Kick, LocalInput.KickInput);
+            data.Buttons.Set(MyButtons.StrongKick, LocalInput.StrongKickInput);
+            data.Buttons.Set(MyButtons.Crouch, LocalInput.CrouchInput);
+            bool storeInBagPressed = LocalInput.StoreInBagInput;
+            if (LocalInput.TryReadStoreInBagPressed(out bool sampledStoreInBag))
+            {
+                storeInBagPressed = sampledStoreInBag;
+            }
+
+            data.Buttons.Set(MyButtons.StoreInBag, storeInBagPressed);
+
+            data.Yaw = LocalInput.ViewYaw;
+            data.Pitch = LocalInput.ViewPitch;
+            Vector3 cameraDir = Camera.main != null ? Camera.main.transform.forward : (Quaternion.Euler(LocalInput.ViewPitch, LocalInput.ViewYaw, 0) * Vector3.forward);
+            data.CameraForward = cameraDir.normalized;
+            data.HotbarSlot = LocalInput.HotbarInput;
+            data.ImmediateFireSlot = LocalInput.ImmediateFireSlotInput;
+            data.HotbarDirection = LocalInput.HotbarDirectionInput;
+
+            if (data.HotbarSlot != 0)
+            {
+                Debug.Log($"[네트워크] 핫바 입력 감지됨 (ID: {gameObject.GetInstanceID()}): Slot={data.HotbarSlot}");
+            }
+        }
+
+        public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
+        {
+            Debug.Log($"[NetworkManager] 플레이어 입장: {player}");
+            OnPlayerJoinedEvent?.Invoke(runner, player);
+
+            if (player == runner.LocalPlayer)
+            {
                 OnJoinedSessionEvent?.Invoke();
             }
 

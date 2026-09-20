@@ -10,6 +10,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using VContainer;
 using VContainer.Unity;
+using GW_Devpirot.Player.Logic;
 
 namespace GW_Devpirot.Player
 {

@@ -129,6 +129,16 @@ namespace GW_Devpirot.Tests
                 worldZ = ExitZ;
                 return HasExit;
             }
+
+            public MinimapWorldEmojiState[] Emojis = System.Array.Empty<MinimapWorldEmojiState>();
+
+            public int CaptureAttachedEmojis(MinimapWorldEmojiState[] destination)
+            {
+                if (destination == null || Emojis == null) return 0;
+                int count = Mathf.Min(Emojis.Length, destination.Length);
+                System.Array.Copy(Emojis, destination, count);
+                return count;
+            }
         }
 
         [Test]

@@ -133,7 +133,7 @@ namespace GW_Devpirot.Minimap
                 if (proj != null && proj.Object != null && proj.Object.IsValid && proj.IsAttached)
                 {
                     Vector3 pos = proj.transform.position;
-                    int itemId = proj.ItemData != null ? proj.ItemData.ID : 0;
+                    int itemId = proj != null ? proj.CardItemID : 0;
                     list.Add(new Systems.MinimapWorldEmojiState(proj.Object.Id, itemId, pos.x, pos.z, true));
                 }
             }
