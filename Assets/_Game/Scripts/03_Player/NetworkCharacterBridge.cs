@@ -501,8 +501,6 @@ namespace GW_Devpirot.Player
                 currentPitch = m_renderPitch;
             }
 
-            Quaternion lookRotation = Quaternion.Euler(currentPitch, currentYaw, 0);
-            
             // [Fix]: 헤드 회전 제한 (몸체 정면 기준 ±90도)
             // m_animator.transform은 Visual Child이며, 이동 방향에 따라 부드럽게 회전합니다.
             // 캐릭터 루트(transform)가 아닌 실제 모델의 정면을 기준으로 제한을 걸어야 자연스럽습니다.
@@ -519,18 +517,39 @@ namespace GW_Devpirot.Player
                 clampedYaw = bodyYaw + Mathf.Clamp(relativeYaw, -90f, 90f);
             }
             
-            lookRotation = Quaternion.Euler(currentPitch, clampedYaw, 0);
-            Vector3 lookDirection = lookRotation * Vector3.forward;
+            // [Optimization]: 네이티브 LookAt의 Neck/Shoulder 간섭 및 상체 변형을 방지하기 위해 머리 본만 additive 회전합니다.
+            ApplyHeadLookPose(m_animator, currentPitch, clampedYaw);
+        }
 
-            Transform headTransform = m_animator.GetBoneTransform(HumanBodyBones.Head);
-            if (headTransform != null)
+        /// <summary>
+        /// [기능]: 네이티브 LookAt solver에 의한 목/상체/어깨 변형을 방지하고, 머리 본만 가산적(Additive)으로 회전시켜 원래 클립의 목/어깨 포즈를 보존합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        /// <param name="animator">대상이 되는 휴머노이드 Animator</param>
+        /// <param name="pitch">시선 상하 회전각</param>
+        /// <param name="clampedYaw">본체 기준 클램프된 시선 좌우 회전각</param>
+        private static void ApplyHeadLookPose(Animator animator, float pitch, float clampedYaw)
+        {
+            if (animator == null || !animator.isHuman)
             {
-                Vector3 lookTarget = headTransform.position + lookDirection * 5f;
-                // [Optimization]: 몸체(bodyWeight)의 회전을 최소화하여 어깨가 과하게 돌아가는 것을 방지하고, 
-                // 클램핑 가중치(clampWeight)를 0.0으로 설정하여 수동 클램핑(clampedYaw)이 자연스럽게 적용되도록 합니다.
-                m_animator.SetLookAtWeight(1.0f, 0.05f, 1.0f, 1.0f, 0.0f);
-                m_animator.SetLookAtPosition(lookTarget);
+                return;
             }
+
+            Transform headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (headBone == null || headBone.parent == null)
+            {
+                return;
+            }
+
+            // 기존 네이티브 LookAt solver 가중치를 0으로 복원하여 목/어깨 solver 왜곡 방지
+            animator.SetLookAtWeight(0f, 0f, 0f, 0f, 0f);
+
+            float bodyYaw = animator.transform.eulerAngles.y;
+            Quaternion aimOffset = Quaternion.Euler(pitch, clampedYaw, 0f) * Quaternion.Inverse(Quaternion.Euler(0f, bodyYaw, 0f));
+            Quaternion newHeadWorld = aimOffset * headBone.rotation;
+            Quaternion newLocalRot = Quaternion.Inverse(headBone.parent.rotation) * newHeadWorld;
+
+            animator.SetBoneLocalRotation(HumanBodyBones.Head, newLocalRot);
         }
         #endregion
 
