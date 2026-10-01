@@ -20,6 +20,13 @@ namespace GW_Devpirot.Player
         [Header("설정")]
         [SerializeField] private float m_rotationSpeed = 10f;
 
+        [Header("Measured gait: cycle distance (m), duration (s)")]
+        [SerializeField] private Vector2 m_walkGait = new Vector2(0.4f, 1f);
+        [SerializeField] private Vector2 m_sprintGait = new Vector2(0.7f, 0.67f);
+        [SerializeField] private Vector2 m_crouchGait = new Vector2(0.4f, 1f);
+        [SerializeField] private Vector2 m_seatedGait = new Vector2(0.2f, 1f);
+        [SerializeField] private Vector2 m_proneGait = new Vector2(0.3f, 1.2f);
+
         [Header("포즈 보정 설정")]
         [Tooltip("[설명]: 어깨/팔 몸통 관통 완화를 위한 외측 포즈 보정 및 손 IK 활성화 플래그입니다.")]
         [SerializeField] private bool m_enablePoseCorrection = true;
@@ -48,6 +55,7 @@ namespace GW_Devpirot.Player
         private int m_animStatePickUpHash;
 
         private Transform m_characterRootTransform;
+        private SimpleNetworkPlayerController m_playerController;
         private Transform m_leftUpperArm;
         private Transform m_rightUpperArm;
         private Transform m_leftLowerArm;
@@ -74,6 +82,7 @@ namespace GW_Devpirot.Player
 
             // [Fix]: PlayerAnimationView는 Animator 자식에 위치하므로 본체(캐릭터 컨트롤러 루트)를 탐색하여 캐싱합니다.
             var controller = GetComponentInParent<SimpleNetworkPlayerController>();
+            m_playerController = controller;
             if (controller != null)
             {
                 m_characterRootTransform = controller.transform;
@@ -164,7 +173,9 @@ namespace GW_Devpirot.Player
             }
 
             // 비활성화 상태에서는 이전에 설정된 손 IK 가중치를 완전히 복원 후 반환 (잔류 방지)
-            if (!m_enablePoseCorrection)
+            if (!m_enablePoseCorrection || (m_playerController != null
+                && m_playerController.Object != null && m_playerController.Object.IsValid
+                && (m_playerController.Posture == PlayerPosture.Sitting || m_playerController.Posture == PlayerPosture.Prone)))
             {
                 ResetOwnedHandIK();
                 return;
@@ -372,7 +383,10 @@ namespace GW_Devpirot.Player
             float effectiveSpeed = (speed < 0.1f) ? 0f : speed;
             float deltaTime = Time.deltaTime;
 
-            m_animator.SetFloat(m_animIDSpeed, effectiveSpeed, k_AnimDampingTime, deltaTime);
+            float speedRatio = moveSpeed > 0.01f ? effectiveSpeed / moveSpeed : 0f;
+            m_animator.SetFloat(m_animIDSpeed, speedRatio, 0.08f, deltaTime);
+            if (m_playerController != null && m_playerController.Object != null && m_playerController.Object.IsValid)
+                m_animator.SetInteger("Posture", (int)m_playerController.Posture);
             m_animator.SetFloat(m_animIDMotionSpeed, 1.0f);
             m_animator.SetBool(m_animIDGrounded, isGrounded);
             m_animator.SetBool(m_animIDJump, isJumping);
@@ -424,9 +438,17 @@ namespace GW_Devpirot.Player
                 }
             }
 
-            float speedRatio = (moveSpeed > 0.01f) ? (effectiveSpeed / moveSpeed) : 0f;
             m_animator.SetFloat(m_animIDVelocityZ, speedRatio, k_AnimDampingTime, deltaTime);
-            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed * (speedRatio > 0.1f ? speedRatio : 1.0f));
+            var posture = m_playerController != null && m_playerController.Object != null && m_playerController.Object.IsValid
+                ? m_playerController.Posture : isCrouching ? PlayerPosture.Crouching : PlayerPosture.Standing;
+            Vector2 gait = posture == PlayerPosture.Prone ? m_proneGait
+                : posture == PlayerPosture.Sitting ? m_seatedGait
+                : posture == PlayerPosture.Crouching ? m_crouchGait
+                : Vector2.Lerp(m_walkGait, m_sprintGait, Mathf.Clamp01((speedRatio - 1f) / 0.75f));
+            gait.x *= Mathf.Clamp01(speedRatio);
+            float playback = effectiveSpeed > 0f && isGrounded
+                ? PlayerGaitLogic.CalculatePlayback(effectiveSpeed, gait.x, gait.y) : 1f;
+            m_animator.SetFloat(m_animIDAnimSpeed, animSpeed * playback);
             m_animator.SetFloat(m_animIDVelocityX, 0f);
         }
 

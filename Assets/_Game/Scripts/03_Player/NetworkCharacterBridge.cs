@@ -72,6 +72,7 @@ namespace GW_Devpirot.Player
         private bool m_isLocalSetupDone = false;
         private SimpleNetworkPlayerController m_targetController;
         private bool m_prevCrouchState = false;
+        private PlayerPosture m_prevPosture = PlayerPosture.Standing;
 
         private const float k_BaseCameraZOffset = 0.07f;
         private const float k_CrouchCameraForwardOffset = 0.15f;
@@ -563,11 +564,13 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            bool currentCrouch = m_targetController.IsCrouching;
-            if (currentCrouch != m_prevCrouchState)
+            var posture = m_targetController.Posture;
+            bool currentCrouch = posture != PlayerPosture.Standing;
+            if (posture != m_prevPosture)
             {
+                m_prevPosture = posture;
                 m_prevCrouchState = currentCrouch;
-                float targetY = currentCrouch ? m_cameraYOffset * 0.5f : m_cameraYOffset;
+                float targetY = posture == PlayerPosture.Standing ? m_cameraYOffset : PlayerPostureLogic.EyeHeight(posture);
                 float targetZ = currentCrouch ? (k_BaseCameraZOffset + k_CrouchCameraForwardOffset) : k_BaseCameraZOffset;
                 Debug.Log($"[Camera Diagnostics] Crouch State Changed: {currentCrouch}, Targeting Height: {targetY}, Forward: {targetZ}");
                 m_cameraRoot.DOKill();

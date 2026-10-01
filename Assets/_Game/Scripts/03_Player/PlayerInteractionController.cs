@@ -284,10 +284,7 @@ namespace GW_Devpirot.Player
             // [중요]: Networked 프로퍼티는 객체가 유효(Spawned)할 때만 접근 가능
             if (m_playerController != null && Application.isPlaying && m_playerController.Object != null && m_playerController.Object.IsValid)
             {
-                if (m_playerController.IsCrouching)
-                {
-                    eyeHeight = k_EyeHeightCrouching;
-                }
+                eyeHeight = PlayerPostureLogic.EyeHeight(m_playerController.Posture);
             }
 
             Transform playerTransform = m_playerController != null
@@ -313,6 +310,7 @@ namespace GW_Devpirot.Player
 
         public bool IsMovementLocked => m_isMovementLocked;
         public bool IsCrouchingState => m_actionState.Mode == PlayerInteractionMode.Crouching;
+        [Networked] public NetworkBool IsKickingState { get; private set; }
 
         public override void FixedUpdateNetwork()
         {
@@ -335,6 +333,12 @@ namespace GW_Devpirot.Player
                 bool kickHeld = input.Buttons.IsSet(MyButtons.Kick) || input.Buttons.IsSet(MyButtons.StrongKick);
                 bool kickPressed = pressed.IsSet(MyButtons.Kick) || pressed.IsSet(MyButtons.StrongKick);
                 bool kickReleased = released.IsSet(MyButtons.Kick) || released.IsSet(MyButtons.StrongKick);
+                if (m_playerController != null && (m_playerController.Posture == PlayerPosture.Sitting
+                    || m_playerController.Posture == PlayerPosture.Prone))
+                {
+                    kickHeld = false;
+                    kickPressed = false;
+                }
 
                 bool crouchHeld = input.Buttons.IsSet(MyButtons.Crouch);
                 bool crouchPressed = pressed.IsSet(MyButtons.Crouch);
@@ -349,6 +353,7 @@ namespace GW_Devpirot.Player
                 {
                     var transition = PlayerInteractionStateLogic.Evaluate(m_actionState, inputFrame, Runner.DeltaTime);
                     m_actionState = transition.NextState;
+                    IsKickingState = m_actionState.Mode == PlayerInteractionMode.KickWindup;
                     m_isMovementLocked = transition.MovementLocked;
 
                     Vector3 lookDir = input.GetNormalizedCameraForward();

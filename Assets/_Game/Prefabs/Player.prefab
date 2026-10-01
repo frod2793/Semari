@@ -101,6 +101,7 @@ MonoBehaviour:
   _GravityScale: 0
   _IsCrouching:
     _value: 0
+  _Posture: 0
 --- !u!114 &4950340073839656188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -177,7 +178,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e9b5a8fd698ed4523a53d793c2d0e152, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerRoundClueHandler
 --- !u!1 &4496690938154208862
 GameObject:
@@ -340,14 +341,16 @@ MonoBehaviour:
   m_interactionLayer:
     serializedVersion: 2
     m_Bits: 64
+  m_emojiAutoPickupRadius: 1.5
   m_holdPoint: {fileID: 673067350099084876}
   m_throwForce: 15
   m_throwUpwardForce: 2
   m_cooldown: 0.5
   m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
-  m_defaultCard: {fileID: 0}
-  m_emojiAutoPickupRadius: 1.5
   m_bagStoreHoldDurationSeconds: 1.5
+  m_defaultCard: {fileID: 0}
+  _IsKickingState:
+    _value: 0
 --- !u!1 &8063247009734845636
 GameObject:
   m_ObjectHideFlags: 0
@@ -395,10 +398,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
   m_inventorySize: 6
   m_maxBagCapacity: 1000
+  _UsedBagCapacity: 0
+  _CurrentBagWeight: 0
+  _CurrentBagVolume: 0
+  _StageCurrency: 0
   m_maxBagWeight: 1000
   m_maxBagVolume: 1000
-  _Wallet: 0
   _SelectedSlotIndex: 0
+  _HasGrantedStartingLoadout:
+    _value: 0
 --- !u!114 &8734731404645612983
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -424,7 +432,15 @@ PrefabInstance:
     - target: {fileID: 479649274824538202, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
       propertyPath: m_Controller
       value: 
-      objectReference: {fileID: 9100000, guid: d9cdeac4a6ebcf34dba3476340494473, type: 2}
+      objectReference: {fileID: 22100000, guid: ee97582e4926c1d47b93f1c8e4bc243b, type: 2}
+    - target: {fileID: 804259240455691429, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.01125922
+      objectReference: {fileID: 0}
+    - target: {fileID: 804259240455691429, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.028257411
+      objectReference: {fileID: 0}
     - target: {fileID: 3711081130654487226, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0.408
@@ -477,10 +493,21 @@ PrefabInstance:
       propertyPath: m_Name
       value: Chibi_Monkey_01
       objectReference: {fileID: 0}
+    - target: {fileID: 7635478434609589962, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.01125922
+      objectReference: {fileID: 0}
+    - target: {fileID: 7635478434609589962, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.028257411
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6558351570595821722, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4899698331074404318}
   m_SourcePrefab: {fileID: 100100000, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
 --- !u!4 &673067350099084876 stripped
 Transform:
@@ -492,6 +519,34 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7511155706128252842, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
   m_PrefabInstance: {fileID: 4296080722198833968}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &6961804878061343658 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6558351570595821722, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}
+  m_PrefabInstance: {fileID: 4296080722198833968}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4899698331074404318
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6961804878061343658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c3d63374c391d44c943afb2e1515958, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerAnimationView
+  m_animator: {fileID: 0}
+  m_visualChild: {fileID: 0}
+  m_rotationSpeed: 10
+  m_walkGait: {x: 1.512085, y: 0.6666667}
+  m_sprintGait: {x: 1.5107753, y: 0.6666667}
+  m_crouchGait: {x: 0.6410097, y: 0.6666667}
+  m_seatedGait: {x: 0.8823552, y: 1.1}
+  m_proneGait: {x: 0.2788782, y: 1.2}
+  m_enablePoseCorrection: 1
+  m_maxCorrectionAngle: 25
+  m_correctionFadeSpeed: 5
 --- !u!4 &7770569775362459920 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5784911851671085600, guid: ef862cd3624c70f48ba2e3e54f0d7f21, type: 3}

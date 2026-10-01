@@ -1081,6 +1081,8 @@ namespace GW_Devpirot.Network
             data.Buttons.Set(MyButtons.Kick, LocalInput.KickInput);
             data.Buttons.Set(MyButtons.StrongKick, LocalInput.StrongKickInput);
             data.Buttons.Set(MyButtons.Crouch, LocalInput.CrouchInput);
+            data.Buttons.Set(MyButtons.Sit, LocalInput.SitInput);
+            data.Buttons.Set(MyButtons.Prone, LocalInput.ProneInput);
             bool storeInBagPressed = LocalInput.StoreInBagInput;
             if (LocalInput.TryReadStoreInBagPressed(out bool sampledStoreInBag))
             {

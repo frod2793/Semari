@@ -61,6 +61,8 @@ namespace GW_Devpirot.Player
 
         #region 내부 필드 (Private Fields)
         private CharacterController m_controller;
+        private float m_standingRadius;
+        private readonly Collider[] m_postureOverlaps = new Collider[16];
         private IPlayerAnimationController m_animationController;
         private GlobalPhysicsManager m_physicsManager;
         private PlayerMovementLogic m_movementLogic;
@@ -94,6 +96,7 @@ namespace GW_Devpirot.Player
         /// [설명]: 현재 캐릭터의 속도 벡터입니다. 네트워크 동기화됩니다.
         /// </summary>
         [Networked] private Vector3 Velocity { get; set; }
+        [Networked] private Vector3 AnimationVelocity { get; set; }
 
         /// <summary>
         /// [설명]: 외부 충격(발차기 등)으로 인한 추가 속도 벡터입니다. 네트워크 동기화됩니다.
@@ -114,6 +117,7 @@ namespace GW_Devpirot.Player
         /// [설명]: 현재 캐릭터가 웅크리고 있는지 여부입니다.
         /// </summary>
         [Networked] public NetworkBool IsCrouching { get; set; }
+        [Networked] public PlayerPosture Posture { get; set; }
 
         /// <summary>
         /// [기능]: 재시뮬레이션 시 버튼 눌림 판정을 동일하게 재현하기 위한 직전 틱 버튼 상태입니다.
@@ -148,6 +152,7 @@ namespace GW_Devpirot.Player
         private void Awake()
         {
             m_controller = GetComponent<CharacterController>();
+            if (m_controller != null) m_standingRadius = m_controller.radius;
             
             // 애니메이션 시스템 초기화 (MVVM + POCO Logic)
             var animationView = GetComponentInChildren<PlayerAnimationView>();
@@ -224,14 +229,19 @@ namespace GW_Devpirot.Player
                 return;
             }
 
-            Vector3 flatVel = Velocity;
+            Vector3 flatVel = AnimationVelocity;
             flatVel.y = 0;
             float speed = flatVel.magnitude;
 
             bool isJumping = !IsGrounded && Velocity.y > 0.1f;
             
             // 애니메이션 시스템으로 모든 파라미터 업데이트 위임
-            m_animationController.UpdateMoveState(speed, m_moveSpeed, IsGrounded, IsCrouching, isJumping, Velocity);
+            ApplyPostureCollider();
+            float referenceSpeed = Posture == PlayerPosture.Prone ? m_moveSpeed * 0.25f
+                : Posture == PlayerPosture.Sitting ? m_moveSpeed * 0.15f
+                : Posture == PlayerPosture.Crouching ? m_moveSpeed * 0.5f : m_moveSpeed;
+            m_animationController.UpdateMoveState(speed, referenceSpeed, IsGrounded,
+                Posture == PlayerPosture.Crouching, isJumping, AnimationVelocity);
         }
         #endregion
 
@@ -326,6 +336,8 @@ namespace GW_Devpirot.Player
             bool isMovementLocked = interactionController != null && interactionController.IsMovementLocked;
 
             float targetSpeed = m_movementLogic.CalculateMoveSpeed(m_moveSpeed, m_sprintSpeed, data.Buttons.IsSet(MyButtons.Sprint), IsCrouching);
+            if (Posture == PlayerPosture.Sitting) targetSpeed = m_moveSpeed * 0.15f;
+            else if (Posture == PlayerPosture.Prone) targetSpeed = m_moveSpeed * 0.25f;
             targetSpeed *= speedMultiplier;
             if (data.Move == Vector2.zero || isMovementLocked)
             {
@@ -337,7 +349,8 @@ namespace GW_Devpirot.Player
             Vector3 horizontalVelocity = m_movementLogic.CalculateHorizontalVelocity(data.Move, lookRotation, targetSpeed);
             float verticalVelocity = Velocity.y;
 
-            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !isMovementLocked)
+            if (m_controller != null && m_controller.isGrounded && data.Buttons.WasPressed(PreviousButtons, MyButtons.Jump) && !isMovementLocked
+                && Posture == PlayerPosture.Standing)
             {
                 verticalVelocity = m_movementLogic.CalculateJumpVelocity(m_jumpHeight, currentGravity);
                 IsGrounded = false;
@@ -365,7 +378,9 @@ namespace GW_Devpirot.Player
 
             if (m_controller != null)
             {
+                Vector3 beforeMove = transform.position;
                 m_controller.Move(finalVelocity * Runner.DeltaTime);
+                AnimationVelocity = (transform.position - beforeMove) / Runner.DeltaTime;
             }
         }
 
@@ -397,29 +412,39 @@ namespace GW_Devpirot.Player
         /// <param name="data">네트워크 입력 데이터</param>
         private void HandleCrouch(NetworkInputData data)
         {
-            var interactionController = GetComponentInChildren<PlayerInteractionController>();
-            bool crouchHeld = interactionController != null
-                ? interactionController.IsCrouchingState
-                : data.Buttons.IsSet(MyButtons.Crouch);
+            bool grounded = m_controller != null && m_controller.isGrounded;
+            var interaction = GetComponentInChildren<PlayerInteractionController>();
+            bool kicking = interaction != null && interaction.IsKickingState;
+            var requested = PlayerPostureLogic.Resolve(Posture, !kicking && data.Buttons.IsSet(MyButtons.Crouch),
+                data.Buttons.WasPressed(PreviousButtons, MyButtons.Sit),
+                data.Buttons.WasPressed(PreviousButtons, MyButtons.Prone), grounded, true);
+            if (PlayerPostureLogic.Height(requested) <= PlayerPostureLogic.Height(Posture)
+                || CanRaiseTo(PlayerPostureLogic.Height(requested))) Posture = requested;
+            IsCrouching = Posture != PlayerPosture.Standing;
+            ApplyPostureCollider();
+        }
 
-            if (crouchHeld)
-            {
-                IsCrouching = true;
-            }
-            else if (IsCrouching)
-            {
-                if (CanStandUp())
-                {
-                    IsCrouching = false;
-                }
-            }
+        private void ApplyPostureCollider()
+        {
+            if (m_controller == null) return;
+            float height = PlayerPostureLogic.Height(Posture);
+            m_controller.radius = Mathf.Min(m_standingRadius, height * 0.5f - 0.01f);
+            m_controller.height = height;
+            m_controller.center = Vector3.up * (height * 0.5f);
+        }
 
-            var (height, center) = m_movementLogic.CalculateCrouchDimensions(IsCrouching);
-            if (m_controller != null)
-            {
-                m_controller.height = height;
-                m_controller.center = center;
-            }
+        private bool CanRaiseTo(float height)
+        {
+            if (m_controller == null) return false;
+            float radius = Mathf.Min(m_standingRadius, height * 0.5f - 0.01f);
+            Vector3 bottom = transform.TransformPoint(Vector3.up * radius);
+            Vector3 top = transform.TransformPoint(Vector3.up * (height - radius));
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius * 0.95f,
+                m_postureOverlaps, m_finalGroundMask, QueryTriggerInteraction.Ignore);
+            if (count == m_postureOverlaps.Length) return false;
+            for (int i = 0; i < count; i++)
+                if (!m_postureOverlaps[i].transform.IsChildOf(transform)) return false;
+            return true;
         }
 
         /// <summary>
@@ -439,6 +464,12 @@ namespace GW_Devpirot.Player
         /// </summary>
         public void ExecuteKickFromState(Vector3 origin, Vector3 direction, bool isStrongKick)
         {
+            if (Posture == PlayerPosture.Crouching && CanRaiseTo(PlayerPostureLogic.Height(PlayerPosture.Standing)))
+            {
+                Posture = PlayerPosture.Standing;
+                IsCrouching = false;
+                ApplyPostureCollider();
+            }
             if (!IsGrounded || IsCrouching || !m_kickLogic.CanKick(Runner.SimulationTime))
             {
                 return;

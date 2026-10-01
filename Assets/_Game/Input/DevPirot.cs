@@ -157,12 +157,12 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                 },
                 {
                     ""name"": ""Crouch"",
-                    ""type"": ""Button"",
+                    ""type"": ""Value"",
                     ""id"": ""12345678-abcd-ef01-2345-67890abcde10"",
                     ""expectedControlType"": ""Button"",
                     ""processors"": """",
                     ""interactions"": """",
-                    ""initialStateCheck"": false
+                    ""initialStateCheck"": true
                 },
                 {
                     ""name"": ""Sprint"",
@@ -262,6 +262,24 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""Sit"",
+                    ""type"": ""Value"",
+                    ""id"": ""3c21af7e-ab00-4d81-b1a3-8297897aa00b"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true
+                },
+                {
+                    ""name"": ""Prone"",
+                    ""type"": ""Value"",
+                    ""id"": ""daa23b6f-2160-4ed3-b296-5b953143ee95"",
+                    ""expectedControlType"": ""Button"",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": true
                 }
             ],
             ""bindings"": [
@@ -658,6 +676,28 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""groups"": ""Keyboard&Mouse"",
                     ""action"": ""ToggleClues"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""cf5bc6bc-c179-4c95-a551-406fe6ef3c7c"",
+                    ""path"": ""<Keyboard>/z"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""Sit"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""473a6e26-572a-4add-a4ea-d9652fc9605a"",
+                    ""path"": ""<Keyboard>/x"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": ""Keyboard&Mouse"",
+                    ""action"": ""Prone"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -1264,6 +1304,8 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         m_Player_HotbarScroll = m_Player.FindAction("HotbarScroll", throwIfNotFound: true);
         m_Player_StoreInBag = m_Player.FindAction("StoreInBag", throwIfNotFound: true);
         m_Player_ToggleClues = m_Player.FindAction("ToggleClues", throwIfNotFound: true);
+        m_Player_Sit = m_Player.FindAction("Sit", throwIfNotFound: true);
+        m_Player_Prone = m_Player.FindAction("Prone", throwIfNotFound: true);
         // UI
         m_UI = asset.FindActionMap("UI", throwIfNotFound: true);
         m_UI_Navigate = m_UI.FindAction("Navigate", throwIfNotFound: true);
@@ -1376,6 +1418,8 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
     private readonly InputAction m_Player_HotbarScroll;
     private readonly InputAction m_Player_StoreInBag;
     private readonly InputAction m_Player_ToggleClues;
+    private readonly InputAction m_Player_Sit;
+    private readonly InputAction m_Player_Prone;
     /// <summary>
     /// Provides access to input actions defined in input action map "Player".
     /// </summary>
@@ -1464,6 +1508,14 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         /// </summary>
         public InputAction @ToggleClues => m_Wrapper.m_Player_ToggleClues;
         /// <summary>
+        /// Provides access to the underlying input action "Player/Sit".
+        /// </summary>
+        public InputAction @Sit => m_Wrapper.m_Player_Sit;
+        /// <summary>
+        /// Provides access to the underlying input action "Player/Prone".
+        /// </summary>
+        public InputAction @Prone => m_Wrapper.m_Player_Prone;
+        /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
         public InputActionMap Get() { return m_Wrapper.m_Player; }
@@ -1546,6 +1598,12 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
             @ToggleClues.started += instance.OnToggleClues;
             @ToggleClues.performed += instance.OnToggleClues;
             @ToggleClues.canceled += instance.OnToggleClues;
+            @Sit.started += instance.OnSit;
+            @Sit.performed += instance.OnSit;
+            @Sit.canceled += instance.OnSit;
+            @Prone.started += instance.OnProne;
+            @Prone.performed += instance.OnProne;
+            @Prone.canceled += instance.OnProne;
         }
 
         /// <summary>
@@ -1614,6 +1672,12 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
             @ToggleClues.started -= instance.OnToggleClues;
             @ToggleClues.performed -= instance.OnToggleClues;
             @ToggleClues.canceled -= instance.OnToggleClues;
+            @Sit.started -= instance.OnSit;
+            @Sit.performed -= instance.OnSit;
+            @Sit.canceled -= instance.OnSit;
+            @Prone.started -= instance.OnProne;
+            @Prone.performed -= instance.OnProne;
+            @Prone.canceled -= instance.OnProne;
         }
 
         /// <summary>
@@ -2047,6 +2111,20 @@ public partial class @DevPirot: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnToggleClues(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Sit" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnSit(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Prone" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnProne(InputAction.CallbackContext context);
     }
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "UI" which allows adding and removing callbacks.

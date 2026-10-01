@@ -69,6 +69,8 @@ namespace GW_Devpirot.Player
         public bool KickInput { get; private set; }
         public bool StrongKickInput { get; private set; }
         public bool CrouchInput { get; private set; }
+        public bool SitInput { get; private set; }
+        public bool ProneInput { get; private set; }
         public bool StoreInBagInput { get; private set; }
         public int HotbarInput { get; private set; }
         public int ImmediateFireSlotInput { get; private set; }
@@ -323,6 +325,9 @@ namespace GW_Devpirot.Player
             CrouchInput = value.isPressed;
         }
 
+        public void OnSit(InputValue value) => SitInput = !IsInputBlocked() && value.isPressed;
+        public void OnProne(InputValue value) => ProneInput = !IsInputBlocked() && value.isPressed;
+
         /// <summary>
         /// [기능]: 바라보는 아이템을 가방에 보관하도록 요청합니다.
         /// [작성자]: 윤승종
@@ -559,8 +564,11 @@ namespace GW_Devpirot.Player
             MoveInput = Vector2.zero;
             LookInput = Vector2.zero;
             SprintInput = false;
+            CrouchInput = false;
             InteractInput = false;
             StoreInBagInput = false;
+            SitInput = false;
+            ProneInput = false;
             m_lastKickTime = float.NegativeInfinity;
         }
 
@@ -575,7 +583,6 @@ namespace GW_Devpirot.Player
             JumpInput = false;
             KickInput = false;
             StrongKickInput = false;
-            CrouchInput = false;
             HotbarDirectionInput = 0;
         }
         #endregion

@@ -82,6 +82,9 @@ namespace GW_Devpirot.UI
         private bool m_startButtonWasInteractable;
         private bool m_leaveButtonWasInteractable;
         private bool m_isEntrancePrepared;
+        private TextMeshProUGUI m_startMessageText;
+        private CanvasGroup m_startMessageGroup;
+        private Sequence m_startMessageSequence;
 
         #endregion
 
@@ -196,6 +199,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         private void OnDisable()
         {
+            HideStartMessage();
             StopEntrance();
             if (m_isEntrancePrepared)
             {
@@ -210,6 +214,7 @@ namespace GW_Devpirot.UI
         /// </summary>
         protected override void OnDestroy()
         {
+            HideStartMessage();
             StopEntrance();
             base.OnDestroy();
         }
@@ -572,6 +577,7 @@ namespace GW_Devpirot.UI
                 m_waitingPanelViewModel.OnRoomDataUpdated += UpdateRoomInfo;
                 m_waitingPanelViewModel.OnPlayerItemUpdated += UpdatePlayerEntry;
                 m_waitingPanelViewModel.OnPlayerListUpdated += CleanMissingPlayers;
+                m_waitingPanelViewModel.OnStartRejected += ShowStartMessage;
                 m_waitingPanelViewModel.StartViewModelLoop();
                 m_waitingPanelViewModel.UpdateRoomState();
             }
@@ -606,6 +612,7 @@ namespace GW_Devpirot.UI
                 m_waitingPanelViewModel.OnRoomDataUpdated -= UpdateRoomInfo;
                 m_waitingPanelViewModel.OnPlayerItemUpdated -= UpdatePlayerEntry;
                 m_waitingPanelViewModel.OnPlayerListUpdated -= CleanMissingPlayers;
+                m_waitingPanelViewModel.OnStartRejected -= ShowStartMessage;
                 m_waitingPanelViewModel.StopViewModelLoop();
             }
 
@@ -628,6 +635,58 @@ namespace GW_Devpirot.UI
         #endregion
 
         #region UI 이벤트 콜백 (UI Event Callbacks)
+
+        private void ShowStartMessage(string message)
+        {
+            if (!isActiveAndEnabled) return;
+            if (m_startMessageGroup == null)
+            {
+                var panel = new GameObject("StartReadyMessage", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+                panel.transform.SetParent(transform, false);
+                var rect = (RectTransform)panel.transform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(360f, 72f);
+                panel.GetComponent<Image>().color = new Color(0.08f, 0.10f, 0.16f, 0.94f);
+                panel.GetComponent<Image>().raycastTarget = false;
+                m_startMessageGroup = panel.GetComponent<CanvasGroup>();
+                m_startMessageGroup.blocksRaycasts = false;
+                m_startMessageGroup.interactable = false;
+                var label = new GameObject("Message", typeof(RectTransform), typeof(TextMeshProUGUI));
+                label.transform.SetParent(panel.transform, false);
+                var labelRect = (RectTransform)label.transform;
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.offsetMin = new Vector2(12f, 8f);
+                labelRect.offsetMax = new Vector2(-12f, -8f);
+                m_startMessageText = label.GetComponent<TextMeshProUGUI>();
+                var fontSource = m_readyButtonText != null ? m_readyButtonText : m_roomNameText;
+                if (fontSource != null) m_startMessageText.font = fontSource.font;
+                m_startMessageText.fontSize = 30f;
+                m_startMessageText.fontStyle = FontStyles.Bold;
+                m_startMessageText.alignment = TextAlignmentOptions.Center;
+                m_startMessageText.raycastTarget = false;
+            }
+            m_startMessageSequence?.Kill();
+            m_startMessageText.text = message;
+            m_startMessageGroup.gameObject.SetActive(true);
+            m_startMessageGroup.transform.SetAsLastSibling();
+            m_startMessageGroup.alpha = 0f;
+            var messageRect = (RectTransform)m_startMessageGroup.transform;
+            messageRect.anchoredPosition = new Vector2(0f, -150f);
+            m_startMessageSequence = DOTween.Sequence().SetUpdate(true)
+                .Append(DOTween.To(() => m_startMessageGroup.alpha, value => m_startMessageGroup.alpha = value, 1f, 0.15f))
+                .Join(DOTween.To(() => messageRect.anchoredPosition.y,
+                    value => messageRect.anchoredPosition = new Vector2(0f, value), -115f, 2f).SetEase(Ease.OutQuad))
+                .Insert(1.55f, DOTween.To(() => m_startMessageGroup.alpha, value => m_startMessageGroup.alpha = value, 0f, 0.45f))
+                .OnComplete(() => m_startMessageGroup.gameObject.SetActive(false));
+        }
+
+        private void HideStartMessage()
+        {
+            m_startMessageSequence?.Kill();
+            m_startMessageSequence = null;
+            if (m_startMessageGroup != null) m_startMessageGroup.gameObject.SetActive(false);
+        }
 
         /// <summary>
         /// [기능]: 준비 버튼 입력을 ViewModel 명령으로 전달합니다.

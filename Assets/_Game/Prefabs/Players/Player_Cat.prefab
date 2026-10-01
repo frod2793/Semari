@@ -267,7 +267,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 55ece87261f587545b2953a8311da549, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SimpleNetworkPlayerController
   m_moveSpeed: 4
   m_sprintSpeed: 7
@@ -291,6 +291,7 @@ MonoBehaviour:
   _GravityScale: 0
   _IsCrouching:
     _value: 0
+  _Posture: 0
 --- !u!114 &8886799843001828592
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -301,7 +302,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
   SortKey: 2502930744
   ObjectInterest: 1
@@ -327,7 +328,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a7ef09d2f5cb5d449fdbc2d0a683496, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCharacterBridge
   m_enableClientAuthority: 1
   m_characterId: 1
@@ -350,7 +351,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 158639473, guid: e725a070cec140c4caffb81624c8c787, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkTransform
   _stateAuthorityChangeErrorCorrectionDelta: 0
   SyncScale: 0
@@ -367,7 +368,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e9b5a8fd698ed4523a53d793c2d0e152, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerRoundClueHandler
 --- !u!1 &2090029336133430220
 GameObject:
@@ -647,7 +648,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4181268010722397412}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.05477061, y: 0.9955558, z: 0.03794739, w: 0.06654907}
+  m_LocalRotation: {x: -0.05477061, y: 0.9955559, z: 0.03794739, w: 0.06654908}
   m_LocalPosition: {x: 0.094395064, y: 0.00022455856, z: 0.07741417}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -760,6 +761,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2480438782300654370}
   - component: {fileID: 3702088166295842385}
+  - component: {fileID: 470633298977729484}
   m_Layer: 0
   m_Name: CharacterVisual_Cat
   m_TagString: Untagged
@@ -794,18 +796,41 @@ Animator:
   m_GameObject: {fileID: 5033197298496119827}
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: 8410ee11ab6c52046bdd6834affdc16c, type: 3}
-  m_Controller: {fileID: 9100000, guid: d9cdeac4a6ebcf34dba3476340494473, type: 2}
+  m_Controller: {fileID: 22100000, guid: 179424cd4bd0e6f45a5293dae71c83a2, type: 2}
   m_CullingMode: 1
   m_UpdateMode: 0
   m_ApplyRootMotion: 1
   m_LinearVelocityBlending: 0
   m_StabilizeFeet: 0
   m_AnimatePhysics: 0
-  m_WarningMessage:
+  m_WarningMessage: 
   m_HasTransformHierarchy: 1
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &470633298977729484
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5033197298496119827}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c3d63374c391d44c943afb2e1515958, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerAnimationView
+  m_animator: {fileID: 0}
+  m_visualChild: {fileID: 0}
+  m_rotationSpeed: 10
+  m_walkGait: {x: 1.2491512, y: 0.6666667}
+  m_sprintGait: {x: 1.2482128, y: 0.6666667}
+  m_crouchGait: {x: 0.53198576, y: 0.6666667}
+  m_seatedGait: {x: 0.7031522, y: 1.1}
+  m_proneGait: {x: 0.28372765, y: 1.2}
+  m_enablePoseCorrection: 1
+  m_maxCorrectionAngle: 25
+  m_correctionFadeSpeed: 5
 --- !u!1 &5204153174995695768
 GameObject:
   m_ObjectHideFlags: 0
@@ -880,7 +905,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7254a5f491af3b04ea6f3c887736a058, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: GW_Devpirot.Main::GW_Devpirot.Player.PlayerMissionHandler
 --- !u!1 &5325208974246874300
 GameObject:
@@ -992,15 +1017,19 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 17ed06cad9fd48e4dae1354e026eab9b, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInventory
   m_inventorySize: 6
   m_maxBagCapacity: 1000
+  _UsedBagCapacity: 0
+  _CurrentBagWeight: 0
+  _CurrentBagVolume: 0
+  _StageCurrency: 0
   m_maxBagWeight: 1000
   m_maxBagVolume: 1000
-  _UsedBagCapacity: 0
-  _Wallet: 0
   _SelectedSlotIndex: 0
+  _HasGrantedStartingLoadout:
+    _value: 0
 --- !u!114 &7743674525865747686
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1011,7 +1040,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e39b652a9091747438fabdd628cef52f, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerEquipment
   m_handTransform: {fileID: 6592717948990779764}
   m_inventory: {fileID: 296223302423162057}
@@ -1628,7 +1657,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
   SortKey: 2766042086
   ObjectInterest: 1
@@ -1647,20 +1676,22 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 847345553c4cb41889ff3cf1f5c29ea2, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInteractionController
   m_interactionRange: 3
   m_interactionLayer:
     serializedVersion: 2
     m_Bits: 64
+  m_emojiAutoPickupRadius: 1.5
   m_holdPoint: {fileID: 6592717948990779764}
   m_throwForce: 15
   m_throwUpwardForce: 2
   m_cooldown: 0.5
   m_emojiSpawnOffset: {x: 0, y: 1.5, z: 0.5}
-  m_defaultCard: {fileID: 0}
-  m_emojiAutoPickupRadius: 1.5
   m_bagStoreHoldDurationSeconds: 1.5
+  m_defaultCard: {fileID: 0}
+  _IsKickingState:
+    _value: 0
 --- !u!1 &9140446353887044830
 GameObject:
   m_ObjectHideFlags: 0
@@ -1703,7 +1734,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8985cf09eabb23845857358080db2297, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GW_Devpirot.Player.PlayerInputHandler
   m_lookSensitivity: 1
   m_topClamp: 90

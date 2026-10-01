@@ -18,7 +18,9 @@ namespace GW_Devpirot.Network
         Kick = 6,
         Crouch = 7,
         StrongKick = 8,
-        StoreInBag = 9
+        StoreInBag = 9,
+        Sit = 10,
+        Prone = 11
     }
 
     /// <summary>

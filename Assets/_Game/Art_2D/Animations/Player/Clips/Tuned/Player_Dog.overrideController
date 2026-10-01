@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Player_Dog
+  m_Controller: {fileID: 9100000, guid: d9cdeac4a6ebcf34dba3476340494473, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: ad146fb297afb254f9c2e477cd6bec69, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: c37ab37ebd2578d4d8304f3f5889f7e2, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6fdc3ccaadf5b3a47b53901d603dc89c, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: b616b2ba8859a1a4caba5dd1173f5aad, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6451644e9757c1942ae9a539b8798932, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 4aa6b61766b641c41a0002853befa746, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 1b80dc97399ea324dbe4372ef5921b3f, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 757b7bf7050bcef44a4bf94d7ccda17e, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 28894b0b849c1d14cb9a4aeb3c3d9d3f, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 6c69357d46df5294c8cc78effea4cf2a, type: 2}

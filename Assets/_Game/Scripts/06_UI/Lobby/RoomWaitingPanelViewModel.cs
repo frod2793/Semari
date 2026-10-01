@@ -32,6 +32,7 @@ namespace GW_Devpirot.UI
         public event Action<List<PlayerRef>> OnPlayerListUpdated;
         public event Action<PlayerRef, string, bool, bool> OnPlayerItemUpdated;
         public event Action OnReturnedToLobby;
+        public event Action<string> OnStartRejected;
 
         #endregion
 
@@ -158,6 +159,7 @@ namespace GW_Devpirot.UI
             BuildActivePlayerList(runner);
             if (!AreAllPlayersReady())
             {
+                OnStartRejected?.Invoke("레디하세요");
                 Debug.LogWarning("[RoomWaitingPanelViewModel] 모든 플레이어가 준비되어야 게임을 시작할 수 있습니다.");
                 return;
             }
