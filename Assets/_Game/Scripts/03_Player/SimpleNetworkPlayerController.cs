@@ -261,6 +261,15 @@ namespace GW_Devpirot.Player
             }
         }
 
+        /// <summary>[기능]: 서버에서 확인한 카드 발사의 상체 동작을 로컬 표현 계층에 전달합니다. [작성자]: 윤승종</summary>
+        public void PlayThrowCardAnimationLocal()
+        {
+            if (m_animationController != null)
+            {
+                m_animationController.PlayThrowCard();
+            }
+        }
+
         /// <summary>
         /// [기능]: 로컬 플레이어 애니메이션 컨트롤러에서 아이템 획득 연출을 직접 재생합니다. (RPC 내부 및 로컬 전용)
         /// </summary>

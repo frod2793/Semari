@@ -944,14 +944,35 @@ MonoBehaviour:
   m_animator: {fileID: 0}
   m_visualChild: {fileID: 0}
   m_rotationSpeed: 10
-  m_walkGait: {x: 1.2491512, y: 0.6666667}
-  m_sprintGait: {x: 1.24821, y: 0.6666667}
-  m_crouchGait: {x: 0.5319886, y: 0.6666667}
+  m_walkGait: {x: 0.124175556, y: 0.9333334}
+  m_sprintGait: {x: 0.68079185, y: 0.6666667}
+  m_crouchGait: {x: 0.15691566, y: 2}
+  m_walkBackwardGait: {x: 0.05702734, y: 0.9333334}
+  m_walkLateralGait: {x: 0.13419807, y: 0.9333334}
+  m_crouchBackwardGait: {x: 0.12684631, y: 2}
+  m_crouchLateralGait: {x: 0.27148086, y: 2}
+  m_crouchLeftGait: {x: 0.107846975, y: 2}
+  m_crouchRightGait: {x: 0.120778084, y: 2}
   m_seatedGait: {x: 0.70315075, y: 1.1}
   m_proneGait: {x: 0.28373337, y: 1.2}
+  m_enableTerrainFootIK: 1
+  m_footGroundLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_maxFootAdjustment: 0.15
+  m_maxFootSlope: 55
   m_enablePoseCorrection: 1
   m_maxCorrectionAngle: 25
   m_correctionFadeSpeed: 5
+  m_carryCalibrationAvatar: {fileID: 9000000, guid: 0e6e46df63539fa41ba221bd6461e276, type: 3}
+  m_carryCalibrationController: {fileID: 22100000, guid: 3310496f72876634f96f82e231f87bce, type: 2}
+  m_carryCalibrationNeck: {fileID: 2588654322730955183}
+  m_carryIdleNeckModelRotation: {x: 0.43440542, y: -0.43164146, z: -0.55075765, w: 0.56713676}
+  m_footCalibrationAvatar: {fileID: 9000000, guid: 0e6e46df63539fa41ba221bd6461e276, type: 3}
+  m_leftFootCalibrationBone: {fileID: 770652107367609323}
+  m_rightFootCalibrationBone: {fileID: 5195375080552801165}
+  m_leftFootGoalToBone: {x: 0.5000004, y: 0.50000054, z: 0.49999952, w: 0.49999967}
+  m_rightFootGoalToBone: {x: 0.50000054, y: 0.50000054, z: 0.49999964, w: 0.4999996}
 --- !u!1 &4810548628204148514
 GameObject:
   m_ObjectHideFlags: 0

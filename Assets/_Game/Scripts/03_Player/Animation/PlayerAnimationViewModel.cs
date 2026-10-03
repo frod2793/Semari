@@ -23,6 +23,7 @@ namespace GW_Devpirot.Player
         public System.Action OnPickUpTriggered;
         public System.Action OnKickTriggered;
         public System.Action OnStrongKickTriggered;
+        public System.Action OnThrowCardTriggered;
         #endregion
 
         /// <summary>
@@ -63,6 +64,9 @@ namespace GW_Devpirot.Player
 
         public void TriggerPickUp() => OnPickUpTriggered?.Invoke();
         public void TriggerKick() => OnKickTriggered?.Invoke();
+        /// <summary>[기능]: 카드 발사 표현 이벤트를 알립니다. [작성자]: 윤승종</summary>
+        public void TriggerThrowCard() => OnThrowCardTriggered?.Invoke();
+
         public void TriggerStrongKick() => OnStrongKickTriggered?.Invoke();
     }
 }

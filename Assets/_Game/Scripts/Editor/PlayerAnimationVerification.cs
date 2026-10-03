@@ -75,6 +75,9 @@ namespace GW_Devpirot.Editor
         public IKDiagnosticData LastDiag => m_lastDiag;
         public IKWeightsObservation LastWeights => m_lastWeights;
 
+        // 진단 전용: 지정한 경우 Native IK 패스 안에서 기존 제품 릴레이 대신 실행합니다.
+        public Action<Animator, int> DiagnosticIKOverride { get; set; }
+
         public bool EnableLookAt { get; set; } = false;
         public string LookMode { get; set; } = "head";
         public float LookYaw { get; set; } = 0f;
@@ -114,6 +117,12 @@ namespace GW_Devpirot.Editor
             }
 
             m_callbackCount++;
+            if (DiagnosticIKOverride != null)
+            {
+                try { DiagnosticIKOverride(m_animator, layerIndex); }
+                catch (Exception error) { m_lastError = error.ToString(); }
+                return;
+            }
 
             // [시선 IK 상호작용 관측]: -poseLookYaw / -poseLookPitch 옵션 활성화 시 실제 OnAnimatorIK 패스에서 LookAt 수행
             if (EnableLookAt && m_animator != null)
@@ -272,6 +281,58 @@ namespace GW_Devpirot.Editor
     /// </summary>
     public static class PlayerAnimationVerification
     {
+        /// <summary>
+        /// [기능]: CLI 배치에서 설치된 Pipeline의 run_script를 호출하여 Assets 밖 모션 빌더를 실행합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public static void RunMotionScript()
+        {
+            try
+            {
+                string entry = "ImprovePlayerMotions.Inspect";
+                var commandLine = Environment.GetCommandLineArgs();
+                int entryIndex = Array.IndexOf(commandLine, "-motionEntry");
+                if (entryIndex >= 0)
+                {
+                    if (entryIndex + 1 >= commandLine.Length) throw new ArgumentException("-motionEntry 값이 없습니다.");
+                    entry = commandLine[entryIndex + 1];
+                }
+                Type commandType = null;
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    commandType = assembly.GetType("Unity.Pipeline.Editor.Commands.Scripts.RunScriptCommand");
+                    if (commandType != null) break;
+                }
+                if (commandType == null) throw new InvalidOperationException("설치된 Pipeline RunScriptCommand를 찾지 못했습니다.");
+                var method = commandType.GetMethod("RunScript", BindingFlags.Static | BindingFlags.Public);
+                if (method == null) throw new MissingMethodException(commandType.FullName, "RunScript");
+                var parameters = method.GetParameters();
+                var arguments = new object[parameters.Length];
+                for (int i = 0; i < parameters.Length; i++) arguments[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : null;
+                arguments[0] = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "AgentScripts/ImprovePlayerMotions.cs");
+                arguments[1] = entry;
+                var task = (System.Threading.Tasks.Task)method.Invoke(null, arguments);
+                // ponytail: 동기 빌더만 지원합니다. 비동기 빌더가 필요하면 EditorApplication.update 완료 관측으로 승격합니다.
+                if (!task.IsCompleted) throw new InvalidOperationException("모션 빌더가 비동기 완료를 요청했습니다. 동기 entry만 지원합니다.");
+                task.GetAwaiter().GetResult();
+                var response = task.GetType().GetProperty("Result").GetValue(task);
+                string json = Newtonsoft.Json.JsonConvert.SerializeObject(response, Newtonsoft.Json.Formatting.Indented);
+                Directory.CreateDirectory("/tmp/gw-motion-improvement");
+                File.WriteAllText("/tmp/gw-motion-improvement/cli-result.json", json);
+                var result = Newtonsoft.Json.Linq.JObject.Parse(json);
+                var success = result.GetValue("success", StringComparison.OrdinalIgnoreCase);
+                if (success == null || success.Type != Newtonsoft.Json.Linq.JTokenType.Boolean || !(bool)success)
+                    throw new InvalidOperationException("Pipeline 모션 스크립트 실패: " + json);
+                Debug.Log("[PlayerAnimationVerification] 모션 스크립트 실행 결과: " + json);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[PlayerAnimationVerification] 모션 스크립트 실행 실패: " + exception);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                throw;
+            }
+        }
+
         #region 상수 및 설정
         private const string k_MonkeyPrefabPath = "Assets/_Game/Prefabs/Player.prefab";
         private const string k_CatPrefabPath = "Assets/_Game/Prefabs/Players/Player_Cat.prefab";

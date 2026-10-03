@@ -38,6 +38,13 @@ namespace GW_Devpirot.Player
             m_view.PlayKick();
         }
 
+        /// <summary>[기능]: 카드 발사 표현을 기존 ViewModel 및 View 경로로 전달합니다. [작성자]: 윤승종</summary>
+        public void PlayThrowCard()
+        {
+            m_viewModel.TriggerThrowCard();
+            m_view.PlayThrowCard();
+        }
+
         public void PlayStrongKick()
         {
             m_viewModel.TriggerStrongKick();

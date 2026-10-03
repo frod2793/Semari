@@ -19,8 +19,6 @@ namespace GW_Devpirot.Network
         {
             [InspectorName("자동 순환 (-1)")]
             Automatic = -1,
-            [InspectorName("기본 원숭이 (0)")]
-            DefaultMonkey = 0,
             [InspectorName("고양이 (1)")]
             Cat = 1,
             [InspectorName("강아지 (2)")]
@@ -30,7 +28,7 @@ namespace GW_Devpirot.Network
         #region 에디터 설정
         [Header("프리팹 (Prefabs)")]
         [SerializeField] private NetworkPrefabRef m_playerPrefab;
-        [Tooltip("기본 플레이어 다음 순서로 배정할 추가 캐릭터 프리팹입니다.")]
+        [Tooltip("플레이어블 고양이(1), 강아지(2) 순서의 프리팹입니다. 기본 원숭이 프리팹은 보존용입니다.")]
         [SerializeField] private NetworkPrefabRef[] m_additionalPlayerPrefabs = System.Array.Empty<NetworkPrefabRef>();
 
         [Header("에디터 테스트 (Editor Test)")]
@@ -271,11 +269,15 @@ namespace GW_Devpirot.Network
                 Debug.LogWarning("[PlayerSpawner] 씬 플레이어 연결 실패. 일반 프리팹 스폰으로 전환합니다.");
             }
 
-            if (m_playerPrefab.IsValid)
+            NetworkPrefabRef playerPrefab = ResolvePlayerPrefabForSpawn(SpawnIndexCounter);
+            if (!playerPrefab.IsValid)
+            {
+                Debug.LogError("[PlayerSpawner] 플레이어블 Cat/Dog 프리팹이 없어 스폰하지 않습니다.");
+                return;
+            }
             {
                 int spawnIndex = SpawnIndexCounter;
                 SpawnIndexCounter++;
-                NetworkPrefabRef playerPrefab = ResolvePlayerPrefabForSpawn(spawnIndex);
 
                 Vector3 spawnPos;
                 Quaternion spawnRot = Quaternion.identity;
@@ -352,35 +354,27 @@ namespace GW_Devpirot.Network
         /// [작성자]: 윤승종
         /// [수정 날짜]: 2026-07-21
         /// [마지막 수정 작성자]: 윤승종
-        /// [수정 내용]: 기본 플레이어 호환성을 유지하며 추가 캐릭터를 순환 배정합니다.
+        /// [수정 내용]: Cat/Dog만 순환하며 기존 캐릭터 ID 1/2와 직렬화 필드를 보존합니다.
         /// </summary>
         /// <param name="spawnIndex">0부터 시작하는 서버 스폰 순서입니다.</param>
-        /// <returns>선택된 프리팹이며, 추가 프리팹이 무효하면 기본 프리팹입니다.</returns>
+        /// <returns>Cat/Dog 중 유효한 프리팹이며 둘 다 없으면 Empty입니다.</returns>
         private NetworkPrefabRef ResolvePlayerPrefabForSpawn(int spawnIndex)
         {
-            int additionalCount = m_additionalPlayerPrefabs != null ? m_additionalPlayerPrefabs.Length : 0;
-            int variantCount = additionalCount + 1;
-            int variantIndex = PlayerCharacterSelectionLogic.ResolveVariantIndex(spawnIndex, variantCount);
-
+            NetworkPrefabRef cat = m_additionalPlayerPrefabs != null && m_additionalPlayerPrefabs.Length > 0
+                ? m_additionalPlayerPrefabs[0] : NetworkPrefabRef.Empty;
+            NetworkPrefabRef dog = m_additionalPlayerPrefabs != null && m_additionalPlayerPrefabs.Length > 1
+                ? m_additionalPlayerPrefabs[1] : NetworkPrefabRef.Empty;
+            // 기존 기본 프리팹이 추가 슬롯에 중복 등록돼도 원숭이를 다시 선택하지 않습니다.
+            if (cat.Equals(m_playerPrefab)) { cat = NetworkPrefabRef.Empty; }
+            if (dog.Equals(m_playerPrefab)) { dog = NetworkPrefabRef.Empty; }
+            int characterId = PlayerCharacterSelectionLogic.ResolveVariantIndex(spawnIndex, 2) + 1;
             int testCharacterIndex = (int)m_testCharacterIndex;
-            if (Application.isEditor && testCharacterIndex >= 0 && testCharacterIndex < variantCount)
+            if (Application.isEditor && testCharacterIndex >= 0 && testCharacterIndex <= 2)
             {
-                variantIndex = testCharacterIndex;
+                characterId = testCharacterIndex == 0 ? 1 : testCharacterIndex;
             }
-
-            if (variantIndex <= 0)
-            {
-                return m_playerPrefab;
-            }
-
-            NetworkPrefabRef additionalPrefab = m_additionalPlayerPrefabs[variantIndex - 1];
-            if (additionalPrefab.IsValid)
-            {
-                return additionalPrefab;
-            }
-
-            Debug.LogWarning($"[PlayerSpawner] 추가 캐릭터 프리팹 인덱스 {variantIndex - 1}가 유효하지 않아 기본 플레이어를 사용합니다.");
-            return m_playerPrefab;
+            NetworkPrefabRef selected = characterId == 1 ? cat : dog;
+            return selected.IsValid ? selected : (characterId == 1 ? dog : cat);
         }
 
         /// <summary>
@@ -424,7 +418,8 @@ namespace GW_Devpirot.Network
             NetworkObject sceneObject = null;
             foreach (var no in CurrentRunner.GetAllNetworkObjects())
             {
-                if (no.gameObject.CompareTag("Player") || no.GetComponent<NetworkCharacterBridge>() != null)
+                var character = no.GetComponent<NetworkCharacterBridge>();
+                if (character != null && (character.CharacterId == 1 || character.CharacterId == 2))
                 {
                     sceneObject = no;
                     break;

@@ -123,6 +123,41 @@ namespace GW_Devpirot.Player
         /// 협동 운반 중 이 플레이어가 물체를 지지하는 월드 좌표입니다.
         /// </summary>
         public Vector3 CarryAnchorPosition => m_holdPoint != null ? m_holdPoint.position : transform.position;
+        public Quaternion CarryAnchorRotation => m_holdPoint != null ? m_holdPoint.rotation : transform.rotation;
+
+        private bool m_carryGripOffsetActive;
+        private Vector3 m_carryGripOriginalLocal;
+        private Quaternion m_carryGripOriginalRotation;
+
+        // 동일 HoldPoint를 사용하는 서버 배치/프록시 운반 기준에 시각 손의 표면 지지 오프셋만 적용합니다.
+        /// <summary>[기능]: 원래 HoldPoint 로컬 포즈를 보관하고 월드 위치 오프셋과 선택적 로컬 회전을 적용합니다. [작성자]: 윤승종</summary>
+        public void SetCarryGripOffset(Vector3 worldOffset, Quaternion? localRotation = null)
+        {
+            if (m_holdPoint == null || m_holdPoint.parent == null) { return; }
+            if (!m_carryGripOffsetActive) { m_carryGripOriginalLocal = m_holdPoint.localPosition; m_carryGripOriginalRotation = m_holdPoint.localRotation; }
+            m_carryGripOffsetActive = true;
+            m_holdPoint.localPosition = m_carryGripOriginalLocal + m_holdPoint.parent.InverseTransformVector(worldOffset);
+            m_holdPoint.localRotation = localRotation ?? m_carryGripOriginalRotation;
+        }
+
+        /// <summary>[기능]: 이 컴포넌트가 적용한 HoldPoint 위치·회전을 원래 로컬 포즈로 복원하고 소유 상태를 해제합니다. [작성자]: 윤승종</summary>
+        public void ResetCarryGripOffset()
+        {
+            if (m_carryGripOffsetActive && m_holdPoint != null)
+            { m_holdPoint.localPosition = m_carryGripOriginalLocal; m_holdPoint.localRotation = m_carryGripOriginalRotation; }
+            m_carryGripOffsetActive = false;
+        }
+
+        // 시각 계층은 서버 전용 IPickable 캐시 대신 현재 복제 ID를 매번 해석합니다.
+        /// <summary>[기능]: 현재 복제된 소지 NetworkId를 실행 중인 Runner에서 해석하여 활성·유효 네트워크 물체만 반환합니다. [작성자]: 윤승종</summary>
+        public bool TryGetHeldVisualObject(out NetworkObject held)
+        {
+            held = null;
+            return isActiveAndEnabled && Object != null && Object.IsValid && Runner != null && Runner.IsRunning
+                && m_heldObjectId.IsValid && Runner.TryFindObject(m_heldObjectId, out held)
+                && held != null && held.IsValid && held.gameObject.activeInHierarchy;
+        }
+
 
         /// <summary>
         /// [설명]: 현재 가방 보관 차징 진행도(0.0f ~ 1.0f)입니다.
@@ -182,6 +217,19 @@ namespace GW_Devpirot.Player
             m_interactionLayer = 1 << 6;
         }
 
+        /// <summary>[기능]: 캐시를 우선 사용하고 동일 NetworkCharacterBridge 소유 범위의 형제 컨트롤러까지 해석합니다. [작성자]: 윤승종</summary>
+        private SimpleNetworkPlayerController ResolvePlayerController()
+        {
+            if (m_playerController != null) { return m_playerController; }
+            // Interaction과 Controller는 형제일 수 있습니다. 가장 가까운 플레이어 소유 범위만 검색합니다.
+            var owner = GetComponentInParent<NetworkCharacterBridge>();
+            var controller = owner != null ? owner.GetComponentInChildren<SimpleNetworkPlayerController>(true)
+                : GetComponentInParent<SimpleNetworkPlayerController>();
+            if (controller != null && (owner == null || controller.GetComponentInParent<NetworkCharacterBridge>() == owner))
+            { m_playerController = controller; }
+            return m_playerController;
+        }
+
         public override void Spawned()
         {
             // [Fix]: 스폰 시점 의존성 수동 복구 폴백 실행
@@ -197,7 +245,8 @@ namespace GW_Devpirot.Player
                 m_inventory = GetComponentInChildren<PlayerInventory>();
             }
 
-            m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
+            m_playerController = null;
+            ResolvePlayerController();
 
             // 초기 카메라 참조 구성
             RefreshCameraReference();
@@ -237,6 +286,7 @@ namespace GW_Devpirot.Player
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            ResetCarryGripOffset();
             // [Safety]: 비활성화 시 UI 강제 종료
             if (Object.HasInputAuthority && InteractionViewModel != null)
             {
@@ -274,10 +324,7 @@ namespace GW_Devpirot.Player
             }
 
             // 2. 서버 판정, 프록시, 또는 에디터 모드인 경우 캐릭터 상태 기반 계산
-            if (m_playerController == null)
-            {
-                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
-            }
+            ResolvePlayerController();
 
             float eyeHeight = k_EyeHeightStanding;
 
@@ -604,10 +651,7 @@ namespace GW_Devpirot.Player
         /// </summary>
         private Vector3 GetPlayerBodyPosition()
         {
-            if (m_playerController == null)
-            {
-                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
-            }
+            ResolvePlayerController();
 
             return m_playerController != null
                 ? m_playerController.transform.position
@@ -1471,6 +1515,8 @@ namespace GW_Devpirot.Player
                         return;
                     }
 
+                    RPC_PlayThrowCardAnimation();
+
                     if (!m_inventory.Internal_ConsumeItem(selectedIndex, 1))
                     {
                         Debug.LogError($"[PlayerInteractionController] 투사체 스폰 후 핫바 소비에 실패했습니다: Slot={selectedIndex}, Item={emojiCard.ItemName}");
@@ -1561,13 +1607,18 @@ namespace GW_Devpirot.Player
             return true;
         }
 
+        /// <summary>[기능]: 성공한 서버 카드 발사에 대해 각 클라이언트의 상체 모션을 한 번 전달합니다. [작성자]: 윤승종</summary>
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayThrowCardAnimation()
+        {
+            ResolvePlayerController()?.PlayThrowCardAnimationLocal();
+        }
+
+        /// <summary>[기능]: 서버 상호작용 알림을 동일 플레이어 소유 컨트롤러의 줍기 애니메이션으로 전달합니다. [작성자]: 윤승종</summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_PlayInteractAnimation()
         {
-            if (TryGetComponent<SimpleNetworkPlayerController>(out var pc))
-            {
-                pc.PlayPickUpAnimationLocal();
-            }
+            ResolvePlayerController()?.PlayPickUpAnimationLocal();
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -1834,10 +1885,7 @@ namespace GW_Devpirot.Player
         {
             if (!HasStateAuthority) return;
 
-            if (m_playerController == null)
-            {
-                m_playerController = GetComponentInParent<SimpleNetworkPlayerController>();
-            }
+            ResolvePlayerController();
 
             if (m_playerController != null)
             {
