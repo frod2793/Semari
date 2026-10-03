@@ -944,15 +944,15 @@ MonoBehaviour:
   m_animator: {fileID: 0}
   m_visualChild: {fileID: 0}
   m_rotationSpeed: 10
-  m_walkGait: {x: 0.124175556, y: 0.9333334}
-  m_sprintGait: {x: 0.68079185, y: 0.6666667}
-  m_crouchGait: {x: 0.15691566, y: 2}
-  m_walkBackwardGait: {x: 0.05702734, y: 0.9333334}
-  m_walkLateralGait: {x: 0.13419807, y: 0.9333334}
-  m_crouchBackwardGait: {x: 0.12684631, y: 2}
+  m_walkGait: {x: 0.398376, y: 0.9333334}
+  m_sprintGait: {x: 0.6172056, y: 0.6666667}
+  m_crouchGait: {x: 0.4446602, y: 2}
+  m_walkBackwardGait: {x: 0.4659934, y: 0.9333334}
+  m_walkLateralGait: {x: 0.4456311, y: 0.9333334}
+  m_crouchBackwardGait: {x: 0.43326473, y: 2}
   m_crouchLateralGait: {x: 0.27148086, y: 2}
-  m_crouchLeftGait: {x: 0.107846975, y: 2}
-  m_crouchRightGait: {x: 0.120778084, y: 2}
+  m_crouchLeftGait: {x: 0.32903552, y: 2}
+  m_crouchRightGait: {x: 0.34918195, y: 2}
   m_seatedGait: {x: 0.70315075, y: 1.1}
   m_proneGait: {x: 0.28373337, y: 1.2}
   m_enableTerrainFootIK: 1

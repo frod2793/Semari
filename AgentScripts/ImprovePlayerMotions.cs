@@ -446,7 +446,21 @@ public static class ImprovePlayerMotions
         var delta = target - upper.position;
         float distance = Mathf.Clamp(delta.magnitude, Mathf.Abs(thigh - shin) + 0.0001f, thigh + shin - 0.0001f);
         var axis = delta.normalized;
-        var bend = Vector3.ProjectOnPlane(bendDirection ?? (Vector3.forward + Vector3.right * side * 0.12f), axis).normalized;
+        var bend = Vector3.ProjectOnPlane(bendDirection ?? Vector3.zero, axis);
+        if (bend.sqrMagnitude < 1e-8f)
+        {
+            // null·0벡터·목표축과 평행한 hint는 현재 실측 관절 평면으로 복원합니다.
+            var currentAxis = (foot.position - upper.position).normalized;
+            bend = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(lower.position - upper.position, currentAxis), axis);
+            if (bend.sqrMagnitude < 1e-8f)
+            {
+                // 완전 신전은 굽힘 평면 자체가 없습니다. 월드 앞방향 대신 현재 본의 직교 기준을 사용합니다.
+                var right = Vector3.ProjectOnPlane(upper.right, axis);
+                var forward = Vector3.ProjectOnPlane(upper.forward, axis);
+                bend = right.sqrMagnitude >= forward.sqrMagnitude ? right : forward;
+            }
+        }
+        bend.Normalize();
         float along = (thigh * thigh - shin * shin + distance * distance) / (2f * distance);
         var knee = upper.position + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, thigh * thigh - along * along));
         upper.rotation = Quaternion.FromToRotation(lower.position - upper.position, knee - upper.position) * upper.rotation;
@@ -696,8 +710,8 @@ public static class ImprovePlayerMotions
         return new { reportPath, assetsModified = false, contractFailureCount, visualAcceptancePending = true };
     }
 
-    // 기존 팔 풀이를 재사용합니다. 제작 목표/왕복/Native 손 위치를 분리 기록하여 손실 단계를 확인합니다.
-    private static void AuthorVisibleCardThrow(AnimationClip clip, bool prone, string output, Vector3? probeDirection = null, bool fullGesture = false)
+    /// <summary>[기능]: 기존 팔 풀이로 기준 포즈의 투척 목표를 제작하고 왕복·Native 위치를 구분 기록합니다. [작성자]: 윤승종</summary>
+    private static void AuthorVisibleCardThrow(AnimationClip clip, bool prone, string output, Vector3? probeDirection = null, bool fullGesture = false, bool nativeReference = false)
     {
         var scene = EditorSceneManager.NewPreviewScene(); HumanPoseHandler handler = null; var mesh = new Mesh();
         try
@@ -706,10 +720,26 @@ public static class ImprovePlayerMotions
             SceneManager.MoveGameObjectToScene(model, scene);
             model.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) { behaviour.enabled = false; }
-            var animator = model.GetComponentInChildren<Animator>(true); animator.runtimeAnimatorController = null;
+            var animator = model.GetComponentInChildren<Animator>(true);
             var reference = AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + (prone ? "ProneIdle" : "CrouchIdle") + ".anim");
-            reference.SampleAnimation(animator.gameObject, 0);
+            if (nativeReference)
+            {
+                var view = model.GetComponentInChildren<GW_Devpirot.Player.PlayerAnimationView>(true);
+                typeof(GW_Devpirot.Player.PlayerAnimationView).GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, null);
+                typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_currentCorrectionWeight", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(view, 1f);
+                typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_enablePoseCorrection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(view, !prone);
+                animator.applyRootMotion = false; animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                var relay = animator.gameObject.AddComponent<GW_Devpirot.Editor.EditModeIKRelay>(); relay.Bind(view, animator);
+                relay.EnableLookAt = true; relay.LookMode = "head"; relay.LookYaw = 40f; relay.LookPitch = 20f;
+                ResetNative(animator, relay, prone ? "Prone" : "Locomotion", prone ? 3 : 0, Vector2.zero, 1f);
+                // Empty 상태의 팔 보정과 투척 진입의 보정 정책은 다릅니다. 실제 진입과 같은 분기에서 기준을 캡처합니다.
+                view.PlayThrowCard(); relay.ResetCallbackCount(); animator.Update(0f);
+                if (relay.CallbackCount <= 0 || relay.LastError != null) { throw new InvalidOperationException("투척 제작 Native 기준 관측 실패"); }
+            }
+            else { animator.runtimeAnimatorController = null; reference.SampleAnimation(animator.gameObject, 0); }
             handler = new HumanPoseHandler(animator.avatar, animator.transform);
+            var nativePose = new HumanPose(); handler.GetHumanPose(ref nativePose);
+            nativePose.muscles = (float[])nativePose.muscles.Clone();
             var upper = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
             var lower = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
             var hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -719,23 +749,33 @@ public static class ImprovePlayerMotions
             var curves = indices.ToDictionary(i => i, i => new float[7]); var frames = new List<object>();
             var roundtripHands = new Vector3[7];
             var headBounds = new Bounds(head.position, Vector3.zero);
-            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            var torsoBones = new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.Neck }
+                .Select(animator.GetBoneTransform).Where(bone => bone != null).ToArray();
+            var bodyBounds = new Bounds(animator.GetBoneTransform(HumanBodyBones.Chest).position, Vector3.zero);
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(skin => !nativeReference || !prone || skin.gameObject.activeInHierarchy))
             {
                 skin.BakeMesh(mesh); var vertices = mesh.vertices;
                 var counts = skin.sharedMesh.GetBonesPerVertex(); var weights = skin.sharedMesh.GetAllBoneWeights(); int offset = 0;
                 for (int vertex = 0; vertex < vertices.Length; vertex++)
                 {
-                    float weight = 0;
+                    float weight = 0, bodyWeight = 0;
                     for (int j = 0; j < counts[vertex]; j++)
-                    { var w = weights[offset + j]; if (skin.bones[w.boneIndex] != null && skin.bones[w.boneIndex].IsChildOf(head)) { weight += w.weight; } }
+                    {
+                        var w = weights[offset + j]; var bone = skin.bones[w.boneIndex];
+                        if (bone != null && bone.IsChildOf(head)) { weight += w.weight; }
+                        if (bone != null && torsoBones.Contains(bone)) { bodyWeight += w.weight; }
+                    }
                     if (weight >= .5f) { headBounds.Encapsulate(skin.transform.TransformPoint(vertices[vertex])); }
+                    if (bodyWeight >= .5f) { bodyBounds.Encapsulate(skin.transform.TransformPoint(vertices[vertex])); }
                     offset += counts[vertex];
                 }
             }
             float reach = Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position);
+            var initialHand = hand.position;
             for (int frame = 0; frame < 7; frame++)
             {
-                reference.SampleAnimation(animator.gameObject, 0);
+                if (nativeReference) { handler.SetHumanPose(ref nativePose); }
+                else { reference.SampleAnimation(animator.gameObject, 0); }
                 var pose = new HumanPose(); handler.GetHumanPose(ref pose);
                 var values = new float[indices.Length];
                 // 우측 외곽에서 준비→전방 릴리스→회수. 모델의 머리 폭과 실제 팔 길이로 목표를 제한합니다.
@@ -755,32 +795,72 @@ public static class ImprovePlayerMotions
                     }
                     target = upper.position + direction.normalized * reach * extension;
                 }
-                SolveLeg(upper, lower, hand, target, hand.rotation, 1f, Vector3.up);
+                if (nativeReference)
+                {
+                    // 본의 forward는 리그 축입니다. 루트가 항등인 프리뷰에서 게임 전방 +Z를 사용합니다.
+                    // 머리의 가장 넓은 X는 팔 도달영역 밖일 수 있습니다. 손과 팔꿈치는 실제 머리 아래 공간을 사용합니다.
+                    var forwardTarget = new Vector3(Mathf.Max(initialHand.x, upper.position.x + reach * .35f),
+                        Mathf.Min(initialHand.y, headBounds.min.y - reach * .10f), upper.position.z + reach * .90f);
+                    if (prone)
+                    {
+                        // 엎드림은 지면 아래가 아니라 실제 torso 위·머리 오른쪽 바깥에서 게임 전방으로 뻗습니다.
+                        forwardTarget = new Vector3(Mathf.Max(initialHand.x, Mathf.Max(bodyBounds.max.x, headBounds.max.x) + reach * .08f),
+                            Mathf.Max(.05f, Mathf.Max(upper.position.y + reach * .15f, bodyBounds.max.y + reach * .10f)),
+                            upper.position.z + reach * .75f);
+                    }
+                    var offset = forwardTarget - upper.position;
+                    forwardTarget = upper.position + Vector3.ClampMagnitude(offset, reach * .94f);
+                    target = Vector3.Lerp(initialHand, forwardTarget, new[] { 0f, .55f, 1f, 1f, .75f, .35f, 0f }[frame]);
+                }
+                if (!nativeReference || (frame != 0 && frame != 6))
+                { SolveLeg(upper, lower, hand, target, hand.rotation, 1f, nativeReference ? (Vector3.right + (prone ? Vector3.up : Vector3.down)).normalized : Vector3.up); }
                 var solvedHand = Position(animator, HumanBodyBones.RightHand);
                 handler.GetHumanPose(ref pose);
                 for (int i = 0; i < indices.Length; i++)
                 { values[i] = Mathf.Clamp(pose.muscles[indices[i]], -1f, 1f); pose.muscles[indices[i]] = values[i]; curves[indices[i]][frame] = values[i]; }
                 handler.SetHumanPose(ref pose);
                 roundtripHands[frame] = hand.position;
-                frames.Add(new { time = frame * .07f, target = new[] { target.x, target.y, target.z }, solvedHand,
+                frames.Add(new { time = nativeReference ? new[] { 0f, .02f, .04f, .08f, .16f, .28f, .42f }[frame] : frame * .07f, target = new[] { target.x, target.y, target.z }, solvedHand,
                     roundtripHand = Position(animator, HumanBodyBones.RightHand), elbow = Position(animator, HumanBodyBones.RightLowerArm),
                     requestedReach = Vector3.Distance(target, upper.position), targetError = Vector3.Distance(target, hand.position), values = (float[])values.Clone() });
             }
             foreach (var curve in curves) { WriteCurve(clip, HumanTrait.MuscleName[curve.Key], curve.Value, false, .42f); }
             WriteCurve(clip, "Right Hand Down-Up", new[] { .15f, .3f, -.45f, -.2f, -.1f, -.06f, -.06f }, false, .42f);
             WriteCurve(clip, "Right Hand In-Out", new[] { -.1f, -.2f, .2f, .1f, 0f, -.1f, -.2f }, false, .42f);
+            if (nativeReference)
+            {
+                float[] times = { 0f, .02f, .04f, .08f, .16f, .28f, .42f };
+                foreach (var binding in AnimationUtility.GetCurveBindings(clip))
+                {
+                    if (!binding.propertyName.StartsWith("Right ", StringComparison.Ordinal)) { continue; }
+                    var curve = AnimationUtility.GetEditorCurve(clip, binding);
+                    if (curve.length != times.Length) { continue; }
+                    var keys = curve.keys;
+                    for (int i = 0; i < keys.Length; i++) { keys[i].time = times[i]; keys[i].inTangent = 0f; keys[i].outTangent = 0f; }
+                    if (prone && (binding.propertyName == "Right Hand Down-Up" || binding.propertyName == "Right Hand In-Out"))
+                    {
+                        int muscle = Array.IndexOf(HumanTrait.MuscleName, binding.propertyName);
+                        keys[0].value = nativePose.muscles[muscle]; keys[keys.Length - 1].value = nativePose.muscles[muscle];
+                    }
+                    curve.keys = keys; AnimationUtility.SetEditorCurve(clip, binding, curve);
+                }
+            }
             var sampleFrames = new List<object>();
             foreach (float time in new[] { 0f, .07f, .14f, .15f, .2f, .21f, .42f })
             {
-                reference.SampleAnimation(animator.gameObject, 0);
+                if (nativeReference) { handler.SetHumanPose(ref nativePose); }
+                else { reference.SampleAnimation(animator.gameObject, 0); }
                 clip.SampleAnimation(animator.gameObject, time);
                 sampleFrames.Add(new { time, hand = Position(animator, HumanBodyBones.RightHand),
                     elbow = Position(animator, HumanBodyBones.RightLowerArm), head = Position(animator, HumanBodyBones.Head) });
             }
-            File.WriteAllText(output + "/" + clip.name + "-visible-authoring.json", JsonConvert.SerializeObject(new { frames, sampleFrames, fullGesture,
+            File.WriteAllText(output + "/" + clip.name + "-visible-authoring.json", JsonConvert.SerializeObject(new { frames, sampleFrames, fullGesture, nativeReference,
+                gameplayForward = new[] { 0f, 0f, 1f },
                 preparationToReleaseMeters = Vector3.Distance(roundtripHands[1], roundtripHands[2]),
                 releaseToRecoveryMeters = Vector3.Distance(roundtripHands[3], roundtripHands[6]),
-                reach, headMin = new[] { headBounds.min.x, headBounds.min.y, headBounds.min.z },
+                reach, bodyMin = new[] { bodyBounds.min.x, bodyBounds.min.y, bodyBounds.min.z },
+                bodyMax = new[] { bodyBounds.max.x, bodyBounds.max.y, bodyBounds.max.z },
+                headMin = new[] { headBounds.min.x, headBounds.min.y, headBounds.min.z },
                 headMax = new[] { headBounds.max.x, headBounds.max.y, headBounds.max.z },
                 note = "Cat 팔 목표/왕복 관측 후보. 공유 standing/crouch 및 Dog 리타게팅·가시성은 Native 후속 측정으로 판정합니다. 이벤트/길이/RPC 변경 없음." }, Formatting.Indented));
         }
@@ -1221,7 +1301,7 @@ public static class ImprovePlayerMotions
     }
 
     /// <summary>[기능]: Idle 발바닥 방향과 실제 스킨 높이를 기준으로 기존 다리 솔버를 반복 적용하여 하체 포즈를 제작합니다. [작성자]: 윤승종</summary>
-    private static (object report, string failure) AuthorGroundedWalkPose(GameObject prefab, AnimationClip clip, Vector2 direction, bool idle, int diagnosticSample = -1, AnimationClip crouchReference = null)
+    private static (object report, string failure) AuthorGroundedWalkPose(GameObject prefab, AnimationClip clip, Vector2 direction, bool idle, int diagnosticSample = -1, AnimationClip crouchReference = null, bool commonStride = false, AnimationClip legSeed = null, bool preserveStandingRotation = true, float forwardCenterMeters = 0f, bool useLegSeedBody = false, bool freeRootHeight = false, bool allowRootZ = false, bool allowKneeRestart = false, bool useCalibrationKnee = false, float muscleLimit = 1f, bool allowRootX = false, float rootXLimitMeters = .03f)
     {
         var scene = EditorSceneManager.NewPreviewScene(); var meshes = new List<Mesh>();
         HumanPoseHandler handler = null;
@@ -1291,27 +1371,63 @@ public static class ImprovePlayerMotions
             var sharedRoots = Enumerable.Range(0, 7).Select(i => new float[97]).ToArray();
             if (crouchReference != null)
             {
-                if (!crouching || idle) { throw new InvalidOperationException("공통 웅크림 기준은 이동 후보에만 적용합니다."); }
+                if ((!crouching && !commonStride) || idle) { throw new InvalidOperationException("공통 웅크림 기준은 이동 후보에만 적용합니다."); }
                 crouchReference.SampleAnimation(animator.gameObject, 0f);
                 handler.GetHumanPose(ref reference);
                 kneeDirections = Enumerable.Range(0, 2).Select(side => Vector3.ProjectOnPlane(
                     lower[side].position - upper[side].position, (feet[side].position - upper[side].position).normalized).normalized).ToArray();
             }
+            // 성공한 웅크림의 실제 꼬리 방향을 재사용하되 다리/몸통 자세는 옮기지 않습니다.
+            var tail = commonStride && !crouching ? model.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(node => node.name.Contains("Tail") && (node.parent == null || !node.parent.name.Contains("Tail"))) : null;
+            var tailRest = tail == null ? Quaternion.identity : tail.localRotation;
+            var tailReference = tail == null ? null : AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + "CrouchIdle_" + (clip.name.EndsWith("_Dog", StringComparison.Ordinal) ? "Dog" : "Cat") + ".anim");
+            var tailRotations = new Quaternion[97];
+            var tailVertices = new List<(int skin, int vertex)>();
+            if (tail != null)
+            {
+                if (tailReference == null) { throw new InvalidOperationException("기존 꼬리 기준 클립 누락"); }
+                for (int skin = 0; skin < skins.Length; skin++)
+                {
+                    var counts = skins[skin].sharedMesh.GetBonesPerVertex(); var weights = skins[skin].sharedMesh.GetAllBoneWeights();
+                    int cursor = 0;
+                    for (int vertex = 0; vertex < counts.Length; vertex++)
+                    {
+                        float tailWeight = 0f;
+                        for (int influence = 0; influence < counts[vertex]; influence++)
+                        { var weight = weights[cursor++]; var bone = skins[skin].bones[weight.boneIndex]; if (bone != null && (bone == tail || bone.IsChildOf(tail))) { tailWeight += weight.weight; } }
+                        if (tailWeight >= .5f) { tailVertices.Add((skin, vertex)); }
+                    }
+                }
+            }
             var stages = new List<object>(); var feedback = new List<object>();
             for (int sample = diagnosticSample < 0 ? 0 : diagnosticSample; sample <= (diagnosticSample < 0 ? 96 : diagnosticSample); sample++)
             {
                 float phase = sample == 96 ? 0f : sample / 96f;
+                var tailWorld = Quaternion.identity;
+                if (tail != null)
+                {
+                    tail.localRotation = tailRest;
+                    tailReference.SampleAnimation(animator.gameObject, tailReference.length * phase);
+                    tailWorld = tail.rotation;
+                    tail.localRotation = tailRest;
+                }
+                var legSeedPose = new HumanPose();
+                if (legSeed != null)
+                { legSeed.SampleAnimation(animator.gameObject, legSeed.length * phase); handler.GetHumanPose(ref legSeedPose); }
                 var common = new HumanPose();
                 if (crouchReference != null)
                 {
-                    crouchReference.SampleAnimation(animator.gameObject, crouchReference.length * phase);
+                    crouchReference.SampleAnimation(animator.gameObject, commonStride && !crouching ? 0f : crouchReference.length * phase);
                     handler.GetHumanPose(ref common);
                 }
                 clip.SampleAnimation(animator.gameObject, clip.length * phase);
                 var pose = new HumanPose(); handler.GetHumanPose(ref pose);
                 if (crouchReference != null)
                 {
-                    pose.bodyPosition = common.bodyPosition; pose.bodyRotation = common.bodyRotation;
+                    pose.bodyPosition = common.bodyPosition;
+                    if (!commonStride || crouching || !preserveStandingRotation) { pose.bodyRotation = common.bodyRotation; }
+                    if (commonStride && !crouching && useLegSeedBody && legSeed != null) { pose.bodyRotation = legSeedPose.bodyRotation; }
                 }
                 var sourceMuscles = (float[])pose.muscles.Clone();
                 var sourceBody = pose.bodyPosition; var sourceRotation = pose.bodyRotation;
@@ -1321,25 +1437,48 @@ public static class ImprovePlayerMotions
                 foreach (int index in indices)
                 {
                     // Idle의 기존 다리 자세는 보존하고, 이동만 고정 Idle 머슬에서 시작합니다.
-                    float seed = crouchReference != null ? common.muscles[index]
+                    float seed = legSeed != null ? legSeedPose.muscles[index] : crouchReference != null ? common.muscles[index]
                         : idle && !HumanTrait.MuscleName[index].Contains("Toes") ? sourceMuscles[index] : reference.muscles[index];
                     pose.muscles[index] = Mathf.Clamp(seed, -1f, 1f);
                 }
                 // 고관절 높이는 원본 포즈가 아니라 방금 선택한 허용 머슬 초기 자세에서 측정합니다.
                 handler.SetHumanPose(ref pose);
                 if (diagnosticSample >= 0) { stages.Add(Snapshot("seedBeforeHeight", -1, pose)); }
-                float height = lengths.Min() * (crouching ? 0.66f : 0.82f);
+                float height = lengths.Min() * (crouching || commonStride ? 0.66f : 0.82f);
                 float hipY = (upper[0].position.y + upper[1].position.y) * 0.5f;
                 pose.bodyPosition.y += (height + (rest[0].y + rest[1].y) * 0.5f - hipY) / animator.humanScale;
                 handler.SetHumanPose(ref pose);
                 if (diagnosticSample >= 0) { stages.Add(Snapshot("seedAfterHeight", -1, pose)); }
                 var targets = (Vector3[])rest.Clone(); var desiredSole = new[] { 0.005f, 0.005f };
+                var seededPivots = feet.Select(foot => foot.position).ToArray();
+                float neutralForward = 0f;
+                float commonTravel = float.PositiveInfinity;
+                if (commonStride)
+                {
+                    for (int side = 0; side < 2; side++)
+                    {
+                        targets[side].x = feet[side].position.x;
+                        targets[side].z = feet[side].position.z;
+                        var offset = targets[side] - upper[side].position; offset.y = 0f;
+                        // 양발 중심을 고관절 아래에 맞추고 성공한 웅크림 중심과 좌우 발 간격은 보존합니다.
+                        targets[side].z += neutralForward - offset.z;
+                        offset = targets[side] - upper[side].position; offset.y = 0f;
+                        float along = offset.x * direction.x + offset.z * direction.y;
+                        float across = Mathf.Max(0f, offset.sqrMagnitude - along * along);
+                        float vertical = upper[side].position.y - targets[side].y;
+                        float available = Mathf.Sqrt(Mathf.Max(0f, lengths[side] * lengths[side] - vertical * vertical - across)) - Mathf.Abs(along);
+                        float fraction = clip.name.StartsWith("Sprint", StringComparison.Ordinal) ? .8f : .65f;
+                        commonTravel = Mathf.Min(commonTravel, Mathf.Max(0f, available) * fraction);
+                    }
+                    if (Mathf.Abs(direction.x) > .5f)
+                    { commonTravel = Mathf.Min(commonTravel, Mathf.Abs(targets[0].x - targets[1].x) * .45f); }
+                }
                 for (int side = 0; side < 2; side++)
                 {
                     float legPhase = Mathf.Repeat(phase + side * 0.5f, 1f);
                     // 선택한 초기 자세의 발 배치를 보존합니다. CrouchIdle도 서 있는 Idle의 세계 좌표를 강요하지 않습니다.
-                    targets[side].x = feet[side].position.x;
-                    targets[side].z = feet[side].position.z;
+                    if (!commonStride)
+                    { targets[side].x = feet[side].position.x; targets[side].z = feet[side].position.z; }
                     float vertical = upper[side].position.y - targets[side].y;
                     float horizontalReachSquared = Mathf.Max(0f, lengths[side] * lengths[side] - vertical * vertical);
                     var offset = targets[side] - upper[side].position; offset.y = 0f;
@@ -1356,38 +1495,64 @@ public static class ImprovePlayerMotions
                     // 공통 웅크림 후보의 큰 방향별 보폭은 RootY/무릎 자세를 벌려 혼합 시 발을 관통시킵니다.
                     // 중립 발 배치 주위 XZ 진폭만 줄이고 swing 높이·접지 기준은 유지합니다.
                     if (crouchReference != null) { reach *= 0.5f; }
+                    if (commonStride) { reach = commonTravel; }
                     float travel = 0f, lift = 0f;
                     if (!idle && legPhase < 0.56f) { travel = Mathf.Lerp(reach, -reach, legPhase / 0.56f); }
                     else if (!idle)
                     {
                         float swing = (legPhase - 0.56f) / 0.44f;
                         travel = Mathf.Lerp(-reach, reach, Mathf.SmoothStep(0f, 1f, swing));
-                        lift = Mathf.Sin(swing * Mathf.PI) * lengths[side] * (crouching || boundedSwing ? 0.12f : 0.18f);
+                        lift = Mathf.Sin(swing * Mathf.PI) * lengths[side] * (crouching || (!commonStride && boundedSwing) ? 0.12f : 0.18f);
                     }
                     targets[side] += new Vector3(direction.x * travel, lift, direction.y * travel);
+                    // 진폭 계산 뒤 중심만 이동하여 뒤쪽 관절 한계와 전체 폭의 관계를 독립 관측합니다.
+                    if (commonStride && !crouching) { targets[side].z += forwardCenterMeters; }
                     desiredSole[side] += lift;
                 }
+                float maximumRootY = commonStride && !crouching && !freeRootHeight ? pose.bodyPosition.y : float.PositiveInfinity;
+                var solveKneeDirections = legSeed == null || useCalibrationKnee ? kneeDirections : Enumerable.Range(0, 2).Select(side => {
+                    var bend = Vector3.ProjectOnPlane(lower[side].position - upper[side].position,
+                        (feet[side].position - upper[side].position).normalized);
+                    // 0.1mm 미만 굽힘의 방향은 신전 잡음이므로 같은 쪽 실측 calibration 평면을 사용합니다.
+                    return bend.sqrMagnitude < 1e-8f ? kneeDirections[side] : bend.normalized;
+                }).ToArray();
+                if (commonStride && !crouching)
+                {
+                    // 완전 신전에서 수치 미분이 소실되지 않도록 실제 두 본 길이의 굽힌 해에서 시작합니다.
+                    for (int side = 0; side < 2; side++)
+                    { SolveLeg(upper[side], lower[side], feet[side], targets[side], rotations[side], side == 0 ? -1f : 1f, solveKneeDirections[side]); }
+                    handler.GetHumanPose(ref pose);
+                    foreach (int index in indices) { pose.muscles[index] = Mathf.Clamp(pose.muscles[index], -muscleLimit, muscleLimit); }
+                    handler.SetHumanPose(ref pose);
+                }
                 float bodyMin = 0f; float[] errors = null; int iterations = 0, muscleClampCount = 0;
-                var kneeAlignment = new float[2]; var solverSteps = new List<object>();
+                var kneeAlignment = new float[2]; var solverSteps = new List<object>(); bool restartUsed = false;
                 for (; iterations < 12; iterations++)
                 {
                     if (diagnosticSample >= 0) { stages.Add(Snapshot("beforeSolve", iterations, pose)); }
                     var solve = SolveBoundedWalkPose(handler, ref pose, solveMuscles, upper, lower, feet, targets, rotations,
-                        kneeDirections, lengths, animator.humanScale, diagnosticSample >= 0, !idle);
-                    if (diagnosticSample >= 0) { solverSteps.Add(new { iterations, solve.initialCost, solve.finalCost, solve.acceptedSteps, solve.activeBounds, solve.constraints }); }
+                        solveKneeDirections, lengths, animator.humanScale, diagnosticSample >= 0 || (commonStride && !crouching), !idle, maximumRootY,
+                        sourceBody.z, allowRootZ ? .03f / animator.humanScale : 0f, allowKneeRestart && !restartUsed, muscleLimit: muscleLimit,
+                        rootXCenter: sourceBody.x, rootXRadius: allowRootX ? rootXLimitMeters / animator.humanScale : 0f);
+                    restartUsed |= solve.restarted;
+                    if (diagnosticSample >= 0 || (commonStride && !crouching)) { solverSteps.Add(new { iterations, solve.initialCost, solve.finalCost, solve.acceptedSteps, solve.activeBounds, solve.constraints, solve.restarted }); }
                     if (diagnosticSample >= 0) { stages.Add(Snapshot("afterBoundedSolve", iterations, pose)); }
                     // 출력에서 보존할 RootXZ/RootQ/상체를 왕복 측정에서도 동일하게 유지합니다.
-                    pose.bodyPosition.x = sourceBody.x; pose.bodyPosition.z = sourceBody.z;
+                    pose.bodyPosition.x = allowRootX ? Mathf.Clamp(pose.bodyPosition.x,
+                        sourceBody.x - rootXLimitMeters / animator.humanScale, sourceBody.x + rootXLimitMeters / animator.humanScale) : sourceBody.x;
+                    pose.bodyPosition.z = allowRootZ ? Mathf.Clamp(pose.bodyPosition.z,
+                        sourceBody.z - .03f / animator.humanScale, sourceBody.z + .03f / animator.humanScale) : sourceBody.z;
                     pose.bodyRotation = sourceRotation;
                     for (int index = 0; index < HumanTrait.MuscleCount; index++)
                     {
                         if (IsWalkLegCurve(HumanTrait.MuscleName[index]) && Mathf.Abs(pose.muscles[index]) > 1f) { muscleClampCount++; }
                         pose.muscles[index] = IsWalkLegCurve(HumanTrait.MuscleName[index])
-                            ? Mathf.Clamp(pose.muscles[index], -1f, 1f) : sourceMuscles[index];
+                            ? Mathf.Clamp(pose.muscles[index], -muscleLimit, muscleLimit) : sourceMuscles[index];
                     }
                     if (diagnosticSample >= 0) { stages.Add(Snapshot("boundedBeforeSet", iterations, pose)); }
                     handler.SetHumanPose(ref pose);
                     if (diagnosticSample >= 0) { stages.Add(Snapshot("afterSet", iterations, pose)); }
+                    if (tail != null) { tail.rotation = tailWorld; }
                     bodyMin = BakeNative(skins, baked);
                     for (int side = 0; side < 2; side++)
                     {
@@ -1407,6 +1572,7 @@ public static class ImprovePlayerMotions
                     }
                     if ((errors.All(error => Mathf.Abs(error) <= 0.00025f) && bodyMin >= -0.004f
                         && kneeAlignment.All(dot => dot >= 0f)
+                        && (!commonStride || Enumerable.Range(0, 2).All(side => Vector3.ProjectOnPlane(feet[side].position - targets[side], Vector3.up).magnitude <= .005f))
                         && Enumerable.Range(0, 2).All(side => Quaternion.Angle(feet[side].rotation, rotations[side]) <= 5f)) || iterations == 11) { break; }
                     // ponytail: 최대 12회 국소 보정입니다. 도달 불가 체형은 실패로 남기고 다음 실측에서 궤적을 조정합니다.
                     for (int side = 0; side < 2; side++)
@@ -1421,7 +1587,21 @@ public static class ImprovePlayerMotions
                     { pose.bodyPosition.y += (0.005f - bodyMin) / animator.humanScale; }
                     handler.SetHumanPose(ref pose);
                 }
-                bool solved = errors.All(error => Mathf.Abs(error) <= 0.001f) && bodyMin >= -0.005f
+                float? tailMinY = null;
+                if (tail != null)
+                {
+                    tailRotations[sample] = tail.localRotation;
+                    if (tailVertices.Count == 0) { throw new InvalidOperationException("꼬리 스킨 정점 식별 실패"); }
+                    var tailPositions = baked.Select(mesh => mesh.vertices).ToArray();
+                    tailMinY = tailVertices.Min(v => skins[v.skin].transform.TransformPoint(tailPositions[v.skin][v.vertex]).y);
+                }
+                var roundTripPose = new HumanPose(); handler.GetHumanPose(ref roundTripPose);
+                int actualMaxIndex = indices.OrderByDescending(index => Mathf.Abs(roundTripPose.muscles[index])).First();
+                float actualMaxMuscle = Mathf.Abs(roundTripPose.muscles[actualMaxIndex]);
+                bool roundTripBounded = actualMaxMuscle <= 1.00001f;
+                bool solved = (!(allowRootZ || allowRootX || muscleLimit < 1f) || roundTripBounded) && errors.All(error => Mathf.Abs(error) <= 0.001f) && bodyMin >= -0.005f
+                    && (!tailMinY.HasValue || tailMinY.Value >= -0.005f)
+                    && (!commonStride || Enumerable.Range(0, 2).All(side => Vector3.ProjectOnPlane(feet[side].position - targets[side], Vector3.up).magnitude <= .005f))
                     && kneeAlignment.All(dot => dot >= 0f)
                     && Enumerable.Range(0, 2).All(side => Quaternion.Angle(feet[side].rotation, rotations[side]) <= 5f);
                 if (!solved) { failedFrames++; }
@@ -1433,10 +1613,24 @@ public static class ImprovePlayerMotions
                         pose.bodyRotation.x, pose.bodyRotation.y, pose.bodyRotation.z, pose.bodyRotation.w };
                     for (int component = 0; component < root.Length; component++) { sharedRoots[component][sample] = root[component]; }
                 }
-                frames.Add(new { phase, iterations, solved, errors, desiredSole, bodyMin, muscleClampCount, kneeAlignment, solverSteps, before = sourceFeet,
+                frames.Add(new { phase, iterations, solved, errors, desiredSole, bodyMin, tailMinY, muscleClampCount, kneeAlignment, solverSteps, before = sourceFeet,
                     hipHeights = upper.Select(t => t.position.y).ToArray(), footWidth = Mathf.Abs(feet[1].position.x - feet[0].position.x),
                     kneeFlexionDegrees = Enumerable.Range(0, 2).Select(side => 180f - Vector3.Angle(
                         upper[side].position - lower[side].position, feet[side].position - lower[side].position)).ToArray(),
+                    commonStride, preserveStandingRotation, forwardCenterMeters, useLegSeedBody, freeRootHeight, allowRootZ, allowKneeRestart, useCalibrationKnee, muscleLimit, allowRootX, rootXLimitMeters, restartUsed,
+                    solveKneeDirections = solveKneeDirections.Select(v => new[] { v.x, v.y, v.z }).ToArray(),
+                    rootZOffsetMeters = (pose.bodyPosition.z - sourceBody.z) * animator.humanScale,
+                    rootXOffsetMeters = (pose.bodyPosition.x - sourceBody.x) * animator.humanScale,
+                    requestedMaxMuscle = indices.Max(index => Mathf.Abs(pose.muscles[index])), actualMaxMuscle,
+                    actualMaxMuscleName = HumanTrait.MuscleName[actualMaxIndex], actualMaxMuscleValue = roundTripPose.muscles[actualMaxIndex],
+                    roundTripBounded, roundTripMuscleDelta = indices.Max(index => Mathf.Abs(roundTripPose.muscles[index] - pose.muscles[index])),
+                    sourceBodyRotation = new[] { sourceRotation.x, sourceRotation.y, sourceRotation.z, sourceRotation.w },
+                    referenceBodyRotation = new[] { common.bodyRotation.x, common.bodyRotation.y, common.bodyRotation.z, common.bodyRotation.w },
+                    legSeed = legSeed == null ? null : legSeed.name,
+                    solvedMuscles = indices.Select(index => new { name = HumanTrait.MuscleName[index], value = pose.muscles[index] }).ToArray(),
+                    neutralForward, maximumRootY = float.IsPositiveInfinity(maximumRootY) ? (float?)null : maximumRootY, commonTravel = commonStride ? commonTravel : 0f,
+                    seededPivots = seededPivots.Select(v => new[] { v.x, v.y, v.z }).ToArray(),
+                    horizontalErrors = Enumerable.Range(0, 2).Select(side => Vector3.ProjectOnPlane(feet[side].position - targets[side], Vector3.up).magnitude).ToArray(),
                     targetDistances = Enumerable.Range(0, 2).Select(side => Vector3.Distance(upper[side].position, targets[side])).ToArray(),
                     pivotErrors = Enumerable.Range(0, 2).Select(side => Vector3.Distance(feet[side].position, targets[side])).ToArray(),
                     targetPivots = targets.Select(v => new[] { v.x, v.y, v.z }).ToArray(),
@@ -1452,6 +1646,16 @@ public static class ImprovePlayerMotions
                 }
                 for (int i = 0; i < indices.Length; i++) { WriteCurve(clip, HumanTrait.MuscleName[indices[i]], values[i]); }
                 WriteCurve(clip, "RootT.y", roots);
+                if (tail != null)
+                {
+                    string path = AnimationUtility.CalculateTransformPath(tail, animator.transform);
+                    for (int component = 0; component < 4; component++)
+                    {
+                        var keys = tailRotations.Select((rotation, frame) => new Keyframe(clip.length * frame / 96f, rotation[component])).ToArray();
+                        AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), "m_LocalRotation." + "xyzw"[component]), new AnimationCurve(keys));
+                    }
+                    clip.EnsureQuaternionContinuity();
+                }
                 if (crouchReference != null)
                 {
                     string[] bindings = { "RootT.x", "RootT.y", "RootT.z", "RootQ.x", "RootQ.y", "RootQ.z", "RootQ.w" };
@@ -1479,16 +1683,25 @@ public static class ImprovePlayerMotions
     }
 
     /// <summary>[기능]: 실제 Humanoid 머슬 범위 안에서 양발 위치·회전과 기준 무릎 방향을 함께 풉니다. [작성자]: 윤승종</summary>
-    private static (float initialCost, float finalCost, int acceptedSteps, int activeBounds, object[] constraints) SolveBoundedWalkPose(HumanPoseHandler handler, ref HumanPose pose, int[] muscles,
+    private static (float initialCost, float finalCost, int acceptedSteps, int activeBounds, object[] constraints, bool restarted) SolveBoundedWalkPose(HumanPoseHandler handler, ref HumanPose pose, int[] muscles,
         Transform[] upper, Transform[] lower, Transform[] feet, Vector3[] targets, Quaternion[] rotations,
-        Vector3[] kneeDirections, float[] lengths, float humanScale, bool captureConstraints, bool moving)
+        Vector3[] kneeDirections, float[] lengths, float humanScale, bool captureConstraints, bool moving, float maximumRootY = float.PositiveInfinity, float rootZCenter = 0f, float rootZRadius = 0f, bool allowKneeRestart = false, int maximumIterations = 3, float muscleLimit = 1f, float rootXCenter = 0f, float rootXRadius = 0f)
     {
         var work = pose; work.muscles = (float[])pose.muscles.Clone();
-        int count = muscles.Length + 1; float initialCost = 0f; int acceptedSteps = 0, activeBounds = 0;
+        bool solveRootZ = rootZRadius > 0f, solveRootX = rootXRadius > 0f;
+        int rootYIndex = muscles.Length;
+        int rootZIndex = solveRootZ ? muscles.Length + 1 : -1;
+        int rootXIndex = solveRootX ? muscles.Length + 1 + (solveRootZ ? 1 : 0) : -1;
+        float minimumRootZ = rootZCenter - rootZRadius, maximumRootZ = rootZCenter + rootZRadius;
+        float minimumRootX = rootXCenter - rootXRadius, maximumRootX = rootXCenter + rootXRadius;
+        int count = muscles.Length + 1 + (solveRootZ ? 1 : 0) + (solveRootX ? 1 : 0); float initialCost = 0f; int acceptedSteps = 0, activeBounds = 0;
         var constraints = captureConstraints ? new List<object>() : null;
-        var values = muscles.Select(i => Mathf.Clamp(work.muscles[i], -1f, 1f)).Concat(new[] { work.bodyPosition.y }).ToArray();
-        // ponytail: 최대 3회 제한 최소제곱 보정 후 호출자의 스킨 접지 검사를 재사용합니다. 불가능한 궤적은 저장하지 않습니다.
-        for (int iteration = 0; iteration < 3; iteration++)
+        bool stalled = false, restarted = false;
+        var values = muscles.Select(i => Mathf.Clamp(work.muscles[i], -muscleLimit, muscleLimit)).Concat(new[] { Mathf.Min(work.bodyPosition.y, maximumRootY) }).ToArray();
+        if (solveRootZ) { values = values.Concat(new[] { Mathf.Clamp(work.bodyPosition.z, minimumRootZ, maximumRootZ) }).ToArray(); }
+        if (solveRootX) { values = values.Concat(new[] { Mathf.Clamp(work.bodyPosition.x, minimumRootX, maximumRootX) }).ToArray(); }
+        // ponytail: 기본 3회, 새 seed는 stall 또는 최대 12회까지 풉니다. 최종 스킨 guard는 호출자가 그대로 검사합니다.
+        for (int iteration = 0; iteration < maximumIterations; iteration++)
         {
             Apply(values); var residual = Residual(); float cost = residual.Sum(v => v * v);
             if (iteration == 0) { initialCost = cost; }
@@ -1496,7 +1709,10 @@ public static class ImprovePlayerMotions
             for (int column = 0; column < count; column++)
             {
                 var probe = (float[])values.Clone();
-                float step = column == count - 1 ? 0.001f : (values[column] > 0.99f ? -0.001f : 0.001f);
+                float step = column == rootYIndex ? (values[column] >= maximumRootY ? -0.001f : 0.001f)
+                    : column == rootZIndex ? (values[column] >= maximumRootZ - .001f ? -.001f : .001f)
+                    : column == rootXIndex ? (values[column] >= maximumRootX - .001f ? -.001f : .001f)
+                    : (values[column] > 0.99f ? -0.001f : 0.001f);
                 probe[column] += step; Apply(probe); var perturbed = Residual();
                 for (int row = 0; row < residual.Length; row++) { jacobian[row, column] = (perturbed[row] - residual[row]) / step; }
             }
@@ -1512,15 +1728,18 @@ public static class ImprovePlayerMotions
                 gradientStep[i] = (float)(system[i, count] / system[i, i]);
             }
             var boundary = captureConstraints ? Enumerable.Range(0, muscles.Length)
-                .Where(i => Mathf.Abs(values[i]) >= 1f).Select(i => new {
+                .Where(i => Mathf.Abs(values[i]) >= muscleLimit).Select(i => new {
                     name = HumanTrait.MuscleName[muscles[i]], value = values[i], descent = gradientStep[i],
-                    fixedByActiveSet = (values[i] >= 1f && gradientStep[i] > 0f) || (values[i] <= -1f && gradientStep[i] < 0f)
+                    fixedByActiveSet = (values[i] >= muscleLimit && gradientStep[i] > 0f) || (values[i] <= -muscleLimit && gradientStep[i] < 0f)
                 }).ToArray() : null;
             // 한계에서 바깥쪽으로 내려가는 변수는 고정한 뒤 나머지 변수의 Newton 해를 다시 풉니다.
             // 해를 구한 뒤 잘라내기만 하면 불가능한 관절 이동에 기대어 나머지 관절의 보정도 지연됩니다.
-            for (int i = 0; i < muscles.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                bool outward = (values[i] >= 1f && gradientStep[i] > 0f) || (values[i] <= -1f && gradientStep[i] < 0f);
+                bool outward = i == rootYIndex ? values[i] >= maximumRootY && gradientStep[i] > 0f
+                    : i == rootZIndex ? (values[i] >= maximumRootZ && gradientStep[i] > 0f) || (values[i] <= minimumRootZ && gradientStep[i] < 0f)
+                    : i == rootXIndex ? (values[i] >= maximumRootX && gradientStep[i] > 0f) || (values[i] <= minimumRootX && gradientStep[i] < 0f)
+                    : (values[i] >= muscleLimit && gradientStep[i] > 0f) || (values[i] <= -muscleLimit && gradientStep[i] < 0f);
                 if (!outward) { continue; }
                 for (int j = 0; j < count; j++) { system[i, j] = 0d; system[j, i] = 0d; }
                 system[i, i] = 1d; system[i, count] = 0d; gradientStep[i] = 0f; activeBounds++;
@@ -1550,7 +1769,7 @@ public static class ImprovePlayerMotions
                 float ratio = 1f;
                 for (int i = 0; i < count; i++)
                 {
-                    float limit = i == count - 1 ? 0.025f / humanScale : 0.15f;
+                    float limit = i >= muscles.Length ? 0.025f / humanScale : 0.15f;
                     ratio = Mathf.Max(ratio, Mathf.Abs(direction[i]) / limit);
                 }
                 // 제한 경계에서 Newton 방향이 막히면 전처리한 경사 방향으로 남은 변수의 감소를 시도합니다.
@@ -1560,7 +1779,10 @@ public static class ImprovePlayerMotions
                     for (int i = 0; i < count; i++)
                     {
                         trial[i] += scale * direction[i];
-                        if (i != count - 1) { trial[i] = Mathf.Clamp(trial[i], -1f, 1f); }
+                        if (i < muscles.Length) { trial[i] = Mathf.Clamp(trial[i], -muscleLimit, muscleLimit); }
+                        else if (i == rootYIndex) { trial[i] = Mathf.Min(trial[i], maximumRootY); }
+                        else if (i == rootZIndex) { trial[i] = Mathf.Clamp(trial[i], minimumRootZ, maximumRootZ); }
+                        else if (i == rootXIndex) { trial[i] = Mathf.Clamp(trial[i], minimumRootX, maximumRootX); }
                     }
                     Apply(trial); var candidate = Residual();
                     if (candidate.Sum(v => v * v) < cost)
@@ -1570,21 +1792,90 @@ public static class ImprovePlayerMotions
             if (captureConstraints)
             {
                 Apply(values);
-                constraints.Add(new { iteration, boundary, acceptedDirection, acceptedScale, initialCost = cost,
+                constraints.Add(new { iteration, boundary, rootY = values[rootYIndex], rootAtCeiling = values[rootYIndex] >= maximumRootY,
+                    rootZOffsetMeters = (solveRootZ ? values[rootZIndex] - rootZCenter : 0f) * humanScale,
+                    rootXOffsetMeters = (solveRootX ? values[rootXIndex] - rootXCenter : 0f) * humanScale,
+                    rootXAtBound = solveRootX && (values[rootXIndex] <= minimumRootX || values[rootXIndex] >= maximumRootX),
+                    rootZAtBound = solveRootZ && (values[rootZIndex] <= minimumRootZ || values[rootZIndex] >= maximumRootZ), acceptedDirection, acceptedScale, initialCost = cost,
                     kneeBendMeters = Enumerable.Range(0, 2).Select(side => Vector3.ProjectOnPlane(lower[side].position - upper[side].position,
                         (feet[side].position - upper[side].position).normalized).magnitude).ToArray(),
                     finalCost = Residual().Sum(v => v * v) });
             }
-            if (!improved) { break; }
+            if (!improved) { stalled = true; break; }
         }
         Apply(values); pose = work;
-        return (initialCost, Residual().Sum(v => v * v), acceptedSteps, activeBounds, constraints?.ToArray());
+        float finalCost = Residual().Sum(v => v * v);
+        float minimumBend = Enumerable.Range(0, 2).Min(side => Vector3.ProjectOnPlane(lower[side].position - upper[side].position,
+            (feet[side].position - upper[side].position).normalized).magnitude);
+        if (allowKneeRestart && stalled && minimumBend < .001f)
+        {
+            restarted = true;
+            var stalledPose = pose; stalledPose.muscles = (float[])pose.muscles.Clone();
+            // 한 프레임에서 두 seed만 비교합니다. 목표·몸통 회전·머슬 범위·최종 guard는 바꾸지 않습니다.
+            foreach (float lowering in new[] { .01f, .02f })
+            {
+                var seed = stalledPose; seed.muscles = (float[])stalledPose.muscles.Clone();
+                seed.bodyPosition.y -= lowering / humanScale;
+                handler.SetHumanPose(ref seed);
+                var seedStages = captureConstraints ? new List<object> { MeasureSeed("loweredBeforeAnalytic", seed) } : null;
+                for (int side = 0; side < 2; side++)
+                { SolveLeg(upper[side], lower[side], feet[side], targets[side], rotations[side], side == 0 ? -1f : 1f, kneeDirections[side]); }
+                var measuredSeed = new HumanPose(); handler.GetHumanPose(ref measuredSeed);
+                if (captureConstraints) { seedStages.Add(MeasureSeed("analyticBeforeCanonicalClamp", measuredSeed)); }
+                foreach (int index in muscles) { seed.muscles[index] = Mathf.Clamp(measuredSeed.muscles[index], -muscleLimit, muscleLimit); }
+                handler.SetHumanPose(ref seed);
+                if (captureConstraints) { seedStages.Add(MeasureSeed("canonicalAfterClamp", seed)); }
+                var seedBendMeters = Enumerable.Range(0, 2).Select(side => Vector3.ProjectOnPlane(lower[side].position - upper[side].position,
+                    (feet[side].position - upper[side].position).normalized).magnitude).ToArray();
+                var retry = SolveBoundedWalkPose(handler, ref seed, muscles, upper, lower, feet, targets, rotations,
+                    kneeDirections, lengths, humanScale, captureConstraints, moving, maximumRootY, rootZCenter, rootZRadius, false, 12, muscleLimit, rootXCenter, rootXRadius);
+                bool accepted = retry.finalCost < finalCost;
+                if (captureConstraints) { constraints.Add(new { restartLoweringMeters = lowering, minimumBend, seedBendMeters, seedStages, maximumIterations = 12,
+                    retryAcceptedSteps = retry.acceptedSteps, previousCost = finalCost, retry.initialCost, retry.finalCost, accepted, retry.constraints }); }
+                if (accepted)
+                {
+                    pose = seed; pose.muscles = (float[])seed.muscles.Clone(); finalCost = retry.finalCost;
+                    acceptedSteps += retry.acceptedSteps; activeBounds += retry.activeBounds;
+                }
+            }
+            handler.SetHumanPose(ref pose);
+        }
+        return (initialCost, finalCost, acceptedSteps, activeBounds, constraints?.ToArray(), restarted);
 
+        /// <summary>[기능]: analytic 해와 canonical clamp 전후의 실제 본 도달거리·굽힘·머슬·몸통 기준을 분리 기록합니다. [작성자]: 윤승종</summary>
+        object MeasureSeed(string stage, HumanPose requested)
+        {
+            var actual = new HumanPose(); handler.GetHumanPose(ref actual);
+            return new { stage, requestedRoot = new[] { requested.bodyPosition.x, requested.bodyPosition.y, requested.bodyPosition.z },
+                actualRoot = new[] { actual.bodyPosition.x, actual.bodyPosition.y, actual.bodyPosition.z },
+                requestedBodyQ = new[] { requested.bodyRotation.x, requested.bodyRotation.y, requested.bodyRotation.z, requested.bodyRotation.w },
+                actualBodyQ = new[] { actual.bodyRotation.x, actual.bodyRotation.y, actual.bodyRotation.z, actual.bodyRotation.w },
+                bodyRoundTripAngle = Quaternion.Angle(requested.bodyRotation, actual.bodyRotation),
+                legMuscles = muscles.Select(index => new { name = HumanTrait.MuscleName[index], requested = requested.muscles[index], actual = actual.muscles[index] }).ToArray(),
+                legs = Enumerable.Range(0, 2).Select(side => {
+                    float thigh = Vector3.Distance(upper[side].position, lower[side].position);
+                    float shin = Vector3.Distance(lower[side].position, feet[side].position);
+                    var axis = (feet[side].position - upper[side].position).normalized;
+                    var bend = Vector3.ProjectOnPlane(lower[side].position - upper[side].position, axis);
+                    return new { side, thigh, shin, targetDistance = Vector3.Distance(upper[side].position, targets[side]),
+                        actualDistance = Vector3.Distance(upper[side].position, feet[side].position),
+                        targetReachMargin = thigh + shin - Vector3.Distance(upper[side].position, targets[side]),
+                        bendMeters = bend.magnitude, kneeDirection = new[] { kneeDirections[side].x, kneeDirections[side].y, kneeDirections[side].z },
+                        bendDirection = new[] { bend.normalized.x, bend.normalized.y, bend.normalized.z },
+                        pivotError = Vector3.Distance(feet[side].position, targets[side]), flatError = Quaternion.Angle(feet[side].rotation, rotations[side]) };
+                }).ToArray() };
+        }
+
+        /// <summary>[기능]: 허용 머슬과 기하 높이 상한 안의 후보를 실제 Humanoid에 적용합니다. [작성자]: 윤승종</summary>
         void Apply(float[] input)
         {
-            for (int i = 0; i < muscles.Length; i++) { work.muscles[muscles[i]] = Mathf.Clamp(input[i], -1f, 1f); }
-            work.bodyPosition.y = input[count - 1]; handler.SetHumanPose(ref work);
+            for (int i = 0; i < muscles.Length; i++) { work.muscles[muscles[i]] = Mathf.Clamp(input[i], -muscleLimit, muscleLimit); }
+            work.bodyPosition.y = Mathf.Min(input[rootYIndex], maximumRootY);
+            if (solveRootZ) { work.bodyPosition.z = Mathf.Clamp(input[rootZIndex], minimumRootZ, maximumRootZ); }
+            if (solveRootX) { work.bodyPosition.x = Mathf.Clamp(input[rootXIndex], minimumRootX, maximumRootX); }
+            handler.SetHumanPose(ref work);
         }
+        /// <summary>[기능]: 목표 발 위치·회전과 기존 무릎 방향의 오차를 같은 비용으로 반환합니다. [작성자]: 윤승종</summary>
         float[] Residual()
         {
             // 추정 초기 RootY로 되돌리는 비용은 실제 발 접지와 충돌합니다.
@@ -1706,6 +1997,218 @@ public static class ImprovePlayerMotions
     public static object InspectWalkGrounding()
     {
         return MeasureWalkGrounding(false);
+    }
+
+    /// <summary>[기능]: 성공한 웅크림 다리 초기값과 서기 상체를 분리하여 지정 보행 한 프레임의 실제 제약을 기록합니다. [작성자]: 윤승종</summary>
+    public static object InspectMotionQualityCandidateFrame(string motion = "Sprint", int sample = 0, bool preserveStandingRotation = true, float forwardCenterMeters = 0f, bool useLegSeedBody = false, bool freeRootHeight = false, bool useLegSeed = false, bool allowRootZ = false, bool allowKneeRestart = false, bool useCalibrationKnee = false, float muscleLimit = 1f, bool allowRootX = false, float rootXLimitMeters = .03f)
+    {
+        if (EditorApplication.isPlaying || (motion != "Walk" && motion != "Sprint" && motion != "WalkBackward") || sample < 0 || sample > 96 || float.IsNaN(forwardCenterMeters) || float.IsInfinity(forwardCenterMeters))
+        { throw new InvalidOperationException("편집 모드 Walk/WalkBackward/Sprint의 0~96 프레임만 지정하세요."); }
+        if (float.IsNaN(muscleLimit) || muscleLimit <= 0f || muscleLimit > 1f) { throw new InvalidOperationException("제작 입력 머슬 한계는 0 초과 1 이하만 허용합니다."); }
+        if (float.IsNaN(rootXLimitMeters) || rootXLimitMeters <= 0f || rootXLimitMeters > .045f
+            || (motion != "WalkBackward" && rootXLimitMeters != .03f))
+        { throw new InvalidOperationException("RootX 반경 변경은 후진 단일 검사에서 최대 45mm만 허용합니다."); }
+        string output = "/tmp/gw-motion-quality-20261003/frame-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
+        Directory.CreateDirectory(output);
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Players/Player_Cat.prefab");
+        string seedName = motion == "WalkBackward" ? "CrouchBackward_Cat" : "CrouchWalk_Cat";
+        Vector2 direction = motion == "WalkBackward" ? Vector2.down : Vector2.up;
+        var crouch = Object.Instantiate(AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + seedName + ".anim")); crouch.name = seedName;
+        var candidate = Object.Instantiate(AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + motion + "_Cat.anim")); candidate.name = motion + "_Cat";
+        try
+        {
+            object seedReport = null;
+            if (motion == "Sprint" || useLegSeedBody || useLegSeed)
+            {
+                var seed = AuthorGroundedWalkPose(prefab, crouch, direction, false,
+                    crouchReference: AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + "CrouchIdle_Cat.anim"), commonStride: true);
+                seedReport = new { seed.report, seed.failure };
+            }
+            var result = AuthorGroundedWalkPose(prefab, candidate, direction, false, diagnosticSample: sample,
+                crouchReference: AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + "Idle_Cat.anim"), commonStride: true,
+                legSeed: motion == "Sprint" || useLegSeedBody || useLegSeed ? crouch : null, preserveStandingRotation: preserveStandingRotation,
+                forwardCenterMeters: forwardCenterMeters, useLegSeedBody: useLegSeedBody, freeRootHeight: freeRootHeight, allowRootZ: allowRootZ, allowKneeRestart: allowKneeRestart, useCalibrationKnee: useCalibrationKnee, muscleLimit: muscleLimit, allowRootX: allowRootX, rootXLimitMeters: rootXLimitMeters);
+            string reportPath = output + "/frame.json";
+            File.WriteAllText(reportPath, JsonConvert.SerializeObject(new { assetsModified = false, motion, sample, preserveStandingRotation, forwardCenterMeters, useLegSeedBody, freeRootHeight, useLegSeed, allowRootZ, allowKneeRestart, useCalibrationKnee, muscleLimit, allowRootX, rootXLimitMeters, seedReport, result.report, result.failure,
+                note = "단일 제작 프레임 진단이며 Native 재생/혼합/시각 품질 증명이 아닙니다." }, Formatting.Indented));
+            return new { reportPath, assetsModified = false, result.failure };
+        }
+        catch (Exception error)
+        { File.WriteAllText(output + "/failure.json", error.ToString()); throw; }
+        finally { Object.DestroyImmediate(crouch); Object.DestroyImmediate(candidate); }
+    }
+
+    /// <summary>[기능]: 대표 세 보행과 서기 투척을 메모리에서 제작하여 도달성과 Native 품질을 먼저 관측합니다. [작성자]: 윤승종</summary>
+    public static object InspectMotionQualityCandidates() => MotionQualityCandidates(false, true);
+
+    /// <summary>[기능]: 두 투척 후보만 메모리에서 제작하고 Cat/Dog 전체 자세·연속·취소 Native 계약을 비저장 검사합니다. [작성자]: 윤승종</summary>
+    public static object InspectMotionQualityThrowCandidates()
+    {
+        if (EditorApplication.isPlaying) { throw new InvalidOperationException("투척 후보는 편집 모드에서 실행하세요."); }
+        string output = "/tmp/gw-motion-quality-20261003/throw-candidates-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
+        Directory.CreateDirectory(output);
+        var candidates = new Dictionary<string, AnimationClip>(); var failures = new List<string>(); var reports = new List<object>();
+        string reportPath = output + "/throwing.json";
+        try
+        {
+            foreach (string name in new[] { "ThrowCard", "ThrowCardProne" })
+            {
+                var source = AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + name + ".anim");
+                if (source == null) { throw new InvalidOperationException("기존 투척 클립 누락: " + name); }
+                var candidate = Object.Instantiate(source); candidate.name = source.name; candidates.Add(name, candidate);
+                AuthorVisibleCardThrow(candidate, name == "ThrowCardProne", output, nativeReference: true);
+            }
+            foreach (string character in new[] { "Cat", "Dog" })
+            { reports.Add(VerifyCharacter(character, output, failures, candidates: candidates, throwOnly: true)); }
+            File.WriteAllText(reportPath, JsonConvert.SerializeObject(new { assetsModified = false, failures, reports, visualAcceptancePending = true }, Formatting.Indented));
+            return new { reportPath, assetsModified = false, failureCount = failures.Count };
+        }
+        catch (Exception error)
+        { File.WriteAllText(output + "/failure.json", JsonConvert.SerializeObject(new { error = error.ToString(), assetsModified = false, failures, reports }, Formatting.Indented)); throw; }
+        finally { foreach (var clip in candidates.Values) { Object.DestroyImmediate(clip); } }
+    }
+
+    /// <summary>[기능]: 전체 Cat/Dog 후보를 메모리에서 검사하며 에셋은 저장하지 않습니다. [작성자]: 윤승종</summary>
+    public static object InspectAllMotionQualityCandidates() => MotionQualityCandidates(false, false);
+
+    /// <summary>[기능]: 전체 후보의 제작·Native 계약 통과 후 기존 에셋과 보폭 필드만 저장합니다. [작성자]: 윤승종</summary>
+    public static object RunMotionQualityCandidates() => MotionQualityCandidates(true, false);
+
+    /// <summary>[기능]: 기존 제작기와 Native 관측기를 재사용하고 실패 포즈도 저장 전에 보고합니다. [작성자]: 윤승종</summary>
+    private static object MotionQualityCandidates(bool save, bool representative)
+    {
+        if (EditorApplication.isPlaying) { throw new InvalidOperationException("모션 후보는 편집 모드에서 실행하세요."); }
+        string output = "/tmp/gw-motion-quality-20261003/candidates-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
+        Directory.CreateDirectory(output);
+        var pending = new List<(AnimationClip source, AnimationClip candidate)>();
+        var reports = new List<object>(); var failures = new List<string>();
+        var prefabGaits = new Dictionary<string, Dictionary<string, Vector2>>();
+        bool savingStarted = false;
+        string reportPath = output + "/candidates.json";
+        try
+        {
+            var throws = new Dictionary<string, AnimationClip>();
+            foreach (string name in representative ? new[] { "ThrowCard" } : new[] { "ThrowCard", "ThrowCardProne" })
+            {
+                var source = AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + name + ".anim");
+                if (source == null) { throw new InvalidOperationException("기존 투척 클립 누락: " + name); }
+                var candidate = Object.Instantiate(source); candidate.name = source.name;
+                pending.Add((source, candidate)); throws.Add(source.name, candidate);
+                AuthorVisibleCardThrow(candidate, name == "ThrowCardProne", output, nativeReference: true);
+            }
+            foreach (string character in representative ? new[] { "Cat" } : new[] { "Cat", "Dog" })
+            {
+                string prefabPath = "Assets/_Game/Prefabs/Players/Player_" + character + ".prefab";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                var candidates = new Dictionary<string, AnimationClip>(throws);
+                var gaits = new Dictionary<string, Vector2>(); var poses = new List<object>();
+                foreach (string name in representative ? new[] { "CrouchWalk", "Walk", "Sprint" }
+                    : new[] { "CrouchWalk", "CrouchBackward", "CrouchLeft", "CrouchRight", "Walk", "WalkBackward", "WalkLeft", "WalkRight", "Sprint" })
+                {
+                    var source = AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + name + "_" + character + ".anim");
+                    var reference = AssetDatabase.LoadAssetAtPath<AnimationClip>(m_folder + (name.StartsWith("Crouch", StringComparison.Ordinal) ? "CrouchIdle_" : "Idle_") + character + ".anim");
+                    if (prefab == null || source == null || reference == null) { throw new InvalidOperationException("기존 모션 참조 누락: " + character + "/" + name); }
+                    var candidate = Object.Instantiate(source); candidate.name = source.name;
+                    pending.Add((source, candidate)); candidates.Add(source.name, candidate);
+                    Vector2 direction = name.EndsWith("Backward", StringComparison.Ordinal) ? Vector2.down
+                        : name.EndsWith("Left", StringComparison.Ordinal) ? Vector2.left : name.EndsWith("Right", StringComparison.Ordinal) ? Vector2.right : Vector2.up;
+                    bool centeredStanding = name.StartsWith("Walk", StringComparison.Ordinal) || name == "Sprint";
+                    string legSeedName = name == "Walk" || name == "Sprint" ? "CrouchWalk"
+                        : centeredStanding ? "Crouch" + name.Substring("Walk".Length) : null;
+                    var pose = AuthorGroundedWalkPose(prefab, candidate, direction, false, crouchReference: reference, commonStride: true,
+                        legSeed: centeredStanding ? candidates[legSeedName + "_" + character] : null,
+                        preserveStandingRotation: !centeredStanding || name == "Sprint", forwardCenterMeters: name == "WalkBackward" ? .03f : centeredStanding ? .06f : 0f,
+                        useLegSeedBody: false, freeRootHeight: centeredStanding, allowRootZ: centeredStanding,
+                        allowKneeRestart: centeredStanding, useCalibrationKnee: centeredStanding, muscleLimit: centeredStanding ? .997f : 1f,
+                        allowRootX: centeredStanding && name != "Walk", rootXLimitMeters: name == "WalkBackward" ? .045f : .03f);
+                    var contact = CorrectWalkSoles(prefab, candidate, direction, false);
+                    gaits.Add(name, contact.gait);
+                    var detail = new { clip = candidate.name, pose = pose.report, poseFailure = pose.failure, contact = contact.report, contactFailure = contact.failure };
+                    poses.Add(detail);
+                    File.WriteAllText(output + "/" + candidate.name + ".json", JsonConvert.SerializeObject(detail, Formatting.Indented));
+                    if (pose.failure != null || contact.failure != null) { failures.Add(candidate.name + ": " + pose.failure + "; " + contact.failure); }
+                }
+                // 서기 기준에서 목표를 함께 풉니다. 사후 RootQ 교체는 world 발목표와 Tail 회전을 손상하므로 적용하지 않습니다.
+                prefabGaits.Add(prefabPath, gaits);
+                var gait = VerifyCharacter(character, output, failures, walkGrounding: true, candidates: candidates,
+                    crouchGaits: gaits, motionQuality: true, representativeQuality: representative);
+                var throwing = VerifyCharacter(character, output, failures, candidates: candidates,
+                    crouchGaits: gaits, throwOnly: true, representativeQuality: representative);
+                reports.Add(new { character, poses, gait, throwing });
+            }
+            var manifest = pending.Select(item => AssetDatabase.GetAssetPath(item.source)).Concat(prefabGaits.Keys).ToArray();
+            File.WriteAllText(reportPath, JsonConvert.SerializeObject(new {
+                assetsModified = false, representative, manifest, failures, reports, visualAcceptancePending = true,
+                note = "소지/발 IK와 물리/RPC는 변경하지 않습니다. 대표 후보는 전체 회귀 증명이 아닙니다. 제작 도달성·접지 통과와 가시 품질은 별개입니다."
+            }, Formatting.Indented));
+            if (!save) { return new { reportPath, output, assetsModified = false, failureCount = failures.Count, representative }; }
+            if (failures.Count > 0) { throw new InvalidOperationException("후보 실패: 저장 없음. " + reportPath); }
+            savingStarted = true;
+            foreach (var item in pending)
+            {
+                EditorUtility.CopySerialized(item.candidate, item.source);
+                EditorUtility.SetDirty(item.source); AssetDatabase.SaveAssetIfDirty(item.source);
+            }
+            foreach (var item in prefabGaits)
+            {
+                var contents = PrefabUtility.LoadPrefabContents(item.Key);
+                try
+                {
+                    SetMotionQualityGaits(contents.GetComponentInChildren<GW_Devpirot.Player.PlayerAnimationView>(true), item.Value);
+                    if (PrefabUtility.SaveAsPrefabAsset(contents, item.Key) == null) { throw new InvalidOperationException("보폭 저장 실패: " + item.Key); }
+                }
+                finally { PrefabUtility.UnloadPrefabContents(contents); }
+            }
+            File.WriteAllText(output + "/saved.json", JsonConvert.SerializeObject(new { assetsModified = true, manifest }, Formatting.Indented));
+            return new { reportPath, output, assetsModified = true, manifest };
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(output + "/failure.json", JsonConvert.SerializeObject(new { error = error.ToString(), savingStarted, failures, reports }, Formatting.Indented));
+            throw;
+        }
+        finally { foreach (var item in pending) { Object.DestroyImmediate(item.candidate); } }
+    }
+
+    /// <summary>[기능]: 후보에서 실측한 기존 보폭 필드만 프리뷰나 지정 프리팹에 적용합니다. [작성자]: 윤승종</summary>
+    private static void SetMotionQualityGaits(GW_Devpirot.Player.PlayerAnimationView view, Dictionary<string, Vector2> gaits)
+    {
+        var serialized = new SerializedObject(view);
+        string[] names = { "Walk", "WalkBackward", "WalkLeft", "Sprint", "CrouchWalk", "CrouchBackward", "CrouchLeft", "CrouchRight" };
+        string[] fields = { "m_walkGait", "m_walkBackwardGait", "m_walkLateralGait", "m_sprintGait", "m_crouchGait", "m_crouchBackwardGait", "m_crouchLeftGait", "m_crouchRightGait" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (!gaits.TryGetValue(names[i], out var gait)) { continue; }
+            if (names[i] == "WalkLeft" && gaits.TryGetValue("WalkRight", out var right)) { gait = (gait + right) * .5f; }
+            var field = serialized.FindProperty(fields[i]);
+            if (field == null || !(gait.x > 0f) || !(gait.y > 0f) || float.IsInfinity(gait.x) || float.IsInfinity(gait.y))
+            { throw new InvalidOperationException("후보 보폭 필드/실측 오류: " + fields[i]); }
+            field.vector2Value = gait;
+        }
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    /// <summary>[기능]: 저장 없이 기존 걷기와 실제 달리기 입력의 좌우 보폭·위상 및 투척 연속 포즈를 기록합니다. [작성자]: 윤승종</summary>
+    public static object InspectMotionQuality(bool terrainFootIK = true)
+    {
+        if (EditorApplication.isPlaying) { throw new InvalidOperationException("품질 관측은 편집 모드에서 실행하세요."); }
+        string output = "/tmp/gw-motion-quality-20261003/inspect-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
+        Directory.CreateDirectory(output);
+        var failures = new List<string>();
+        var characters = new List<object>();
+        foreach (string character in new[] { "Cat", "Dog" })
+        {
+            var gait = VerifyCharacter(character, output, failures, walkGrounding: true, motionQuality: true, terrainFootIK: terrainFootIK);
+            var throwing = VerifyCharacter(character, output, failures, throwOnly: true);
+            characters.Add(new { character, gait, throwing });
+        }
+        string reportPath = output + "/quality.json";
+        File.WriteAllText(reportPath, JsonConvert.SerializeObject(new {
+            assetsModified = false, terrainFootIK, observationMode = terrainFootIK ? "NativeTerrainIK" : "NativeWithoutTerrainIK", projectPath = Directory.GetParent(Application.dataPath).FullName,
+            characters, contractFailures = failures,
+            note = "접지와 가시 품질은 별개입니다. Sprint는 비행 구간의 실제 접촉 여부를 기록하며 기존 Walk/Crouch 계약은 유지합니다. 위상 샘플은 정적 Native 관측이며 시간 연속 게임 영상이나 네트워크 증명이 아닙니다. 품질 PASS를 자동 선언하지 않습니다."
+        }, Formatting.Indented));
+        return new { reportPath, output, assetsModified = false, contractFailureCount = failures.Count };
     }
 
     /// <summary>[기능]: 같은 Native 발바닥 관측에서 접지 계약 위반 시 증거 저장 후 실패합니다. [작성자]: 윤승종</summary>
@@ -1863,9 +2366,26 @@ public static class ImprovePlayerMotions
     /// <summary>[기능]: 기존 프리뷰 자원과 Native 콜백으로 양발 접지·저속 블렌드 및 발 측면 PNG를 기록합니다. [작성자]: 윤승종</summary>
     private static object ObserveWalkGrounding(string character, Animator animator, GW_Devpirot.Player.PlayerAnimationView view,
         GW_Devpirot.Editor.EditModeIKRelay relay, Camera camera, SkinnedMeshRenderer[] skins, Mesh[] meshes,
-        string output, List<string> failures, bool crouchOnly = false)
+        string output, List<string> failures, bool crouchOnly = false, bool motionQuality = false, bool representativeQuality = false, bool terrainFootIK = true)
     {
         relay.EnableLookAt = false;
+        var physicsScene = animator.gameObject.scene.GetPhysicsScene();
+        var actualFootWeights = new float[2];
+        if (motionQuality)
+        {
+            var settings = new SerializedObject(view);
+            settings.FindProperty("m_enableTerrainFootIK").boolValue = terrainFootIK;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            var nativeIK = typeof(GW_Devpirot.Player.PlayerAnimationView).GetMethod("OnAnimatorIK", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            // 실제 getter는 Native IK 패스 안에서만 읽습니다. 제품 콜백을 그대로 호출하고 정책은 바꾸지 않습니다.
+            relay.DiagnosticIKOverride = (native, layer) => {
+                native.SetLookAtWeight(0f, 0f, 0f, 0f, 0f);
+                nativeIK.Invoke(view, new object[] { layer });
+                actualFootWeights[0] = native.GetIKPositionWeight(AvatarIKGoal.LeftFoot);
+                actualFootWeights[1] = native.GetIKPositionWeight(AvatarIKGoal.RightFoot);
+            };
+        }
+
         ResetNative(animator, relay, "Locomotion", 0, Vector2.zero, 1f);
         BakeNative(skins, meshes);
         var regions = IdentifySoles(animator, skins, meshes);
@@ -1896,10 +2416,11 @@ public static class ImprovePlayerMotions
         if (!gateWritePass) { failures.Add(character + ": View의 Sprint 1→Walk 0 gate 입력 실패"); }
         var cases = new List<object>();
         foreach (int posture in crouchOnly ? new[] { 1 } : new[] { 0, 1 })
-        foreach (float ratio in new[] { 0f, 0.25f, 1f })
-        for (int directionIndex = 0; directionIndex < (ratio == 0f ? 1 : 8); directionIndex++)
+        foreach (float ratio in representativeQuality ? (posture == 0 ? new[] { 1f, 1.375f, 1.75f } : new[] { 1f }) : motionQuality && posture == 0 ? new[] { 0f, 0.25f, 1f, 1.375f, 1.75f } : new[] { 0f, 0.25f, 1f })
+        for (int directionIndex = 0; directionIndex < (representativeQuality || ratio == 0f ? 1 : ratio > 1f ? 3 : 8); directionIndex++)
         {
-            float angle = directionIndex * Mathf.PI / 4f;
+            int sampledDirection = ratio > 1f && directionIndex == 2 ? 7 : directionIndex;
+            float angle = sampledDirection * Mathf.PI / 4f;
             var direction = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
             float moveSpeed = posture == 1 ? 2f : 4f, speed = ratio * moveSpeed;
             string state = posture == 1 ? "CrouchLocomotion" : "Locomotion";
@@ -1907,23 +2428,27 @@ public static class ImprovePlayerMotions
             view.UpdateMoveState(speed, moveSpeed, true, posture == 1, false, new Vector3(direction.x, 0f, direction.y) * speed);
             float playback = animator.GetFloat("AnimSpeed");
             float? sprintBlend = hasSprintParameter ? animator.GetFloat("WalkSprintBlend") : (float?)null;
-            bool sprintInputPass = sprintBlend.HasValue && sprintBlend.Value == 0f;
+            bool sprintInputPass = sprintBlend.HasValue && sprintBlend.Value == Mathf.Clamp01((ratio - 1f) / .75f);
             float radius = Mathf.Max(Mathf.Abs(direction.x), Mathf.Abs(direction.y));
             // 기존 Verify와 동일한 EditMode damping(dt=0) 보완. 실제 게임 입력/전이 증명으로 사용하지 않습니다.
             animator.SetFloat("VelocityX", direction.x * ratio / radius); animator.SetFloat("VelocityZ", direction.y * ratio / radius);
             animator.SetFloat("Speed", ratio);
             var raw = new List<object>(); var lowestSupport = new List<float>();
+            var footPositions = new[] { new List<Vector3>(), new List<Vector3>() };
+            int imageFrames = motionQuality ? 16 : 8;
             var authoredGaps = new[] { new List<float>(), new List<float>() };
             int contactFailures = 0, invalidSamples = 0, sprintFailures = 0;
             float[] firstPose = null, lastPose = null;
-            string caseName = character + "_" + state + "_d" + directionIndex + "_r" + ratio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-            var front = new Texture2D(256 * 8, 256, TextureFormat.RGB24, false);
-            var side = new Texture2D(256 * 8, 256, TextureFormat.RGB24, false);
+            string caseName = character + "_" + state + "_d" + sampledDirection + "_r" + ratio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            var front = new Texture2D(256 * imageFrames, 256, TextureFormat.RGB24, false);
+            var side = new Texture2D(256 * imageFrames, 256, TextureFormat.RGB24, false);
+            var fullSide = motionQuality ? new Texture2D(256 * imageFrames, 256, TextureFormat.RGB24, false) : null;
             try
             {
                 for (int sample = 0; sample <= 64; sample++)
                 {
                     float phase = sample / 64f;
+                    actualFootWeights[0] = 0f; actualFootWeights[1] = 0f;
                     relay.ResetCallbackCount(); animator.Play(state, 0, phase); animator.Update(0f);
                     bool valid = animator.isInitialized && relay.CallbackCount > 0 && relay.LastError == null
                         && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == Animator.StringToHash(state);
@@ -1943,34 +2468,73 @@ public static class ImprovePlayerMotions
                         ratio == 0f || (ratio == 1f && rightStance) };
                     bool contactPass = feet.foot.All(y => y >= -0.005f)
                         && (!requiredContact[0] || geometricContact[0]) && (!requiredContact[1] || geometricContact[1])
-                        && geometricContact.Any(contact => contact);
+                        && (ratio > 1f || geometricContact.Any(contact => contact));
                     if (!contactPass) { contactFailures++; }
                     float sprintWeight = animator.GetCurrentAnimatorClipInfo(0)
                         .Where(info => info.clip.name == "Sprint" || info.clip.name.StartsWith("Sprint_", StringComparison.Ordinal))
                         .Sum(info => info.weight);
-                    bool sprintPass = gateStructureValid && sprintInputPass && (ratio > 1f || sprintWeight <= 0.00001f);
+                    bool sprintPass = gateStructureValid && sprintInputPass && (ratio > 1f ? sprintWeight > 0f && sprintWeight <= sprintBlend.Value + .00001f
+                        && (sampledDirection != 0 || Mathf.Abs(sprintWeight - sprintBlend.Value) <= .00001f) : sprintWeight <= 0.00001f);
                     if (!sprintPass) { sprintFailures++; }
                     var pose = ProbeBones(animator);
                     if (sample == 0) { firstPose = pose; }
                     lastPose = pose;
-                    raw.Add(new { phase, statePhase, feet = feet.raw, authoredStance = new[] { leftStance, rightStance },
+                    footPositions[0].Add(animator.GetBoneTransform(HumanBodyBones.LeftFoot).position);
+                    footPositions[1].Add(animator.GetBoneTransform(HumanBodyBones.RightFoot).position);
+                    var groundProbe = footPositions.Select(points => {
+                        var origin = points[points.Count - 1] + Vector3.up * .5f;
+                        RaycastHit hit = default;
+                        bool found = physicsScene.IsValid() && physicsScene.Raycast(origin, Vector3.down, out hit, 2f, ~0, QueryTriggerInteraction.Ignore);
+                        return new { physicsSceneValid = physicsScene.IsValid(), hit = found,
+                            collider = found ? hit.collider.name : null, pointY = found ? (float?)hit.point.y : null,
+                            distance = found ? (float?)hit.distance : null };
+                    }).ToArray();
+                    raw.Add(new { phase, statePhase, feet = feet.raw, groundProbe,
+                        terrainFootIK, raycastCount = view.TerrainFootRaycastCount,
+                        actualFootPositionWeights = motionQuality ? (float[])actualFootWeights.Clone() : null, authoredStance = new[] { leftStance, rightStance },
                         requiredContact, geometricContact, contactPass, sprintWeight, sprintPass,
                         footBones = new[] { Position(animator, HumanBodyBones.LeftFoot), Position(animator, HumanBodyBones.RightFoot) },
                         pose, native = NativeStamp(animator, relay) });
-                    if (sample < 64 && sample % 8 == 0)
+                    if (sample < 64 && sample % (64 / imageFrames) == 0)
                     {
-                        camera.orthographicSize = 0.9f; camera.transform.position = new Vector3(0f, 0.7f, 3f);
-                        camera.transform.LookAt(new Vector3(0f, 0.7f, 0f)); Capture(camera, front, sample / 8);
+                        camera.orthographicSize = motionQuality ? 1.35f : .9f; camera.transform.position = new Vector3(0f, motionQuality ? 1.1f : .7f, 3f);
+                        camera.transform.LookAt(new Vector3(0f, motionQuality ? 1.1f : .7f, 0f)); Capture(camera, front, sample / (64 / imageFrames));
+                        if (fullSide != null)
+                        {
+                            camera.transform.position = new Vector3(3f, 1.1f, 0f);
+                            camera.transform.LookAt(new Vector3(0f, 1.1f, 0f)); Capture(camera, fullSide, sample / (64 / imageFrames));
+                        }
                         camera.orthographicSize = 0.45f; camera.transform.position = new Vector3(3f, 0.25f, 0f);
-                        camera.transform.LookAt(new Vector3(0f, 0.25f, 0f)); Capture(camera, side, sample / 8);
+                        camera.transform.LookAt(new Vector3(0f, 0.25f, 0f)); Capture(camera, side, sample / (64 / imageFrames));
                     }
                 }
                 front.Apply(); side.Apply();
                 File.WriteAllBytes(output + "/" + caseName + "_front.png", front.EncodeToPNG());
                 File.WriteAllBytes(output + "/" + caseName + "_feet-side.png", side.EncodeToPNG());
+                if (fullSide != null)
+                { fullSide.Apply(); File.WriteAllBytes(output + "/" + caseName + "_full-side.png", fullSide.EncodeToPNG()); }
             }
-            finally { Object.DestroyImmediate(front); Object.DestroyImmediate(side); }
-            var report = new { character, posture, directionIndex, speed, ratio, playback,
+            finally { Object.DestroyImmediate(front); Object.DestroyImmediate(side); if (fullSide != null) { Object.DestroyImmediate(fullSide); } }
+            var axis = new Vector3(direction.x, 0f, direction.y);
+            var along = footPositions.Select(points => points.Select(p => Vector3.Dot(p, axis)).ToArray()).ToArray();
+            float[] means = along.Select(points => points.Take(64).Average()).ToArray();
+            float halfCycleError = Mathf.Sqrt(Enumerable.Range(0, 64).Average(i =>
+                Mathf.Pow(along[0][i] - means[0] - (along[1][(i + 32) % 64] - means[1]), 2f)));
+            var clips = animator.GetCurrentAnimatorClipInfo(0);
+            float weightedClipSeconds = clips.Sum(info => info.clip.length * info.weight);
+            float cyclesPerSecond = weightedClipSeconds > 0f ? Mathf.Abs(playback) / weightedClipSeconds : 0f;
+            var stride = footPositions.Select((points, foot) => new {
+                foot, rangeX = points.Max(p => p.x) - points.Min(p => p.x),
+                rangeY = points.Max(p => p.y) - points.Min(p => p.y), rangeZ = points.Max(p => p.z) - points.Min(p => p.z),
+                alongRange = along[foot].Max() - along[foot].Min(),
+                forwardExtremePhase = Array.IndexOf(along[foot], along[foot].Max()) / 64f,
+                backwardExtremePhase = Array.IndexOf(along[foot], along[foot].Min()) / 64f,
+                halfCycleCenteredRmsMeters = halfCycleError,
+                estimatedCycleSecondsFromClipAndPlayback = cyclesPerSecond > 0f ? 1f / cyclesPerSecond : 0f,
+                estimatedCyclesPerSecond = cyclesPerSecond, estimatedPhysicalTravelPerCycle = cyclesPerSecond > 0f ? speed / cyclesPerSecond : 0f
+            }).ToArray();
+            var report = new { character, posture, directionIndex = sampledDirection, speed, ratio, playback,
+                stride, imageFrames,
                 hasSprintParameter, gateStructureValid, sprintBlend, sprintInputPass,
                 stancePhaseRule = "현재 제작 Walk/Crouch 방향 클립은 공통 주기이며 Native statePhase 기준 Left [0,.56), Right [.5,1) 및 [0,.06). 실제 혼합 clip 이름/가중치는 raw.native.clips 기록. ratio 1에서만 각 제작 지지발 계약을 적용하고 Idle은 양발, 저속은 실제 접촉을 판정합니다.",
                 editModeDeltaTime = Time.deltaTime, samples = raw.Count, invalidSamples, contactFailureSamples = contactFailures,
@@ -1986,6 +2550,8 @@ public static class ImprovePlayerMotions
             if (contactFailures > 0) { failures.Add(caseName + ": 접지 실패 " + contactFailures + "/65, 양발 중 낮은 sole 범위=" + lowestSupport.Min() + "~" + lowestSupport.Max() + "m"); }
         }
         return new { character, soleSelection = regions.metadata, lookAtStress = false,
+            physicsSceneValid = physicsScene.IsValid(), physicsSceneIsDefault = physicsScene.Equals(Physics.defaultPhysicsScene),
+            transformsExplicitlySynced = true, terrainFootIK, observationMode = terrainFootIK ? "NativeTerrainIK" : "NativeWithoutTerrainIK",
             hasSprintParameter, gateStructureValid, sprintGate = DescribeMotion(gate),
             productGateWrites = new { sprintRequested, walkRequested, gateWritePass },
             note = "foot/toes 합산 skin weight>=0.5 정점. Idle 세계높이 하위15%를 고정 sole로 추적하고 전후30%를 heel/toe로 분류. 실제 foot 전체 최저점도 별도 기록. authored stance는 제작 위상일 뿐 접촉 증거가 아니며 geometricContact가 실측 지면 조건입니다.", cases };
@@ -2030,7 +2596,7 @@ public static class ImprovePlayerMotions
     }
 
     /// <summary>[기능]: 프리뷰 캐릭터 하나의 8방향 실제 배속, 위상, 지지발 이동과 상체 레이어를 관측합니다. [작성자]: 윤승종</summary>
-    private static object VerifyCharacter(string character, string output, List<string> contractFailures, bool walkGrounding = false, Dictionary<string, AnimationClip> candidates = null, Dictionary<string, Vector2> crouchGaits = null, bool throwOnly = false, bool directionProbe = false)
+    private static object VerifyCharacter(string character, string output, List<string> contractFailures, bool walkGrounding = false, Dictionary<string, AnimationClip> candidates = null, Dictionary<string, Vector2> crouchGaits = null, bool throwOnly = false, bool directionProbe = false, bool motionQuality = false, bool representativeQuality = false, bool terrainFootIK = true)
     {
         var scene = EditorSceneManager.NewPreviewScene();
         var owned = new List<Object>();
@@ -2066,7 +2632,11 @@ public static class ImprovePlayerMotions
                 if (replaced != candidates.Count) { throw new InvalidOperationException(character + " 임시 후보 연결 누락: " + replaced); }
                 temporary.ApplyOverrides(mappings); animator.runtimeAnimatorController = temporary;
             }
-            if (crouchGaits != null) { SetCrouchGaits(view, crouchGaits); }
+            if (crouchGaits != null)
+            {
+                if (crouchGaits.ContainsKey("Walk")) { SetMotionQualityGaits(view, crouchGaits); }
+                else { SetCrouchGaits(view, crouchGaits); }
+            }
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             typeof(GW_Devpirot.Player.PlayerAnimationView).GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, null);
@@ -2125,7 +2695,7 @@ public static class ImprovePlayerMotions
             SceneManager.MoveGameObjectToScene(cameraObject, scene);
             var camera = cameraObject.GetComponent<Camera>();
             camera.scene = scene; camera.overrideSceneCullingMask = EditorSceneManager.GetSceneCullingMask(scene);
-            camera.cameraType = CameraType.Preview; camera.orthographic = true; camera.orthographicSize = throwOnly ? 0.9f : 1.5f;
+            camera.cameraType = CameraType.Preview; camera.orthographic = true; camera.orthographicSize = throwOnly ? 1.35f : 1.5f;
             camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(0.17f, 0.20f, 0.24f);
             camera.nearClipPlane = 0.01f; camera.farClipPlane = 20f;
             cameraObject.transform.position = new Vector3(3.4f, 1.7f, 3.8f);
@@ -2141,7 +2711,8 @@ public static class ImprovePlayerMotions
             floor.transform.localScale = new Vector3(4f, 0.05f, 4f);
             if (walkGrounding)
             {
-                return ObserveWalkGrounding(character, animator, view, relay, camera, skins, meshes, output, contractFailures, candidates != null);
+                Physics.SyncTransforms();
+                return ObserveWalkGrounding(character, animator, view, relay, camera, skins, meshes, output, contractFailures, candidates != null && !motionQuality, motionQuality, representativeQuality, terrainFootIK);
             }
             var cases = new List<object>();
             foreach (bool crouching in throwOnly ? Array.Empty<bool>() : new[] { false, true })
@@ -2160,12 +2731,12 @@ public static class ImprovePlayerMotions
             if (!throwOnly)
             { cases.Add(ObserveNativeGait(character, 0, "Locomotion", 0, Vector2.up, 7f, model,
                 animator, view, relay, camera, skins, meshes, output)); }
-            var throwObservations = new List<object>();
-            foreach (int posture in directionProbe ? new[] { 1, 3 } : throwOnly ? new[] { 0, 1, 3 } : new[] { 0, 1, 2, 3 })
+            var throwObservations = new List<object>(); var throwForward40 = new List<object>();
+            foreach (int posture in representativeQuality ? new[] { 0 } : directionProbe ? new[] { 1, 3 } : throwOnly ? new[] { 0, 1, 3 } : new[] { 0, 1, 2, 3 })
             {
                 string state = posture == 0 ? "Locomotion" : posture == 1 ? "CrouchLocomotion" : posture == 2 ? "Sitting" : "Prone";
                 typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_enablePoseCorrection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(view, posture < 2);
-                foreach (float ratio in directionProbe ? new[] { 0f } : new[] { 0f, 1f })
+                foreach (float ratio in representativeQuality || directionProbe ? new[] { 0f } : new[] { 0f, 1f })
                 {
                     var baseline = new List<float[]>();
                     for (int attempt = 0; attempt < 2; attempt++)
@@ -2175,8 +2746,8 @@ public static class ImprovePlayerMotions
                         {
                             view.PlayThrowCard();
                         }
-                        float elapsed = 0f;
-                        var sampleTimes = directionProbe ? new[] { 0f, .07f, .14f, .15f, .2f, .21f, .42f, 1.2f } : throwOnly ? Enumerable.Range(0, 31).Select(i => i / 60f).Concat(new[] { .7f, 1.2f }).ToArray()
+                        float elapsed = 0f; Vector3 entryHand = Vector3.zero;
+                        var sampleTimes = directionProbe ? new[] { 0f, .07f, .14f, .15f, .2f, .21f, .42f, 1.2f } : throwOnly ? Enumerable.Range(0, 31).Select(i => i / 60f).Concat(new[] { .008333333f, .025f, .04f, .7f, 1.2f }).OrderBy(t => t).ToArray()
                             : new[] { 0f, .04f, .1f, .18f, .28f, .42f, .7f, 1.2f };
                         var sheet = new Texture2D(256 * sampleTimes.Length, 256, TextureFormat.RGB24, false); owned.Add(sheet);
                         var front = throwOnly ? new Texture2D(256 * sampleTimes.Length, 256, TextureFormat.RGB24, false) : null;
@@ -2194,6 +2765,18 @@ public static class ImprovePlayerMotions
                             if (time == 0f)
                             {
                                 animator.Update(0f);
+                            }
+                            var handPosition = animator.GetBoneTransform(HumanBodyBones.RightHand).position;
+                            if (time == 0f) { entryHand = handPosition; }
+                            if (attempt == 1 && Mathf.Abs(time - .04f) < .00001f)
+                            {
+                                var delta = handPosition - entryHand;
+                                bool forwardPass = delta.z >= .03f;
+                                if (throwOnly && !forwardPass)
+                                { contractFailures.Add($"투척 40ms 전방 이동 부족 character={character} posture={posture} ratio={ratio}: {delta.z}m < 0.03m"); }
+                                throwForward40.Add(new { posture, ratio, time, gameplayForwardMeters = delta.z, requiredForwardMeters = .03f, forwardPass,
+                                    worldHandDelta = new[] { delta.x, delta.y, delta.z },
+                                    note = "실제 투척 진입부터 40ms 이동입니다. 교차 계약 통과와 가시 전방 스트로크 품질을 별도로 판단합니다." });
                             }
                             var pose = ProbeBones(animator);
                             float lowerDelta = 0f, armDelta = 0f, headDelta = 0f;
@@ -2241,13 +2824,22 @@ public static class ImprovePlayerMotions
                             if (throwOnly)
                             {
                                 var position = camera.transform.position; var rotation = camera.transform.rotation;
-                                camera.transform.position = new Vector3(0f, 1f, 3.4f); camera.transform.LookAt(new Vector3(0f, .7f, 0f)); Capture(camera, front, column); frontVisibility = HandVisibility();
-                                camera.transform.position = new Vector3(3.4f, 1f, 0f); camera.transform.LookAt(new Vector3(0f, .7f, 0f)); Capture(camera, side, column); sideVisibility = HandVisibility();
+                                camera.transform.position = new Vector3(0f, 1f, 3.4f); camera.transform.LookAt(new Vector3(0f, 1.1f, 0f)); Capture(camera, front, column); frontVisibility = HandVisibility();
+                                camera.transform.position = new Vector3(3.4f, 1f, 0f); camera.transform.LookAt(new Vector3(0f, 1.1f, 0f)); Capture(camera, side, column); sideVisibility = HandVisibility();
                                 camera.transform.SetPositionAndRotation(position, rotation);
                             }
+                            bool forearmCrossing = throwOnly && ForearmBodyCrossing();
+                            if (throwOnly && attempt == 1 && forearmCrossing)
+                            { contractFailures.Add($"투척 전완-몸통 교차 character={character} posture={posture} ratio={ratio} time={time}"); }
                             throwObservations.Add(new { posture, ratio, withThrow = attempt == 1, time, frontVisibility, sideVisibility,
                                 rightHand = Position(animator, HumanBodyBones.RightHand), rightElbow = Position(animator, HumanBodyBones.RightLowerArm),
-                                forearmBodyCrossing = throwOnly && ForearmBodyCrossing(),
+                                rightShoulder = Position(animator, HumanBodyBones.RightUpperArm),
+                                bodyBasis = new[] { HumanBodyBones.Hips, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.RightShoulder }.Select(bone => {
+                                    var node = animator.GetBoneTransform(bone);
+                                    return new { bone = bone.ToString(), present = node != null, position = Position(animator, bone),
+                                        forward = node == null ? null : new[] { node.forward.x, node.forward.y, node.forward.z },
+                                        rotation = node == null ? null : new[] { node.rotation.x, node.rotation.y, node.rotation.z, node.rotation.w } }; }).ToArray(),
+                                forearmBodyCrossing = forearmCrossing,
                                 lowerDeltaMeters = lowerDelta, armDeltaMeters = armDelta, headDeltaMeters = headDelta,
                                 lowerAngleDegrees = lowerAngle, armAngleDegrees = armAngle, headAngleDegrees = headAngle, pose, minY,
                                 native = NativeStamp(animator, relay), note = "동일 Native 재생 시각의 비투척 기준과 비교. 앉기/기어가기는 유효한 NetworkObject가 없으므로 제품의 보정 비활성 정책을 관측에만 명시 적용." });
@@ -2291,9 +2883,15 @@ public static class ImprovePlayerMotions
                 return bodyColliders.Any(c => c.Raycast(new Ray(elbow, delta.normalized), out var hit, delta.magnitude));
             }
             var actions = new List<object>();
-            foreach (int actionPosture in directionProbe ? Array.Empty<int>() : throwOnly ? new[] { 0, 1, 3 } : new[] { 0 })
+            foreach (int actionPosture in representativeQuality ? new[] { 0 } : directionProbe ? Array.Empty<int>() : throwOnly ? new[] { 0, 1, 3 } : new[] { 0 })
             foreach (string action in new[] { "PickUp", "Kick", "StrongKick", "RepeatThrow", "Disable" })
             {
+                var disabledField = typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_footIKDisabled", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                bool disabledBeforeEnable = (bool)disabledField.GetValue(view);
+                // 독립 행동마다 실제 재활성화 경로를 호출하여 앞 Disable의 상태가 다음 관측에 새지 않게 합니다.
+                typeof(GW_Devpirot.Player.PlayerAnimationView).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, null);
+                bool disabledAfterEnable = (bool)disabledField.GetValue(view);
+                if (disabledAfterEnable) { contractFailures.Add(character + ": OnEnable 이후 IK 비활성 상태 잔류"); }
                 string actionState = actionPosture == 0 ? "Locomotion" : actionPosture == 1 ? "CrouchLocomotion" : "Prone";
                 typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_enablePoseCorrection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(view, actionPosture < 2);
                 ResetNative(animator, relay, actionState, actionPosture, Vector2.up, 1f);
@@ -2322,10 +2920,14 @@ public static class ImprovePlayerMotions
                     if (layer < 0 || animator.GetLayerWeight(layer) != 0f)
                     { contractFailures.Add(character + ": 행동/연속 투척 종료 후 팔 레이어 잔류: " + action); }
                 }
-                actions.Add(new { actionPosture, action, transition, destination = NativeStamp(animator, relay) });
+                bool disabledAfterAction = (bool)disabledField.GetValue(view);
+                if (disabledAfterAction != (action == "Disable"))
+                { contractFailures.Add(character + ": 행동별 enable/disable 수명 불일치: " + action); }
+                actions.Add(new { actionPosture, action, disabledBeforeEnable, disabledAfterEnable, disabledAfterAction, transition, destination = NativeStamp(animator, relay) });
             }
             // Animator 평가 전에 제품 이동 갱신이 투척 예약을 취소하는지 동일 순서로 관측합니다.
             typeof(GW_Devpirot.Player.PlayerAnimationView).GetField("m_enablePoseCorrection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(view, true);
+            typeof(GW_Devpirot.Player.PlayerAnimationView).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(view, null);
             var scheduledThrows = new List<object>();
             foreach (float speed in directionProbe ? Array.Empty<float>() : new[] { 0f, 4f })
             {
@@ -2368,7 +2970,7 @@ public static class ImprovePlayerMotions
                 for (int tick = 0; tick < 60; tick++) { animator.Update(1f / 120f); }
                 transitions.Add(new { requestedPosture = target, observation = NativeStamp(animator, relay) });
             }
-            return new { character, cases, throwObservations, actions, scheduledThrows, transitions };
+            return new { character, cases, throwObservations, throwForward40, actions, scheduledThrows, transitions };
         }
         finally
         {
