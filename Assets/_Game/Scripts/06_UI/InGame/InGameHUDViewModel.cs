@@ -48,7 +48,6 @@ namespace GW_Devpirot.UI
         public event Action<BagHudState> OnBagChanged;
         public event Action<string, bool> OnClockChanged;
         public event Action<string> OnToastRequested;
-        public event Action<MinimapWorldPlayerState, bool> OnLocalPlayerStateChanged;
         public event Action<MinimapWorldEmojiState[], int> OnAttachedEmojisChanged;
         public event Action<MinimapExitMarkerDTO> OnExitMarkerChanged;
         public event Action<EmojiFeedEntryViewState[], int> OnEmojiFeedChanged;

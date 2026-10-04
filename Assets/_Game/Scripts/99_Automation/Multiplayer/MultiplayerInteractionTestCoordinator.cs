@@ -603,7 +603,7 @@ namespace GW_Devpirot.Automation.Multiplayer
             NetworkObject networkObject = FindNetworkObject(expected.NetworkObjectId);
             observed.IsPresent = networkObject != null;
 
-            var spawnPointSet = UnityEngine.Object.FindObjectOfType<StartSpawnPointSet>(true);
+            var spawnPointSet = UnityEngine.Object.FindFirstObjectByType<StartSpawnPointSet>(FindObjectsInactive.Include);
             NetworkObject playerObject = m_runner != null ? m_runner.GetPlayerObject(targetPlayer) : null;
             Transform playerTransform = playerObject != null ? playerObject.transform : null;
             bool hasSpawnSet = spawnPointSet != null && spawnPointSet.Points != null && spawnPointSet.Points.Length >= 4;
@@ -641,7 +641,7 @@ namespace GW_Devpirot.Automation.Multiplayer
                     }
                 }
             }
-            var hudView = UnityEngine.Object.FindObjectOfType<InGameHUDView>(true);
+            var hudView = UnityEngine.Object.FindFirstObjectByType<InGameHUDView>(FindObjectsInactive.Include);
             observed.IsBothMinimapMarkersChecked = attachedEmojiCount >= 2 || (hudView != null && hudView.ActiveEmojiMarkerCount >= 2);
 
             var carryStates = UnityEngine.Object.FindObjectsByType<CooperativeCarryState>(FindObjectsSortMode.None);
