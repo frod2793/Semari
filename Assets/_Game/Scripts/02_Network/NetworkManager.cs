@@ -694,6 +694,7 @@ namespace GW_Devpirot.Network
             // NetworkRunner가 내부적으로 DontDestroyOnLoad를 호출하기 때문입니다.
 
             m_runner = runnerGO.AddComponent<NetworkRunner>();
+            Voice.VoiceRunnerHost.Attach(m_runner);
             m_runner.ProvideInput = true;
             m_runner.AddCallbacks(this);
 

@@ -20,6 +20,8 @@ namespace GW_Devpirot.Systems
     /// </summary>
     public class GameLifetimeScope : LifetimeScope
     {
+        private System.IDisposable m_voiceBinding;
+
         #region 에디터 설정 (Inspector)
         [Header("핵심 서비스 (Managers)")]
         [SerializeField] private NetworkManager m_networkManager;
@@ -74,6 +76,9 @@ namespace GW_Devpirot.Systems
             // InGameUIView & SettingsView (씬 하이어라키에서 자동 탐색하여 등록)
             builder.RegisterComponentInHierarchy<InGameUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<SettingsView>().AsSelf();
+            // Factory 등록은 수동 Inject와 달리 컨테이너의 IDisposable 추적 대상입니다.
+            builder.Register<GW_Devpirot.Network.Voice.VoiceSettingsBinding>(resolver =>
+                resolver.Resolve<SettingsView>().GetComponentInChildren<GW_Devpirot.Network.Voice.VoiceSettingsBinding>(true), Lifetime.Scoped);
             builder.RegisterComponentInHierarchy<MissionUIView>().AsSelf();
             builder.RegisterComponentInHierarchy<InGameHUDView>().AsSelf();
             builder.RegisterComponentInHierarchy<RoundResultView>().AsSelf();
@@ -114,6 +119,17 @@ namespace GW_Devpirot.Systems
             {
                 Debug.Log("[GameLifetimeScope] 명시적 주입 시작 (경량화 모드)");
 
+                // 기존 등록된 SettingsView 아래의 음성 조립 객체만 주입합니다.
+                if (resolver.TryResolve<SettingsView>(out var settingsView) && settingsView != null)
+                {
+                    var voiceBinding = resolver.Resolve<GW_Devpirot.Network.Voice.VoiceSettingsBinding>();
+                    if (voiceBinding != null)
+                    {
+                        m_voiceBinding = voiceBinding;
+                        resolver.Inject(voiceBinding);
+                    }
+                }
+
                 // 매니저 주입
                 if (m_playerSpawner != null)
                 {
@@ -139,8 +155,11 @@ namespace GW_Devpirot.Systems
             });
         }
 
+        /// <summary>[기능]: 씬 종료 시 관리 참조로 음성 구독을 정리하고 기존 오디오 수명을 종료합니다. [작성자]: 윤승종</summary>
         protected override void OnDestroy()
         {
+            m_voiceBinding?.Dispose();
+            m_voiceBinding = null;
             if (Container != null && Container.TryResolve<GameAudioService>(out var audioService))
             {
                 audioService.AttachSettings(null);

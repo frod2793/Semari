@@ -34,7 +34,8 @@ namespace GW_Devpirot.Player
         private PauseMenuLogic m_pauseMenuLogic;
 
         /// <summary>
-        /// [기능]: VContainer를 통한 메서드 주입 (Method Injection). (프로퍼티 기반의 polling 대기를 제거하고 이벤트 기반으로 최적화)
+        /// [기능]: VContainer를 통한 메서드 주입 (Method Injection). 설정 변경 및 일시정지 상태 이벤트를 바인딩합니다.
+        /// [작성자]: 윤승종
         /// </summary>
         [Inject]
         public void Construct(GameSettingsManager settingsManager, PauseMenuLogic pauseMenuLogic)
@@ -43,12 +44,22 @@ namespace GW_Devpirot.Player
             {
                 m_pauseMenuLogic.OnInputBlockChanged -= HandleInputBlockChanged;
             }
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged -= UpdateSensitivity;
+            }
+
             m_settingsManager = settingsManager;
             m_pauseMenuLogic = pauseMenuLogic;
+
             if (m_pauseMenuLogic != null)
             {
                 m_pauseMenuLogic.OnInputBlockChanged += HandleInputBlockChanged;
                 HandleInputBlockChanged(m_pauseMenuLogic.IsInputBlocked);
+            }
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged += UpdateSensitivity;
             }
 
             UpdateSensitivity();
@@ -128,7 +139,7 @@ namespace GW_Devpirot.Player
         }
 
         /// <summary>
-        /// [기능]: 입력 차단 상태의 구독을 해제합니다.
+        /// [기능]: 입력 차단 및 환경설정 변경 이벤트의 구독을 해제합니다.
         /// [작성자]: 윤승종
         /// </summary>
         private void OnDestroy()
@@ -136,6 +147,10 @@ namespace GW_Devpirot.Player
             if (m_pauseMenuLogic != null)
             {
                 m_pauseMenuLogic.OnInputBlockChanged -= HandleInputBlockChanged;
+            }
+            if (m_settingsManager != null)
+            {
+                m_settingsManager.OnSettingsChanged -= UpdateSensitivity;
             }
         }
 
@@ -528,6 +543,10 @@ namespace GW_Devpirot.Player
             Cursor.lockState = newState ? CursorLockMode.Locked : CursorLockMode.None;
         }
 
+        /// <summary>
+        /// [기능]: GameSettingsManager로부터 마우스 감도 설정을 읽어 캐시 배율을 갱신합니다.
+        /// [작성자]: 윤승종
+        /// </summary>
         private void UpdateSensitivity()
         {
             if (m_settingsManager != null)
