@@ -1,0 +1,14 @@
+{
+  "name": "Semari.Adapters",
+  "rootNamespace": "Semari.Adapters",
+  "references": ["Semari.Core", "UniTask", "Fusion.Unity", "VContainer"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

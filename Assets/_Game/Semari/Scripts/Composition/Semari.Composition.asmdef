@@ -1,0 +1,14 @@
+{
+  "name": "Semari.Composition",
+  "rootNamespace": "Semari.Composition",
+  "references": ["Semari.Core", "Semari.Adapters", "Semari.Presentation", "UniTask", "VContainer"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Semari.Core",
+  "rootNamespace": "Semari.Core",
+  "references": ["UniTask"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

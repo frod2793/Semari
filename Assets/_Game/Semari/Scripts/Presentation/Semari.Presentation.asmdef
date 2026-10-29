@@ -1,0 +1,14 @@
+{
+  "name": "Semari.Presentation",
+  "rootNamespace": "Semari.Presentation",
+  "references": ["Semari.Core", "UniTask", "VContainer", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

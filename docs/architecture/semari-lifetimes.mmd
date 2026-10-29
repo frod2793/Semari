@@ -1,0 +1,52 @@
+%% Semari — VContainer Root / Scene / Network 객체 수명 (설계 단계, 제품 구현 전)
+%% 규칙: Root(Singleton) 등록은 씬 Scoped 등록을 생성자로 받지 않는다. 씬 수명과 Fusion 객체 수명은 별개다.
+flowchart TB
+  subgraph App["앱 수명 — SemariRootLifetimeScope (VContainerSettings.RootLifetimeScope 프리팹, DontDestroyOnLoad)"]
+    direction TB
+    Adapter["FusionSessionAdapter : ISessionPort, IDisposable<br/>Lifetime.Singleton<br/>Dispose: CTS Cancel+Dispose → 살아있는 Runner Shutdown"]
+    Coord["SessionCoordinator<br/>Lifetime.Singleton (상태·진입 게이트)"]
+    SessionUC["CreateRoomUseCase · JoinRoomUseCase · LeaveSessionUseCase<br/>Lifetime.Singleton (무상태, Root 의존만 주입)"]
+    SessionUC --> Coord
+    SessionUC --> Adapter
+  end
+
+  subgraph Lobby["씬 수명 — SemariLobbyLifetimeScope (Semari_Lobby.unity, 부모 = Root)"]
+    direction TB
+    LobbyVM["LobbyViewModel : IDisposable<br/>Lifetime.Scoped<br/>구독: Coord.PhaseChanged, Adapter.RoomChanged → Dispose에서 해제"]
+    LobbyView["LobbyView (MonoBehaviour)<br/>RegisterComponentInHierarchy<br/>LifetimeScope 자식 트랜스폼 아래 배치"]
+    LobbyView --> LobbyVM
+  end
+
+  subgraph Level["씬 수명 — SemariLevelLifetimeScope (2단계, Level_NN.unity, 부모 = Root)"]
+    direction TB
+    Bridge["LevelStateBridge : ILevelStatePort<br/>Lifetime.Scoped (순수 C#, IsDisposed 플래그)"]
+    LevelUC["EvaluateLevelClearUseCase · AdvanceLevelUseCase<br/>Lifetime.Scoped (★ Root가 아님 — Level Port를 받으므로)"]
+    Provider["SemariNetworkObjectProvider : INetworkObjectProvider<br/>Lifetime.Scoped → 스폰 직후 InjectGameObject"]
+    LevelUC --> Bridge
+    Provider --> LevelUC
+  end
+
+  subgraph Net["네트워크 수명 — Fusion이 소유 (씬·스코프와 무관)"]
+    direction TB
+    RunnerGO["NetworkRunner GameObject<br/>Adapter가 생성, DontDestroyOnLoad<br/>Runner.Shutdown()이 GameObject 파괴"]
+    NetObjs["NetworkObject (2단계: LevelDirector · Animal · Props)<br/>Fusion Spawn/Despawn, 컨테이너에 등록하지 않음<br/>Despawned()에서 Bridge 참조 해제"]
+    RunnerGO --> NetObjs
+  end
+
+  LobbyVM --> Coord
+  LobbyVM --> Adapter
+  Adapter --> RunnerGO
+  NetObjs -. 주입만 .-> Provider
+  NetObjs -. ChangeDetector → .-> Bridge
+
+  Lobby -. 부모 .-> App
+  Level -. 부모 .-> App
+
+  SessionUC -. "금지: Level Scoped Port를 생성자 캡처" .-> Bridge
+
+  classDef app fill:#e8f1ff,stroke:#2b5fb3;
+  classDef scene fill:#eefbe8,stroke:#3b8a2e;
+  classDef net fill:#fff3e0,stroke:#b36b00;
+  class Adapter,Coord,SessionUC app;
+  class LobbyVM,LobbyView,Bridge,LevelUC,Provider scene;
+  class RunnerGO,NetObjs net;

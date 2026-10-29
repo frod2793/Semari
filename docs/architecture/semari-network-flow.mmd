@@ -1,0 +1,52 @@
+%% Semari — Photon ↔ Port ↔ UseCase ↔ ViewModel 흐름 (설계 단계, 제품 구현 전)
+%% 1단계(방 만들기 / 코드 참가 / 나가기)는 실선, 2단계 이후(레벨 상태 복제)는 "2단계" 표기.
+sequenceDiagram
+  autonumber
+  participant View as LobbyView<br/>(Presentation, MonoBehaviour)
+  participant VM as LobbyViewModel<br/>(Presentation, 순수 C#)
+  participant UC as CreateRoomUseCase / JoinRoomUseCase<br/>(Core)
+  participant Coord as SessionCoordinator<br/>(Core, 상태·진입 게이트)
+  participant Port as ISessionPort<br/>(Core 선언)
+  participant Adapter as FusionSessionAdapter<br/>(Adapters, Port 구현)
+  participant Runner as NetworkRunner<br/>(Fusion, Adapter 소유)
+  participant Photon as Photon Cloud
+
+  Note over View,Photon: 1단계 — 방 만들기(호스트) 또는 코드 참가(클라이언트)
+  View->>VM: func_OnCreateClicked / func_OnJoinClicked (destroyCancellationToken 전달)
+  VM->>UC: ExecuteAsync(roomCode, ct)
+  UC->>Coord: TryBeginConnect()
+  alt Offline이 아니거나 전환 중
+    Coord-->>UC: false
+    UC-->>VM: SessionOperationResult.Rejected
+  else 게이트 통과 (Offline → Connecting)
+    Coord-->>UC: true
+    UC->>Port: StartHostAsync / StartClientAsync(roomCode, ct)
+    Port->>Adapter: (구현)
+    Adapter->>Runner: new GameObject + AddCallbacks + StartGame(StartGameArgs)
+    Runner->>Photon: 세션 생성 / 참가 (Task<StartGameResult>)
+    Note over Adapter: Task → UniTask 변환은 이 한 곳.<br/>AttachExternalCancellation(ct)는 대기만 끊음.<br/>취소 뒤 늦게 성공한 StartGame은 Adapter가 Shutdown으로 정리.
+    Photon-->>Runner: StartGameResult
+    Runner-->>Adapter: result
+    Adapter-->>UC: SessionResult (Success / Failed / Cancelled)
+    UC->>Coord: CompleteConnect(success)
+    Coord-->>VM: PhaseChanged(InRoom 또는 Offline)
+    UC-->>VM: SessionOperationResult
+  end
+  VM-->>View: StatusTextChanged / CanConnectChanged
+
+  Note over Runner,View: 참가 인원 변화 (복제 상태 → Port 이벤트 → ViewModel 한 방향)
+  Photon-->>Runner: 플레이어 접속/이탈
+  Runner->>Adapter: INetworkRunnerCallbacks.OnPlayerJoined / OnPlayerLeft
+  Adapter->>Adapter: ActivePlayers 집계 → RoomState DTO
+  Adapter-->>VM: ISessionPort.RoomChanged(RoomState)
+  VM-->>View: StatusTextChanged("InRoom 2/3")
+
+  Note over Runner,Coord: 세션 종료 (호스트 이탈·연결 끊김·나가기)
+  Runner->>Adapter: OnShutdown(reason)
+  Adapter-->>Coord: ISessionPort.SessionEnded → ForceOffline()
+  Coord-->>VM: PhaseChanged(Offline)
+
+  Note over Runner,VM: 2단계 — 레벨 상태 (이 계획에서 구현하지 않음)
+  Runner-->>Adapter: LevelDirector [Networked] 복제 → ChangeDetector
+  Adapter-->>VM: LevelStateBridge : ILevelStatePort.Changed(LevelSnapshot)
+  Note over VM: ViewModel은 Fusion·NetworkBehaviour를 참조하지 않음 (Presentation asmdef가 Fusion 미참조)

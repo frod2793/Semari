@@ -1,0 +1,60 @@
+%% Semari — 계층 / asmdef 의존 방향 (설계 단계, 제품 구현 전)
+%% 실선 = asmdef references 에 실제로 적는 참조. 점선(금지) = 컴파일로 막는 방향.
+%% 1단계 구현 범위의 asmdef 5개 + 2단계 이후 추가 참조(괄호 표기)만 포함.
+flowchart TB
+  subgraph Core["Semari.Core  (noEngineReferences: true)"]
+    Domain["Domain<br/>SessionPhase · RoomState<br/>(2단계: AnimalStats · RoleGateRule · LevelClearRule)"]
+    UseCases["UseCases<br/>SessionCoordinator · CreateRoom · JoinRoom · LeaveSession<br/>(2단계: EvaluateLevelClear · AdvanceLevel)"]
+    Ports["Ports<br/>ISessionPort<br/>(2단계: ILevelStatePort · ILocalStorePort)"]
+    UseCases --> Domain
+    UseCases --> Ports
+  end
+
+  subgraph Adapters["Semari.Adapters"]
+    Network["Network/<br/>FusionSessionAdapter : ISessionPort<br/>SemariRunnerCallbacks<br/>(2단계: LevelDirector · LevelStateBridge · AnimalController · Props)"]
+    Input["Input/ (2단계)<br/>AnimalInputReader → Fusion OnInput"]
+    Store["Store/ (2단계)<br/>PlayerPrefsStore : ILocalStorePort"]
+  end
+
+  subgraph Presentation["Semari.Presentation  (D-B: 별도 asmdef, 권장 기본안)"]
+    VM["LobbyViewModel (순수 C#)"]
+    View["LobbyView (MonoBehaviour, UGUI/TMP)"]
+    View --> VM
+  end
+
+  Composition["Semari.Composition<br/>SemariRootLifetimeScope · SemariLobbyLifetimeScope<br/>(2단계: SemariLevelLifetimeScope · SemariNetworkObjectProvider)"]
+
+  Tests["Semari.Tests.EditMode<br/>FakeSessionPort · SessionCoordinatorTests · UseCase 테스트"]
+
+  UniTask[("UniTask<br/>asmdef noEngineReferences: false")]
+  Fusion[("Fusion.Unity<br/>(2단계: Fusion.Addons.Physics)")]
+  VContainer[("VContainer")]
+  UnityUI[("UnityEngine.UI · Unity.TextMeshPro<br/>DOTween.dll(precompiled, 자동 참조)")]
+  InputSystem[("Unity.InputSystem (2단계)")]
+
+  Core --> UniTask
+  Adapters --> Core
+  Adapters --> UniTask
+  Adapters --> Fusion
+  Adapters --> VContainer
+  Adapters -. 2단계 .-> InputSystem
+  Presentation --> Core
+  Presentation --> UniTask
+  Presentation --> VContainer
+  Presentation --> UnityUI
+  Composition --> Core
+  Composition --> Adapters
+  Composition --> Presentation
+  Composition --> VContainer
+  Tests --> Core
+  Tests --> UniTask
+  Network -. 구현 .-> Ports
+  Store -. 구현 .-> Ports
+
+  Core -. 금지 .-> Adapters
+  Core -. 금지 .-> Presentation
+  Presentation -. 금지: Fusion 타입 불가 .-> Adapters
+  Presentation -. 금지 .-> Fusion
+  Adapters -. 금지 .-> Presentation
+
+  classDef forbidden stroke:#c00,stroke-dasharray: 5 5;
