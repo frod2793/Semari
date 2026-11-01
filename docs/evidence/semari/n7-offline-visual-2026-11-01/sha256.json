@@ -1,0 +1,13 @@
+{
+  "algorithm": "sha256",
+  "self_excluded": true,
+  "files": {
+    "docs/implementation/semari-p2p-n7-offline-visual-2026-11-01.md": "0e810e65a00e9f63d81acb51c3ad0f610655c86191f293de70d31e41fc8e777d",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/capture-receipts.json": "2f79871a4c072fb87403a295a13dc21864273dcf25df2a7d3c6465e4aaf528fd",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen-native.png": "d9065a34c914a750c62da2832ab5a0bf230bc41a1838ff4711263e972ca87362",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen.png": "4bf16178721853723f09b642d5fef658efdcb5936be9623dd6ea9103816f58c1",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/manifest-after.json": "8b3d63b354c4a18ddc463bc63a72e81e698946d6265438398ac2f02260065a0c",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/manifest-before.json": "33fd5c57d8f1153047be4300bc747f17ef8f1ded1c0a7f67f2a92ed997fa4d61"
+  }
+}

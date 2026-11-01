@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Text;
 using System.Runtime.InteropServices;
 using AOT;
 using NUnit.Framework;
@@ -261,7 +262,7 @@ namespace Semari.Tests.EditMode.P2P
             Span<byte> buf = stackalloc byte[64];
 
             // 첫 폴링에서 peer 1은 즉시 닫히고(native delete 실행), peer 1의 stale 이벤트 3개는 전부 purge되며,
-            // peer 2의 이벤트와 peer 1의 단 1회 Failed 종단 이벤트만 남아야 한다.
+            // peer 1 Failed가 직접 반환되고 큐에는 peer 2 이벤트만 남아야 한다.
             Assert.IsTrue(driver.TryPollEvent(out RtcEvent firstEv, buf));
             Assert.AreEqual(500, deletedPcId, "ctrl overflow Failed 시 해당 피어의 native 핸들을 닫아야 합니다.");
             Assert.AreEqual(1, driver.ActivePeerCount, "실패한 peer 1은 활성 목록에서 제거되어야 합니다.");
@@ -270,13 +271,13 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(driver.TryPollEvent(out RtcEvent secondEv, buf));
 
             // 두 이벤트는 peer 2 Connected와 peer 1 Failed여야 하며, peer 1의 stale Connected/Open/Message는 절대 부활하지 않아야 한다.
-            Assert.AreEqual(2, firstEv.Peer);
+            Assert.AreEqual(1, firstEv.Peer);
             Assert.AreEqual(RtcEventKind.PeerState, firstEv.Kind);
-            Assert.AreEqual(RtcPeerState.Connected, firstEv.PeerState);
+            Assert.AreEqual(RtcPeerState.Failed, firstEv.PeerState);
 
-            Assert.AreEqual(1, secondEv.Peer);
+            Assert.AreEqual(2, secondEv.Peer);
             Assert.AreEqual(RtcEventKind.PeerState, secondEv.Kind);
-            Assert.AreEqual(RtcPeerState.Failed, secondEv.PeerState);
+            Assert.AreEqual(RtcPeerState.Connected, secondEv.PeerState);
 
             // 다음 프레임 폴링 시 추가 stale 이벤트가 없으며, quiescent 상태가 된 peer 1의 GCHandle이 해제되어야 한다.
             Assert.IsFalse(driver.TryPollEvent(out RtcEvent thirdEv, buf));
@@ -318,5 +319,162 @@ namespace Semari.Tests.EditMode.P2P
             Assert.AreEqual(0, driver.PendingRetiredHandleCount);
             Assert.IsFalse(peer.SelfHandle.IsAllocated);
         }
+        [Test]
+        public void Overflow_WhenOtherPeerFillsQueue_DeliversBothFailuresOnceBeforeQueuedTraffic()
+        {
+            RtcEventQueue queue = new RtcEventQueue(eventCapacity: 2, payloadCapacity: 32);
+            using NativeRtcDriver driver = new NativeRtcDriver(queue, (pc, ctrl, state) => true);
+            var first = driver.RegisterSyntheticPeerForTest(1);
+            var second = driver.RegisterSyntheticPeerForTest(2);
+            driver.RegisterSyntheticPeerForTest(3);
+            RtcEvent queued = new RtcEvent(RtcEventKind.Message, 3, payloadLength: 1);
+            Assert.IsTrue(queue.TryEnqueue(in queued, new byte[] { 7 }));
+            Assert.IsTrue(queue.TryEnqueue(in queued, new byte[] { 8 }));
+            first.SignalCtrlOverflowFailure();
+            second.SignalCtrlOverflowFailure();
+            Span<byte> payload = stackalloc byte[8];
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent failed1, payload));
+            Assert.AreEqual(RtcPeerState.Failed, failed1.PeerState);
+            Assert.AreEqual(RtcEventKind.PeerState, failed1.Kind);
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent failed2, payload));
+            Assert.AreEqual(RtcPeerState.Failed, failed2.PeerState);
+            Assert.AreEqual(RtcEventKind.PeerState, failed2.Kind);
+            Assert.AreNotEqual(failed1.Peer, failed2.Peer);
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent traffic1, payload));
+            Assert.AreEqual(3, traffic1.Peer);
+            Assert.AreEqual(7, payload[0]);
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent traffic2, payload));
+            Assert.AreEqual(3, traffic2.Peer);
+            Assert.AreEqual(8, payload[0]);
+            Assert.IsFalse(driver.TryPollEvent(out _, payload));
+            Assert.IsFalse(first.SelfHandle.IsAllocated);
+            Assert.IsFalse(second.SelfHandle.IsAllocated);
+        }
+
+        [TestCase("host", "srflx", true, false)]
+        [TestCase("relay", "host", true, true)]
+        [TestCase("host", "relay", true, true)]
+        [TestCase("relay", "unknown", false, false)]
+        [TestCase("unknown", "relay", false, false)]
+        public void SelectedPair_RequiresBothValidCandidates(string localType, string remoteType, bool observed, bool relay)
+        {
+            using NativeRtcDriver driver = new NativeRtcDriver(null, (pc, ctrl, state) => true,
+                (pc, local, remote) =>
+                {
+                    byte[] a = Encoding.ASCII.GetBytes("candidate:1 1 UDP 2122260223 192.0.2.1 5000 typ " + localType + "\0");
+                    byte[] b = Encoding.ASCII.GetBytes("candidate:2 1 UDP 2122260223 192.0.2.2 5001 typ " + remoteType + "\0");
+                    a.CopyTo(local, 0);
+                    b.CopyTo(remote, 0);
+                    return Math.Max(a.Length, b.Length);
+                });
+            driver.RegisterSyntheticPeerForTest(1);
+            Assert.AreEqual(observed, driver.TryGetSelectedPairIsRelay(1, out bool isRelay));
+            Assert.AreEqual(relay, isRelay);
+        }
+
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ host", true)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ relay raddr 0.0.0.0 rport 0", true)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ relay raddr 0.0.0.0 rport 65536", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ relay raddr 0.0.0.0 rport -1", false)]
+        [TestCase("a=candidate:abc+/ 1 tcp 1 ::1 5000 typ relay tcptype passive", true)]
+        [TestCase("candidate:1 0 UDP 1 192.0.2.1 5000 typ host", false)]
+        [TestCase("candidate:1 999999999999999 UDP 1 192.0.2.1 5000 typ host", false)]
+        [TestCase("candidate:1 1 UDP 999999999999999 192.0.2.1 5000 typ host", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 65536 typ host", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 0 typ host", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ host raddr", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ host typ relay", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 typ relayish", false)]
+        [TestCase("candidate:1 1 UDP 1 192.0.2.1 5000 type host", false)]
+        public void SelectedPair_RejectsMalformedOrTruncatedCandidate(string candidate, bool observed)
+        {
+            using NativeRtcDriver driver = new NativeRtcDriver(null, (pc, ctrl, state) => true,
+                (pc, local, remote) =>
+                {
+                    byte[] a = Encoding.ASCII.GetBytes(candidate + "\0");
+                    byte[] b = Encoding.ASCII.GetBytes("candidate:2 1 UDP 1 192.0.2.2 5001 typ host\0");
+                    a.CopyTo(local, 0);
+                    b.CopyTo(remote, 0);
+                    return Math.Max(a.Length, b.Length);
+                });
+            driver.RegisterSyntheticPeerForTest(1);
+            Assert.AreEqual(observed, driver.TryGetSelectedPairIsRelay(1, out _));
+        }
+
+        [TestCase(-3)]
+        [TestCase(-4)]
+        [TestCase(0)]
+        [TestCase(2048)]
+        [TestCase(1024)]
+        public void SelectedPair_FailedApiOrUnterminatedBuffersStayUnknown(int result)
+        {
+            using NativeRtcDriver driver = new NativeRtcDriver(null, (pc, ctrl, state) => true,
+                (pc, local, remote) => result);
+            driver.RegisterSyntheticPeerForTest(1);
+            Assert.IsFalse(driver.TryGetSelectedPairIsRelay(1, out bool isRelay));
+            Assert.IsFalse(isRelay);
+        }
+
+        [Test]
+        public void SelectedPair_ClosedDisposedMissingOrThrowingProviderStaysUnknown()
+        {
+            int calls = 0;
+            var driver = new NativeRtcDriver(null, (pc, ctrl, state) => true,
+                (pc, local, remote) => { calls++; throw new EntryPointNotFoundException(); });
+            driver.RegisterSyntheticPeerForTest(1);
+            Assert.IsFalse(driver.TryGetSelectedPairIsRelay(99, out _));
+            Assert.AreEqual(0, calls);
+            Assert.IsFalse(driver.TryGetSelectedPairIsRelay(1, out _));
+            Assert.AreEqual(1, calls);
+            driver.ClosePeer(1);
+            Assert.IsFalse(driver.TryGetSelectedPairIsRelay(1, out _));
+            driver.Dispose();
+            driver.Dispose();
+            Assert.IsFalse(driver.TryGetSelectedPairIsRelay(1, out _));
+            Assert.AreEqual(1, calls);
+        }
+
+        [Test]
+        public void Dispose_WithInflightCallback_DefersHandleFreeUntilQuiescent()
+        {
+            var driver = new NativeRtcDriver(null, (pc, ctrl, state) => true);
+            var peer = driver.RegisterSyntheticPeerForTest(1);
+            Assert.IsTrue(peer.TryEnterCallback());
+            driver.Dispose();
+            Assert.IsTrue(peer.SelfHandle.IsAllocated);
+            Assert.IsFalse(peer.TryEnterCallback());
+            peer.ExitCallback();
+            Assert.IsFalse(driver.TryPollEvent(out _, Span<byte>.Empty));
+            Assert.IsFalse(peer.SelfHandle.IsAllocated);
+        }
+
+        [Test]
+        public void Overflow_InflightCallbackAfterPurge_CannotResurrectOrRepeatFailed()
+        {
+            RtcEventQueue queue = new RtcEventQueue(8, 128);
+            using var driver = new NativeRtcDriver(queue, (pc, ctrl, state) => true);
+            var peer = driver.RegisterSyntheticPeerForTest(1);
+            driver.RegisterSyntheticPeerForTest(2);
+            Assert.IsTrue(peer.TryEnterCallback());
+            peer.SignalCtrlOverflowFailure();
+            Span<byte> payload = stackalloc byte[8];
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent first, payload));
+            Assert.AreEqual(RtcPeerState.Failed, first.PeerState);
+            Assert.IsTrue(peer.SelfHandle.IsAllocated);
+            // close 이전 진입한 콜백이 purge 이후 적재하는 순서를 결정적으로 재현한다.
+            RtcEvent stale = new RtcEvent(RtcEventKind.PeerState, 1, peerState: RtcPeerState.Connected);
+            RtcEvent duplicate = new RtcEvent(RtcEventKind.PeerState, 1, peerState: RtcPeerState.Failed);
+            RtcEvent live = new RtcEvent(RtcEventKind.ChannelOpen, 2);
+            Assert.IsTrue(queue.TryEnqueue(in stale, ReadOnlySpan<byte>.Empty));
+            Assert.IsTrue(queue.TryEnqueue(in duplicate, ReadOnlySpan<byte>.Empty));
+            Assert.IsTrue(queue.TryEnqueue(in live, ReadOnlySpan<byte>.Empty));
+            peer.ExitCallback();
+            Assert.IsTrue(driver.TryPollEvent(out RtcEvent next, payload));
+            Assert.AreEqual(2, next.Peer);
+            Assert.AreEqual(RtcEventKind.ChannelOpen, next.Kind);
+            Assert.IsFalse(driver.TryPollEvent(out _, payload));
+            Assert.IsFalse(peer.SelfHandle.IsAllocated);
+        }
+
     }
 }

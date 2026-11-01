@@ -1,7 +1,7 @@
 {
   "name": "Semari.Tests.EditMode",
   "rootNamespace": "Semari.Tests.EditMode",
-  "references": ["Semari.Core", "Semari.Adapters", "UniTask", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["Semari.Core", "Semari.Adapters", "Semari.Presentation", "UniTask", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

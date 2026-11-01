@@ -54,6 +54,10 @@ namespace Semari.Core.UseCases
             {
                 m_coordinator.EnterLevel();
             }
+            else if (snapshot.Stage == LobbyStage.Lobby)
+            {
+                m_coordinator.ReturnToRoom();
+            }
         }
         #endregion
 

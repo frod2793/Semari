@@ -216,7 +216,10 @@ namespace Semari.Adapters.P2P.Rtc.Native
         private readonly RtcEventQueue m_eventQueue;
         private readonly Dictionary<int, NativePeerContext> m_peers = new Dictionary<int, NativePeerContext>();
         private readonly List<RetiredHandleEntry> m_retiredHandles = new List<RetiredHandleEntry>();
-        private readonly List<int> m_pendingFailedPeerScratch = new List<int>(4);
+        // shortcut: 1024바이트 초과 후보는 미관측, 실제 더 긴 선택 후보가 확인되면 버퍼를 상향한다.
+        private readonly byte[] m_localCandidateScratch = new byte[1024];
+        private readonly byte[] m_remoteCandidateScratch = new byte[1024];
+        private readonly Func<int, byte[], byte[], int> m_selectedCandidatePairProvider;
         private readonly object m_sendBufferLock = new object();
         private readonly Func<int, int, int, bool> m_nativeDeleter;
 
@@ -259,13 +262,15 @@ namespace Semari.Adapters.P2P.Rtc.Native
         }
 
         /// <summary>
-        /// [기능]: 단위 테스트에서 네이티브 삭제 성공/실패 및 오버플로 종단 처리를 검증하기 위한 내부 생성자.
+        /// [기능]: 단위 테스트에서 네이티브 삭제·오버플로·선택 후보 쌍 조회를 주입하는 내부 생성자.
         /// [작성자]: 윤승종
         /// </summary>
-        internal NativeRtcDriver(RtcEventQueue eventQueue, Func<int, int, int, bool> nativeDeleter)
+        internal NativeRtcDriver(RtcEventQueue eventQueue, Func<int, int, int, bool> nativeDeleter,
+            Func<int, byte[], byte[], int> selectedCandidatePairProvider = null)
         {
             m_eventQueue = eventQueue ?? new RtcEventQueue();
             m_nativeDeleter = nativeDeleter ?? DeleteNativeHandlesSafely;
+            m_selectedCandidatePairProvider = selectedCandidatePairProvider ?? QueryNativeSelectedCandidatePair;
             m_sendScratchArray = new byte[BufferedAmountLowThresholdBytes];
         }
         #endregion
@@ -609,6 +614,42 @@ namespace Semari.Adapters.P2P.Rtc.Native
         }
 
         /// <summary>
+        /// [기능]: 메인 스레드에서 실제 선택된 ICE 후보 쌍의 relay 여부를 조회하며 미관측이면 false를 반환한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool TryGetSelectedPairIsRelay(int peer, out bool isRelay)
+        {
+            isRelay = false;
+            if (m_isDisposed || !m_peers.TryGetValue(peer, out NativePeerContext context) ||
+                context.IsClosingOrClosed || context.NativePcId <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                // 이전 조회의 NUL/후보가 실패하거나 잘린 조회를 유효하게 보이게 하지 않는다.
+                m_localCandidateScratch.AsSpan().Fill(0xff);
+                m_remoteCandidateScratch.AsSpan().Fill(0xff);
+                int result = m_selectedCandidatePairProvider(context.NativePcId, m_localCandidateScratch, m_remoteCandidateScratch);
+                if (result <= 0 || result > m_localCandidateScratch.Length || result > m_remoteCandidateScratch.Length ||
+                    !TryParseSelectedCandidate(m_localCandidateScratch.AsSpan(0, result), out bool localRelay) ||
+                    !TryParseSelectedCandidate(m_remoteCandidateScratch.AsSpan(0, result), out bool remoteRelay))
+                {
+                    return false;
+                }
+
+                isRelay = localRelay || remoteRelay;
+                return true;
+            }
+            catch
+            {
+                // DLL 부재·미선택·API 실패는 Direct로 추정하지 않는다.
+                return false;
+            }
+        }
+
+        /// <summary>
         /// [기능]: 지정한 로컬 피어의 DataChannel과 PeerConnection을 닫고 삭제하며,
         ///         큐에 남아 있는 해당 피어의 미소비 이벤트를 제거한 뒤 PeerState=Closed 종단 이벤트를 적재한다.
         ///         피어 컨텍스트 GCHandle은 네이티브 삭제 성공 및 quiescence 이후 다음 메인 프레임 폴링에서 해제된다.
@@ -629,7 +670,7 @@ namespace Semari.Adapters.P2P.Rtc.Native
         /// <summary>
         /// [기능]: 메인 스레드 Update에서 고정 큐의 다음 이벤트를 꺼낸다.
         ///         보존된 ctrl 오버플로 신호나 큐의 PeerState=Failed 관측 시 해당 피어를 즉시 종단 처리(닫기 + 오래된 큐 이벤트 purge)하여
-        ///         Failed 1회 전달 이후 동일 피어의 이전 Connected/Open/Message가 부활(resurrect)하지 않도록 보장한다.
+        ///         포화 큐에 재적재하지 않고 Failed를 직접 1회 반환해 오래된 Connected/Open/Message의 부활을 막는다.
         /// [작성자]: 윤승종
         /// </summary>
         public bool TryPollEvent(out RtcEvent ev, Span<byte> payloadBuffer)
@@ -643,47 +684,50 @@ namespace Semari.Adapters.P2P.Rtc.Native
                 return false;
             }
 
-            m_pendingFailedPeerScratch.Clear();
+            NativePeerContext pendingFailedContext = null;
             foreach (KeyValuePair<int, NativePeerContext> pair in m_peers)
             {
                 if (pair.Value.TryConsumeCtrlOverflowFailure())
                 {
-                    m_pendingFailedPeerScratch.Add(pair.Key);
+                    pendingFailedContext = pair.Value;
+                    break;
                 }
             }
 
-            for (int i = 0; i < m_pendingFailedPeerScratch.Count; i++)
+            if (pendingFailedContext != null)
             {
-                int failedPeer = m_pendingFailedPeerScratch[i];
-                if (m_peers.TryGetValue(failedPeer, out NativePeerContext failedContext))
+                m_peers.Remove(pendingFailedContext.LocalPeerHandle);
+                // 포화 큐에 재적재하지 않고 피어당 한 번 직접 전달한다.
+                CloseAndRetirePeerContext(pendingFailedContext, enqueueTerminalState: false, terminalState: RtcPeerState.Failed);
+                ev = new RtcEvent(RtcEventKind.PeerState, pendingFailedContext.LocalPeerHandle, peerState: RtcPeerState.Failed);
+                return true;
+            }
+
+            while (m_eventQueue.TryDequeue(out ev, payloadBuffer))
+            {
+                // close 전에 진입한 콜백이 purge 후 적재한 stale/중복 Failed는 소비만 한다.
+                // 명시적 ClosePeer가 큐에 남기는 Closed 종단 이벤트는 기존 계약대로 전달한다.
+                if (!m_peers.ContainsKey(ev.Peer) &&
+                    !(ev.Kind == RtcEventKind.PeerState && ev.PeerState == RtcPeerState.Closed))
                 {
-                    m_peers.Remove(failedPeer);
-                    // 큐 락을 보유하지 않은 상태에서 피어를 닫고 오래된 Connected/Open/Message를 전부 purge한 뒤 Failed 1회만 큐에 적재한다.
+                    continue;
+                }
+
+                if (ev.Kind == RtcEventKind.PeerState &&
+                    ev.PeerState == RtcPeerState.Failed &&
+                    m_peers.TryGetValue(ev.Peer, out NativePeerContext activeContext))
+                {
+                    m_peers.Remove(ev.Peer);
                     CloseAndRetirePeerContext(
-                        failedContext,
-                        enqueueTerminalState: true,
+                        activeContext,
+                        enqueueTerminalState: false,
                         terminalState: RtcPeerState.Failed);
                 }
+
+                return true;
             }
 
-            if (!m_eventQueue.TryDequeue(out ev, payloadBuffer))
-            {
-                return false;
-            }
-
-            // 큐에서 꺼낸 이벤트 자체가 PeerState=Failed이고 아직 m_peers에 남아 있다면 즉시 종단 처리하고 뒤따르는 stale 이벤트를 purge한다.
-            if (ev.Kind == RtcEventKind.PeerState &&
-                ev.PeerState == RtcPeerState.Failed &&
-                m_peers.TryGetValue(ev.Peer, out NativePeerContext activeContext))
-            {
-                m_peers.Remove(ev.Peer);
-                CloseAndRetirePeerContext(
-                    activeContext,
-                    enqueueTerminalState: false,
-                    terminalState: RtcPeerState.Failed);
-            }
-
-            return true;
+            return false;
         }
 
         /// <summary>
@@ -1571,6 +1615,161 @@ namespace Semari.Adapters.P2P.Rtc.Native
                     m_retiredHandles.RemoveAt(i);
                 }
             }
+        }
+        /// <summary>
+        /// [기능]: v0.24.6 C API의 양쪽 NUL 포함 길이 중 최댓값을 반환한다(음수는 실패).
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static int QueryNativeSelectedCandidatePair(int peer, byte[] local, byte[] remote)
+        {
+            return LibDataChannelApi.rtcGetSelectedCandidatePair(peer, local, local.Length, remote, remote.Length);
+        }
+
+        /// <summary>
+        /// [기능]: 선택 후보의 필수 8토큰·수치 범위·확장 쌍·NUL 종료를 검사해 relay를 판정한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool TryParseSelectedCandidate(ReadOnlySpan<byte> buffer, out bool isRelay)
+        {
+            isRelay = false;
+            int end = buffer.IndexOf((byte)0);
+            if (end <= 0)
+            {
+                return false;
+            }
+
+            ReadOnlySpan<byte> remaining = buffer.Slice(0, end);
+            if (remaining.Length > 2 && remaining[0] == 'a' && remaining[1] == '=')
+            {
+                remaining = remaining.Slice(2);
+            }
+
+            if (!TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> foundation) || foundation.Length <= 10 ||
+                !AsciiEquals(foundation.Slice(0, 10), "candidate:") || foundation.Length > 42)
+            {
+                return false;
+            }
+
+            for (int i = 10; i < foundation.Length; i++)
+            {
+                byte c = foundation[i];
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '+' || c == '/'))
+                {
+                    return false;
+                }
+            }
+
+            if (!TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> component) || !IsCandidateNumber(component, 1, 256) ||
+                !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> transport) ||
+                (!AsciiEquals(transport, "udp") && !AsciiEquals(transport, "tcp")) ||
+                !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> priority) || !IsCandidateNumber(priority, 0, uint.MaxValue) ||
+                !TryReadCandidateToken(ref remaining, out _) ||
+                !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> port) || !IsCandidateNumber(port, 1, 65535) ||
+                !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> typ) || !AsciiEquals(typ, "typ") ||
+                !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> type))
+            {
+                return false;
+            }
+
+            bool relay = AsciiEquals(type, "relay");
+            if (!relay && !AsciiEquals(type, "host") && !AsciiEquals(type, "srflx") && !AsciiEquals(type, "prflx"))
+            {
+                return false;
+            }
+
+            // related port는 진단/프라이버시용 0을 허용하며 실제 접속 port의 검증과 분리한다.
+            while (!remaining.IsEmpty)
+            {
+                if (!TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> key) ||
+                    !TryReadCandidateToken(ref remaining, out ReadOnlySpan<byte> value) || AsciiEquals(key, "typ") ||
+                    (AsciiEquals(key, "rport") && !IsCandidateNumber(value, 0, 65535)))
+                {
+                    return false;
+                }
+            }
+
+            isRelay = relay;
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 다음 ASCII 공백 구분 토큰을 읽고 제어·비ASCII 문자를 거부한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool TryReadCandidateToken(ref ReadOnlySpan<byte> remaining, out ReadOnlySpan<byte> token)
+        {
+            int start = 0;
+            while (start < remaining.Length && (remaining[start] == ' ' || remaining[start] == '\t'))
+            {
+                start++;
+            }
+            int end = start;
+            while (end < remaining.Length && remaining[end] != ' ' && remaining[end] != '\t')
+            {
+                if (remaining[end] < 33 || remaining[end] > 126)
+                {
+                    token = default;
+                    return false;
+                }
+                end++;
+            }
+            token = remaining.Slice(start, end - start);
+            // 끝 공백은 허용하되, 뒤에 단독 확장 키가 남으면 다음 value 조회에서 실패한다.
+            while (end < remaining.Length && (remaining[end] == ' ' || remaining[end] == '\t'))
+            {
+                end++;
+            }
+            remaining = remaining.Slice(end);
+            return !token.IsEmpty;
+        }
+
+        /// <summary>
+        /// [기능]: ASCII 토큰과 상수 문자열을 할당 없이 대소문자 무시 비교한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool AsciiEquals(ReadOnlySpan<byte> token, string value)
+        {
+            if (token.Length != value.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < token.Length; i++)
+            {
+                byte c = token[i];
+                if (c >= 'A' && c <= 'Z')
+                {
+                    c += 32;
+                }
+                if (c != value[i])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// [기능]: 부호 없는 ICE 수치 토큰을 오버플로 없이 지정 범위로 검사한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static bool IsCandidateNumber(ReadOnlySpan<byte> token, uint minimum, uint maximum)
+        {
+            if (token.IsEmpty)
+            {
+                return false;
+            }
+            uint value = 0;
+            for (int i = 0; i < token.Length; i++)
+            {
+                uint digit = (uint)(token[i] - '0');
+                if (digit > 9 || value > (maximum - digit) / 10)
+                {
+                    return false;
+                }
+                value = value * 10 + digit;
+            }
+            return value >= minimum && value <= maximum;
         }
         #endregion
     }

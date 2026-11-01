@@ -132,5 +132,33 @@ namespace Semari.Tests.EditMode
             Assert.AreEqual(LobbyStage.Starting, roster.Snapshot.Stage);
             Assert.AreEqual(revisionAfterFirstStart, roster.Snapshot.Revision);
         }
+        [Test]
+        public void ReturnToLobby_OnlyInLevelClearsReadyPreservesSlotsAndIncrementsOnce()
+        {
+            var roster = new LobbyRoster();
+            roster.Reset(1);
+            Assert.IsFalse(roster.ReturnToLobby());
+            roster.SyncPlayers(new[] { 1, 2, 3 }, 3);
+            roster.TryApplySelect(1, Animal.Dog);
+            roster.TryApplySelect(2, Animal.Cat);
+            roster.TryApplySelect(3, Animal.Hamster);
+            roster.TryApplyReady(1, true);
+            roster.TryApplyReady(2, true);
+            roster.TryApplyReady(3, true);
+            Assert.IsTrue(roster.TryBeginStart());
+            Assert.IsFalse(roster.ReturnToLobby());
+            roster.CompleteStart();
+            var before = roster.Snapshot;
+            Assert.IsTrue(roster.ReturnToLobby());
+            var after = roster.Snapshot;
+            Assert.AreEqual(LobbyStage.Lobby, after.Stage);
+            Assert.AreEqual(before.Revision + 1, after.Revision);
+            Assert.AreEqual(before.Slot0.PlayerId, after.Slot0.PlayerId);
+            Assert.AreEqual(before.Slot1.Animal, after.Slot1.Animal);
+            Assert.AreEqual(before.Slot2.Animal, after.Slot2.Animal);
+            Assert.IsFalse(after.Slot0.IsReady || after.Slot1.IsReady || after.Slot2.IsReady);
+            Assert.IsFalse(roster.ReturnToLobby());
+            Assert.AreEqual(after.Revision, roster.Snapshot.Revision);
+        }
     }
 }

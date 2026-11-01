@@ -211,5 +211,20 @@ namespace Semari.Core.Domain
             m_revision++;
         }
         #endregion
+        /// <summary>
+        /// [기능]: 레벨에서 로비 상태로 복귀한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public bool ReturnToLobby()
+        {
+            if (m_stage != LobbyStage.InLevel)
+            {
+                return false;
+            }
+            m_stage = LobbyStage.Lobby;
+            Array.Clear(m_isReady, 0, m_isReady.Length);
+            m_revision++;
+            return true;
+        }
     }
 }

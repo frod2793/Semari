@@ -1,0 +1,10 @@
+<linker>
+  <assembly fullname="PhotonWebSocket" ignoreIfMissing="1">
+    <type fullname="ExitGames.Client.Photon.SocketWebTcp" preserve="all" />
+  </assembly>
+  <assembly fullname="Photon3Unity3D">
+    <type fullname="ExitGames.Client.Photon.PhotonPeer" preserve="all" />
+    <type fullname="ExitGames.Client.Photon.SocketUdp" preserve="all" />
+    <type fullname="ExitGames.Client.Photon.SocketTcp" preserve="all" />
+  </assembly>
+</linker>

@@ -1,0 +1,84 @@
+{
+  "root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+  "task_id": "task_d1d941d0dac8",
+  "dispatch_id": "ctx_a4a73b9e27f9",
+  "manifest_scope": "git tracked+untracked --exclude-standard union original N6 5190 paths; ignored caches excluded; missing explicit absent; own authorized evidence outputs excluded after capture to avoid self-reference; separately hashed in sha256.json",
+  "n6_comparisons": {
+    "inputs-final-post.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/inputs-final-post.json",
+      "source_sha256": "d3c977bfc76bd2ad477548bd03e9205e09328aad9f402f02a55833fb3eb6df57",
+      "count": 5190,
+      "drift": {}
+    },
+    "final-files-sha256.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/final-files-sha256.json",
+      "source_sha256": "5b8c2cda0d2933d20dddc9b17c31e28ecc3643d2f1a66ce43d0232adb525dab3",
+      "count": 96,
+      "drift": {}
+    }
+  },
+  "timestamp_utc": "2026-11-01T11:52:57.560365+00:00",
+  "full_manifest_path": "/tmp/semari-n7-visual-task_d1d941d0dac8/manifest-after-full.json",
+  "full_manifest_sha256": "eacd89991d0771bcbf85e5a91944c8f6b8f381bcf23146a3ff2cd44b48bc90e0",
+  "path_count": 5672,
+  "index_bytes_sha256": "a805e2d2e21889c08a10fb6ceaae979bff74f494006e72ff7157fdb87500ff30",
+  "index_semantic_sha256": "ee453d51d8ed1a7fe3c6cb79e07483b8a66e89b9791f6ac0dd4f129310ab21c0",
+  "open_scenes": {
+    "count": 1,
+    "scenes": [
+      {
+        "name": "Semari_Level01",
+        "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "isLoaded": true,
+        "isDirty": false,
+        "isActive": true,
+        "rootCount": 36
+      }
+    ]
+  },
+  "existing_file_drift": 0,
+  "index_semantic_unchanged": true,
+  "scene_state_restored": true,
+  "side_effect_recovery": {
+    "approval": "Orca ask response 2026-11-01 exact new 5 files",
+    "removed": {
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png": {
+        "before": "absent",
+        "current": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369"
+      },
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png.meta": {
+        "before": "absent",
+        "current": "ac14beea705339d3d3d52566b73e49901b7f19fc1dac9a570c63a2ef8333af29"
+      },
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01.meta": {
+        "before": "absent",
+        "current": "d2e3f3ad8d5c1cd9a8044f70746f23bd0e492067a7fae48c741c7289eff470fe"
+      },
+      "Assets/docs/evidence/semari.meta": {
+        "before": "absent",
+        "current": "ec4ea3d83af783ad568e2d9d24bd187aa910c72316fbadee00d966483e62a0e9"
+      },
+      "Assets/docs/evidence.meta": {
+        "before": "absent",
+        "current": "c568bf50318ae7704873baff9c16d38b831cdacf1542b0e124ac39989412bff7"
+      }
+    },
+    "preserved_existing_docs_meta": {
+      "before": "aee8580d30296273fe88d5a21a2e0db776a46d89655ce7ca3dfaffd118437d91",
+      "current": "aee8580d30296273fe88d5a21a2e0db776a46d89655ce7ca3dfaffd118437d91"
+    },
+    "png_target": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png",
+    "png_sha256": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369"
+  },
+  "authorized_artifact_paths": [
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/capture-receipts.json",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen-native.png",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen.png",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/manifest-after.json",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/manifest-before.json",
+    "docs/evidence/semari/n7-offline-visual-2026-11-01/sha256.json",
+    "docs/implementation/semari-p2p-n7-offline-visual-2026-11-01.md"
+  ],
+  "final_existing_file_drift": 0
+}

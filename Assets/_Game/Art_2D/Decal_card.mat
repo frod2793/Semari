@@ -35,6 +35,7 @@ Material:
   stringTagMap: {}
   disabledShaderPasses:
   - MOTIONVECTORS
+  - SHADOWCASTER
   m_LockedProperties: _Metallic
   m_SavedProperties:
     serializedVersion: 3

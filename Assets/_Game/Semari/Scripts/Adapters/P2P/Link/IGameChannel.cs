@@ -39,6 +39,13 @@ namespace Semari.Adapters.P2P.Link
         event GameMessageHandler MessageReceived;
 
         /// <summary>
+        /// [기능]: attempt별 Welcome 경계에서 피어 준비를 한 번 알린다.
+        ///         호스트는 Welcome 송신 직후, 클라이언트는 Welcome 검증 직후 발행하며 Scoped 소비자가 입력 스트림을 초기화한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        event Action<int> PeerReady;
+
+        /// <summary>
         /// [기능]: 원격 피어가 이탈하거나 링크가 영구 단절되었을 때 해당 ActorNumber와 함께 발행된다.
         /// [작성자]: 윤승종
         /// </summary>

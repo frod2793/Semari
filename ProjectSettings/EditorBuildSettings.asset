@@ -20,6 +20,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Semari/Scenes/Semari_LevelEntry.unity
     guid: b91b950dd257d4bc69bd203c1febf31e
+  - enabled: 1
+    path: Assets/_Game/Semari/Scenes/Semari_Level01.unity
+    guid: a5858cf28a4b04431ba321a6429fbc60
   m_configObjects:
     com.unity.input.settings: {fileID: 11400000, guid: 900cfbb05f54c8b4cb4a1f2594d6cfe4, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: bee6c3e0b4a104e879868b8c9c16a433, type: 3}

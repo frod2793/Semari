@@ -164,5 +164,16 @@ namespace Semari.Core.UseCases
             PhaseChanged?.Invoke(next);
         }
         #endregion
+        /// <summary>
+        /// [기능]: 레벨에서 로비 상태로 복귀한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void ReturnToRoom()
+        {
+            if (Phase == SessionPhase.InLevel && !IsTransitioning)
+            {
+                SetPhase(SessionPhase.InRoom);
+            }
+        }
     }
 }

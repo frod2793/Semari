@@ -539,9 +539,13 @@ MonoBehaviour:
   m_animator: {fileID: 0}
   m_visualChild: {fileID: 0}
   m_rotationSpeed: 10
-  m_walkGait: {x: 1.512085, y: 0.6666667}
-  m_sprintGait: {x: 1.5107753, y: 0.6666667}
-  m_crouchGait: {x: 0.6410097, y: 0.6666667}
+  m_walkGait: {x: 0.51687455, y: 0.9333334}
+  m_sprintGait: {x: 0.788558, y: 0.6666667}
+  m_crouchGait: {x: 0.6696038, y: 2}
+  m_walkBackwardGait: {x: 0.529958, y: 0.9333334}
+  m_walkLateralGait: {x: 0.52250576, y: 0.9333334}
+  m_crouchBackwardGait: {x: 0.6978264, y: 2}
+  m_crouchLateralGait: {x: 0.64599967, y: 2}
   m_seatedGait: {x: 0.8823552, y: 1.1}
   m_proneGait: {x: 0.2788782, y: 1.2}
   m_enablePoseCorrection: 1

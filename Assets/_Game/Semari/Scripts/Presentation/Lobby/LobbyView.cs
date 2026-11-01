@@ -33,6 +33,7 @@ namespace Semari.Presentation.Lobby
         #region 내부 필드 (Private Fields)
         private LobbyViewModel m_viewModel;
         private bool m_isBound;
+        private readonly string[] m_slotLabels = new string[3];
         #endregion
 
         /// <summary>
@@ -118,6 +119,7 @@ namespace Semari.Presentation.Lobby
             m_viewModel.CanLeaveChanged += HandleCanLeave;
 
             m_viewModel.SlotTextChanged += HandleSlotText;
+            m_viewModel.SlotLinkTextChanged += HandleSlotLinkText;
             m_viewModel.AnimalButtonChanged += HandleAnimalButton;
             m_viewModel.ReadyButtonChanged += HandleReadyButton;
             m_viewModel.StartButtonChanged += HandleStartButton;
@@ -182,6 +184,7 @@ namespace Semari.Presentation.Lobby
                 m_viewModel.CanLeaveChanged -= HandleCanLeave;
 
                 m_viewModel.SlotTextChanged -= HandleSlotText;
+                m_viewModel.SlotLinkTextChanged -= HandleSlotLinkText;
                 m_viewModel.AnimalButtonChanged -= HandleAnimalButton;
                 m_viewModel.ReadyButtonChanged -= HandleReadyButton;
                 m_viewModel.StartButtonChanged -= HandleStartButton;
@@ -302,7 +305,20 @@ namespace Semari.Presentation.Lobby
         {
             if (index >= 0 && index < m_slotTexts.Length && m_slotTexts[index] != null)
             {
+                m_slotLabels[index] = text;
                 m_slotTexts[index].text = text;
+            }
+        }
+
+        /// <summary>
+        /// [기능]: 기존 슬롯 텍스트 아래에 연결 상태 한 줄을 표시한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HandleSlotLinkText(int index, string text)
+        {
+            if (index >= 0 && index < m_slotTexts.Length && m_slotTexts[index] != null)
+            {
+                m_slotTexts[index].text = text.Length > 0 ? $"{m_slotLabels[index]}\n{text}" : m_slotLabels[index];
             }
         }
 

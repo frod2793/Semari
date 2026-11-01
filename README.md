@@ -1,5 +1,7 @@
 # GW Devpirot
 
+> **Semari P2P 현재 상태:** N3·N4·N5b/c·N6 코드 통합·검수 완료, N7은 정적 레벨·오프라인 로비 원본 PNG 3장 관측까지다. 실Photon·혼합3인·브라우저 host·relay·Windows SDK·Player Build는 미완료다. [진행 상황·검증 원본·다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md). 기존 Fusion 게임 경로·아래 문서는 보존한다.
+
 Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 프로젝트입니다. 플레이어는 각자 받은 단서를 공유하고, 금고 조건을 해결해 귀중품을 확보한 뒤 체포 시간 전에 탈출해야 합니다.
 
 ## 주요 흐름
@@ -43,14 +45,14 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 ## Semari 모듈 (신규 아키텍처)
 
 `Assets/_Game/Semari/`에 위치하며, WebGL(PC 브라우저)·Windows·macOS 크로스 멀티플레이(전원 WebGL 방 포함)를 목표로 하는 독립 모듈입니다.
-현재 구현 스택은 Photon Fusion 2, UniTask, VContainer이며(제품에서 Fusion 계속 사용은 확정 아님. 제품 네트워크 토폴로지는 [Photon 매칭 + 호스트 권위 P2P 확정](docs/architecture/semari-cross-platform-networking.md) — Standalone·WebGL 모두 호스트 가능, Photon 무료 범위 우선, 직접 P2P 우선 + 실패 시 무료 범위 relay 폴백 허용, P2P 전송·relay 서비스는 미선정. 현재 로비는 Fusion Host/Client로 구현됨), Hexagonal Architecture(Ports & Adapters, Clean Architecture)와 UI MVVM 패턴을 적용합니다.
+현재 활성 구현 스택은 Photon Realtime 매칭·시그널링 + WebRTC 호스트 권위 P2P(libdatachannel Native / Browser DataChannel), UniTask, VContainer이며, Hexagonal Architecture(Ports & Adapters, Clean Architecture)와 UI MVVM 패턴을 적용합니다. [Photon 무료 매칭 + 호스트 권위 P2P 목표](docs/architecture/semari-cross-platform-networking.md)는 Standalone·WebGL 호스트와 혼합 3인을 포함합니다. 현재 STUN only이며 무료 TURN 조건·G-RELAY와 실플랫폼 검증은 남아 있습니다. 기존 Fusion 로비 어댑터는 보존합니다. [현재 통합·다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md).
 
-> **범위 구분 안내**: 기존 모듈의 `NetworkManager` 규칙은 레거시/기존 시스템에만 적용되며, Semari 모듈은 `NetworkManager` 싱글톤을 사용하지 않고 `ISessionPort` / `FusionSessionAdapter` 및 VContainer DI 기반의 Hexagonal 아키텍처를 독립적으로 따릅니다.
+> **범위 구분 안내**: 기존 모듈의 `NetworkManager` 규칙은 레거시/기존 시스템에만 적용되며, Semari 모듈은 `NetworkManager` 싱글톤을 사용하지 않고 `ISessionPort` / `PhotonP2PSessionAdapter` 및 VContainer DI 기반의 Hexagonal 아키텍처를 독립적으로 따릅니다. `FusionSessionAdapter`는 보존 경로입니다.
 
 ### 계층 구조 (`Assets/_Game/Semari/`)
 
 - `Scripts/Core/` (`Semari.Core.asmdef`): 도메인 엔티티·상태(`SessionPhase`, `RoomState`), 포트 인터페이스(`ISessionPort`), 유스케이스(`SessionCoordinator`, `CreateRoomUseCase`, `JoinRoomUseCase`, `LeaveSessionUseCase`). Unity 엔진 비의존(`noEngineReferences: true`).
-- `Scripts/Adapters/` (`Semari.Adapters.asmdef`): Fusion 세션 어댑터(`FusionSessionAdapter`, `SemariRunnerCallbacks`) 등 외부 네트워크 기술 연동 계층.
+- `Scripts/Adapters/` (`Semari.Adapters.asmdef`): Photon Realtime/P2P 세션·Native/Browser RTC·레벨 물리/복제 연동 계층. 기존 `FusionSessionAdapter`·`SemariRunnerCallbacks`도 보존.
 - `Scripts/Presentation/` (`Semari.Presentation.asmdef`): UI View/ViewModel (`LobbyView`, `LobbyViewModel`). 화면 바인딩 및 사용자 인터랙션 처리.
 - `Scripts/Composition/` (`Semari.Composition.asmdef`): DI 조립 계층 (`SemariRootLifetimeScope`, `SemariLobbyLifetimeScope`).
 - `Prefabs/`, `Scenes/`, `Tests/EditMode/`: 모듈 전용 프리팹(`SemariRootLifetimeScope.prefab`), 씬(`Semari_Lobby.unity`), 회귀 테스트(`Semari.Tests.EditMode.asmdef`).
@@ -66,10 +68,10 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
    - 검증 상태: C# 소스 작성, 배치 컴파일(exit 0, `Tundra build success`, `error CS` 0, Semari `warning CS` 0), 빌더 구문 dry_run 진단(0 diagnostics, compileMs 752) 및 Unity 에디터 상주 빌더 실행(`BuildSemariLobbyScene.Run` ok, 씬/프리팹/BuildSettings 직렬화 완료) 완료. 단위/통합 테스트 실행 및 Photon 실접속 검증은 미실행(`not_run`).
    - 현재 상태 및 폰트 차이 수용 예외: 기본 로비 구현·컴파일 확인 완료 / 런타임 `not_run`. 사전 사용자 수정 파일(`EF_jejudoldam SDF.asset`)이 HEAD로 되돌려진 사실(baseline SHA 불일치)은 보존하되, 사용자 지시 무시(2026-10-29)에 따라 `EF_jejudoldam SDF.asset` 원본 복구를 생략하고 해당 차이는 승인 예외로 수용하여 복구 대기를 종료함(AC1: 폰트 차이 사용자 수용 예외, 나머지 보존 확인).
    - 상세 내용: [`docs/implementation/semari-basic-lobby-implementation.md`](docs/implementation/semari-basic-lobby-implementation.md) 참조.
-3. **P2P 인게임 네트워크 — 전체 미완료 (2026-11-01 Codex 구현자 지정 해소, 현재 parent 체크포인트 문서 정리)**
-   - parent 반영: N1 계약(14개), N2 Wire(8개)·프로토콜(5개)·테스트, N3a Native 초기(`RtcEventQueue`·`LibDataChannelApi`·`NativeRtcDriver`), N5a Core 레벨 규칙.기본 3인 로비·`Semari_LevelEntry`와 함께 HEAD 이후 미커밋 상태이며, P2P 실플레이 연결은 미완료다. 2026-10-31 Unity `6000.3.26f1` EditMode `Semari.Tests.EditMode` `97/97` 관측은 과거 증거이며, import `.meta` 6개 생성으로 최종 `change_id` 권위 미확정(이번 새 테스트 아님).
-   - 미반영·미완료: N3b 브라우저 드라이버(child 승인, parent 미반영), Native 후속(partial), Native SDK 빌드, N4·N5b·N5c·N6 본 통합·N7. Photon AppId는 연결 단계(`N4`)에서 설정 예정. 실접속·relay·WebGL·빌드·성능 실측 `not_run`.
-   - 현재 parent 커밋 포함·제외 기준과 다음 순서: [2026-11-01 개발 상태](docs/implementation/2026-11-01-semari-development-status-and-next-steps.md), [재개 체크포인트](docs/implementation/semari-p2p-resume-checkpoint.md). Goal 도구 상태를 이 문서로 변경하지 않는다.
+3. **P2P 인게임 네트워크 — N3·N4·N5b/c·N6 코드 통합·검수 완료 / N7 실플랫폼 미완료 (2026-11-01)**
+   - parent 반영: Native 후속 결함·Browser/E-N7, 독립 Realtime/CAS/TTL0/손실 정책·Hub, physics/input/snapshot/HUD, Root DI·Level01·동물 프리팹3·프로필3·macOS universal SDK/고지. N7 정적 레벨·오프라인 로비 원본 PNG 3장도 보존했다.
+   - 실제 증거: Unity `6000.3.26f1` C# error0·Semari warning0, N3 관련53/N4 관련49는 당시 원본 결과다. N6는219개 중218 pass·emoji 기대1 fail 후 해당1개만 별도 pass이며 단일219/219 XML이 아니다. 실제 Native2peer·물리·PlayMode DI·WebGL 스크립트55 assemblies는 관측했으나 실Photon·Player Build 증거는 아니다.
+   - 다음 순서·커밋 선택 기준: [진행 상황과 다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md). Realtime 로컬 설정·무료 TURN 조건/G-RELAY·Windows 장비가 필요하며, Windows 장비는 사용자가 아직 없다고 확정했다. 실혼합3인·browser host·relay·Player Build·성능은 미검증이고 기존 전체 goal은 `blocked`다. 위 1·2단계와 과거 보고서는 각 당시 기록이다.
    - 상세 문서: 상세 설계 [`docs/architecture/semari-p2p-design.md`](docs/architecture/semari-p2p-design.md), 실행 계획 [`docs/superpowers/plans/2026-10-31-semari-p2p-implementation.md`](docs/superpowers/plans/2026-10-31-semari-p2p-implementation.md), 구현 보고서 [`docs/implementation/semari-p2p-implementation.md`](docs/implementation/semari-p2p-implementation.md).
 
 ## 프로젝트 구조
@@ -104,6 +106,7 @@ Assets/_Game/
   - [Semari 기본 로비 상세 설계](docs/architecture/semari-basic-lobby.md): 3인 슬롯, 동물 선택, 준비, 호스트 시작 및 ReliableData 동기화 설계
   - [Semari 기본 로비 흐름도](docs/architecture/semari-basic-lobby-flow.mmd): 로비 상태 머신 및 네트워크 메시지 흐름 다이어그램
 - **Semari 계획 및 구현 보고**
+  - [Semari 현재 진행 상황과 다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md): N3~N6 통합·N7 오프라인 관측, 실제 검증 원본과 재개 조건, 체크포인트 범위
   - [Semari 기본 로비 구현 보고서](docs/implementation/semari-basic-lobby-implementation.md): 2단계 3인 슬롯·동물·준비·시작 및 진입 씬 구현 및 검증 결과
   - [Semari 기본 로비 구현 계획서](docs/superpowers/plans/2026-10-29-semari-basic-lobby.md): 2단계 구현 계획 및 수용 조건 (사용자 전체 승인 완료)
   - [Semari 1단계 구현 보고서](docs/implementation/semari-lobby-implementation.md): 방 생성·참가·나가기 최소 수직 기능 구현 및 컴파일 검증 결과
@@ -122,7 +125,7 @@ Assets/_Game/
 - **기존 문서**
   - [리뉴얼 기본 규칙 전체 준수 보고서](docs/renewed-core-rules-compliance.md): 기존 프로젝트 기본 규칙 준수 보고서
 
-> **협업 및 역할 안내 (2026-11-01)**: Semari 개발은 Claude Opus(설계 및 계획), 사용자 지정 Codex 기본모델(구현), 메인(조율 및 독립 정적 리뷰)의 역할을 분리합니다. 2026-10-31 Antigravity quota 중단은 과거 기록으로 보존하며, 현재 구현자 선택 대기는 해소됐습니다. 이번 작업자는 문서 정리만 수행하고, Git stage·commit은 사용자 승인을 받은 메인이 처리합니다. 모든 개발 로그와 문서는 한글로 기록합니다.
+> **협업 및 역할 안내 (2026-11-01)**: Semari 개발은 Claude Opus(설계 및 계획), 사용자 지정 Codex 현재 기본모델·강도(구현), 메인(조율 및 독립 정적 리뷰)의 역할을 분리합니다. 2026-10-31 Antigravity quota 중단은 과거 기록으로 보존하며 구현자 선택 대기는 해소됐습니다. 이번 문서 구현자는 Markdown 2파일만 작성하고, 메인이 독립 검수·정확 선택 stage·commit·`origin/dev` push를 담당합니다. [현재 상태·증거·미실행 범위](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md)를 기준으로 읽습니다. 모든 개발 로그와 문서는 한글로 기록합니다.
 
 ## 테스트
 

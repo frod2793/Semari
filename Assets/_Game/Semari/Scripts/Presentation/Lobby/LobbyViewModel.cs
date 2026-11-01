@@ -24,6 +24,8 @@ namespace Semari.Presentation.Lobby
         private readonly CreateRoomUseCase m_createRoom;
         private readonly JoinRoomUseCase m_joinRoom;
         private readonly LeaveSessionUseCase m_leaveSession;
+        private readonly ILevelFlowPort m_levelFlowPort;
+        private bool m_isDisposed;
         private RoomState m_lastRoom;
         private string m_lastError = string.Empty;
         #endregion
@@ -34,6 +36,7 @@ namespace Semari.Presentation.Lobby
         public event Action<bool> CanLeaveChanged;
 
         public event Action<int, string> SlotTextChanged;
+        public event Action<int, string> SlotLinkTextChanged;
         public event Action<int, bool> AnimalButtonChanged;
         public event Action<bool, string> ReadyButtonChanged;
         public event Action<bool, bool> StartButtonChanged;
@@ -51,7 +54,8 @@ namespace Semari.Presentation.Lobby
             ILobbyPort lobbyPort,
             CreateRoomUseCase createRoom,
             JoinRoomUseCase joinRoom,
-            LeaveSessionUseCase leaveSession)
+            LeaveSessionUseCase leaveSession,
+            ILevelFlowPort levelFlowPort)
         {
             m_coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             m_sessionPort = sessionPort ?? throw new ArgumentNullException(nameof(sessionPort));
@@ -60,10 +64,12 @@ namespace Semari.Presentation.Lobby
             m_createRoom = createRoom ?? throw new ArgumentNullException(nameof(createRoom));
             m_joinRoom = joinRoom ?? throw new ArgumentNullException(nameof(joinRoom));
             m_leaveSession = leaveSession ?? throw new ArgumentNullException(nameof(leaveSession));
+            m_levelFlowPort = levelFlowPort ?? throw new ArgumentNullException(nameof(levelFlowPort));
 
             m_coordinator.PhaseChanged += HandlePhaseChanged;
             m_sessionPort.RoomChanged += HandleRoomChanged;
             m_lobbyPort.LobbyChanged += HandleLobbyChanged;
+            m_levelFlowPort.LinkStatusChanged += HandleLinkStatusChanged;
         }
 
         #region 명령 (Commands)
@@ -150,9 +156,15 @@ namespace Semari.Presentation.Lobby
         /// </summary>
         public void Dispose()
         {
+            if (m_isDisposed)
+            {
+                return;
+            }
+            m_isDisposed = true;
             m_coordinator.PhaseChanged -= HandlePhaseChanged;
             m_sessionPort.RoomChanged -= HandleRoomChanged;
             m_lobbyPort.LobbyChanged -= HandleLobbyChanged;
+            m_levelFlowPort.LinkStatusChanged -= HandleLinkStatusChanged;
         }
         #endregion
 
@@ -206,6 +218,25 @@ namespace Semari.Presentation.Lobby
 
             return $"{animalName}{readyMarker}{tag}";
         }
+
+        /// <summary>
+        /// [기능]: 관측된 링크 경로만 표시하며 미확인 연결을 직접 연결로 추정하지 않는다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        internal static string FormatLinkStatus(LinkStatus status)
+        {
+            switch (status)
+            {
+                case LinkStatus.Connecting: return "연결 중";
+                case LinkStatus.Direct: return "직접 연결";
+                case LinkStatus.Relayed: return "릴레이";
+                case LinkStatus.Unstable: return "연결 불안정";
+                case LinkStatus.Failed: return "연결 실패";
+                case LinkStatus.HostPaused: return "호스트 일시정지";
+                case LinkStatus.Connected: return "연결됨 (경로 미확인)";
+                default: return "연결 대기";
+            }
+        }
         #endregion
 
         #region 내부 메서드 (Private Methods)
@@ -257,14 +288,29 @@ namespace Semari.Presentation.Lobby
         }
 
         /// <summary>
+        /// [기능]: 링크 변경 시 현재 슬롯 표시를 갱신한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private void HandleLinkStatusChanged()
+        {
+            Publish();
+        }
+
+        /// <summary>
         /// [기능]: 현재 Phase, RoomState, LobbySnapshot을 기반으로 모든 UI 이벤트를 일괄 발행한다.
         /// [작성자]: 윤승종
         /// </summary>
         private void Publish()
         {
+            if (m_isDisposed)
+            {
+                return;
+            }
             SessionPhase phase = m_coordinator.Phase;
             bool isBusy = m_coordinator.IsTransitioning;
-            string text = phase == SessionPhase.InRoom
+            bool isReturning = (phase == SessionPhase.InRoom || phase == SessionPhase.InLevel)
+                && m_lobbyPort.Current.Stage == LobbyStage.InLevel;
+            string text = isReturning ? "방으로 돌아가는 중" : phase == SessionPhase.InRoom
                 ? $"{phase} {m_lastRoom.RoomCode} {m_lastRoom.PlayerCount}/{m_lastRoom.MaxPlayers}{(m_lastRoom.IsHost ? " (호스트)" : string.Empty)}"
                 : phase.ToString();
             if (m_lastError.Length > 0)
@@ -275,7 +321,7 @@ namespace Semari.Presentation.Lobby
             CanConnectChanged?.Invoke(phase == SessionPhase.Offline && !isBusy);
             CanLeaveChanged?.Invoke(phase != SessionPhase.Offline && !isBusy);
 
-            bool inRoom = phase == SessionPhase.InRoom;
+            bool inRoom = phase == SessionPhase.InRoom && !isReturning;
             RoomPanelVisibleChanged?.Invoke(inRoom);
 
             if (inRoom)
@@ -287,6 +333,10 @@ namespace Semari.Presentation.Lobby
                 for (int i = 0; i < LobbyRules.SlotCount; i++)
                 {
                     SlotTextChanged?.Invoke(i, FormatSlot(current, i, localPlayerId));
+                    LobbySlot slot = current.GetSlot(i);
+                    SlotLinkTextChanged?.Invoke(i, !slot.IsOccupied ? string.Empty
+                        : slot.PlayerId == localPlayerId ? "나"
+                        : FormatLinkStatus(m_levelFlowPort.GetLinkStatus(slot.PlayerId)));
                 }
 
                 for (int i = 0; i < 3; i++)

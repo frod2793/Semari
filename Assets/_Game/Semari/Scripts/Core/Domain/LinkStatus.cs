@@ -11,6 +11,8 @@ namespace Semari.Core.Domain
         Direct = 2,
         Relayed = 3,
         Unstable = 4,
-        Failed = 5
+        Failed = 5,
+        HostPaused = 6,
+        Connected = 7
     }
 }

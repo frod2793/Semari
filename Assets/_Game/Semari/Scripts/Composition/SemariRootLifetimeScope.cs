@@ -1,8 +1,16 @@
-using Semari.Adapters.Network;
+using Semari.Adapters.Network.Photon;
+using Semari.Adapters.P2P.Link;
+using Semari.Adapters.P2P.Rtc;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using Semari.Adapters.P2P.Rtc.Browser;
+#else
+using Semari.Adapters.P2P.Rtc.Native;
+#endif
 using Semari.Core.Ports;
 using Semari.Core.UseCases;
 using VContainer;
 using VContainer.Unity;
+using UnityEngine;
 
 namespace Semari.Composition
 {
@@ -32,7 +40,21 @@ namespace Semari.Composition
         /// </summary>
         private static void ConfigurePorts(IContainerBuilder builder)
         {
-            builder.Register<FusionSessionAdapter>(Lifetime.Singleton).As<ISessionPort, ILobbyPort>();
+            builder.Register(_ => new P2PLinkHub(CreateRtcDriver(),
+                () => Time.realtimeSinceStartupAsDouble, TurnDevCredentialSource.Load(false)), Lifetime.Singleton)
+                .AsSelf().As<IGameChannel>();
+            builder.Register(resolver => new PhotonP2PSessionAdapter(resolver.Resolve<P2PLinkHub>()), Lifetime.Singleton)
+                .As<ISessionPort, ILobbyPort, ILevelFlowPort>();
+        }
+
+        /// <summary>[기능]: Hub가 단독 소유할 플랫폼 RTC 드라이버를 한 번 만든다. [작성자]: 윤승종</summary>
+        private static IRtcDriver CreateRtcDriver()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return new BrowserRtcDriver();
+#else
+            return new NativeRtcDriver();
+#endif
         }
 
         /// <summary>

@@ -1,0 +1,987 @@
+{
+  "root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+  "task_id": "task_d1d941d0dac8",
+  "dispatch_id": "ctx_a4a73b9e27f9",
+  "manifest_scope": "git tracked+untracked --exclude-standard union original N6 5190 paths; ignored caches excluded; missing explicit absent",
+  "n6_comparisons": {
+    "inputs-final-post.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/inputs-final-post.json",
+      "source_sha256": "d3c977bfc76bd2ad477548bd03e9205e09328aad9f402f02a55833fb3eb6df57",
+      "count": 5190,
+      "drift": {}
+    },
+    "final-files-sha256.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/final-files-sha256.json",
+      "source_sha256": "5b8c2cda0d2933d20dddc9b17c31e28ecc3643d2f1a66ce43d0232adb525dab3",
+      "count": 96,
+      "drift": {}
+    }
+  },
+  "receipts": [
+    {
+      "label": "autotick",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "set_auto_tick",
+        "--enable",
+        "true",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:43:59.536267+00:00",
+      "ended_at": "2026-11-01T11:44:00.454541+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": "Auto-tick already enabled (interval updated to 16ms)",
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/autotick.json"
+    },
+    {
+      "label": "level-camera",
+      "argv": [
+        "unity",
+        "command",
+        "capture",
+        "game_view",
+        "--source",
+        "camera",
+        "--width",
+        "1600",
+        "--height",
+        "900",
+        "--save_path",
+        "docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:44:00.491743+00:00",
+      "ended_at": "2026-11-01T11:44:05.646107+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "width": 1600,
+        "height": 900,
+        "encoding": "png",
+        "bytes": 198486,
+        "source": "camera:Main Camera",
+        "savedPath": "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/level-camera.json"
+    },
+    {
+      "label": "scenes-before-lobby",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:39.509062+00:00",
+      "ended_at": "2026-11-01T11:45:40.350180+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Level01",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 36
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/scenes-before-lobby.json"
+    },
+    {
+      "label": "lobby-open",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "open",
+        "--path",
+        "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:40.373856+00:00",
+      "ended_at": "2026-11-01T11:45:44.173823+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "globalId": "GlobalObjectId_V1-1-4dc5bc00b87ec45558ff05b2a8e7bbe1-102900000-0",
+        "assetPath": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+        "guid": "4dc5bc00b87ec45558ff05b2a8e7bbe1",
+        "fileId": 102900000,
+        "instanceId": null,
+        "hierarchyPath": null,
+        "type": "SceneAsset"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-open.json"
+    },
+    {
+      "label": "lobby-clean",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:53.629523+00:00",
+      "ended_at": "2026-11-01T11:45:54.444446+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Lobby",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 3
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-clean.json"
+    },
+    {
+      "label": "lobby-play",
+      "argv": [
+        "unity",
+        "command",
+        "editor.playmode",
+        "start",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:54.476112+00:00",
+      "ended_at": "2026-11-01T11:45:55.221383+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": "Entered play mode",
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-play.json"
+    },
+    {
+      "label": "lobby-playing",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:55.253321+00:00",
+      "ended_at": "2026-11-01T11:45:56.483246+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "playing",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "playing",
+        "frameCount": 1,
+        "playerLoopTicking": false,
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:45:55.789565Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-playing.json"
+    },
+    {
+      "label": "lobby-runtime-screen",
+      "argv": [
+        "unity",
+        "command",
+        "capture",
+        "game_view",
+        "--source",
+        "screen",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:45:56.521601+00:00",
+      "ended_at": "2026-11-01T11:45:57.225560+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "width": 1280,
+        "height": 720,
+        "encoding": "png",
+        "bytes": 16329,
+        "source": "screen",
+        "savedPath": null
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-runtime-screen.raw.json"
+    },
+    {
+      "label": "lobby-playing-final",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:13.419250+00:00",
+      "ended_at": "2026-11-01T11:46:14.187726+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "playing",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "playing",
+        "frameCount": 9148,
+        "playerLoopTicking": true,
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:46:13.512638Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-playing-final.json"
+    },
+    {
+      "label": "lobby-stop",
+      "argv": [
+        "unity",
+        "command",
+        "editor.playmode",
+        "stop",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:14.221214+00:00",
+      "ended_at": "2026-11-01T11:46:14.838907+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": "Exited play mode",
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-stop.json"
+    },
+    {
+      "label": "lobby-stopped",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:14.873528+00:00",
+      "ended_at": "2026-11-01T11:46:15.512677+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Lobby",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 3
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-stopped.json"
+    },
+    {
+      "label": "restore-level",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "open",
+        "--path",
+        "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:15.540712+00:00",
+      "ended_at": "2026-11-01T11:46:16.769958+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "globalId": "GlobalObjectId_V1-1-a5858cf28a4b04431ba321a6429fbc60-102900000-0",
+        "assetPath": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "guid": "a5858cf28a4b04431ba321a6429fbc60",
+        "fileId": 102900000,
+        "instanceId": null,
+        "hierarchyPath": null,
+        "type": "SceneAsset"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/restore-level.json"
+    },
+    {
+      "label": "scenes-after",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:16.803224+00:00",
+      "ended_at": "2026-11-01T11:46:17.534843+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Level01",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 36
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/scenes-after.json"
+    },
+    {
+      "label": "editor-after",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:46:17.573714+00:00",
+      "ended_at": "2026-11-01T11:46:18.287528+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "ready",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "stopped",
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:46:17.616438Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/editor-after.json"
+    },
+    {
+      "label": "native-gate-editor",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:47.272469+00:00",
+      "ended_at": "2026-11-01T11:51:48.068455+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "ready",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "stopped",
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:51:47.400117Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-gate-editor.json"
+    },
+    {
+      "label": "native-gate-scenes",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:48.068723+00:00",
+      "ended_at": "2026-11-01T11:51:48.759278+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Level01",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 36
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-gate-scenes.json"
+    },
+    {
+      "label": "native-lobby-open",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "open",
+        "--path",
+        "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:48.759683+00:00",
+      "ended_at": "2026-11-01T11:51:51.069372+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "globalId": "GlobalObjectId_V1-1-4dc5bc00b87ec45558ff05b2a8e7bbe1-102900000-0",
+        "assetPath": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+        "guid": "4dc5bc00b87ec45558ff05b2a8e7bbe1",
+        "fileId": 102900000,
+        "instanceId": null,
+        "hierarchyPath": null,
+        "type": "SceneAsset"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-lobby-open.json"
+    },
+    {
+      "label": "native-lobby-clean",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:51.069621+00:00",
+      "ended_at": "2026-11-01T11:51:51.757286+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Lobby",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 3
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-lobby-clean.json"
+    },
+    {
+      "label": "native-lobby-play",
+      "argv": [
+        "unity",
+        "command",
+        "editor.playmode",
+        "start",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:51.757430+00:00",
+      "ended_at": "2026-11-01T11:51:52.456565+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": "Entered play mode",
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-lobby-play.json"
+    },
+    {
+      "label": "native-lobby-playing",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:52.456732+00:00",
+      "ended_at": "2026-11-01T11:51:53.049326+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "playing",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "playing",
+        "frameCount": 19,
+        "playerLoopTicking": true,
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:51:52.484304Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-lobby-playing.json"
+    },
+    {
+      "label": "native-target-inspect",
+      "argv": [
+        "unity",
+        "command",
+        "script",
+        "eval",
+        "--code",
+        "var t = System.AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(\"Unity.Pipeline.Editor.Commands.Capture.CaptureCommands\")).First(x => x != null);\nvar flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;\nvar args = new object[] { false };\nvar target = (UnityEngine.RenderTexture)t.GetMethod(\"GetGameViewTargetTexture\", flags).Invoke(null, args);\nreturn new { lookupSucceeded = args[0], targetWidth = target != null ? target.width : 0, targetHeight = target != null ? target.height : 0, targetSize = t.GetMethod(\"GetGameViewTargetSize\", flags).Invoke(null, null).ToString(), screenWidth = UnityEngine.Screen.width, screenHeight = UnityEngine.Screen.height, canvases = UnityEngine.Object.FindObjectsByType<UnityEngine.Canvas>(UnityEngine.FindObjectsSortMode.None).Select(c => new { name = c.name, renderMode = c.renderMode.ToString(), scaleFactor = c.scaleFactor, pixelRect = c.pixelRect.ToString(), rect = c.GetComponent<UnityEngine.RectTransform>().rect.ToString() }).ToArray() };",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:51:53.049655+00:00",
+      "ended_at": "2026-11-01T11:51:53.952702+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "output": null,
+        "diagnostics": [],
+        "success": true,
+        "result": {
+          "lookupSucceeded": true,
+          "targetWidth": 470,
+          "targetHeight": 432,
+          "targetSize": "(470, 432)",
+          "screenWidth": 848,
+          "screenHeight": 958,
+          "canvases": [
+            {
+              "name": "LobbyCanvas",
+              "renderMode": "ScreenSpaceOverlay",
+              "scaleFactor": 0.244791687,
+              "pixelRect": "(x:0.00, y:0.00, width:470.00, height:432.00)",
+              "rect": "(x:-960.00, y:-882.38, width:1920.00, height:1764.77)"
+            }
+          ]
+        }
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-target-inspect.json"
+    },
+    {
+      "label": "lobby-runtime-screen-native",
+      "argv": [
+        "unity",
+        "command",
+        "capture",
+        "game_view",
+        "--source",
+        "screen",
+        "--width",
+        "470",
+        "--height",
+        "432",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:05.489627+00:00",
+      "ended_at": "2026-11-01T11:52:06.213186+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "width": 470,
+        "height": 432,
+        "encoding": "png",
+        "bytes": 4966,
+        "source": "screen",
+        "savedPath": null
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/lobby-runtime-screen-native.raw.json"
+    },
+    {
+      "label": "native-lobby-stop",
+      "argv": [
+        "unity",
+        "command",
+        "editor.playmode",
+        "stop",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:06.214365+00:00",
+      "ended_at": "2026-11-01T11:52:06.828228+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": "Exited play mode",
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-lobby-stop.json"
+    },
+    {
+      "label": "native-post-play-scenes",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:06.828368+00:00",
+      "ended_at": "2026-11-01T11:52:07.570436+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Lobby",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Lobby.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 3
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-post-play-scenes.json"
+    },
+    {
+      "label": "native-restore-level",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "open",
+        "--path",
+        "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:07.570621+00:00",
+      "ended_at": "2026-11-01T11:52:08.568249+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "globalId": "GlobalObjectId_V1-1-a5858cf28a4b04431ba321a6429fbc60-102900000-0",
+        "assetPath": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "guid": "a5858cf28a4b04431ba321a6429fbc60",
+        "fileId": 102900000,
+        "instanceId": null,
+        "hierarchyPath": null,
+        "type": "SceneAsset"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-restore-level.json"
+    },
+    {
+      "label": "native-scenes-after",
+      "argv": [
+        "unity",
+        "command",
+        "scene",
+        "list_open",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:08.568505+00:00",
+      "ended_at": "2026-11-01T11:52:09.206633+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "count": 1,
+        "scenes": [
+          {
+            "name": "Semari_Level01",
+            "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+            "isLoaded": true,
+            "isDirty": false,
+            "isActive": true,
+            "rootCount": 36
+          }
+        ]
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-scenes-after.json"
+    },
+    {
+      "label": "native-editor-after",
+      "argv": [
+        "unity",
+        "command",
+        "editor",
+        "status",
+        "--project-path",
+        "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "--timeout",
+        "180",
+        "--json"
+      ],
+      "started_at": "2026-11-01T11:52:09.208031+00:00",
+      "ended_at": "2026-11-01T11:52:09.904937+00:00",
+      "exit_code": 0,
+      "envelope_success": true,
+      "result": {
+        "status": "ready",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "stopped",
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:52:09.23896Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "log": "/tmp/semari-n7-visual-task_d1d941d0dac8/native-editor-after.json"
+    }
+  ],
+  "baseline_identity": {
+    "--show-toplevel": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+    "--git-dir": ".git",
+    "--git-common-dir": ".git",
+    "--show-superproject-working-tree": "",
+    "HEAD": "5b1dc698a4454651601c272ae255b4d8f47d9549",
+    "version": "m_EditorVersion: 6000.3.26f1\nm_EditorVersionWithRevision: 6000.3.26f1 (de8167e7440c)\n",
+    "credentials": {
+      "photon-dev.json": "False",
+      "turn-dev.json": "False"
+    },
+    "n6_doc_sha": "e4fd7de04f28bfea2d0815183c4279f40645cdce5a921932b8e1cd2faa5c7e68",
+    "timestamp": "2026-11-01T11:43:41.047000+00:00"
+  },
+  "editor_before": {
+    "success": true,
+    "command": "command editor",
+    "data": {
+      "command": "editor",
+      "parameters": {},
+      "result": {
+        "status": "ready",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "stopped",
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:43:25.499163Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "target": {
+        "host": "127.0.0.1",
+        "port": 7802,
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot"
+      }
+    },
+    "errors": [],
+    "warnings": []
+  },
+  "editor_after": {
+    "success": true,
+    "command": "command editor",
+    "data": {
+      "command": "editor",
+      "parameters": {},
+      "result": {
+        "status": "ready",
+        "compiling": false,
+        "domainReloadInProgress": false,
+        "playMode": "stopped",
+        "runInBackground": true,
+        "lastHeartbeat": "2026-11-01T11:52:09.23896Z",
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "unityVersion": "6000.3.26f1",
+        "role": "main",
+        "instanceName": "Main Editor"
+      },
+      "target": {
+        "host": "127.0.0.1",
+        "port": 7802,
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot"
+      }
+    },
+    "errors": [],
+    "warnings": []
+  },
+  "source_path_resolution_incident": {
+    "approval": "Orca ask response 2026-11-01 exact new 5 files",
+    "removed": {
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png": {
+        "before": "absent",
+        "current": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369"
+      },
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png.meta": {
+        "before": "absent",
+        "current": "ac14beea705339d3d3d52566b73e49901b7f19fc1dac9a570c63a2ef8333af29"
+      },
+      "Assets/docs/evidence/semari/n7-offline-visual-2026-11-01.meta": {
+        "before": "absent",
+        "current": "d2e3f3ad8d5c1cd9a8044f70746f23bd0e492067a7fae48c741c7289eff470fe"
+      },
+      "Assets/docs/evidence/semari.meta": {
+        "before": "absent",
+        "current": "ec4ea3d83af783ad568e2d9d24bd187aa910c72316fbadee00d966483e62a0e9"
+      },
+      "Assets/docs/evidence.meta": {
+        "before": "absent",
+        "current": "c568bf50318ae7704873baff9c16d38b831cdacf1542b0e124ac39989412bff7"
+      }
+    },
+    "preserved_existing_docs_meta": {
+      "before": "aee8580d30296273fe88d5a21a2e0db776a46d89655ce7ca3dfaffd118437d91",
+      "current": "aee8580d30296273fe88d5a21a2e0db776a46d89655ce7ca3dfaffd118437d91"
+    },
+    "png_target": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot/docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png",
+    "png_sha256": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369"
+  },
+  "captures": [
+    {
+      "path": "docs/evidence/semari/n7-offline-visual-2026-11-01/level-camera.png",
+      "sha256": "4a34d30097656b7c29882a0a7ccec39c9dffde34e346602832bbbf1e6acd8369",
+      "bytes": 198486
+    },
+    {
+      "path": "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen-native.png",
+      "sha256": "d9065a34c914a750c62da2832ab5a0bf230bc41a1838ff4711263e972ca87362",
+      "bytes": 4966
+    },
+    {
+      "path": "docs/evidence/semari/n7-offline-visual-2026-11-01/lobby-runtime-screen.png",
+      "sha256": "4bf16178721853723f09b642d5fef658efdcb5936be9623dd6ea9103816f58c1",
+      "bytes": 16329
+    }
+  ],
+  "screen_native_inspection": {
+    "success": true,
+    "command": "command script",
+    "data": {
+      "command": "script",
+      "parameters": {
+        "code": "var t = System.AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(\"Unity.Pipeline.Editor.Commands.Capture.CaptureCommands\")).First(x => x != null);\nvar flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;\nvar args = new object[] { false };\nvar target = (UnityEngine.RenderTexture)t.GetMethod(\"GetGameViewTargetTexture\", flags).Invoke(null, args);\nreturn new { lookupSucceeded = args[0], targetWidth = target != null ? target.width : 0, targetHeight = target != null ? target.height : 0, targetSize = t.GetMethod(\"GetGameViewTargetSize\", flags).Invoke(null, null).ToString(), screenWidth = UnityEngine.Screen.width, screenHeight = UnityEngine.Screen.height, canvases = UnityEngine.Object.FindObjectsByType<UnityEngine.Canvas>(UnityEngine.FindObjectsSortMode.None).Select(c => new { name = c.name, renderMode = c.renderMode.ToString(), scaleFactor = c.scaleFactor, pixelRect = c.pixelRect.ToString(), rect = c.GetComponent<UnityEngine.RectTransform>().rect.ToString() }).ToArray() };"
+      },
+      "result": {
+        "output": null,
+        "diagnostics": [],
+        "success": true,
+        "result": {
+          "lookupSucceeded": true,
+          "targetWidth": 470,
+          "targetHeight": 432,
+          "targetSize": "(470, 432)",
+          "screenWidth": 848,
+          "screenHeight": 958,
+          "canvases": [
+            {
+              "name": "LobbyCanvas",
+              "renderMode": "ScreenSpaceOverlay",
+              "scaleFactor": 0.244791687,
+              "pixelRect": "(x:0.00, y:0.00, width:470.00, height:432.00)",
+              "rect": "(x:-960.00, y:-882.38, width:1920.00, height:1764.77)"
+            }
+          ]
+        }
+      },
+      "target": {
+        "host": "127.0.0.1",
+        "port": 7802,
+        "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot"
+      }
+    },
+    "errors": [],
+    "warnings": []
+  }
+}

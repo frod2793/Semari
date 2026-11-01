@@ -105,5 +105,25 @@ namespace Semari.Tests.EditMode
             Assert.IsFalse(coordinator.IsTransitioning);
             Assert.AreEqual(2, eventCount);
         }
+        [Test]
+        public void ReturnToRoom_InLevelOnlyAndNotLeaving_IsIdempotent()
+        {
+            var coordinator = new SessionCoordinator();
+            coordinator.ReturnToRoom();
+            Assert.AreEqual(SessionPhase.Offline, coordinator.Phase);
+            coordinator.CompleteConnect(true);
+            coordinator.EnterLevel();
+            int changes = 0;
+            coordinator.PhaseChanged += _ => changes++;
+            coordinator.ReturnToRoom();
+            coordinator.ReturnToRoom();
+            Assert.AreEqual(SessionPhase.InRoom, coordinator.Phase);
+            Assert.AreEqual(1, changes);
+            coordinator.EnterLevel();
+            coordinator.TryBeginLeave();
+            coordinator.ReturnToRoom();
+            Assert.AreEqual(SessionPhase.InLevel, coordinator.Phase);
+            Assert.IsTrue(coordinator.IsTransitioning);
+        }
     }
 }

@@ -53,6 +53,12 @@ namespace Semari.Adapters.P2P.Rtc
         int GetBufferedAmount(int peer, byte channel);
 
         /// <summary>
+        /// [기능]: 실제 선택된 ICE 후보 쌍이 relay를 사용하는지 조회한다. 미관측·조회 실패는 false를 반환한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        bool TryGetSelectedPairIsRelay(int peer, out bool isRelay);
+
+        /// <summary>
         /// [기능]: 지정한 로컬 peer handle의 연결을 닫고 자원을 정리한다.
         /// [작성자]: 윤승종
         /// </summary>

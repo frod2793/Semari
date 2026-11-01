@@ -1,7 +1,7 @@
 {
   "name": "Semari.Adapters",
   "rootNamespace": "Semari.Adapters",
-  "references": ["Semari.Core", "UniTask", "Fusion.Unity", "VContainer"],
+  "references": ["Semari.Core", "UniTask", "Fusion.Unity", "VContainer", "PhotonRealtime", "Unity.InputSystem"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

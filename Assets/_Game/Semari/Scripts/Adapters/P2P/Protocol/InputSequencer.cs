@@ -357,9 +357,7 @@ namespace Semari.Adapters.P2P.Protocol
             ActorInputState state = m_actors[actorIndex];
             if (!state.HasProcessedAny || (nowSeconds - state.LastInputTimeSeconds) > m_noInputTimeoutSeconds)
             {
-                state.StepHead = 0;
-                state.StepCount = 0;
-                state.LastContinuousStep = ProcessedInputStep.Zero;
+                ClearPendingInput(state);
                 return ProcessedInputStep.Zero;
             }
 
@@ -372,6 +370,30 @@ namespace Semari.Adapters.P2P.Protocol
             }
 
             return state.LastContinuousStep;
+        }
+
+        /// <summary>
+        /// [기능]: 시뮬레이션 대기 입력만 폐기하며 처리 시퀀스·누름 카운터·actor·레이트 리밋은 보존한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public void DiscardPendingInput(int actorNumber)
+        {
+            int actorIndex = FindActorIndex(actorNumber);
+            if (actorIndex >= 0)
+            {
+                ClearPendingInput(m_actors[actorIndex]);
+            }
+        }
+
+        /// <summary>
+        /// [기능]: timeout과 일시 정지 경로에서 대기 큐·연속 이동만 함께 비운다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        private static void ClearPendingInput(ActorInputState state)
+        {
+            state.StepHead = 0;
+            state.StepCount = 0;
+            state.LastContinuousStep = ProcessedInputStep.Zero;
         }
 
         /// <summary>

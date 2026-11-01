@@ -1,0 +1,39 @@
+{
+  "root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+  "task_id": "task_d1d941d0dac8",
+  "dispatch_id": "ctx_a4a73b9e27f9",
+  "manifest_scope": "git tracked+untracked --exclude-standard union original N6 5190 paths; ignored caches excluded; missing explicit absent",
+  "n6_comparisons": {
+    "inputs-final-post.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/inputs-final-post.json",
+      "source_sha256": "d3c977bfc76bd2ad477548bd03e9205e09328aad9f402f02a55833fb3eb6df57",
+      "count": 5190,
+      "drift": {}
+    },
+    "final-files-sha256.json": {
+      "source": "/tmp/semari-n6-task_0f8865bde303/final-files-sha256.json",
+      "source_sha256": "5b8c2cda0d2933d20dddc9b17c31e28ecc3643d2f1a66ce43d0232adb525dab3",
+      "count": 96,
+      "drift": {}
+    }
+  },
+  "timestamp_utc": "2026-11-01T11:46:45.228750+00:00",
+  "full_manifest_path": "/tmp/semari-n7-visual-task_d1d941d0dac8/manifest-before-full.json",
+  "full_manifest_sha256": "eacd89991d0771bcbf85e5a91944c8f6b8f381bcf23146a3ff2cd44b48bc90e0",
+  "path_count": 5672,
+  "index_bytes_sha256": "a805e2d2e21889c08a10fb6ceaae979bff74f494006e72ff7157fdb87500ff30",
+  "index_semantic_sha256": "ee453d51d8ed1a7fe3c6cb79e07483b8a66e89b9791f6ac0dd4f129310ab21c0",
+  "open_scenes": {
+    "count": 1,
+    "scenes": [
+      {
+        "name": "Semari_Level01",
+        "path": "Assets/_Game/Semari/Scenes/Semari_Level01.unity",
+        "isLoaded": true,
+        "isDirty": false,
+        "isActive": true,
+        "rootCount": 36
+      }
+    ]
+  }
+}

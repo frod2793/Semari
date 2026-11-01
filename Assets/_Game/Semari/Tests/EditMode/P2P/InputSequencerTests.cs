@@ -138,6 +138,43 @@ namespace Semari.Tests.EditMode.P2P
             Assert.AreEqual(0, sequencer.GetPendingStepCount(1));
         }
 
+        /// <summary>[기능]: 일시 정지 폐기는 큐·이동만 비우며 seq와 카운터를 보존해 이전 누름을 재생하지 않는다. [작성자]: 윤승종</summary>
+        [Test]
+        public void DiscardPendingInput_PreservesSequenceCountersAndActorRegistration()
+        {
+            var sequencer = new InputSequencer();
+            sequencer.SetActors(1, 2, 3);
+            var first = new InputFrame(127, 0, 0, 1, 1, 0, 0);
+            sequencer.ReceiveInputPacket(2, 1, default, default, first, 1, LevelPhase.Playing, out _);
+            sequencer.DiscardPendingInput(2);
+            Assert.That(sequencer.DequeueOrGetCurrentStep(2, 1), Is.EqualTo(ProcessedInputStep.Zero));
+            Assert.That(sequencer.GetLastProcessedSeq(2), Is.EqualTo(1));
+            Assert.That(sequencer.ReceiveInputPacket(2, 1, default, default, first, 1.01, LevelPhase.Playing, out _), Is.EqualTo(InputPacketAcceptStatus.RejectedStaleOrDuplicate));
+            Assert.That(sequencer.ReceiveInputPacket(2, 2, default, first, first, 1.02, LevelPhase.Playing, out _), Is.EqualTo(InputPacketAcceptStatus.Accepted));
+            var resumed = sequencer.DequeueOrGetCurrentStep(2, 1.02);
+            Assert.That(resumed.MoveX, Is.EqualTo(1));
+            Assert.That(resumed.JumpPressed, Is.False);
+            var next = new InputFrame(127, 0, 0, 1, 2, 0, 0);
+            sequencer.ReceiveInputPacket(2, 3, first, first, next, 1.03, LevelPhase.Playing, out _);
+            Assert.That(sequencer.DequeueOrGetCurrentStep(2, 1.03).JumpPressed, Is.True);
+            Assert.That(sequencer.DequeueOrGetCurrentStep(2, 1.03).JumpPressed, Is.False);
+        }
+
+        /// <summary>[기능]: 일시 정지 폐기를 반복해도 초당60 메시지 제한이 초기화되지 않는다. [작성자]: 윤승종</summary>
+        [Test]
+        public void DiscardPendingInput_DoesNotResetRateLimit()
+        {
+            var sequencer = new InputSequencer();
+            sequencer.SetActors(1, 2, 3);
+            for (uint sequence = 1; sequence <= 60; sequence++)
+            {
+                Assert.That(sequencer.ReceiveInputPacket(2, sequence, default, default, default, 1, LevelPhase.Playing, out _), Is.EqualTo(InputPacketAcceptStatus.Accepted));
+                sequencer.DiscardPendingInput(2);
+            }
+            Assert.That(sequencer.ReceiveInputPacket(2, 61, default, default, default, 1, LevelPhase.Playing, out _), Is.EqualTo(InputPacketAcceptStatus.RejectedRateLimited));
+            Assert.That(sequencer.GetLastProcessedSeq(2), Is.EqualTo(60));
+        }
+
         /// <summary>
         /// [기능]: 오래된/중복 inputSeq 폐기, +90 초과 점프 폐기, 초당 60메시지 초과 폐기, 200ms 무입력 시 0 반환을 검증한다.
         /// [작성자]: 윤승종

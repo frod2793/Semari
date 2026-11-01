@@ -420,9 +420,9 @@ namespace Semari.Adapters.P2P.Rtc.Native
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int rtcGetSelectedCandidatePair(
             int pc,
-            IntPtr local,
+            [Out] byte[] local,
             int localSize,
-            IntPtr remote,
+            [Out] byte[] remote,
             int remoteSize);
 
         /// <summary>

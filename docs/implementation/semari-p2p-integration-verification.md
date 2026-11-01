@@ -1,5 +1,10 @@
 # Semari P2P 초기 통합 검증 보고 — N3a Native RTC 및 N5a Core 레벨 규칙 부모 루트 반영·Unity 6000.3.26f1 검증
 
+> **현재 상태 (2026-11-01 N6 통합):** 수용 N3/N4와 N5b/N5c를 parent Root P2P DI·Level01·동물 프리팹·HUD·macOS Native SDK에 연결했다. 실제 Unity Native2peer·단일호스트 물리·PlayMode DI·WebGL 스크립트 컴파일 증거를 수집했다. 전체 N7/라이브 혼합3인·브라우저host·relay·Windows SDK·PlayerBuild는 미검증이며 과거 PASS를 전체 완료로 승격하지 않는다. [N6 실제 변경·검증·다음 작업](semari-p2p-n6-integration-2026-11-01.md).
+>
+> 아래 작성·커밋·중단 기록은 이전 시점의 이력으로 보존한다.
+
+
 - 작성일: 2026-10-31 · 통합 및 검증 수행자: Antigravity (IntegrationOwner 초기 반영, Orca worker `task_120df61fc736` / `ctx_004a45bcf70b`) · 조율 및 독립 정적 리뷰: Codex 메인
 - 물리 실행 루트: `/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot` (`normal_checkout`, 브랜치 `dev`, `HEAD = e95fe3ad31c98a0e82ddbdeb02aea967774c6e92`)
 - 근거 문서:

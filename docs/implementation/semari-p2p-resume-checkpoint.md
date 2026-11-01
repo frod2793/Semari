@@ -1,5 +1,10 @@
 # Semari P2P 재개 체크포인트 — N3~N7 (2026-11-01 갱신)
 
+> **현재 상태 (2026-11-01 N6 통합):** 수용 N3/N4와 N5b/N5c를 parent Root P2P DI·Level01·동물 프리팹·HUD·macOS Native SDK에 연결했다. 실제 Unity Native2peer·단일호스트 물리·PlayMode DI·WebGL 스크립트 컴파일 증거를 수집했다. 전체 N7/라이브 혼합3인·브라우저host·relay·Windows SDK·PlayerBuild는 미검증이며 과거 PASS를 전체 완료로 승격하지 않는다. [N6 실제 변경·검증·다음 작업](semari-p2p-n6-integration-2026-11-01.md).
+>
+> 아래 작성·커밋·중단 기록은 이전 시점의 이력으로 보존한다.
+
+
 - 작성: Claude Opus 5.5 계획자 (Orca `task_840011f8b66b` / `ctx_b80d9c2a4a33`) — **문서 정리 전용, 구현자 교체 아님.** 코드·설정·테스트 변경 0건, 컴파일 `N/A`(문서만), Editor 비의존(pid/port/identity `N/A`).
 - 현재 배정(2026-11-01 사용자 지정): **구현 Codex 기본모델**, 설계·계획 Claude Opus, 조율·독립 정적 리뷰 메인. 이번 Codex 작업은 문서 정리만 수행하며 Git stage·commit은 메인이 처리한다. 위 작성자 기록은 2026-10-31 당시 이력이다.
 - 하네스: `.agents/AGENTS.md` 직접 재독, `confirmation_status=pending` 유지.
