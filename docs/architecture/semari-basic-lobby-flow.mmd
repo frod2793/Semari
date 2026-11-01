@@ -1,0 +1,60 @@
+%% Semari 기본 로비 — ReliableData 기반 동물 선택·준비·호스트 시작·진입 씬 (기본 로비 구현·컴파일 확인 완료, 런타임 not_run: docs/implementation/semari-basic-lobby-implementation.md)
+%% 권위 문서: semari-basic-lobby.md (D4 권장안 ②)
+sequenceDiagram
+  autonumber
+  participant CV as Client LobbyView/VM
+  participant CU as Client LobbyUseCase
+  participant CA as Client FusionSessionAdapter
+  participant HA as Host FusionSessionAdapter
+  participant Roster as LobbyRoster<br/>(Core, 호스트 권위)
+  participant HU as Host LobbyUseCase
+  participant HV as Host LobbyView/VM
+  participant Relay as SessionStateRelay<br/>(각 피어 Root)
+
+  Note over HA,Roster: 세션 시작 성공 → Roster.Reset(hostId) → SyncPlayers → 스냅샷 브로드캐스트
+  Note over CA,HA: 인원 변화 콜백 → 호스트 SyncPlayers (멱등) → 변경 시 브로드캐스트
+
+  CV->>CU: SelectAnimal(Cat)
+  CU->>CU: Phase==InRoom ∧ LobbyRules.CanSelect(Current, 내 슬롯, Cat)
+  alt 사전 판정 실패
+    CU-->>CV: Rejected (버튼 이미 비활성)
+  else 통과
+    CU->>CA: ILobbyPort.RequestSelectAnimal(Cat)
+    CA->>HA: SendReliableDataToServer(LobbyKey, [Select, Cat])
+    HA->>Roster: 송신자 활성 멤버 확인 → TryApplySelect(송신자 PlayerId, Cat) — LobbyRules 재검증
+    alt 거절
+      Roster-->>HA: false (상태·Revision 불변, 경고 로그)
+    else 승인
+      Roster-->>HA: true (Revision++)
+      HA->>CA: SendReliableDataToPlayer(각 클라이언트, 스냅샷 28B)
+      CA->>CA: 서버 연결(Client 모드) 및 무결성 검증, Revision 비교 → Current 갱신
+      CA-->>CV: LobbyChanged(LobbySnapshot)
+      HA-->>HV: LobbyChanged(LobbySnapshot)
+    end
+  end
+
+  Note over CV,HA: 준비 토글도 같은 경로 ([Ready, bool], TryApplyReady)
+
+  HV->>HU: StartLevelAsync() — 버튼은 LocalPlayerId==HostPlayerId ∧ CanStart일 때만 활성
+  HU->>HU: CanStart 재확인 → Coordinator.TryBeginStartLevel()
+  HU->>HA: ILobbyPort.StartLevelAsync()
+  HA->>Roster: TryBeginStart() — 권위 상태로 CanStart 재검증, Stage=Starting
+  HA->>CA: 스냅샷 브로드캐스트 (Starting → 클라이언트 버튼 잠금)
+  HA->>HA: SyncPlayers 후 3명 재확인(실패 시 Abort), SessionInfo.IsOpen=false, 빌드 인덱스 조회
+  Note over HA,CA: LoadScene 호출 후 클라이언트 이탈은 로드를 중단하지 않음 → 진입 씬 '인원 부족' 표시
+  HA->>HA: await runner.LoadScene(SceneRef.FromIndex(i))
+  alt 성공
+    HA->>Roster: CompleteStart() — Stage=InLevel
+    HA->>CA: 스냅샷 브로드캐스트 (InLevel)
+    HA-->>HU: Success → Coordinator.CompleteStartLevel(true) → InLevel
+    CA-->>Relay: LobbyChanged(Stage=InLevel) → EnterLevel() → Client Phase InLevel
+    Note over CV,HV: 전원 Semari_LevelEntry (게임플레이 미구현 표시, ILobbyPort.Current로 슬롯·동물 표시, 나가기만)
+  else 실패 (조건 붕괴·인덱스 없음·예외)
+    HA->>Roster: AbortStart() — Stage=Lobby
+    HA->>HA: SessionInfo.IsOpen=true, 스냅샷 브로드캐스트
+    HA-->>HU: Failed → CompleteStartLevel(false) → InRoom 유지
+  end
+
+  Note over CA,Relay: 호스트 이탈·연결 끊김
+  CA-->>Relay: ISessionPort.SessionEnded → Coordinator.ForceOffline()
+  Relay-->>CV: PhaseChanged(Offline) → 진입 씬이면 로비 씬으로 복귀

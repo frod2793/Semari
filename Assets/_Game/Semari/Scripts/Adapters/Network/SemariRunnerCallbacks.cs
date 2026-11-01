@@ -7,25 +7,33 @@ using UnityEngine;
 namespace Semari.Adapters.Network
 {
     /// <summary>
-    /// [기능]: Fusion Runner 콜백을 받아 Adapter에 두 가지 신호(플레이어 수 변화, 종료)만 발신 Runner와 함께 전달한다.
+    /// [기능]: Fusion Runner 콜백을 받아 Adapter에 신호(플레이어 수 변화, 종료, ReliableData)를 발신 Runner와 함께 전달한다.
     ///         Adapter는 발신 Runner identity로 이전 세션의 늦은 콜백을 걸러낸다.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-10-29
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: OnReliableDataReceived 콜백 전달 추가
     /// </summary>
     public sealed class SemariRunnerCallbacks : INetworkRunnerCallbacks
     {
         #region 내부 필드 (Private Fields)
         private readonly Action<NetworkRunner> m_onPlayersChanged;
         private readonly Action<NetworkRunner, ShutdownReason> m_onShutdown;
+        private readonly Action<NetworkRunner, PlayerRef, ReliableKey, ArraySegment<byte>> m_onReliableData;
         #endregion
 
         /// <summary>
         /// [기능]: 전달 대상 콜백을 받는다.
         /// [작성자]: 윤승종
         /// </summary>
-        public SemariRunnerCallbacks(Action<NetworkRunner> onPlayersChanged, Action<NetworkRunner, ShutdownReason> onShutdown)
+        public SemariRunnerCallbacks(
+            Action<NetworkRunner> onPlayersChanged,
+            Action<NetworkRunner, ShutdownReason> onShutdown,
+            Action<NetworkRunner, PlayerRef, ReliableKey, ArraySegment<byte>> onReliableData = null)
         {
             m_onPlayersChanged = onPlayersChanged;
             m_onShutdown = onShutdown;
+            m_onReliableData = onReliableData;
         }
 
         #region 네트워크 콜백 (Network Callbacks)
@@ -147,10 +155,13 @@ namespace Semari.Adapters.Network
         public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
 
         /// <summary>
-        /// [기능]: 1단계 미사용 콜백(빈 구현).
+        /// [기능]: ReliableData 수신 시 Adapter로 전달한다.
         /// [작성자]: 윤승종
         /// </summary>
-        public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ArraySegment<byte> data) { }
+        public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ArraySegment<byte> data)
+        {
+            m_onReliableData?.Invoke(runner, player, key, data);
+        }
 
         /// <summary>
         /// [기능]: 1단계 미사용 콜백(빈 구현).

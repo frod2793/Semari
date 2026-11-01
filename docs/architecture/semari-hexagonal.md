@@ -1,5 +1,7 @@
 # Semari 정식 설계 — Hexagonal(Ports & Adapters) Clean + UI MVVM
 
+> **플랫폼·전송 최신 설계 우선 (2026-10-31 주석)**: 대상 플랫폼(WebGL·Windows·macOS 혼합, 전원 WebGL 방)과 네트워크 전송(Photon 매칭 + 호스트 권위 P2P)에 관한 서술은 이 문서보다 [`semari-cross-platform-networking.md`](semari-cross-platform-networking.md)(사용자 결정 D-X1~D-X3)와 [`semari-p2p-design.md`](semari-p2p-design.md)(추천 상세 설계), 실행 계획 [`2026-10-31-semari-p2p-implementation.md`](../superpowers/plans/2026-10-31-semari-p2p-implementation.md)이 우선한다. 아래 본문의 "Windows + macOS 네이티브", "Fusion Host Mode" 등은 작성 당시 기록이다. **계층·asmdef 경계·DI 수명·MVVM 설계의 권위는 계속 이 문서다.**
+
 - 작성일: 2026-10-29
 - 작성 역할: 계획자 (Claude Fable 5.1), 구현 배정: Claude Opus (사용자 배정 지속)
 - **상태: 1단계 구현됨(2026-10-29, 승인 A1~A9) — 구현 보고는 [`docs/implementation/semari-lobby-implementation.md`](../implementation/semari-lobby-implementation.md).** 이 문서는 사용자가 "Hexagonal 기반 Clean + UI MVVM" 추천을 승인한 뒤 그 변형을 정식 설계로 채택한 결과이며, 아키텍처 상세 본문의 **권위 문서**다. 구현 계획은 [`docs/superpowers/plans/2026-10-29-semari-hexagonal-adoption.md`](../superpowers/plans/2026-10-29-semari-hexagonal-adoption.md)가 담당한다.

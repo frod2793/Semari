@@ -1,0 +1,85 @@
+%% Semari 인게임 흐름·의존 다이어그램 — 계획 중 (2026-10-30)
+%% 상태: 계획(초안), 사용자 승인 대기. 이 그림의 Semari_Level01·LevelDirector·LevelHud 등은 아직 구현되지 않았다.
+%% 토폴로지(2026-10-30 사용자 확정): D-X1 Photon 매칭 + 플레이어 호스트 권위 별도 P2P — "호스트"는 Standalone 또는 WebGL 플레이어(전원 WebGL 방 포함). D-X2 Photon 무료 범위 우선. D-X3 직접 P2P 우선 + 실패 시 무료 범위 relay 폴백 확정(relay 서비스 미선정).
+%%   토폴로지 확정은 흐름의 전제일 뿐, 계획 구역·노드의 구현 완료를 뜻하지 않는다. 계획 구역의 Fusion 표기(runner.LoadScene 등)는 P2P 전송 재검토 대상. 전체 구현 승인과 P0-X 검증 대기(not_run). 근거: docs/architecture/semari-cross-platform-networking.md §3.1·§6.
+%%   Semari_Lobby (구현됨) 구역의 Host/Client는 현재 구현 사실.
+%% 범례: 구현/계획 구분은 구역(subgraph) 제목으로 한다 — "Semari_Lobby (구현됨)"만 현재 구현, 나머지 구역·노드는 모두 계획(P1).
+%% 선은 구현 여부가 아니라 흐름·전환만 뜻한다: 실선 = 주 흐름·조건 분기, 점선 = 예외·복귀·씬 전환 경로. 근거: docs/superpowers/plans/2026-10-30-semari-ingame-implementation.md
+%% 요구 ID: 기획서 G-xx (docs/superpowers/specs/2026-10-30-semari-game-design.md), 능력·장치 A-xx (…-character-abilities-devices.md)
+flowchart TB
+  TOPO["✔ D-X1 확정: Photon 매칭 + 호스트 권위 P2P(Standalone·WebGL 모두 호스트) · D-X2 Photon 무료 우선 · D-X3 직접 우선 + 무료 relay 폴백(서비스 미선정)<br/>⚠ 아래 계획 구역은 미구현·Fusion 전송 전제 재검토 초안 — 전체 구현 승인·P0-X 검증 대기 · semari-cross-platform-networking.md"]
+  subgraph Lobby["Semari_Lobby (구현됨)"]
+    L1["방 만들기 / 방 코드 참가<br/>FusionSessionAdapter : ISessionPort"]
+    L2["3슬롯 · 동물 선택(중복 불가) · 준비<br/>LobbyRoster (호스트 권위, ReliableData)"]
+    L3["호스트 Start<br/>LobbyRules.CanStart → IsOpen=false"]
+    L1 --> L2 --> L3
+  end
+
+  L3 -. "P1: runner.LoadScene(Semari_Level01)<br/>(현재는 Semari_LevelEntry 표시 전용)" .-> S0
+
+  subgraph Level["Semari_Level01 (계획 P1 · 미구현, Fusion 전송 전제 재검토 초안, 3D 그레이박스)"]
+    S0["Loading<br/>SemariLevelDirector Spawned + [Inject] 핸드셰이크"]
+    S1["호스트 Spawned: CurrentLevelLoad 복사<br/>(씬 작업 진행 중엔 예정값 Generation·RetryCount — await 완료 전에도 새 값)<br/>ILobbyPort.Current(InLevel) → LevelRoster<br/>동물 3마리 Spawn (StateAuthority=호스트, InputAuthority=각 플레이어)"]
+    SR["각 클라이언트: 씬 로드 완료 → RPC_ReportSceneReady(generation)<br/>호스트: 세대 불일치·미점유 신호 무시 → SceneReadyMask"]
+    S2{"현재 세대 3명 scene-ready ∧<br/>3마리 스폰·배정 완료?"}
+    S1 --> SR
+    P["Playing"]
+    S0 --> S1
+    SR --> S2
+    S2 -- 예 --> P
+    S2 -- "아니오 (대기, 입력 무시)" --> S2
+
+    subgraph Puzzle["첫 퍼즐 필수 연쇄 (G-12~G-16)"]
+      Q1["① 강아지: 대형 상자를 통로 아래로 밀기<br/>LevelRules.CanPush (G-13, A-02)"]
+      Q2["② 햄스터 탑승 → 고양이가 상자 위·높은 입구로 점프<br/>→ 내려주기  RiderMount (G-14, D-01)"]
+      Q3["③ 햄스터: 좁은 통로 진입 → 열쇠 회수(볼주머니)<br/>(G-15, A-10, A-22)"]
+      Q4["④ 고양이와 함께 하강 → 열쇠로 문 개방<br/>KeyDoor, LevelRules.CanOpenDoor (G-07, D-03)"]
+      Q5["⑤ 세 마리 전원 출구 영역<br/>ExitZone → ExitMask"]
+      Q1 --> Q2 --> Q3 --> Q4 --> Q5
+    end
+    P --> Q1
+    Q5 --> C{"LevelRules.IsCleared<br/>문 열림 ∧ 출구 = 점유 3명"}
+    C -- 예 --> CL["Cleared<br/>클리어 패널"]
+    C -- 아니오 --> P
+
+    FALL["낙하 → RespawnVolume<br/>스폰 지점 복귀 (실패 아님, 제한 시간 없음 G-27)"]
+    P -.-> FALL -.-> P
+  end
+
+  CL -- "다시하기 (누구나 요청 D-04)" --> RS
+  P -- "다시하기 (막힘 시)" --> RS
+  RS["Restarting<br/>호스트 RestartLevelAsync (중복 거절)<br/>→ Adapter 예정값 {Generation+1, RetryCount+1} 생성 → 같은 씬 LoadScene"] --> S0
+  RS -- "LoadScene 성공" --> RSC["예정값 커밋 (세션 수명 Adapter 보존)"]
+  RS -- "LoadScene 실패" --> RSF["예정값 롤백, 확정값 불변"]
+
+  LEFT["클라이언트 이탈<br/>IPlayerLeft → Despawn"] --> AB["Aborted (인원 부족)<br/>클리어 불가"]
+  P -.-> LEFT
+  CL -- "방으로 (호스트)" --> RR
+  AB -- "방으로 (호스트)" --> RR
+  RR["ReturnToRoomAsync (중복 거절, Stage InLevel·IsOpen=false 유지)<br/>→ LoadScene(Semari_Lobby)"]
+  RR -- 성공 --> RRC["커밋: LobbyRoster.ReturnToLobby (준비 해제·동물 유지)<br/>→ 브로드캐스트 → IsOpen=true → RetryCount 0<br/>클라이언트 SessionCoordinator.ReturnToRoom"]
+  RR -- 실패 --> RRF["상태 무변경: InLevel·비공개 유지<br/>LevelPhase 유지 + 오류 표시"]
+  RRC -.-> L2
+
+  HOSTLOST["호스트 종료·연결 끊김<br/>(Host Migration 없음)"] --> OFF["SessionEnded → SessionStateRelay.ForceOffline<br/>→ 로비 씬 로컬 로드 (오프라인)"]
+  P -.-> HOSTLOST
+  OFF -.-> L1
+
+  LOADFAIL["SceneLoad 실패 (호스트)"] --> LF["시작: FailStart(로비 유지, IsOpen 복구)<br/>재시작·복귀: 현 Phase 유지 + 오류 표시"]
+  L3 -.-> LOADFAIL
+  RS -.-> LOADFAIL
+
+  subgraph Deps["의존 (계획 P1) — 바깥 → 안쪽만"]
+    direction LR
+    VM["Presentation<br/>LevelHudViewModel / LevelHudView<br/>(Fusion 미참조)"]
+    CORE["Core (noEngineReferences)<br/>AnimalCatalog · LevelRules · LevelRoster<br/>LevelSnapshot · ILevelStatePort · LevelSessionUseCase"]
+    AD["Adapters (위빙 필요: E1)<br/>SemariLevelDirector · AnimalController · PushableBox<br/>RiderMount · KeyItem · KeyDoor · ExitZone<br/>LevelStateBridge : ILevelStatePort · SemariInputCollector"]
+    COMP["Composition<br/>SemariLevelLifetimeScope (부모 = Root)"]
+    FUS[("Fusion 2.0.12 + Physics Addon<br/>NetworkRigidbody3D · RunnerSimulatePhysics3D")]
+    VM --> CORE
+    AD --> CORE
+    AD --> FUS
+    COMP --> VM
+    COMP --> AD
+    COMP --> CORE
+  end

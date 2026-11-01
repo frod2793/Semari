@@ -7,9 +7,11 @@ using VContainer.Unity;
 namespace Semari.Composition
 {
     /// <summary>
-    /// [기능]: 앱 수명 Composition Root. Port 바인딩과 세션 UseCase만 등록한다. 씬 Scoped 타입을 여기 등록하지 않는다
-    ///         (Singleton 생성자는 Scoped 타입을 받지 않는다).
+    /// [기능]: 앱 수명 Composition Root. Port 바인딩과 세션 UseCase만 등록한다.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-10-29
+    /// [마지막 수정 작성자]: 윤승종
+    /// [수정 내용]: ILobbyPort, LobbyUseCase, SessionStateRelay 및 BuildCallback 등록
     /// </summary>
     public sealed class SemariRootLifetimeScope : LifetimeScope
     {
@@ -30,7 +32,7 @@ namespace Semari.Composition
         /// </summary>
         private static void ConfigurePorts(IContainerBuilder builder)
         {
-            builder.Register<FusionSessionAdapter>(Lifetime.Singleton).As<ISessionPort>();
+            builder.Register<FusionSessionAdapter>(Lifetime.Singleton).As<ISessionPort, ILobbyPort>();
         }
 
         /// <summary>
@@ -43,6 +45,9 @@ namespace Semari.Composition
             builder.Register<CreateRoomUseCase>(Lifetime.Singleton);
             builder.Register<JoinRoomUseCase>(Lifetime.Singleton);
             builder.Register<LeaveSessionUseCase>(Lifetime.Singleton);
+            builder.Register<LobbyUseCase>(Lifetime.Singleton);
+            builder.Register<SessionStateRelay>(Lifetime.Singleton);
+            builder.RegisterBuildCallback(resolver => resolver.Resolve<SessionStateRelay>());
         }
         #endregion
     }
