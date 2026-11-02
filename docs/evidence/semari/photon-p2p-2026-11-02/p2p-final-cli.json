@@ -1,0 +1,26 @@
+﻿{
+  "success": true,
+  "command": "command",
+  "data": {
+    "command": "script run",
+    "parameters": {
+      "file": "AgentScripts/VerifySemariPhotonP2P.cs",
+      "entry": "VerifySemariPhotonP2P.Run"
+    },
+    "result": {
+      "diagnostics": [],
+      "compileMs": 48,
+      "executeMs": 36435,
+      "assemblyName": "PipelineRunScript_VerifySemariPhotonP2P_bb09155cf9514c80a66c87efdcea006c",
+      "success": true,
+      "result": "{\"scope\":\"product_photon_native_three\",\"stage\":\"complete\",\"roomThree\":true,\"fourNativePeers\":true,\"payloadIdentity\":true,\"cleanup\":true,\"succeeded\":true,\"readyEvents\":4,\"activeBefore\":4,\"activeAfter\":0,\"retiredAfter\":0,\"queueAfter\":0,\"payloadMask\":255,\"queuesClosed\":true,\"roomCountsThree\":true,\"linksConnected\":true,\"error\":\"\",\"linkStatuses\":[\"Direct\",\"Direct\",\"Direct\",\"Direct\"],\"elapsedMs\":36431}"
+    },
+    "target": {
+      "host": "127.0.0.1",
+      "port": 7800,
+      "projectPath": "E:\\Unity_workSpace\\Projects\\GW_Devpirot"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}
