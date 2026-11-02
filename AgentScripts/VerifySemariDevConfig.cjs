@@ -17,6 +17,10 @@ const sandbox = { window, LibraryManager: { library: lib }, mergeInto: Object.as
 };
 vm.runInNewContext(source, sandbox);
 assert.strictEqual(lib.SemariDevConfig_Read(1, 100), 0);
+for (const invalid of [null, undefined, false, "fake-only", 1, []]) {
+    window.SemariDevConfig = invalid;
+    assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), -1, "잘못된 명시 주입은 미주입과 구분한다");
+}
 window.SemariDevConfig = { photon: { appIdRealtime: "fake-only" }, turn: { credential: "fake-only" } };
 const expected = JSON.stringify(window.SemariDevConfig);
 assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), Buffer.byteLength(expected));
@@ -25,7 +29,11 @@ heap.fill(99);
 assert.strictEqual(lib.SemariDevConfig_Read(1, 3), -Buffer.byteLength(expected));
 assert.strictEqual(heap[1], 99, "짧은 버퍼를 부분 덮어쓰지 않는다");
 window.SemariDevConfig = {}; window.SemariDevConfig.self = window.SemariDevConfig;
-assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), 0);
+assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), -1);
 window.SemariDevConfig = { value: "x".repeat(17000) };
-assert.strictEqual(lib.SemariDevConfig_Read(1, 32767), 0);
+assert.strictEqual(lib.SemariDevConfig_Read(1, 32767), -1);
+window.SemariDevConfig = { toJSON() { return undefined; } };
+assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), -1);
+delete window.SemariDevConfig;
+assert.strictEqual(lib.SemariDevConfig_Read(1, 1000), 0);
 console.log("[VerifySemariDevConfig] PASS: window 전용/UTF8/버퍼 보존/상한/순환 객체 실패 회귀");

@@ -1,0 +1,26 @@
+{
+  "success": true,
+  "command": "run",
+  "data": {
+    "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+    "command": "script.run",
+    "parameters": {
+      "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+      "entry": "VerifySemariPhotonMatch.Run",
+      "timeout": "90"
+    },
+    "result": {
+      "diagnostics": [],
+      "compileMs": 1126,
+      "executeMs": 75022,
+      "assemblyName": "PipelineRunScript_VerifySemariPhotonMatch_3aa3ac5f616349dcbc20cb08d11d22b3",
+      "success": true,
+      "result": "{\"scope\":\"실제 SDK 두 피어\",\"stage\":\"생성\",\"succeeded\":false,\"authenticated\":true,\"created\":false,\"joined\":false,\"left\":false,\"cleaned\":true,\"error\":\"OperationCanceledException\",\"hostState\":\"ConnectedToMasterServer\",\"guestState\":\"ConnectedToMasterServer\",\"hostDisconnectCause\":\"None\",\"guestDisconnectCause\":\"None\",\"elapsedMs\":75015}"
+    },
+    "reusedRunningEditor": false,
+    "logFileApplied": true,
+    "success": true
+  },
+  "errors": [],
+  "warnings": []
+}
