@@ -11,7 +11,7 @@ using Hashtable = ExitGames.Client.Photon.Hashtable;
 namespace Semari.Adapters.Network.Photon
 {
     /// <summary>
-    /// [기능]: 저장소 밖 개발 설정과 엄격한 방 속성 코덱을 소유한다. Fusion 설정 자산은 읽지 않는다.
+    /// [기능]: 명시 개발 설정·기본 포함 Realtime 설정과 엄격한 방 속성 코덱을 소유한다. Fusion 설정 자산은 읽지 않는다.
     /// [작성자]: 윤승종
     /// </summary>
     public sealed class PhotonRoomConfig
@@ -49,13 +49,19 @@ namespace Semari.Adapters.Network.Photon
             catch { return false; }
         }
 
-        /// <summary>[기능]: 개발 연결 설정을 읽으며 없음/손상은 일반 실패로 반환한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 명시 설정을 우선 검증하고 입력이 없을 때만 기본 포함 설정을 읽는다. [작성자]: 윤승종</summary>
         public static bool TryLoad(out PhotonRoomConfig config, string explicitFile = null)
         {
             config = null;
             try
             {
-                if (TryParse(ReadDevelopmentText("photon-dev.json", "--semari-photon-config", explicitFile), out config)) { return true; }
+                string json = ReadDevelopmentText("photon-dev.json", "--semari-photon-config", explicitFile, out bool hasSource);
+                if (!hasSource)
+                {
+                    TextAsset bundled = Resources.Load<TextAsset>("SemariPhotonConfig");
+                    if (bundled != null) { json = bundled.text; }
+                }
+                if (TryParse(json, out config)) { return true; }
             }
             catch { }
             Debug.LogWarning("[PhotonRoomConfig] 개발 연결 설정이 없거나 올바르지 않습니다.");
@@ -118,13 +124,20 @@ namespace Semari.Adapters.Network.Photon
 
         /// <summary>[기능]: 파일/명시 실행 경로 또는 전용 WebGL 브리지에서만 개발 JSON을 읽는다. [작성자]: 윤승종</summary>
         internal static string ReadDevelopmentText(string fileName, string argumentName, string explicitFile)
+            => ReadDevelopmentText(fileName, argumentName, explicitFile, out _);
+
+        /// <summary>[기능]: 입력 부재와 잘못된 명시 입력을 구분하며 저장소 밖 파일 경계를 보존한다. [작성자]: 윤승종</summary>
+        private static string ReadDevelopmentText(string fileName, string argumentName, string explicitFile, out bool hasSource)
         {
+            hasSource = explicitFile != null;
 #if UNITY_WEBGL && !UNITY_EDITOR
+            if (hasSource) { return null; }
             byte[] bytes = new byte[16384];
             GCHandle handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
             try
             {
                 int length = SemariDevConfig_Read(handle.AddrOfPinnedObject(), bytes.Length);
+                hasSource = length != 0;
                 return length > 0 && length <= bytes.Length ? Encoding.UTF8.GetString(bytes, 0, length) : null;
             }
             finally { Array.Clear(bytes, 0, bytes.Length); handle.Free(); }
@@ -133,13 +146,14 @@ namespace Semari.Adapters.Network.Photon
             if (path == null)
             {
                 string[] arguments = Environment.GetCommandLineArgs();
-                for (int i = 0; i + 1 < arguments.Length; i++)
+                for (int i = 0; i < arguments.Length; i++)
                 {
-                    if (arguments[i] == argumentName) { path = arguments[i + 1]; break; }
+                    if (arguments[i] == argumentName) { hasSource = true; path = i + 1 < arguments.Length ? arguments[i + 1] : ""; break; }
                 }
             }
             if (path == null) { path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".semari", fileName); }
             path = Path.GetFullPath(path);
+            hasSource = hasSource || File.Exists(path) || Directory.Exists(path);
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..")) + Path.DirectorySeparatorChar;
             if (path.StartsWith(projectRoot, StringComparison.Ordinal) || !File.Exists(path) || new FileInfo(path).Length > 16384) { return null; }
             return File.ReadAllText(path);

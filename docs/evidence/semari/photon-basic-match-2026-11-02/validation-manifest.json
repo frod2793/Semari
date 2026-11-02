@@ -1,0 +1,320 @@
+{
+  "schema": 1,
+  "goal": "기본적 포톤 매치 가능 환경 구성",
+  "goal_met": false,
+  "outcome": "failed",
+  "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+  "head": "72c0cd3798091d830c76bfdf3693d28545d851fe",
+  "unity_version": "6000.3.26f1",
+  "execution_route": "main coordinator: unity run / Pipeline script.run, background: editor_unavailable",
+  "profile_status": "pending",
+  "dashboard_app_type": "unknown",
+  "provided_id_equal_git_home_bundle": "coordinator verified without printing values",
+  "provided_id_equal_local_fusion_field": true,
+  "server_configuration_observation": "ErrorPlugin mismatch; account AppType unverified",
+  "source_files_sha256": {
+    "Assets/_Game/Semari/Scripts/Adapters/Network/Photon/PhotonRoomConfig.cs": "52fb9abf14b0c2027d976306bee03cef82044f62b9739af4c0adf1aefa16a48d",
+    "Assets/_Game/Semari/Tests/EditMode/P2P/PhotonRoomConfigTests.cs": "e39f2dd9b405649388e83a32a7f66c1877e00e6a792ab6cc1e3ad14ea02203f8",
+    "Assets/_Game/Semari/Resources/SemariPhotonConfig.json": "77cbce4c3825b58927a964ef94443e5bbdf18979ba62eccc988e9cf07cd16433",
+    "Assets/_Game/Semari/Resources.meta": "fcd3877beb7137cee0563e8bdce74ceaeb9041f0af1f64547664719c0ba81f85",
+    "Assets/_Game/Semari/Resources/SemariPhotonConfig.json.meta": "a8a09bd0cc00c973aaa8d0030ff7d3d5dec6ccb49b12d8bb9c4eb42427707cd9",
+    "Assets/_Game/Semari/Plugins/WebGL/SemariDevConfig.jslib": "462ea1be79ed0c81cec27ac5bbb6eb7d04143280bb3feed2b29a1168620ad552",
+    "AgentScripts/VerifySemariDevConfig.cjs": "58733a583c7e5b5bf5f1bd4dccf4c5702a69343aab31e7f7a278453a10c618c2",
+    "AgentScripts/VerifySemariPhotonMatch.cs": "50d83df0922b70cb20ea779870d02563030f4778c378690d39ec800bb69f7102"
+  },
+  "runs": [
+    {
+      "result_file": "config-result-v2.json",
+      "sha256": "68c056f90a41038b658fccb87d26a589778030d15dba8644a145f4aa43d270fb",
+      "source_path": "/tmp/semari-photon-match-main/config-result-v2.json",
+      "command": {
+        "interface": "unity run",
+        "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "pipeline_command_id": "script.run",
+        "receipt_parameters": {
+          "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+          "entry": "VerifySemariPhotonMatch.DryRun",
+          "timeout": "30"
+        },
+        "outer_flags": "not reconstructed; receipt parameters are verbatim"
+      },
+      "input_change_id": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "input_mapping_sha256": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "changed_input_reason": "설정·SDK 생성 경로 확인",
+      "outer_cli_success": true,
+      "outer_cli_exit_code_reported_by_main": 0,
+      "script_compile_success": true,
+      "diagnostics": [],
+      "compile_ms": 1038,
+      "execute_ms": 32,
+      "inner_result": {
+        "scope": "설정·SDK 생성 경로",
+        "succeeded": true,
+        "network": "not_run"
+      },
+      "scratch_log": "/tmp/semari-photon-match-main/config-unity-v2.log",
+      "scratch_log_sha256": "f831a725d1363af5b9c369368ef88706f5e8b517066471bd732bc283383c11bd"
+    },
+    {
+      "result_file": "sdk-result.json",
+      "sha256": "e0a1b9780659d2349904dcc97f83b90d11b229fcd8e6102bda398bc456081cb2",
+      "source_path": "/tmp/semari-photon-match-main/sdk-result.json",
+      "command": {
+        "interface": "unity run",
+        "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "pipeline_command_id": "script.run",
+        "receipt_parameters": {
+          "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+          "entry": "VerifySemariPhotonMatch.Run",
+          "timeout": "90"
+        },
+        "outer_flags": "not reconstructed; receipt parameters are verbatim"
+      },
+      "input_change_id": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "input_mapping_sha256": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "changed_input_reason": "최초 실제 SDK 두 피어",
+      "outer_cli_success": true,
+      "outer_cli_exit_code_reported_by_main": 0,
+      "script_compile_success": true,
+      "diagnostics": [],
+      "compile_ms": 1126,
+      "execute_ms": 75022,
+      "inner_result": {
+        "scope": "실제 SDK 두 피어",
+        "stage": "생성",
+        "succeeded": false,
+        "authenticated": true,
+        "created": false,
+        "joined": false,
+        "left": false,
+        "cleaned": true,
+        "error": "OperationCanceledException",
+        "hostState": "ConnectedToMasterServer",
+        "guestState": "ConnectedToMasterServer",
+        "hostDisconnectCause": "None",
+        "guestDisconnectCause": "None",
+        "elapsedMs": 75015
+      },
+      "scratch_log": "/tmp/semari-photon-match-main/sdk-unity.log",
+      "scratch_log_sha256": "54ad52c689ac35cf069bdf137d1df00ec1f4f94b57d07adfbd7e77a558dbe0a7"
+    },
+    {
+      "result_file": "sdk-result-v2.json",
+      "sha256": "45de42026cd7b6b3cca1d73cb1504f25646754138875783911ca3d20097127fa",
+      "source_path": "/tmp/semari-photon-match-main/sdk-result-v2.json",
+      "command": {
+        "interface": "unity run",
+        "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "pipeline_command_id": "script.run",
+        "receipt_parameters": {
+          "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+          "entry": "VerifySemariPhotonMatch.Run",
+          "timeout": "90"
+        },
+        "outer_flags": "not reconstructed; receipt parameters are verbatim"
+      },
+      "input_change_id": "da733916c00d5849dff2c3a1c6e97e179a03ea75a6eb66eef116251f8552b867",
+      "input_mapping_sha256": "da733916c00d5849dff2c3a1c6e97e179a03ea75a6eb66eef116251f8552b867",
+      "changed_input_reason": "숫자 실패 응답 진단 추가",
+      "outer_cli_success": true,
+      "outer_cli_exit_code_reported_by_main": 0,
+      "script_compile_success": true,
+      "diagnostics": [],
+      "compile_ms": 1103,
+      "execute_ms": 1338,
+      "inner_result": {
+        "scope": "실제 SDK 두 피어",
+        "stage": "생성",
+        "succeeded": false,
+        "authenticated": true,
+        "created": false,
+        "joined": false,
+        "left": false,
+        "cleaned": true,
+        "error": "InvalidOperationException",
+        "hostState": "ConnectingToMasterServer",
+        "guestState": "ConnectedToMasterServer",
+        "hostDisconnectCause": "None",
+        "guestDisconnectCause": "None",
+        "hostOperationCode": 227,
+        "guestOperationCode": 0,
+        "hostReturnCode": 32752,
+        "guestReturnCode": 0,
+        "elapsedMs": 1336
+      },
+      "scratch_log": "/tmp/semari-photon-match-main/sdk-unity-v2.log",
+      "scratch_log_sha256": "1520a79dfdc2fba2ab303687c69b8aaca380679bb73989db76517ec327a04abb"
+    },
+    {
+      "result_file": "sdk-result-v3.json",
+      "sha256": "2d88d09ca682ec9653eec5889e6ed3bfee0941a9a210233b1cedc0356e44970b",
+      "source_path": "/tmp/semari-photon-match-main/sdk-result-v3.json",
+      "command": {
+        "interface": "unity run",
+        "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "pipeline_command_id": "script.run",
+        "receipt_parameters": {
+          "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+          "entry": "VerifySemariPhotonMatch.Run",
+          "timeout": "90"
+        },
+        "outer_flags": "not reconstructed; receipt parameters are verbatim"
+      },
+      "input_change_id": "102dad8321066134703ae274a2f10af5a4b326ea5bb6edbc81bb719bab6f7f79",
+      "input_mapping_sha256": "102dad8321066134703ae274a2f10af5a4b326ea5bb6edbc81bb719bab6f7f79",
+      "changed_input_reason": "서버 사유 값 가림 진단 추가",
+      "outer_cli_success": true,
+      "outer_cli_exit_code_reported_by_main": 0,
+      "script_compile_success": true,
+      "diagnostics": [],
+      "compile_ms": 1000,
+      "execute_ms": 1179,
+      "inner_result": {
+        "scope": "실제 SDK 두 피어",
+        "stage": "생성",
+        "succeeded": false,
+        "authenticated": true,
+        "created": false,
+        "joined": false,
+        "left": false,
+        "cleaned": true,
+        "error": "InvalidOperationException",
+        "hostState": "ConnectingToMasterServer",
+        "guestState": "ConnectedToMasterServer",
+        "hostDisconnectCause": "None",
+        "guestDisconnectCause": "None",
+        "hostOperationCode": 227,
+        "guestOperationCode": 0,
+        "hostReturnCode": 32752,
+        "guestReturnCode": 0,
+        "hostReason": "Unsupported Plugin: ",
+        "guestReason": "",
+        "elapsedMs": 1177
+      },
+      "scratch_log": "/tmp/semari-photon-match-main/sdk-unity-v3.log",
+      "scratch_log_sha256": "f9946ff8367b3a197a20190ff24bc2e35743f58ec67356ea8fbe08f789af114b"
+    },
+    {
+      "result_file": "sdk-result-v4.json",
+      "sha256": "80519c12f295b106ec39d068f09eae535eaad0a47020e6954745c3aa4b463080",
+      "source_path": "/tmp/semari-photon-match-main/sdk-result-v4.json",
+      "command": {
+        "interface": "unity run",
+        "project_root": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+        "pipeline_command_id": "script.run",
+        "receipt_parameters": {
+          "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+          "entry": "VerifySemariPhotonMatch.Run",
+          "timeout": "90"
+        },
+        "outer_flags": "not reconstructed; receipt parameters are verbatim"
+      },
+      "input_change_id": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+      "input_mapping_sha256": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+      "changed_input_reason": "null/빈 Plugins 계약 분리 진단 요청",
+      "outer_cli_success": true,
+      "outer_cli_exit_code_reported_by_main": 0,
+      "script_compile_success": true,
+      "diagnostics": [],
+      "compile_ms": 800,
+      "execute_ms": 1271,
+      "inner_result": {
+        "scope": "실제 SDK 두 피어",
+        "stage": "생성",
+        "succeeded": false,
+        "authenticated": true,
+        "created": false,
+        "joined": false,
+        "left": false,
+        "cleaned": true,
+        "error": "InvalidOperationException",
+        "hostState": "ConnectingToMasterServer",
+        "guestState": "ConnectedToMasterServer",
+        "hostDisconnectCause": "None",
+        "guestDisconnectCause": "None",
+        "hostOperationCode": 227,
+        "guestOperationCode": 0,
+        "hostReturnCode": 32751,
+        "guestReturnCode": 0,
+        "hostReason": "Room is setup with unexpected plugin 'ErrorPlugin' - instead of default (none).",
+        "guestReason": "",
+        "elapsedMs": 1269
+      },
+      "scratch_log": "/tmp/semari-photon-match-main/sdk-unity-v4.log",
+      "scratch_log_sha256": "cdedf8c5676c8563621d20ca834c4c7db1628c889b2e2afb2f9aca609e9fd286"
+    }
+  ],
+  "inputs": [
+    {
+      "scratch_path": "/tmp/semari-photon-match-main/inputs-frozen.json",
+      "sha256": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "entry_count": 5195,
+      "change_id": "91a51066fd841b5a76cd789f56b2c5aab36a4345286b43a1f2486144a3941232",
+      "change_id_provenance": "main coordinator reported; original mapping retained in scratch"
+    },
+    {
+      "scratch_path": "/tmp/semari-photon-match-main/inputs-sdk-v2.json",
+      "sha256": "da733916c00d5849dff2c3a1c6e97e179a03ea75a6eb66eef116251f8552b867",
+      "entry_count": 5195,
+      "change_id": "da733916c00d5849dff2c3a1c6e97e179a03ea75a6eb66eef116251f8552b867",
+      "change_id_provenance": "main coordinator reported; original mapping retained in scratch"
+    },
+    {
+      "scratch_path": "/tmp/semari-photon-match-main/inputs-sdk-v3.json",
+      "sha256": "102dad8321066134703ae274a2f10af5a4b326ea5bb6edbc81bb719bab6f7f79",
+      "entry_count": 5195,
+      "change_id": "102dad8321066134703ae274a2f10af5a4b326ea5bb6edbc81bb719bab6f7f79",
+      "change_id_provenance": "main coordinator reported; original mapping retained in scratch"
+    },
+    {
+      "scratch_path": "/tmp/semari-photon-match-main/inputs-sdk-v4.json",
+      "sha256": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+      "entry_count": 5195,
+      "change_id": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+      "change_id_provenance": "main coordinator reported; original mapping retained in scratch"
+    }
+  ],
+  "not_run": [
+    "Unit/EditMode suite",
+    "Node regression suite",
+    "redaction assert separate DryRun",
+    "Product adapter Native RTC smoke: known server precondition failure",
+    "PlayerBuild",
+    "harness lint",
+    "CI",
+    "WebGL Player/browser runtime",
+    "Windows/device/mixed three-peer",
+    "TURN relay",
+    "performance/visual"
+  ],
+  "js_syntax_checks": {
+    "commands": [
+      "node --check AgentScripts/VerifySemariDevConfig.cjs",
+      "node --check < Assets/_Game/Semari/Plugins/WebGL/SemariDevConfig.jslib"
+    ],
+    "exit_codes": [
+      0,
+      0
+    ]
+  },
+  "import_delta": [
+    "Assets/_Game/Semari/Resources.meta",
+    "Assets/_Game/Semari/Resources/SemariPhotonConfig.json.meta"
+  ],
+  "index_semantic_sha256_reported_by_main": "fd4fcb640ca01c3c2e9ec5845b99b7e3dc84e3a3d09424ef871ee26b6a0b4ba4",
+  "index_cached_diff_reported_by_main": 0,
+  "resume_condition": "정상 Realtime 서버 앱 구성 및 유효한 Realtime ID 확인 후 실제 SDK 및 제품 어댑터 검증",
+  "raw_logs_copied": false,
+  "security_incident": "원본 Unity 로그의 기동 인근행 조회 중 Hub 인증 토큰이 worker 도구 출력에 노출됨; 조율자 즉시 보고, 값 재기재/저장소 복사 없음; 회수/만료 unknown",
+  "final_input_verification_reported_by_main": {
+    "change_id": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+    "scratch_path": "/tmp/semari-photon-match-main/inputs-final-post.json",
+    "sha256": "d4e59baa8d8c607fecc9f48f8c3d6531c42224c50f6a8528c7234ca4df11d052",
+    "entry_count": 5195,
+    "drift_count": 0,
+    "csharp_errors": 0,
+    "semari_warnings": 0,
+    "index_semantic_unchanged": true,
+    "cached_diff": 0
+  }
+}

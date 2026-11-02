@@ -1,0 +1,26 @@
+{
+  "success": true,
+  "command": "run",
+  "data": {
+    "projectPath": "/Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot",
+    "command": "script.run",
+    "parameters": {
+      "file": "AgentScripts/VerifySemariPhotonMatch.cs",
+      "entry": "VerifySemariPhotonMatch.DryRun",
+      "timeout": "30"
+    },
+    "result": {
+      "diagnostics": [],
+      "compileMs": 1038,
+      "executeMs": 32,
+      "assemblyName": "PipelineRunScript_VerifySemariPhotonMatch_f91c5ed2d7c54724b5637149edc69298",
+      "success": true,
+      "result": "{\"scope\":\"설정·SDK 생성 경로\",\"succeeded\":true,\"network\":\"not_run\"}"
+    },
+    "reusedRunningEditor": false,
+    "logFileApplied": true,
+    "success": true
+  },
+  "errors": [],
+  "warnings": []
+}

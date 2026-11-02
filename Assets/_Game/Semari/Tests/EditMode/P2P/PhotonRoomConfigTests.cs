@@ -1,6 +1,8 @@
 using NUnit.Framework;
 using System.Threading;
 using System.Reflection;
+using System.IO;
+using UnityEngine;
 using Semari.Core.Ports;
 using Semari.Adapters.Network.Photon;
 using Semari.Adapters.P2P.Link;
@@ -10,6 +12,38 @@ namespace Semari.Tests.EditMode.P2P
 {
     public sealed class PhotonRoomConfigTests
     {
+        [Test]
+        public void BundledResource_ContainsValidRealtimeConfiguration()
+        {
+            TextAsset bundled = Resources.Load<TextAsset>("SemariPhotonConfig");
+            Assert.IsTrue(bundled != null, "기본 포함 Photon TextAsset가 필요하다");
+            Assert.IsTrue(PhotonRoomConfig.TryParse(bundled.text, out _));
+            Assert.IsFalse(bundled.text.Contains("credential"));
+        }
+
+        [TestCase("")]
+        [TestCase("Config/Semari/photon-dev.json")]
+        public void ExplicitInvalidPath_DoesNotUseBundledFallback(string path)
+        {
+            Assert.IsFalse(PhotonRoomConfig.TryLoad(out _, path));
+        }
+
+        [Test]
+        public void ExplicitExternalConfiguration_IsAuthoritativeEvenWhenInvalid()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                Assert.IsFalse(PhotonRoomConfig.TryLoad(out _, path));
+                File.WriteAllText(path, "{\"appIdFusion\":\"00000000-0000-0000-0000-000000000001\"}");
+                Assert.IsFalse(PhotonRoomConfig.TryLoad(out _, path));
+                File.WriteAllText(path, "{\"appIdRealtime\":\"00000000-0000-0000-0000-000000000001\"}");
+                Assert.IsTrue(PhotonRoomConfig.TryLoad(out _, path));
+            }
+            finally { File.Delete(path); }
+            Assert.IsFalse(PhotonRoomConfig.TryLoad(out _, path), "명시 파일 부재를 기본값으로 대체하지 않는다");
+        }
+
         [TestCase(null)]
         [TestCase("")]
         [TestCase("{broken")]
