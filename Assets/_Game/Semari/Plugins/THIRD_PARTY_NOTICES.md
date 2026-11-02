@@ -1,8 +1,8 @@
 # Semari Native SDK 제3자 고지 — 2026-11-01
 
-작성자: 윤승종 · 현재 Task `task_74f2b7f063e1` / Dispatch `ctx_d6fe9f862d75`.
+작성자: 윤승종 · 현재 Task `task_74f2b7f063e1` / Dispatch `ctx_d6fe9f862d75` (macOS universal 산출물) 및 `task_a92b5022a5d4` / Dispatch `ctx_1186255e60ad` (Windows x64 산출물).
 
-이 문서는 scratch에서 빌드한 libdatachannel v0.24.6 macOS universal 산출물의 고정 source LICENSE 수집 기록이다. 제품 설치·공개 배포는 하지 않았다. MPL source는 무수정이며 공식 commit source 링크와 MPL 전문을 제공한다. 아래 MIT/BSD copyright·조건·면책 및 MbedTLS 원본 dual license를 그대로 수록한다. MbedTLS는 Apache-2.0 선택으로 사용했다. 실제 배포 시 Integration Owner가 binary와 이 고지 및 source 제공 경로를 함께 보존한다.
+이 문서는 scratch에서 빌드한 libdatachannel v0.24.6 macOS universal 산출물 및 동일한 고정 source revision을 기반으로 빌드된 Windows x64 산출물(`Assets/_Game/Semari/Plugins/Windows/x86_64/datachannel.dll`)의 고정 source LICENSE 수집 기록이다. 동일한 소스 revision과 라이선스가 양 플랫폼 빌드에 동일하게 적용된다. 제품 설치·공개 배포는 하지 않았다. MPL source는 무수정이며 공식 commit source 링크와 MPL 전문을 제공한다. 아래 MIT/BSD copyright·조건·면책 및 MbedTLS 원본 dual license를 그대로 수록한다. MbedTLS는 Apache-2.0 선택으로 사용했다. 실제 배포 시 Integration Owner가 binary와 이 고지 및 source 제공 경로를 함께 보존한다.
 
 **원문 대조 결과: 고정 plog commit의 LICENSE는 MIT이다. 기존 N3a 보고·전달 패킷의 MPL 표기는 이 산출물에 적용하지 않는다.** usrsctp 원본 LICENSE copyright도 아래 실제 2015 표기를 보존한다.
 

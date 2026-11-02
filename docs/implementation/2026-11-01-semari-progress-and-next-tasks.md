@@ -1,4 +1,4 @@
-# Semari 진행 상황과 다음 작업 — 2026-11-01
+﻿# Semari 진행 상황과 다음 작업 — 2026-11-01
 
 **현재: N3·N4·N5b/c·N6 코드 통합 및 독립 검수 완료, N7은 정적 레벨·오프라인 로비 시각 관측만 추가했다. 실플랫폼 멀티플레이 목표는 미완료이며 기존 전체 goal은 `blocked`다.** 이번 사용자 요청 “진행 상황 커밋및 해야 될것 문서작성해서 커밋 푸시”는 체크포인트 저장 요청이다. AppId·Windows 환경 제공이나 전체 기능 수용을 뜻하지 않는다.
 
@@ -56,3 +56,15 @@ N6 최종 제품 입력은 `/tmp/semari-n6-task_0f8865bde303/inputs-final-post.j
 - 무관 사용자 dirty(초기 N3 이전 약825개, 이후 개발 산출물 포함 개수는 시점별 증가)·기존 삭제분·index semantic을 보존한다. 하네스와 기존 무관 삭제분은 커밋 선택에서 제외한다. 이 문서 작업 시작 실제 dirty는985개이며 전체를 stage하지 않는다.
 - 하네스 핵심 준수: 자기 root AGENTS/.agents/CLAUDE·실제 `pending` profile 직접 읽기, 역할 분리·정확 allowlist·Orca 단일 통신·추가 agent0·보호 hook 우회0. Editor 비의존 Markdown 작업으로 identity/pid/port 및 컴파일 **N/A**, Inspector/직렬화/이벤트 변경 **N/A**다.
 - 이번 허용 검증은 원본 내용 대조·Markdown 링크 대상 존재·2파일 diff·SHA/index 보존 확인이다. **`not_run`: Unity 실행/재컴파일·테스트 재실행·하네스 lint·CI·Player Build·계정/외부 서비스 조회·설치·worker의 Git stage/commit/push.** hook 실제 강제 동작도 검증하지 않았다.
+
+
+---
+
+## 5. Windows x64 Native SDK 재현 빌드 및 연결 추가 (2026-11-01)
+
+- 작업: `task_a92b5022a5d4` / `ctx_1186255e60ad` -> `task_9673eadff897` / `ctx_8423d4a98545`
+- 결과 요약:
+  - libdatachannel v0.24.6 (`6b1e2e620f1e37f0eafeee702eaea0043cb305fd`) 및 MbedTLS 3.6.5 (`e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df`) 공식 소스를 fresh scratch에서 standalone x64 Release /MD로 재현 빌드 성공.
+  - PE machine x64 (8664), 44개 CAPI export 심볼 전수 일치, 정적 TLS/juice/usrsctp 링크(외부 동적 의존 0), C bool 1바이트 및 4개 구조체 크기(56/12/32/48)·35개 오프셋(총 39항목) ABI static_assert 정적 검증 완료.
+  - 산출물 `datachannel.dll` (1,957,888 바이트, SHA256: `EB85A2067416CF503E4BDFE22E97E3DBB298AF4F1F50E057BFC2543443B92E74`)을 `Assets/_Game/Semari/Plugins/Windows/x86_64/datachannel.dll`로 배치 완료.
+  - 승인된 복구 후 정확한 프로젝트 경로의 Editor PID 39376, 포트 7800, Unity 6000.3.26f1에서 실제 PluginImporter 적용과 getter 검증을 통과했다. Any=false, Windows Editor x86_64와 Win64 x86_64는 활성화, Win32/OSX/Linux/WebGL/Android/iOS는 비활성화됐다. 적용 후 recompile 요청은 `up_to_date`, failed=false/errors=[]를 반환했으며 새 클린 컴파일은 실행되지 않았다. 시작 로그에는 스크립트 컴파일과 Tundra success가 기록됐고 DLL 해시와 meta GUID는 유지됐다. 런타임 로딩과 N7 실플랫폼 검증은 `not_run`이며 [Windows SDK 보고서](semari-p2p-windows-sdk-build-2026-11-01.md)에 상세 증거가 있다.
