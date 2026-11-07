@@ -1,0 +1,1 @@
+﻿unity command scene open --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --path "Assets/_Game/Semari/Scenes/Semari_Lobby.unity" --json

@@ -38,6 +38,10 @@ namespace Semari.Presentation.Lobby
 
         #region 이벤트 (Events)
         public bool IsUiMode => m_uiUseCase != null;
+        /// <summary>[기능]: 현재 확정된 로비 스냅샷을 읽는다. [작성자]: 윤승종</summary>
+        public LobbySnapshot Snapshot => m_lobbyPort.Current;
+        /// <summary>[기능]: 로컬 플레이어 식별자를 읽는다. [작성자]: 윤승종</summary>
+        public int LocalPlayerId => m_lobbyPort.LocalPlayerId;
         /// <summary>[기능]: 뷰가 비동기 작업 완료 후 폐기 여부를 확인한다. [작성자]: 윤승종</summary>
         public bool IsDisposed => m_isDisposed;
         public bool IsOffline => m_coordinator.Phase == SessionPhase.Offline;

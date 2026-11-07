@@ -1,0 +1,1 @@
+﻿unity command script run --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --file "AgentScripts/TestSemariUi261105Runtime.cs" --entry "TestSemariUi261105Runtime.Run" --timeout 150 --json

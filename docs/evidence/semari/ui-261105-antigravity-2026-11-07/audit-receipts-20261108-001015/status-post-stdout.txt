@@ -1,0 +1,2 @@
+﻿{"status":"ready","compiling":false,"domainReloadInProgress":false,"codeLoadCount":1,"autoRefresh":"enabled","playMode":"stopped","runInBackground":true,"lastHeartbeat":"2026-11-07T15:10:44.5009587Z","projectPath":"E:\\Unity_workSpace\\Projects\\GW_Devpirot","unityVersion":"6000.3.26f1","role":"main","instanceName":"Main Editor"}
+

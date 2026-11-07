@@ -1,0 +1,286 @@
+﻿# [기능]: Semari UI 261105 런타임 정밀 assert 독립 1회 전체 실행 및 엄격한 Identity-Gate / 조건부 try-finally 복원 래퍼
+# [작성자]: 윤승종
+param(
+    [string]$ProjectRoot = "E:\Unity_workSpace\Projects\GW_Devpirot",
+    [string]$OutputDir = "docs/evidence/semari/ui-261105-antigravity-2026-11-07"
+)
+
+$ErrorActionPreference = "Stop"
+
+# Canonical 프로젝트 루트 정규화
+$canonicalProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\', '/')
+$timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+$receiptDir = Join-Path $canonicalProjectRoot "Temp\semari-runtime-runner\audit-$timestamp"
+if (-not (Test-Path $receiptDir)) {
+    New-Item -ItemType Directory -Path $receiptDir -Force | Out-Null
+}
+
+Write-Host "=== Semari UI 261105 Runtime Audit Wrapper: $timestamp ==="
+Write-Host "Canonical Project Root: $canonicalProjectRoot"
+Write-Host "Receipt Directory: $receiptDir"
+
+# 스크립트 SHA256 기록
+$scriptPath = Join-Path $canonicalProjectRoot "AgentScripts\TestSemariUi261105Runtime.cs"
+if (-not (Test-Path $scriptPath)) {
+    throw "Runner script not found at path: $scriptPath"
+}
+$hash = (Get-FileHash -Path $scriptPath -Algorithm SHA256).Hash
+Set-Content -Path (Join-Path $receiptDir "script-sha256.txt") -Value $hash -Encoding utf8
+Write-Host "Runner Script SHA256: $hash"
+
+function Invoke-UnityCmd {
+    param(
+        [string]$StepName,
+        [string]$CommandArgs,
+        [bool]$ExpectJson = $true
+    )
+
+    Write-Host "[Step: $StepName] Running: unity $CommandArgs"
+    $cmdFile = Join-Path $receiptDir "$StepName-cmd.txt"
+    $stdoutFile = Join-Path $receiptDir "$StepName-stdout.txt"
+    $stderrFile = Join-Path $receiptDir "$StepName-stderr.txt"
+    $exitFile = Join-Path $receiptDir "$StepName-exit.txt"
+
+    Set-Content -Path $cmdFile -Value "unity $CommandArgs" -Encoding utf8
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "unity"
+    $psi.Arguments = $CommandArgs
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $stdout = $proc.StandardOutput.ReadToEnd()
+    $stderr = $proc.StandardError.ReadToEnd()
+    $proc.WaitForExit()
+    $exitCode = $proc.ExitCode
+
+    Set-Content -Path $stdoutFile -Value $stdout -Encoding utf8
+    Set-Content -Path $stderrFile -Value $stderr -Encoding utf8
+    Set-Content -Path $exitFile -Value $exitCode.ToString() -Encoding utf8
+
+    if ($exitCode -ne 0) {
+        throw "Unity command failed in step '$StepName' with native exit code $exitCode. Stderr: $stderr"
+    }
+
+    $parsedJson = $null
+    if ($ExpectJson) {
+        if ([string]::IsNullOrWhiteSpace($stdout)) {
+            throw "Step '$StepName' expected JSON output but stdout was empty. Native exit code: $exitCode. Stderr: $stderr"
+        }
+
+        $rawJsonPath = Join-Path $receiptDir "$StepName-raw.json"
+        Set-Content -Path $rawJsonPath -Value $stdout -Encoding utf8
+
+        try {
+            $parsedJson = $stdout | ConvertFrom-Json
+        } catch {
+            throw "Step '$StepName' failed to parse JSON output: $($_.Exception.Message). Raw stdout: $stdout"
+        }
+
+        $parsedPath = Join-Path $receiptDir "$StepName-parsed.json"
+        Set-Content -Path $parsedPath -Value ($parsedJson | ConvertTo-Json -Depth 10) -Encoding utf8
+
+        # 명시적 success=false 또는 errors 필드 검증
+        if ($parsedJson.PSObject.Properties['success'] -and -not $parsedJson.success) {
+            $errDetail = if ($parsedJson.PSObject.Properties['errorMessage']) { $parsedJson.errorMessage } else { "unknown error" }
+            throw "Unity JSON result indicates failure in step '$StepName': $errDetail"
+        }
+        if ($parsedJson.PSObject.Properties['errors'] -and $parsedJson.errors -and $parsedJson.errors.Count -gt 0) {
+            throw "Unity JSON returned errors in step '$StepName': $($parsedJson.errors -join '; ')"
+        }
+        if ($parsedJson.PSObject.Properties['errorMessage'] -and -not [string]::IsNullOrWhiteSpace($parsedJson.errorMessage)) {
+            throw "Unity JSON returned errorMessage in step '$StepName': $($parsedJson.errorMessage)"
+        }
+    }
+
+    return @{
+        ExitCode = $exitCode
+        Stdout = $stdout
+        Stderr = $stderr
+        Json = $parsedJson
+    }
+}
+
+$mutationBegun = $false
+$originalScenePath = $null
+$cleanupErrors = @()
+
+try {
+    # -------------------------------------------------------------
+    # 1. ProjectVersion 검증 (부재/공백 시 즉시 실패)
+    # -------------------------------------------------------------
+    $projectVersionPath = Join-Path $canonicalProjectRoot "ProjectSettings\ProjectVersion.txt"
+    if (-not (Test-Path $projectVersionPath)) {
+        throw "Identity-gate failed: ProjectVersion.txt does not exist at '$projectVersionPath'."
+    }
+    $pvContent = Get-Content $projectVersionPath -Raw
+    $expectedVersion = ""
+    if ($pvContent -match 'm_EditorVersion:\s*([^\r\n]+)') {
+        $expectedVersion = $matches[1].Trim()
+    }
+    if ([string]::IsNullOrWhiteSpace($expectedVersion)) {
+        throw "Identity-gate failed: Could not parse m_EditorVersion from '$projectVersionPath'."
+    }
+    Write-Host "[Gate 1/4] Expected ProjectVersion confirmed: $expectedVersion"
+
+    # -------------------------------------------------------------
+    # 2. Global Status Identity-Gate: Canonical 물리 프로젝트 매칭 및 단일 인스턴스 검증
+    # -------------------------------------------------------------
+    Write-Host "[Gate 2/4] Checking global Unity status..."
+    $statusRes = Invoke-UnityCmd -StepName "status-pre" -CommandArgs "status --json" -ExpectJson $true
+    $statusObj = $statusRes.Json
+    if (-not $statusObj -or -not $statusObj.success) {
+        throw "Identity-gate failed: 'unity status' query returned success=false."
+    }
+
+    $matchedInstances = @()
+    if ($statusObj.data -and $statusObj.data.instances) {
+        foreach ($inst in $statusObj.data.instances) {
+            if ($inst.projectPath) {
+                $instProj = [System.IO.Path]::GetFullPath($inst.projectPath).TrimEnd('\', '/')
+                if ($instProj -ieq $canonicalProjectRoot) {
+                    $matchedInstances += $inst
+                }
+            }
+        }
+    }
+
+    if ($matchedInstances.Count -eq 0) {
+        throw "Identity-gate failed: No active Unity editor matches canonical project '$canonicalProjectRoot'."
+    }
+    if ($matchedInstances.Count -gt 1) {
+        throw "Identity-gate failed: Ambiguous instances! Found $($matchedInstances.Count) editors matching '$canonicalProjectRoot'."
+    }
+
+    $targetInst = $matchedInstances[0]
+    Write-Host "Target Instance Confirmed: PID=$($targetInst.pid), Port=$($targetInst.port), Version=$($targetInst.version)"
+
+    if ($targetInst.version -ne $expectedVersion) {
+        throw "Identity-gate failed: Target editor version ($($targetInst.version)) does not match ProjectVersion.txt ($expectedVersion)."
+    }
+
+    # -------------------------------------------------------------
+    # 3. Targeted Preflight Gate: editor status 엄격 검증
+    # -------------------------------------------------------------
+    Write-Host "[Gate 3/4] Verifying targeted editor status..."
+    $editorStatusRes = Invoke-UnityCmd -StepName "editor-status-preflight" -CommandArgs "command editor status --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true
+    $es = $editorStatusRes.Json
+    if (-not $es) {
+        throw "Preflight gate failed: editor status returned empty JSON."
+    }
+
+    # canonicalProjectRoot exact match 검증
+    if (-not $es.projectPath) {
+        throw "Preflight gate failed: editor status output is missing required 'projectPath' property."
+    }
+    $esProj = [System.IO.Path]::GetFullPath($es.projectPath).TrimEnd('\', '/')
+    if ($esProj -ine $canonicalProjectRoot) {
+        throw "Preflight gate failed: editor status projectPath '$esProj' does not exact match canonical root '$canonicalProjectRoot'."
+    }
+
+    # unityVersion exact match 검증
+    if (-not $es.unityVersion -or $es.unityVersion -ne $expectedVersion) {
+        throw "Preflight gate failed: editor status unityVersion '$($es.unityVersion)' does not exact match expected '$expectedVersion'."
+    }
+
+    # 필수 상태 검증
+    if ($es.status -ne "ready") {
+        throw "Preflight gate failed: editor status is '$($es.status)', expected 'ready'."
+    }
+    if ($es.compiling -ne $false) {
+        throw "Preflight gate failed: editor compiling property is '$($es.compiling)', expected boolean false."
+    }
+    if ($es.playMode -ne "stopped") {
+        throw "Preflight gate failed: editor playMode is '$($es.playMode)', expected 'stopped'."
+    }
+    Write-Host "Preflight gate passed: status=ready, compiling=false, playMode=stopped, project exact match."
+
+    # -------------------------------------------------------------
+    # 4. Scene Gate: 단일 열린 씬, Untitled 거부, dirty 거부
+    # -------------------------------------------------------------
+    Write-Host "[Gate 4/4] Checking open scenes (strictly rejecting multi-scene and dirty)..."
+    $sceneRes = Invoke-UnityCmd -StepName "scene-list-preflight" -CommandArgs "command scene list_open --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true
+    $scObj = $sceneRes.Json
+    if (-not $scObj -or -not $scObj.scenes) {
+        throw "Scene gate failed: scene list_open returned invalid JSON."
+    }
+
+    if ($scObj.scenes.Count -ne 1) {
+        throw "Scene gate failed: Expected exactly 1 open scene to ensure safe single-scene restoration, but found $($scObj.scenes.Count). Multi-scene setups are rejected."
+    }
+
+    $singleScene = $scObj.scenes[0]
+    if ([string]::IsNullOrWhiteSpace($singleScene.path) -or $singleScene.path -like "*Untitled*") {
+        throw "Scene gate failed: Open scene path is invalid or untitled: '$($singleScene.path)'."
+    }
+    if ($singleScene.isDirty -eq $true) {
+        throw "Scene gate failed: Open scene '$($singleScene.path)' is dirty. Aborting before mutation to preserve user changes."
+    }
+
+    $originalScenePath = $singleScene.path
+    Write-Host "Scene gate passed: Exactly 1 clean scene open: '$originalScenePath'."
+
+    # -------------------------------------------------------------
+    # 5. Mutation Start: 변형 시작 플래그 활성화 및 감사 실행
+    # -------------------------------------------------------------
+    $mutationBegun = $true
+    Write-Host "All gates passed successfully. Mutation begun."
+
+    # Auto-tick 활성화 (--json 적용 및 검증)
+    $null = Invoke-UnityCmd -StepName "set-autotick" -CommandArgs "command editor set_auto_tick --project-path `"$canonicalProjectRoot`" --enabled true --json" -ExpectJson $true
+
+    # Semari_Lobby 씬 열기
+    $null = Invoke-UnityCmd -StepName "scene-open" -CommandArgs "command scene open --project-path `"$canonicalProjectRoot`" --path `"Assets/_Game/Semari/Scenes/Semari_Lobby.unity`" --json" -ExpectJson $true
+
+    # PlayMode 진입
+    $null = Invoke-UnityCmd -StepName "play-start" -CommandArgs "command editor.playmode start --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true
+
+    # 스크립트 1회 유한 실행 (Timeout: 150초)
+    Write-Host "[Audit] Running TestSemariUi261105Runtime.Run (Timeout: 150s)..."
+    $runRes = Invoke-UnityCmd -StepName "script-run" -CommandArgs "command script run --project-path `"$canonicalProjectRoot`" --file `"AgentScripts/TestSemariUi261105Runtime.cs`" --entry `"TestSemariUi261105Runtime.Run`" --timeout 150 --json" -ExpectJson $true
+    Write-Host "[Audit] Script execution finished successfully."
+
+} finally {
+    Write-Host "=== Finally Cleanup Block ==="
+    if ($mutationBegun) {
+        # PlayMode 중지
+        try {
+            Write-Host "[Cleanup] Stopping PlayMode..."
+            $null = Invoke-UnityCmd -StepName "play-stop" -CommandArgs "command editor.playmode stop --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true
+        } catch {
+            $cleanupErrors += "PlayMode stop failure: $_"
+            Write-Warning "PlayMode stop failed: $_"
+        }
+
+        # 원래 깨끗한 씬으로 복원
+        if (-not [string]::IsNullOrEmpty($originalScenePath)) {
+            try {
+                Write-Host "[Cleanup] Restoring original clean scene '$originalScenePath'..."
+                $null = Invoke-UnityCmd -StepName "scene-restore" -CommandArgs "command scene open --project-path `"$canonicalProjectRoot`" --path `"$originalScenePath`" --json" -ExpectJson $true
+            } catch {
+                $cleanupErrors += "Scene restore failure: $_"
+                Write-Warning "Original scene restore failed: $_"
+            }
+        }
+
+        # 최종 상태 확인
+        try {
+            Write-Host "[Cleanup] Checking final editor status..."
+            $null = Invoke-UnityCmd -StepName "status-post" -CommandArgs "command editor status --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true
+        } catch {
+            $cleanupErrors += "Final status check failure: $_"
+            Write-Warning "Final status check failed: $_"
+        }
+
+        if ($cleanupErrors.Count -gt 0) {
+            throw "Wrapper cleanup failed with $($cleanupErrors.Count) errors: $($cleanupErrors -join ' | ')"
+        }
+    } else {
+        Write-Host "[Cleanup] Gate failed before mutation; skipping PlayMode stop and scene restore to avoid altering current editor state."
+    }
+}
+
+Write-Host "=== Semari UI 261105 Runtime Audit Finished: Receipts in $receiptDir ==="

@@ -262,9 +262,9 @@ namespace Semari.Presentation.Level
                     string[] labels =
                     {
                         "따봉",
-                        "엑스",
-                        "위쪽",
-                        "물음표"
+                        "X",
+                        "",
+                        "?"
                     };
                     for (int i = 0; i < 4; i++)
                     {
@@ -402,7 +402,7 @@ namespace Semari.Presentation.Level
         {
             if (m_objectiveText != null)
             {
-                m_objectiveText.text = value;
+                m_objectiveText.text = value.Replace("→", ">");
             }
         }
 
@@ -506,7 +506,11 @@ namespace Semari.Presentation.Level
         /// </summary>
         private void HandleAborted(bool isVisible, string reason)
         {
-            if (m_abortedReasonText != null) { m_abortedReasonText.text = reason; }
+            if (m_abortedReasonText != null)
+            {
+                m_abortedReasonText.text = reason;
+                m_abortedReasonText.gameObject.SetActive(isVisible);
+            }
             if (m_abortedPanel != null) { m_abortedPanel.SetActive(isVisible); }
         }
 

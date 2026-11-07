@@ -1,0 +1,22 @@
+ M Assets/ThirdParty/Photon/Fusion/Resources/NetworkProjectConfig.fusion
+ M Assets/_Game/Semari/Prefabs/SemariRootLifetimeScope.prefab
+ M Assets/_Game/Semari/Scenes/Semari_Level01.unity
+ M Assets/_Game/Semari/Scenes/Semari_Lobby.unity
+ M Assets/_Game/Semari/Scripts/Composition/SemariRootLifetimeScope.cs
+ M Assets/_Game/Semari/Scripts/Presentation/Level/LevelHudView.cs
+ M Assets/_Game/Semari/Scripts/Presentation/Lobby/LobbyView.cs
+ M Assets/_Game/Semari/Scripts/Presentation/Lobby/LobbyViewModel.cs
+ M Assets/_Game/Semari/Scripts/Presentation/Lobby/StageSelectionView.cs
+ M ProjectSettings/EditorBuildSettings.asset
+?? AgentScripts/BuildSemariLobbyCards261105.cs
+?? AgentScripts/PatchSemariLobbyUi261105Layout.cs
+?? AgentScripts/PatchSemariStageHud261105Layout.cs
+?? AgentScripts/TestSemariUi261105Runtime.cs
+?? AgentScripts/VerifySemariUi261105Layout.cs
+?? Assets/ThirdParty/DecalCollider/Renderers/
+?? Assets/_Game/Semari/Tests/EditMode/SemariRootRoomEntryRegistrationTests.cs
+?? Assets/_Game/Semari/Tests/EditMode/SemariRootRoomEntryRegistrationTests.cs.meta
+?? docs/evidence/semari/ui-261105-antigravity-2026-11-07/
+?? docs/implementation/semari-ui-261105-antigravity-test-2026-11-07.md
+?? docs/implementation/semari-ui-261105-di-fix-2026-11-07.md
+?? docs/implementation/semari-ui-261105-layout-review-2026-11-07.md

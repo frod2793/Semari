@@ -1,0 +1,2 @@
+﻿Auto-tick already enabled (interval updated to 16ms)
+

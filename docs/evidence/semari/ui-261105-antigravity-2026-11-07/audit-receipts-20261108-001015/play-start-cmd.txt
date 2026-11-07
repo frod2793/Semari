@@ -1,0 +1,1 @@
+﻿unity command editor.playmode start --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --json

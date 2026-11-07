@@ -1,0 +1,33 @@
+﻿{
+    "timestamp":  "2026-11-08 00:22:54",
+    "totalTests":  5,
+    "passedTests":  5,
+    "failedTests":  0,
+    "testResults":  [
+                        {
+                            "Name":  "Case 1: Malformed JSON throws exception",
+                            "Status":  "PASS",
+                            "Message":  "Step \u0027test\u0027 failed to parse JSON output: Invalid JSON primitive: Not."
+                        },
+                        {
+                            "Name":  "Case 2: Native exit 0 with JSON success=false throws exception",
+                            "Status":  "PASS",
+                            "Message":  "Unity JSON result indicates failure in step \u0027test\u0027: Pipeline command rejected"
+                        },
+                        {
+                            "Name":  "Case 3: Wrong target project or version mismatch throws exception",
+                            "Status":  "PASS",
+                            "Message":  "Preflight gate failed: editor status projectPath \u0027E:\\Other\\Project\u0027 does not exact match canonical root \u0027E:\\Unity_workSpace\\Projects\\GW_Devpirot\u0027."
+                        },
+                        {
+                            "Name":  "Case 4: Multi-scene or dirty scene aborts before mutation",
+                            "Status":  "PASS",
+                            "Message":  "Scene gate failed: Expected exactly 1 open scene to ensure safe single-scene restoration, but found 2. Multi-scene setups are rejected."
+                        },
+                        {
+                            "Name":  "Case 5: Valid known clean single scene passes gate",
+                            "Status":  "PASS",
+                            "Message":  "Executed successfully"
+                        }
+                    ]
+}

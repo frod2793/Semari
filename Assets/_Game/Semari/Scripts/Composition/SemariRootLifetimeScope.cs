@@ -8,6 +8,7 @@ using Semari.Adapters.P2P.Rtc.Browser;
 using Semari.Adapters.P2P.Rtc.Native;
 #endif
 using Semari.Core.Ports;
+using Semari.Core.Domain;
 using Semari.Presentation.Lobby;
 using Semari.Core.UseCases;
 using VContainer;
@@ -42,7 +43,7 @@ namespace Semari.Composition
         /// </summary>
         private static void ConfigurePorts(IContainerBuilder builder)
         {
-            builder.Register<RoomEntryAdapter>(Lifetime.Singleton).As<IRoomEntryPort>();
+            builder.Register(_ => new RoomEntryAdapter(), Lifetime.Singleton).As<IRoomEntryPort>();
             builder.Register<LocalUiStateAdapter>(Lifetime.Singleton).As<ILocalUiStatePort>();
             builder.Register(_ => new P2PLinkHub(CreateRtcDriver(),
                 () => Time.realtimeSinceStartupAsDouble, TurnDevCredentialSource.Load(false)), Lifetime.Singleton)
@@ -67,6 +68,7 @@ namespace Semari.Composition
         /// </summary>
         private static void ConfigureSessionUseCases(IContainerBuilder builder)
         {
+            builder.Register(_ => new StageCatalog(), Lifetime.Singleton);
             builder.Register<SessionCoordinator>(Lifetime.Singleton);
             builder.Register<CreateRoomUseCase>(Lifetime.Singleton);
             builder.Register<JoinRoomUseCase>(Lifetime.Singleton);

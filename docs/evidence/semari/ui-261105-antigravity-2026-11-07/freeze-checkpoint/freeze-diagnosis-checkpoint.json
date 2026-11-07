@@ -1,0 +1,40 @@
+{
+  "checkpoint_timestamp": "2026-11-07T23:28:11.190224",
+  "task_id": "task_b3b3f6a3c401",
+  "dispatch_id": "ctx_c45930256b98",
+  "editor_process": {
+    "pid": 47076,
+    "window_title": "GW_Devpirot - Semari_Level01 - Windows, Mac, Linux - Unity 6.3 LTS (6000.3.26f1) <DX12>",
+    "window_id": 23006360,
+    "ports": [
+      7800,
+      50117
+    ]
+  },
+  "freeze_observations": {
+    "os_responding": false,
+    "pipeline_heartbeat_last": "2026-11-07T14:23:07.9472366Z",
+    "cli_eval_timeout": "15s timeout",
+    "cli_script_run_timeout": "60s timeout",
+    "uia_get_app_state_timeout": "30000ms timeout",
+    "list_windows_modals_found": false,
+    "modal_absence_confirmed": false,
+    "title_star_dirty_confirmed": false,
+    "unsaved_scene_loss_risk": "Unconfirmed (Awaiting user confirmation)"
+  },
+  "script_enhanced": {
+    "path": "AgentScripts/TestSemariUi261105Runtime.cs",
+    "sha256": "dd16bb4b600c0f1f00222ea3e9bb5c85b9bd1aeac1a409dd33f160f581e8a312",
+    "asserts_implemented": [
+      "P1-06 Help & Settings panel active + RaycastTarget blocker + RoomCode valid",
+      "P3-04 ScrollRect presence + rowCount==7 + normalizedPosition bottom visibility",
+      "P3-02 PlayerPrefs backup + Star active assert on stage 1 + restore",
+      "P3-01 2-player vote mismatch loadingNotEntered + Dog/Cat active + Hamster inactive + rightAligned",
+      "P4-02 Loading panel active + text valid (Ready 1/3 -> 2/3 -> 3/3)",
+      "P4-01 Protocol barrier resolution (marked PARTIAL for synthetic peer ready)",
+      "P5-01 Camera Mode FirstPerson/ThirdPerson + Portrait activeSelf assert",
+      "P5-03 4 Emoji buttons 2x sequential clicks (8/8) + remote P2P event receive assert"
+    ]
+  },
+  "status": "AWAITING_USER_CONFIRMATION_FOR_EDITOR_RESTART"
+}

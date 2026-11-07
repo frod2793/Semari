@@ -1,0 +1,1 @@
+﻿unity command editor set_auto_tick --project-path "E:\Unity_workSpace\Projects\GW_Devpirot" --enabled true

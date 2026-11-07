@@ -7,7 +7,7 @@ using VContainer;
 
 namespace Semari.Presentation.Lobby
 {
-    /// <summary>[기능]: 스크롤 가능한 스테이지 행과 확정 투표를 표시한다. [작성자]: 윤승종</summary>
+    /// <summary>[기능]: 스크롤 가능한 스테이지 행과 개인 별·확정 투표를 표시한다. [작성자]: 윤승종</summary>
     public sealed class StageSelectionView : MonoBehaviour
     {
         [SerializeField]
@@ -17,6 +17,8 @@ namespace Semari.Presentation.Lobby
         private StageSelectionViewModel m_viewModel;
         private readonly List<Button> m_rows = new List<Button>();
         private readonly List<Image[]> m_voteIcons = new List<Image[]>();
+        private readonly List<TMP_Text> m_titles = new List<TMP_Text>();
+        private readonly List<TMP_Text> m_stars = new List<TMP_Text>();
         /// <summary>[기능]: 스테이지 로딩 상태를 처리한다. [작성자]: 윤승종</summary>
         [Inject]
         public void Construct(StageSelectionViewModel viewModel)
@@ -65,6 +67,28 @@ namespace Semari.Presentation.Lobby
                     row.onClick.AddListener(() => m_viewModel.SelectStage(id));
                     row.gameObject.SetActive(true);
                     m_rows.Add(row);
+                    TMP_Text[] labels = row.GetComponentsInChildren<TMP_Text>(true);
+                    TMP_Text title = labels[0];
+                    title.enableAutoSizing = true;
+                    title.fontSizeMin = 12;
+                    title.fontSizeMax = 28;
+                    title.textWrappingMode = TextWrappingModes.NoWrap;
+                    title.overflowMode = TextOverflowModes.Ellipsis;
+                    m_titles.Add(title);
+                    if (labels.Length > 1) labels[1].text = string.Empty;
+                    GameObject starObject = new GameObject("클리어 별", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    starObject.transform.SetParent(row.transform, false);
+                    TMP_Text star = starObject.GetComponent<TMP_Text>();
+                    star.font = title.font;
+                    star.text = "★";
+                    star.fontSize = 32;
+                    star.color = new Color(1f, .75f, .1f);
+                    star.raycastTarget = false;
+                    RectTransform starRect = star.rectTransform;
+                    starRect.anchorMin = starRect.anchorMax = starRect.pivot = new Vector2(0, 1);
+                    starRect.anchoredPosition = new Vector2(4, -2);
+                    starRect.sizeDelta = new Vector2(40, 40);
+                    m_stars.Add(star);
                     Image[] icons = new Image[3];
                     Color[] colors = { new Color(0.95f, 0.65f, 0.3f), new Color(0.55f, 0.7f, 0.95f), new Color(0.95f, 0.65f, 0.8f) };
                     for (int animal = 0; animal < icons.Length; animal++)
@@ -75,11 +99,23 @@ namespace Semari.Presentation.Lobby
                         rect.anchorMin = new Vector2(1, 0.5f);
                         rect.anchorMax = new Vector2(1, 0.5f);
                         rect.pivot = new Vector2(1, 0.5f);
-                        rect.anchoredPosition = new Vector2(-8 - (2 - animal) * 26, 0);
-                        rect.sizeDelta = new Vector2(20, 20);
+                        rect.anchoredPosition = new Vector2(-8 - (2 - animal) * 52, 0);
+                        rect.sizeDelta = new Vector2(46, 46);
                         icons[animal] = icon.GetComponent<Image>();
                         icons[animal].color = colors[animal];
                         icons[animal].raycastTarget = false;
+                        GameObject symbolObject = new GameObject("동물 이름", typeof(RectTransform), typeof(TextMeshProUGUI));
+                        symbolObject.transform.SetParent(icon.transform, false);
+                        TMP_Text symbol = symbolObject.GetComponent<TMP_Text>();
+                        symbol.font = title.font;
+                        symbol.text = animal == 0 ? "개" : animal == 1 ? "냥" : "햄";
+                        symbol.fontSize = 22;
+                        symbol.color = Color.black;
+                        symbol.alignment = TextAlignmentOptions.Center;
+                        symbol.raycastTarget = false;
+                        symbol.rectTransform.anchorMin = Vector2.zero;
+                        symbol.rectTransform.anchorMax = Vector2.one;
+                        symbol.rectTransform.offsetMin = symbol.rectTransform.offsetMax = Vector2.zero;
                     }
                     m_voteIcons.Add(icons);
                 }
@@ -97,7 +133,6 @@ namespace Semari.Presentation.Lobby
             {
                 StageDefinition stage = m_viewModel.Catalog.Stages[i];
                 LobbySnapshot snapshot = m_viewModel.Snapshot;
-                string animals = string.Empty;
                 for (int animal = 0; animal < 3; animal++)
                 {
                     m_voteIcons[i][animal].gameObject.SetActive(false);
@@ -110,7 +145,6 @@ namespace Semari.Presentation.Lobby
                         LobbySlot player = snapshot.GetSlot(slot);
                         if (player.IsOccupied && (int)player.Animal == animal && player.SelectedStageId == stage.Id)
                         {
-                            animals += animal == 1 ? " 강아지" : animal == 2 ? " 고양이" : " 햄스터";
                             m_voteIcons[i][animal - 1].gameObject.SetActive(true);
                         }
                     }
@@ -134,24 +168,12 @@ namespace Semari.Presentation.Lobby
                     }
 
                     RectTransform rect = (RectTransform)m_voteIcons[i][animal].transform;
-                    rect.anchoredPosition = new Vector2(-8 - (visibleCount - 1 - visibleIndex) * 26, 0);
+                    rect.anchoredPosition = new Vector2(-8 - (visibleCount - 1 - visibleIndex) * 52, 0);
                     visibleIndex++;
                 }
 
-                TMP_Text[] labels = m_rows[i].GetComponentsInChildren<TMP_Text>(true);
-                string title = (m_viewModel.HasCleared(stage.Id) ? "★ " : "") + stage.Title + (stage.IsPlayable ? "" : " (준비 중)");
-                if (labels.Length > 0)
-                {
-                    labels[0].text = labels.Length > 1 ? title : title + animals;
-                    labels[0].margin = new Vector4(labels[0].margin.x, labels[0].margin.y, 86, labels[0].margin.w);
-                }
-
-                if (labels.Length > 1)
-                {
-                    labels[1].margin = new Vector4(labels[1].margin.x, labels[1].margin.y, 86, labels[1].margin.w);
-                    labels[1].alignment = TextAlignmentOptions.Right;
-                    labels[1].text = animals;
-                }
+                m_titles[i].text = stage.Title + (stage.IsPlayable ? "" : " (준비 중)");
+                m_stars[i].gameObject.SetActive(m_viewModel.HasCleared(stage.Id));
 
                 m_rows[i].interactable = stage.IsPlayable;
             }

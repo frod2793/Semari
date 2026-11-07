@@ -1,0 +1,188 @@
+{
+    "timestamp": "2026-11-08 00:10:21",
+    "success": false,
+    "errorMessage": "",
+    "evidenceDirectory": "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903",
+    "scriptSha256": "7F8CCC5CBE834D8FE524AFF70CB8AF27016B10E00DA607FD831291CC1E3D390C",
+    "peerProbeSuccess": true,
+    "topology": "Host: Unity Editor PlayMode (Dog) + Client 1: In-process SDK Peer (Cat) + Client 2: In-process SDK Peer (Hamster). Signaling=Photon Realtime(kr), Transport=Native WebRTC Direct P2P Link",
+    "logs": [
+        "[TestSemariUi261105Runtime] Semari UI 261105 런타임 20개 요구사항 정밀 assert 검증 시작 (PlayMode)",
+        "[TestSemariUi261105Runtime] PlayMode 내 LobbyView 및 ViewModel 탐색",
+        "[TestSemariUi261105Runtime] 호스트의 자동 새 방 생성(P1-01) 완료 대기",
+        "[TestSemariUi261105Runtime] Host room and local actor confirmed; room name masked.",
+        "[TestSemariUi261105Runtime] [요구사항 P1-01] PASS (1920x1080): Create entry, Photon InRoom, room name and actor confirmed; room name masked.",
+        "[TestSemariUi261105Runtime] 동료 2명 실제 SDK 세션 생성 및 접속 시작",
+        "[TestSemariUi261105Runtime] peer1: result=Success, disconnect=not_observed, operationCode=0, state=Joined",
+        "[TestSemariUi261105Runtime] peer2: result=Success, disconnect=not_observed, operationCode=0, state=Joined",
+        "[TestSemariUi261105Runtime] 클라이언트 참가 완료. Slot0=True, Slot1=True, Slot2=True",
+        "[TestSemariUi261105Runtime] [요구사항 P1-03] PASS (1920x1080): 입장 순서대로 동물 부여 확인: Slot0=Dog, Slot1=Cat, Slot2=Hamster",
+        "[TestSemariUi261105Runtime] [요구사항 P1-02] PASS (1920x1080): 로컬 닉네임 생성('용감한사자') 및 수정('용감한사자', True), 원격 동기화(client1 관측=True)",
+        "[TestSemariUi261105Runtime] [요구사항 P1-04] PASS (1920x1080): 본인 동물 '나'(True), 타 플레이어 '교환' 버튼(True), 준비 완료 시 READY(True) 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P1-06] PARTIAL (1920x1080): 도움말(True), 클립보드 미검증; 방 이름 마스킹",
+        "[TestSemariUi261105Runtime] [요구사항 P1-07] NOT_RUN (1920x1080): 기획서 1p 원본 상용 캐릭터/배경 일러스트 에셋 미확보로 색상 도형/텍스트 placeholder 유지",
+        "[TestSemariUi261105Runtime] 역할 교환 테스트 시작",
+        "[TestSemariUi261105Runtime] [요구사항 P2-02] PASS (1920x1080): 실제 요청과 상대 거절 후 대기 패널 닫힘 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P2-01] PASS (1920x1080): 교환 요청 수신 팝업 표시 및 '네' 수락 시 동물 맞교환(Dog↔Cat) 완료 확인",
+        "[TestSemariUi261105Runtime] 동료 2명 및 호스트 최종 준비 완료 설정 시작",
+        "[TestSemariUi261105Runtime] 3인 준비 완료 수렴 대기 종료: Stage=StageSelection, Revision=18, PendingSwapId=0, S0Ready=True, S1Ready=True, S2Ready=True, StageViewActive=True",
+        "[TestSemariUi261105Runtime] [요구사항 P1-05] PASS (1920x1080): 세 명 모두 준비 완료 후 스테이지 선택 화면 자동 전환 확인 (Stage=StageSelection, Active=True)",
+        "[TestSemariUi261105Runtime] 스테이지 선택 화면 assert 시작",
+        "[TestSemariUi261105Runtime] [요구사항 P3-04] PASS (1920x1080): ScrollRect 존재(True), 7개 스테이지 목록(True), 끝 이동 스크롤 가시성(True) 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P3-02] PASS (1920x1080): 1번 스테이지 클리어 별 노출(True) 및 2번 미클리어 비노출 확인 후 PlayerPrefs 원복 완료",
+        "[TestSemariUi261105Runtime] [요구사항 P3-05] NOT_RUN (1920x1080): 기획서 3p 원본 스테이지 카드/별 그래픽 리소스 미확보 상태",
+        "[TestSemariUi261105Runtime] 불일치 투표 상태(Stage 1에 2명 투표, 1명 미투표) assert 시작",
+        "[TestSemariUi261105Runtime] [요구사항 P3-01] PASS (1920x1080): 불일치 상태 로딩 미진입(True), 투표 동물 아이콘(Dog=True, Cat=True, HamsterInactive=True), 우측 정렬(True) 확인",
+        "[TestSemariUi261105Runtime] Client 2 투표로 만장일치(3/3) 트리거",
+        "[TestSemariUi261105Runtime] [요구사항 P3-03] PASS (1920x1080): 3인 전원 1번 스테이지 일치 투표 시 로딩 화면 자동 전환 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P4-02] PASS (1920x1080): 로딩 패널 활성(True), 준비 상태 텍스트('플레이어 준비 0/3') 렌더링 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P4-01] PARTIAL (1920x1080): 호스트 씬 전환(True) 및 2인 대기(True) -> 3인 완료 후 오버레이 숨김(True) 관측 (수동 peer 패킷에 의한 프로토콜 배리어 부분 검증, 실제 3인 독립 클라이언트 씬 렌더링은 아님)",
+        "[TestSemariUi261105Runtime] 인게임 HUD 검증 시작",
+        "[TestSemariUi261105Runtime] [요구사항 P5-01] PASS (1920x1080): 1인칭(Cam=True, 초상=True) / 3인칭(Cam=True, 초상숨김=True) 실제 assert 및 전환 캡처 완료",
+        "[TestSemariUi261105Runtime] [요구사항 P5-02] PASS (1920x1080): 상단 중앙 스테이지 제목 및 힌트 텍스트('햄스터와 상자\n상자 > 고양이 > 햄스터 > 열쇠 > 출구') 상시 노출 확인",
+        "[TestSemariUi261105Runtime] [요구사항 P5-03] PARTIAL (1920x1080): 로컬 클릭(True); 원격 수신자 직접 미관측으로 프로토콜 PARTIAL 유지",
+        "[TestSemariUi261105Runtime] [요구사항 P5-04] NOT_RUN (1920x1080): 기획서 5p 원본 인게임 카드/힌트 백판 그래픽 리소스 미확보 상태",
+        "[TestSemariUi261105Runtime] Semari UI 261105 정밀 assert 20개 요구사항 검증 완료!",
+        "[TestSemariUi261105Runtime] 테스트 자원 및 세션 정리 시작",
+        "[TestSemariUi261105Runtime] peer1 shutdown completed.",
+        "[TestSemariUi261105Runtime] peer2 shutdown completed.",
+        "[TestSemariUi261105Runtime] host shutdown completed."
+    ],
+    "capturedImages": [
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p1-lobby-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p1-lobby-720.png actual=1920x1080 requested=1280x720 (GameView resize CLI unavailable; 720 NOT_RUN)",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p1-nickname-sync.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p2-swap-wait-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p2-swap-prompt-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p3-stage-selection-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p3-stage-selection-720.png actual=1920x1080 requested=1280x720 (GameView resize CLI unavailable; 720 NOT_RUN)",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p4-loading-barrier-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p4-loading-barrier-720.png actual=1920x1080 requested=1280x720 (GameView resize CLI unavailable; 720 NOT_RUN)",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p5-ingame-firstperson-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p5-ingame-thirdperson-1920.png actual=1920x1080 requested=1920x1080",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p5-ingame-720.png actual=1920x1080 requested=1280x720 (GameView resize CLI unavailable; 720 NOT_RUN)",
+        "Temp\\semari-runtime-runner\\20261107-151021-981-1e68a08bddb44e6bbb82bce8222f8903\\p5-emoji-received.png actual=1920x1080 requested=1920x1080"
+    ],
+    "requirements": [
+        {
+            "id": "P1-01",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "Create entry, Photon InRoom, room name and actor confirmed; room name masked."
+        },
+        {
+            "id": "P1-03",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "입장 순서대로 동물 부여 확인: Slot0=Dog, Slot1=Cat, Slot2=Hamster"
+        },
+        {
+            "id": "P1-02",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "로컬 닉네임 생성('용감한사자') 및 수정('용감한사자', True), 원격 동기화(client1 관측=True)"
+        },
+        {
+            "id": "P1-04",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "본인 동물 '나'(True), 타 플레이어 '교환' 버튼(True), 준비 완료 시 READY(True) 확인"
+        },
+        {
+            "id": "P1-06",
+            "status": "PARTIAL",
+            "observedResolution": "1920x1080",
+            "detail": "도움말(True), 클립보드 미검증; 방 이름 마스킹"
+        },
+        {
+            "id": "P1-07",
+            "status": "NOT_RUN",
+            "observedResolution": "1920x1080",
+            "detail": "기획서 1p 원본 상용 캐릭터/배경 일러스트 에셋 미확보로 색상 도형/텍스트 placeholder 유지"
+        },
+        {
+            "id": "P2-02",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "실제 요청과 상대 거절 후 대기 패널 닫힘 확인"
+        },
+        {
+            "id": "P2-01",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "교환 요청 수신 팝업 표시 및 '네' 수락 시 동물 맞교환(Dog↔Cat) 완료 확인"
+        },
+        {
+            "id": "P1-05",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "세 명 모두 준비 완료 후 스테이지 선택 화면 자동 전환 확인 (Stage=StageSelection, Active=True)"
+        },
+        {
+            "id": "P3-04",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "ScrollRect 존재(True), 7개 스테이지 목록(True), 끝 이동 스크롤 가시성(True) 확인"
+        },
+        {
+            "id": "P3-02",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "1번 스테이지 클리어 별 노출(True) 및 2번 미클리어 비노출 확인 후 PlayerPrefs 원복 완료"
+        },
+        {
+            "id": "P3-05",
+            "status": "NOT_RUN",
+            "observedResolution": "1920x1080",
+            "detail": "기획서 3p 원본 스테이지 카드/별 그래픽 리소스 미확보 상태"
+        },
+        {
+            "id": "P3-01",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "불일치 상태 로딩 미진입(True), 투표 동물 아이콘(Dog=True, Cat=True, HamsterInactive=True), 우측 정렬(True) 확인"
+        },
+        {
+            "id": "P3-03",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "3인 전원 1번 스테이지 일치 투표 시 로딩 화면 자동 전환 확인"
+        },
+        {
+            "id": "P4-02",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "로딩 패널 활성(True), 준비 상태 텍스트('플레이어 준비 0/3') 렌더링 확인"
+        },
+        {
+            "id": "P4-01",
+            "status": "PARTIAL",
+            "observedResolution": "1920x1080",
+            "detail": "호스트 씬 전환(True) 및 2인 대기(True) -> 3인 완료 후 오버레이 숨김(True) 관측 (수동 peer 패킷에 의한 프로토콜 배리어 부분 검증, 실제 3인 독립 클라이언트 씬 렌더링은 아님)"
+        },
+        {
+            "id": "P5-01",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "1인칭(Cam=True, 초상=True) / 3인칭(Cam=True, 초상숨김=True) 실제 assert 및 전환 캡처 완료"
+        },
+        {
+            "id": "P5-02",
+            "status": "PASS",
+            "observedResolution": "1920x1080",
+            "detail": "상단 중앙 스테이지 제목 및 힌트 텍스트('햄스터와 상자: 상자 > 고양이 > 햄스터 > 열쇠 > 출구') 상시 노출 확인"
+        },
+        {
+            "id": "P5-03",
+            "status": "PARTIAL",
+            "observedResolution": "1920x1080",
+            "detail": "로컬 클릭(True); 원격 수신자 직접 미관측으로 프로토콜 PARTIAL 유지"
+        },
+        {
+            "id": "P5-04",
+            "status": "NOT_RUN",
+            "observedResolution": "1920x1080",
+            "detail": "기획서 5p 원본 인게임 카드/힌트 백판 그래픽 리소스 미확보 상태"
+        }
+    ]
+}

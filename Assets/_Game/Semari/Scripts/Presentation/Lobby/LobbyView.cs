@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using VContainer;
+using Semari.Core.Domain;
 
 namespace Semari.Presentation.Lobby
 {
@@ -24,6 +25,9 @@ namespace Semari.Presentation.Lobby
 
         [SerializeField] private GameObject m_roomPanel;
         [SerializeField] private TMP_Text[] m_slotTexts;
+        [SerializeField] private TMP_Text[] m_cardNicknames;
+        [SerializeField] private TMP_Text[] m_cardReadyLabels;
+        [SerializeField] private TMP_Text[] m_cardSelfLabels;
         [SerializeField] private Button[] m_animalButtons;
         [SerializeField] private Button m_readyButton;
         [SerializeField] private TMP_Text m_readyLabel;
@@ -720,6 +724,26 @@ namespace Semari.Presentation.Lobby
             if (index >= 0 && index < m_slotTexts.Length && m_slotTexts[index] != null)
             {
                 m_slotLabels[index] = text;
+                if (m_viewModel.IsUiMode && m_cardNicknames != null && m_cardReadyLabels != null && m_cardSelfLabels != null &&
+                    index < m_cardNicknames.Length && index < m_cardReadyLabels.Length && index < m_cardSelfLabels.Length &&
+                    m_cardNicknames[index] != null && m_cardReadyLabels[index] != null && m_cardSelfLabels[index] != null)
+                {
+                    LobbySlot slot = m_viewModel.Snapshot.GetSlot(index);
+                    m_slotTexts[index].text = !slot.IsOccupied ? "빈 자리" : slot.Animal == Animal.Dog ? "강아지" :
+                        slot.Animal == Animal.Cat ? "고양이" : slot.Animal == Animal.Hamster ? "햄스터" : "미선택";
+                    m_cardNicknames[index].text = slot.IsOccupied ? slot.Nickname : string.Empty;
+                    m_cardReadyLabels[index].gameObject.SetActive(slot.IsOccupied && slot.IsReady);
+                    m_cardSelfLabels[index].gameObject.SetActive(slot.IsOccupied && slot.PlayerId == m_viewModel.LocalPlayerId);
+                    if (slot.IsOccupied && slot.PlayerId == m_viewModel.LocalPlayerId && m_nicknameButton != null)
+                    {
+                        RectTransform editRect = (RectTransform)m_nicknameButton.transform;
+                        editRect.SetParent(m_cardNicknames[index].transform.parent, false);
+                        editRect.anchorMin = editRect.anchorMax = editRect.pivot = new Vector2(.5f, .5f);
+                        editRect.anchoredPosition = new Vector2(100, 0);
+                        editRect.sizeDelta = new Vector2(36, 40);
+                    }
+                    return;
+                }
                 m_slotTexts[index].text = text;
             }
         }
@@ -730,6 +754,10 @@ namespace Semari.Presentation.Lobby
         /// </summary>
         private void HandleSlotLinkText(int index, string text)
         {
+            if (m_viewModel.IsUiMode && m_cardNicknames != null && index >= 0 && index < m_cardNicknames.Length && m_cardNicknames[index] != null)
+            {
+                return;
+            }
             if (index >= 0 && index < m_slotTexts.Length && m_slotTexts[index] != null)
             {
                 m_slotTexts[index].text = text.Length > 0 ? $"{m_slotLabels[index]}\n{text}" : m_slotLabels[index];
@@ -760,7 +788,7 @@ namespace Semari.Presentation.Lobby
             }
             if (m_readyLabel != null)
             {
-                m_readyLabel.text = label;
+                m_readyLabel.text = m_viewModel.IsUiMode && label == "준비" ? "준비 완료!" : label;
             }
         }
 
