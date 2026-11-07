@@ -335,6 +335,14 @@ namespace Semari.Adapters.P2P.Link
             var reader = new WireReader(m_receive, 10, length - 10);
             switch (header.MessageType)
             {
+                case WireMessageType.EmojiRequest: return EmojiWireCodec.TryReadRequest(m_receive.AsSpan(0, length), out _, out _);
+                case WireMessageType.EmojiEvent: return EmojiWireCodec.TryReadEvent(m_receive.AsSpan(0, length), out _);
+                case WireMessageType.Nickname: return LobbyUiWireCodec.TryReadNickname(m_receive.AsSpan(0, length), out _, out _);
+                case WireMessageType.SwapRequest: return BinaryPrimitives.ReadUInt32LittleEndian(m_receive.AsSpan(10)) != 0 && BinaryPrimitives.ReadInt32LittleEndian(m_receive.AsSpan(14)) > 0 && BinaryPrimitives.ReadInt32LittleEndian(m_receive.AsSpan(18)) > 0;
+                case WireMessageType.SwapReply: return BinaryPrimitives.ReadUInt32LittleEndian(m_receive.AsSpan(10)) != 0 && m_receive[14] <= 1;
+                case WireMessageType.StageVote: return BinaryPrimitives.ReadUInt32LittleEndian(m_receive.AsSpan(10)) != 0 && BinaryPrimitives.ReadUInt16LittleEndian(m_receive.AsSpan(14)) != 0;
+                case WireMessageType.UiSnapshot: return LobbyUiWireCodec.TryReadSnapshot(m_receive.AsSpan(0, length), out _);
+                case WireMessageType.LoadingReadyStatus: return LobbyUiWireCodec.TryReadLoadingStatus(m_receive.AsSpan(0, length), out _, out ushort stageId, out _, out _) && stageId == Barrier.PendingLevelId;
                 case WireMessageType.LevelLoad:
                     return LevelLoadBarrier.TryReadLevelLoadBody(ref reader, out ushort loadGen, out _, out _) && loadGen == header.LevelGeneration;
                 case WireMessageType.LevelBegin:
@@ -354,7 +362,8 @@ namespace Semari.Adapters.P2P.Link
         {
             if (type == WireMessageType.Heartbeat) { return true; }
             bool clientToHost = type == WireMessageType.Hello || type == WireMessageType.LobbySelect || type == WireMessageType.LobbyReady ||
-                type == WireMessageType.SceneReady || type == WireMessageType.SceneLoadFailed || type == WireMessageType.RequestRestart ||
+                type == WireMessageType.Nickname || type == WireMessageType.SwapRequest || type == WireMessageType.SwapReply || type == WireMessageType.StageVote ||
+                type == WireMessageType.EmojiRequest || type == WireMessageType.SceneReady || type == WireMessageType.SceneLoadFailed || type == WireMessageType.RequestRestart ||
                 type == WireMessageType.RequestReturnToRoom || type == WireMessageType.ResyncRequest || type == WireMessageType.Input;
             return clientToHost == IsHost;
         }
@@ -375,6 +384,14 @@ namespace Semari.Adapters.P2P.Link
                 case WireMessageType.LobbySelect:
                 case WireMessageType.LobbyReady: expected = 12; break;
                 case WireMessageType.LobbySnapshot: expected = 38; break;
+                case WireMessageType.Nickname: expected = 79; break;
+                case WireMessageType.SwapRequest: expected = 22; break;
+                case WireMessageType.SwapReply: expected = 15; break;
+                case WireMessageType.StageVote: expected = 16; break;
+                case WireMessageType.UiSnapshot: expected = 262; break;
+                case WireMessageType.LoadingReadyStatus: expected = 16; break;
+                case WireMessageType.EmojiRequest: expected = 15; break;
+                case WireMessageType.EmojiEvent: expected = 19; break;
                 case WireMessageType.LevelLoad:
                 case WireMessageType.LevelBegin: expected = 16; break;
                 case WireMessageType.SceneReady:
@@ -398,11 +415,14 @@ namespace Semari.Adapters.P2P.Link
             {
                 case WireMessageType.LevelLoad:
                 case WireMessageType.ReturnToRoom: return gen > Barrier.MaxIssuedGeneration;
+                case WireMessageType.LoadingReadyStatus: return gen != 0 && gen == Barrier.PendingGeneration && Barrier.PendingScene == BarrierSceneKind.Level;
                 case WireMessageType.LevelBegin: return gen != 0 && gen == Barrier.PendingGeneration && Barrier.IsActorReady(LocalActor);
                 case WireMessageType.SceneReady:
                 case WireMessageType.SceneLoadFailed: return gen != 0 && gen == Barrier.PendingGeneration;
                 case WireMessageType.Input:
-                case WireMessageType.Snapshot: return Barrier.CanAcceptGameData(gen, m_phase);
+                case WireMessageType.Snapshot:
+                case WireMessageType.EmojiRequest:
+                case WireMessageType.EmojiEvent: return Barrier.CanAcceptGameData(gen, m_phase);
                 case WireMessageType.LevelState:
                 case WireMessageType.RequestRestart:
                 case WireMessageType.RequestReturnToRoom:

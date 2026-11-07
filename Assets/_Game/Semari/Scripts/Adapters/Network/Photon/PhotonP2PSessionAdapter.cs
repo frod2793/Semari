@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Buffers.Binary;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Photon.Realtime;
@@ -17,15 +18,23 @@ using Hashtable = ExitGames.Client.Photon.Hashtable;
 namespace Semari.Adapters.Network.Photon
 {
     /// <summary>[기능]: Photon 방·시그널링과 Root P2P 채널/로비/씬 장벽을 연결한다. 실게임 바이트는 Photon으로 보내지 않는다. [작성자]: 윤승종</summary>
-    public sealed class PhotonP2PSessionAdapter : ISessionPort, ILobbyPort, ILevelFlowPort, IDisposable
+    public sealed class PhotonP2PSessionAdapter : ISessionPort, ILobbyPort, ILobbyUiPort, ILevelFlowPort, ILoadingStatusPort, IDisposable
     {
-        private const string LevelScene = "Semari_Level01";
         private const string LobbyScene = "Semari_Lobby";
         private readonly P2PLinkHub m_hub;
         private readonly Func<PhotonRoomConfig> m_configSource;
         private readonly Func<double> m_clock;
         private readonly Func<string, CancellationToken, UniTask<bool>> m_loadScene;
+        private readonly StageCatalog m_stageCatalog = new StageCatalog();
         private readonly LobbyRoster m_roster = new LobbyRoster();
+        private readonly bool m_hasCustomLoader;
+        private ushort m_selectedStage;
+        private LoadingStatus m_loading;
+        private byte m_lastReadyMask = 255;
+        LoadingStatus ILoadingStatusPort.Current => m_loading;
+        public event Action<LoadingStatus> Changed;
+        private readonly Dictionary<int, uint> m_uiCommands = new Dictionary<int, uint>();
+        private uint m_uiCommandId;
         private readonly int[] m_gameActors = new int[3];
         private readonly byte[] m_transitionPacket = new byte[64];
         private LoadBalancingClient m_client;
@@ -73,6 +82,7 @@ namespace Semari.Adapters.Network.Photon
             m_hub = hub ?? throw new ArgumentNullException(nameof(hub));
             m_configSource = configSource ?? LoadConfig;
             m_clock = clock ?? (() => Time.realtimeSinceStartupAsDouble);
+            m_hasCustomLoader = loadScene != null;
             m_loadScene = loadScene ?? LoadLocalScene;
             m_hub.MessageReceived += HandleGameMessage;
             m_hub.PeerReady += HandlePeerReady;
@@ -99,6 +109,7 @@ namespace Semari.Adapters.Network.Photon
             try { config = m_configSource(); } catch { config = null; }
             if (config == null) { return SessionResult.Failed; }
             m_hub.ResetSession();
+            m_uiCommands.Clear(); m_uiCommandId = 0;
             m_roomCode = code; m_requestedHost = host; m_isConnecting = true;
             m_epoch = host ? NewEpoch() : 0; m_gameCommitted = false;
             m_levelPhase = LevelPhase.None; m_requestDeadline = 0; m_isCommitting = false; m_recoveryRequested = false;
@@ -127,6 +138,7 @@ namespace Semari.Adapters.Network.Photon
                     client.Service();
                     if (!m_isClosing) { m_hub.Poll(); }
                     CheckDeadlines();
+                    if (IsHost && m_isActive && !m_isSceneTransition && m_roster.ExpireSwap(m_clock())) { PublishRoster(); EvaluateUiProgress(); }
                     await UniTask.Yield(PlayerLoopTiming.Update, ct);
                 }
             }
@@ -173,29 +185,28 @@ namespace Semari.Adapters.Network.Photon
             m_localActor = 0; m_hostActor = 0; m_epoch = 0;
             m_isClosing = false; m_isConnecting = false; m_isActive = false; m_isSceneTransition = false; m_isCommitting = false; m_recoveryRequested = false;
             Current = LobbySnapshot.Empty; Array.Clear(m_gameActors, 0, 3);
+            m_selectedStage = 0; SetLoading(default);
             completion?.TrySetResult();
         }
 
         /// <summary>[기능]: 사용자 요청을 P2P ctrl로만 전송하거나 호스트 로스터에 적용한다. [작성자]: 윤승종</summary>
         public void RequestSelectAnimal(Animal animal)
         {
-            if (!m_isActive || m_isSceneTransition) { return; }
-            if (IsHost) { if (m_roster.TryApplySelect(m_localActor, animal)) { PublishRoster(); } }
-            else { SendLobbyRequest(WireMessageType.LobbySelect, LobbyWireCodec.EncodeSelectRequest(animal)); }
+            // UI 방은 직접 선택 대신 호스트가 배정하고 교환한다.
         }
 
         /// <summary>[기능]: 준비 요청을 P2P ctrl로만 전달한다. [작성자]: 윤승종</summary>
         public void RequestSetReady(bool ready)
         {
             if (!m_isActive || m_isSceneTransition) { return; }
-            if (IsHost) { if (m_roster.TryApplyReady(m_localActor, ready)) { PublishRoster(); } }
+            if (IsHost) { if (m_roster.TryApplyReady(m_localActor, ready)) { PublishRoster(); EvaluateUiProgress(); } }
             else { SendLobbyRequest(WireMessageType.LobbyReady, LobbyWireCodec.EncodeReadyRequest(ready)); }
         }
 
         /// <summary>[기능]: 최초 시작은 호스트와 3인 로비 규칙·P2P 준비를 모두 요구한다. [작성자]: 윤승종</summary>
         public UniTask<SessionResult> StartLevelAsync()
         {
-            if (!IsHost || !m_isActive || m_isSceneTransition || !LobbyRules.CanStart(Current) || !AllLinksHealthy()) { return UniTask.FromResult(SessionResult.Failed); }
+            if (!IsHost || !m_isActive || m_isSceneTransition || !LobbyUiRules.CanBeginSelectedStage(Current, m_stageCatalog) || !AllLinksHealthy()) { return UniTask.FromResult(SessionResult.Failed); }
             return RunLevelTransition(false);
         }
 
@@ -238,10 +249,17 @@ namespace Semari.Adapters.Network.Photon
             if (!restart)
             {
                 if (!await ChangePhase(0, 1) || session != m_sessionId) { completion.TrySetResult(SessionResult.Failed); return SessionResult.Failed; }
-                if (!m_roster.TryBeginStart()) { RecoverLoadFailure(); return await completion.Task; }
+                if (!m_roster.TryBeginSelectedStage()) { RecoverLoadFailure(); return await completion.Task; }
             }
+            ushort stageId = restart ? m_selectedStage : m_roster.Snapshot.SelectedStageId;
+            if (!m_stageCatalog.TryGet(stageId, out StageDefinition stage) || !stage.IsPlayable || string.IsNullOrEmpty(stage.SceneName))
+            {
+                RecoverLoadFailure();
+                return await completion.Task;
+            }
+            m_selectedStage = stageId;
             SyncBarrierActors();
-            var accepted = m_hub.Barrier.TryBeginHostLevelLoad(1, restart, m_clock(), out ushort generation, out ushort retry);
+            var accepted = m_hub.Barrier.TryBeginHostLevelLoad(stageId, restart, m_clock(), out ushort generation, out ushort retry);
             if (accepted != TransitionAcceptStatus.AcceptedNew)
             {
                 completion.TrySetResult(SessionResult.Failed);
@@ -252,9 +270,11 @@ namespace Semari.Adapters.Network.Photon
             m_levelPhase = LevelPhase.Loading; m_hub.SetLevelPhase(m_levelPhase);
             if (!restart) { PublishRoster(); }
             var writer = new WireWriter(m_transitionPacket);
-            LevelLoadBarrier.TryWriteLevelLoadPacket(ref writer, m_epoch, 0, generation, 1, retry);
+            LevelLoadBarrier.TryWriteLevelLoadPacket(ref writer, m_epoch, 0, generation, stageId, retry);
             m_hub.Broadcast(WireChannel.Ctrl, writer.WrittenSpan);
-            LoadTransitionScene(LevelScene, generation, BarrierSceneKind.Level).Forget();
+            SetLoading(new LoadingStatus(generation, stageId, 0, 0, true, false));
+            m_lastReadyMask = 255;
+            LoadTransitionScene(stage.SceneName, generation, BarrierSceneKind.Level).Forget();
             return await completion.Task;
         }
 
@@ -291,11 +311,16 @@ namespace Semari.Adapters.Network.Photon
         {
             int session = m_sessionId; int operation = ++m_sceneOperationId;
             bool loaded;
-            try { loaded = await m_loadScene(scene, m_sessionLifetime.Token); }
+            try { loaded = m_hasCustomLoader ? await m_loadScene(scene, m_sessionLifetime.Token) : await LoadSceneWithProgress(scene, generation, session, operation, m_sessionLifetime.Token); }
             catch { loaded = false; }
             if (session != m_sessionId || operation != m_sceneOperationId || m_isClosing || m_isDisposed ||
                 !m_hub.Barrier.HasPending || generation != m_hub.Barrier.PendingGeneration) { return; }
-            if (!loaded) { ReportSceneStatus(generation, kind, false); return; }
+            if (!loaded)
+            {
+                if (kind == BarrierSceneKind.Level) SetLoading(new LoadingStatus(generation, m_selectedStage, m_loading.LocalProgress, m_loading.ReadyCount, false, true));
+                ReportSceneStatus(generation, kind, false); return;
+            }
+            if (kind == BarrierSceneKind.Level) SetLoading(new LoadingStatus(generation, m_selectedStage, 1, m_loading.ReadyCount, true, false));
             // 로비는 Root가 로드 완료를 알 수 있다. 레벨에서는 가짜 Ready를 만들지 않는다.
             if (kind == BarrierSceneKind.Lobby) { ReportSceneStatus(generation, kind, true); }
         }
@@ -318,6 +343,7 @@ namespace Semari.Adapters.Network.Photon
                 if (m_policy.Phase == 1 && !await ChangePhase(1, 2)) { return; }
                 if (m_recoveryRequested || session != m_sessionId || m_isClosing || generation != m_hub.Barrier.PendingGeneration) { return; }
                 if (m_hub.Barrier.TryCommitLevelBegin(generation) != TransitionAcceptStatus.AcceptedNew) { RecoverLoadFailure(); return; }
+                SetLoading(new LoadingStatus(generation, m_selectedStage, 1, 3, false, false));
                 m_gameCommitted = true; m_levelPhase = LevelPhase.Playing; m_hub.SetLevelPhase(m_levelPhase);
                 var writer = new WireWriter(m_transitionPacket);
                 LevelLoadBarrier.TryWriteLevelBeginPacket(ref writer, m_epoch, 0, generation, 0);
@@ -352,6 +378,7 @@ namespace Semari.Adapters.Network.Photon
                     m_roster.AbortStart();
                     for (int i = 0; i < 3; i++) { if (m_gameActors[i] > 0) { m_roster.TryApplyReady(m_gameActors[i], false); } }
                 }
+                SetLoading(default);
                 m_gameCommitted = false; m_isSceneTransition = false; m_levelPhase = LevelPhase.None;
                 m_hub.SetLevelPhase(m_levelPhase);
                 PublishRoster();
@@ -366,6 +393,13 @@ namespace Semari.Adapters.Network.Photon
         {
             if (!IsHost || m_isClosing) { return; }
             if (m_isCommitting) { m_recoveryRequested = true; m_flow?.TrySetResult(SessionResult.Failed); return; }
+            if (m_hub.Barrier.HasPending && m_hub.Barrier.PendingScene == BarrierSceneKind.Level)
+            {
+                ushort generation = m_hub.Barrier.PendingGeneration;
+                byte mask = m_hub.Barrier.ReadyMask;
+                m_hub.Broadcast(WireChannel.Ctrl, LobbyUiWireCodec.EncodeLoadingStatus(m_epoch, generation, m_selectedStage, mask, true));
+                SetLoading(new LoadingStatus(generation, m_selectedStage, m_loading.LocalProgress, CountReady(mask), false, true));
+            }
             m_sceneOperationId++; m_hub.Barrier.AbortPendingBarrier();
             m_levelPhase = LevelPhase.Aborted; m_hub.SetLevelPhase(m_levelPhase);
             PublishAborted(AbortReason.LoadFailed);
@@ -413,6 +447,13 @@ namespace Semari.Adapters.Network.Photon
             if (!m_isActive || !barrier.HasPending || !IsHost) { return; }
             if (barrier.PendingScene == BarrierSceneKind.Lobby && m_hub.IsSignalingDetached(m_hostActor)) { EndSession(); return; }
             BarrierSceneKind scene = barrier.PendingScene;
+            if (scene == BarrierSceneKind.Level && barrier.ReadyMask != m_lastReadyMask)
+            {
+                m_lastReadyMask = barrier.ReadyMask;
+                int ready = CountReady(m_lastReadyMask);
+                SetLoading(new LoadingStatus(barrier.PendingGeneration, m_selectedStage, m_loading.LocalProgress, ready, true, false));
+                m_hub.Broadcast(WireChannel.Ctrl, LobbyUiWireCodec.EncodeLoadingStatus(m_epoch, barrier.PendingGeneration, m_selectedStage, m_lastReadyMask, false));
+            }
             if (barrier.IsComplete())
             {
                 if (scene == BarrierSceneKind.Level) { CommitLevel().Forget(); }
@@ -431,6 +472,35 @@ namespace Semari.Adapters.Network.Photon
                 }
                 return;
             }
+        }
+
+        /// <summary>[기능]: 변경된 로딩 상태만 발행한다. [작성자]: 윤승종</summary>
+        private void SetLoading(LoadingStatus value)
+        {
+            if (m_loading.Generation == value.Generation && m_loading.StageId == value.StageId && m_loading.LocalProgress == value.LocalProgress && m_loading.ReadyCount == value.ReadyCount && m_loading.IsWaiting == value.IsWaiting && m_loading.HasFailed == value.HasFailed) return;
+            m_loading = value;
+            Changed?.Invoke(value);
+        }
+        private static int CountReady(byte mask) => (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
+        private async UniTask<bool> LoadSceneWithProgress(string scene, ushort generation, int session, int operationId, CancellationToken token)
+        {
+            try
+            {
+                AsyncOperation operation = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+                if (operation == null) return false;
+                while (!operation.isDone)
+                {
+                    if (token.IsCancellationRequested || session != m_sessionId || operationId != m_sceneOperationId || generation != m_hub.Barrier.PendingGeneration) return false;
+                    if (m_hub.Barrier.PendingScene == BarrierSceneKind.Level)
+                    {
+                        float progress = Mathf.Clamp01(operation.progress);
+                        SetLoading(new LoadingStatus(generation, m_selectedStage, progress, m_loading.ReadyCount, true, false));
+                    }
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+                return true;
+            }
+            catch (OperationCanceledException) { return false; }
         }
 
         /// <summary>[기능]: 씬 작업의 실제 로드 완료만 반환한다. [작성자]: 윤승종</summary>
@@ -513,7 +583,7 @@ namespace Semari.Adapters.Network.Photon
             m_signaling.Overflowed += m_hub.RemovePeer;
             if (IsHost)
             {
-                m_roster.Reset(m_localActor); SyncRosterFromRoom(); PublishRoster();
+                m_roster.Reset(m_localActor); SyncRosterFromRoom(); m_roster.EnsureUiDefaults(m_epoch); PublishRoster();
                 for (int i = 0; i < 3; i++)
                 {
                     if (m_gameActors[i] > 0 && m_gameActors[i] != m_localActor) { m_hub.AddPeer(m_gameActors[i], (byte)i); }
@@ -556,7 +626,7 @@ namespace Semari.Adapters.Network.Photon
         private void HandlePeerReady(int actor)
         {
             if (m_isClosing || m_isDisposed) { return; }
-            if (IsHost) { PublishRoster(); }
+            if (IsHost) { PublishRoster(); EvaluateUiProgress(); }
             else if (actor == m_hostActor)
             {
                 m_isConnecting = false; m_isActive = true; m_start?.TrySetResult(SessionResult.Success);
@@ -591,7 +661,7 @@ namespace Semari.Adapters.Network.Photon
             {
                 m_memberScratch[count++] = player.ActorNumber;
             }
-            m_roster.SyncPlayers(m_memberScratch, count); SyncActorsFromSnapshot(m_roster.Snapshot);
+            m_roster.SyncPlayers(m_memberScratch, count); m_roster.EnsureUiDefaults(m_epoch); SyncActorsFromSnapshot(m_roster.Snapshot);
             int slot = m_roster.Snapshot.FindSlot(player.ActorNumber);
             if (slot >= 0) { m_hub.AddPeer(player.ActorNumber, (byte)slot); }
             PublishRoster(); PublishRoom();
@@ -629,29 +699,37 @@ namespace Semari.Adapters.Network.Photon
                 case WireMessageType.LobbySelect:
                 case WireMessageType.LobbyReady:
                     if (!IsHost || m_isSceneTransition || !LobbyWireCodec.TryReadRequest(new ArraySegment<byte>(copy, 10, 2), out byte kind, out byte value)) { return; }
-                    if (header.MessageType == WireMessageType.LobbySelect && kind == LobbyWireCodec.KindSelect)
-                    { if (m_roster.TryApplySelect(from, (Animal)value)) { PublishRoster(); } }
-                    else if (header.MessageType == WireMessageType.LobbyReady && kind == LobbyWireCodec.KindReady)
-                    { if (m_roster.TryApplyReady(from, value != 0)) { PublishRoster(); } }
+                    if (header.MessageType == WireMessageType.LobbyReady && kind == LobbyWireCodec.KindReady)
+                    { if (m_roster.TryApplyReady(from, value != 0)) { PublishRoster(); EvaluateUiProgress(); } }
                     break;
-                case WireMessageType.LobbySnapshot:
-                    if (IsHost || from != m_hostActor || !LobbyWireCodec.TryReadSnapshot(new ArraySegment<byte>(copy, 10, bytes.Length - 10), out LobbySnapshot snapshot) ||
+                case WireMessageType.UiSnapshot:
+                    if (IsHost || from != m_hostActor || !LobbyUiWireCodec.TryReadSnapshot(bytes, out LobbySnapshot snapshot) ||
                         snapshot.HostPlayerId != m_hostActor || snapshot.Revision <= Current.Revision ||
                         (snapshot.Stage == LobbyStage.InLevel && !m_hub.Barrier.IsPlaying)) { return; }
                     if (snapshot.Stage == LobbyStage.Lobby && m_hub.Barrier.HasPending && m_hub.Barrier.PendingScene == BarrierSceneKind.Lobby)
                     {
                         if (m_hub.Barrier.TryCommitClientLobbyReturn(m_hub.Barrier.PendingGeneration, m_localActor) != TransitionAcceptStatus.AcceptedNew) { return; }
+                        SetLoading(default);
                         m_isSceneTransition = false; m_gameCommitted = false; m_levelPhase = LevelPhase.None;
                         m_hub.SetLevelPhase(m_levelPhase); m_flow?.TrySetResult(SessionResult.Success);
                     }
                     Current = snapshot; SyncActorsFromSnapshot(snapshot); SyncBarrierActors(); LobbyChanged?.Invoke(Current); PublishRoom();
                     break;
+                case WireMessageType.Nickname:
+                case WireMessageType.SwapRequest:
+                case WireMessageType.SwapReply:
+                case WireMessageType.StageVote:
+                    if (IsHost && !m_isSceneTransition) { ApplyUiPacket(from, header.MessageType, bytes); }
+                    break;
                 case WireMessageType.LevelLoad:
                     if (IsHost || from != m_hostActor || !LevelLoadBarrier.TryReadLevelLoadBody(ref reader, out ushort generation, out ushort level, out ushort retry) || generation != header.LevelGeneration) { return; }
+                    if (!m_stageCatalog.TryGet(level, out StageDefinition receivedStage) || !receivedStage.IsPlayable || string.IsNullOrEmpty(receivedStage.SceneName) || Current.SelectedStageId != level) { return; }
                     SyncBarrierActors();
                     if (m_hub.Barrier.OnReceiveLevelLoad(generation, level, retry, m_clock()) != TransitionAcceptStatus.AcceptedNew) { return; }
                     m_isSceneTransition = true; m_requestDeadline = 0; m_levelPhase = LevelPhase.Loading; m_hub.SetLevelPhase(m_levelPhase);
-                    LoadTransitionScene(LevelScene, generation, BarrierSceneKind.Level).Forget();
+                    m_selectedStage = level;
+                    SetLoading(new LoadingStatus(generation, level, 0, 0, true, false));
+                    LoadTransitionScene(receivedStage.SceneName, generation, BarrierSceneKind.Level).Forget();
                     break;
                 case WireMessageType.SceneReady:
                 case WireMessageType.SceneLoadFailed:
@@ -664,10 +742,17 @@ namespace Semari.Adapters.Network.Photon
                         else { m_hub.RemovePeer(from); if (!BeginLobbyBarrier()) { EndSession(); } }
                     }
                     break;
+                case WireMessageType.LoadingReadyStatus:
+                    if (!IsHost && from == m_hostActor && LobbyUiWireCodec.TryReadLoadingStatus(bytes, out ushort statusGen, out ushort statusStage, out byte readyMask, out bool failed) && statusGen == m_hub.Barrier.PendingGeneration && statusStage == m_selectedStage)
+                    {
+                        SetLoading(new LoadingStatus(statusGen, statusStage, m_loading.LocalProgress, CountReady(readyMask), !failed, failed));
+                    }
+                    break;
                 case WireMessageType.LevelBegin:
                     // 호스트는 이미 커밋했다. local loopback은 Scoped에만 전달하고 재커밋하지 않는다.
                     if (IsHost || from != m_hostActor || !LevelLoadBarrier.TryReadLevelBeginBody(ref reader, out ushort beginGen, out _) || beginGen != header.LevelGeneration) { return; }
                     if (m_hub.Barrier.TryCommitClientLevelBegin(beginGen, m_localActor) != TransitionAcceptStatus.AcceptedNew) { return; }
+                    SetLoading(new LoadingStatus(beginGen, m_selectedStage, 1, 3, false, false));
                     m_gameCommitted = true; m_isSceneTransition = false; m_requestDeadline = 0; m_levelPhase = LevelPhase.Playing;
                     m_hub.SetLevelPhase(m_levelPhase); m_flow?.TrySetResult(SessionResult.Success);
                     break;
@@ -695,6 +780,111 @@ namespace Semari.Adapters.Network.Photon
             writer.TryWriteBytes(body); m_hub.Send(m_hostActor, WireChannel.Ctrl, writer.WrittenSpan);
         }
 
+        /// <summary>[기능]: UI 명령을 호스트 권위 경로에 전달한다. [작성자]: 윤승종</summary>
+        public void RequestNickname(string nickname) => SendUiPacket(LobbyUiWireCodec.EncodeNickname(m_epoch, NextUiCommand(), nickname));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void RequestSwap(int targetPlayerId, int expectedRevision) => SendUiPacket(LobbyUiWireCodec.EncodeSwapRequest(m_epoch, NextUiCommand(), targetPlayerId, expectedRevision));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void ReplySwap(uint requestId, bool accept) => SendUiPacket(LobbyUiWireCodec.EncodeSwapReply(m_epoch, requestId, accept));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void RequestStageVote(ushort stageId) => SendUiPacket(LobbyUiWireCodec.EncodeStageVote(m_epoch, NextUiCommand(), stageId));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private uint NextUiCommand()
+        {
+            m_uiCommandId++;
+            if (m_uiCommandId == 0)
+            {
+                m_uiCommandId++;
+            }
+
+            return m_uiCommandId;
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void SendUiPacket(byte[] packet)
+        {
+            if (!m_isActive || m_isSceneTransition || packet == null)
+            {
+                return;
+            }
+
+            if (IsHost)
+            {
+                ApplyUiPacket(m_localActor, (WireMessageType)packet[1], packet);
+            }
+            else
+            {
+                m_hub.Send(m_hostActor, WireChannel.Ctrl, packet);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void ApplyUiPacket(int actor, WireMessageType type, ReadOnlySpan<byte> packet)
+        {
+            if (m_roster.Snapshot.FindSlot(actor) < 0)
+            {
+                return;
+            }
+
+            uint id = BinaryPrimitives.ReadUInt32LittleEndian(packet.Slice(10));
+            if (id == 0)
+            {
+                return;
+            }
+
+            if (type != WireMessageType.SwapReply)
+            {
+                if (m_uiCommands.TryGetValue(actor, out uint previous) && id <= previous)
+                {
+                    return;
+                }
+
+                m_uiCommands[actor] = id;
+            }
+
+            bool changed = false;
+            switch (type)
+            {
+                case WireMessageType.Nickname:
+                    if (LobbyUiWireCodec.TryReadNickname(packet, out _, out string name))
+                    {
+                        changed = m_roster.TryApplyNickname(actor, name);
+                    }
+
+                    break;
+                case WireMessageType.SwapRequest:
+                    changed = m_roster.TryRequestSwap(actor, BinaryPrimitives.ReadInt32LittleEndian(packet.Slice(14)), BinaryPrimitives.ReadInt32LittleEndian(packet.Slice(18)), m_clock());
+                    break;
+                case WireMessageType.SwapReply:
+                    if (packet[14] <= 1)
+                    {
+                        changed = m_roster.TryReplySwap(actor, id, packet[14] == 1, m_clock());
+                    }
+
+                    break;
+                case WireMessageType.StageVote:
+                    changed = m_roster.TryApplyStageVote(actor, BinaryPrimitives.ReadUInt16LittleEndian(packet.Slice(14)));
+                    break;
+            }
+
+            if (changed)
+            {
+                PublishRoster();
+                EvaluateUiProgress();
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void EvaluateUiProgress()
+        {
+            if (m_roster.TryEnterStageSelection())
+            {
+                PublishRoster();
+            }
+
+            if (!m_isSceneTransition && AllLinksHealthy() && LobbyUiRules.CanBeginSelectedStage(m_roster.Snapshot, m_stageCatalog))
+            {
+                RunLevelTransition(false).Forget();
+            }
+        }
+
         /// <summary>[기능]: 레벨 제어 요청을 P2P로만 전송한다. [작성자]: 윤승종</summary>
         private bool SendEmptyRequest(WireMessageType type)
         {
@@ -708,10 +898,8 @@ namespace Semari.Adapters.Network.Photon
         {
             if (!IsHost || m_isClosing) { return; }
             Current = m_roster.Snapshot; SyncActorsFromSnapshot(Current);
-            byte[] body = LobbyWireCodec.EncodeSnapshot(Current);
-            byte[] packet = new byte[WireHeader.ByteSize + body.Length];
-            var writer = new WireWriter(packet); new WireHeader(WireMessageType.LobbySnapshot, m_epoch, 0, 0).TryWrite(ref writer);
-            writer.TryWriteBytes(body); m_hub.Broadcast(WireChannel.Ctrl, writer.WrittenSpan);
+            byte[] packet = LobbyUiWireCodec.EncodeSnapshot(m_epoch, Current);
+            m_hub.Broadcast(WireChannel.Ctrl, packet);
             LobbyChanged?.Invoke(Current);
         }
 
@@ -734,7 +922,7 @@ namespace Semari.Adapters.Network.Photon
             {
                 if (!pair.Value.IsInactive && count < 3) { m_memberScratch[count++] = pair.Key; }
             }
-            m_roster.SyncPlayers(m_memberScratch, count); SyncActorsFromSnapshot(m_roster.Snapshot);
+            m_roster.SyncPlayers(m_memberScratch, count); m_roster.EnsureUiDefaults(m_epoch); SyncActorsFromSnapshot(m_roster.Snapshot);
         }
         private readonly int[] m_memberScratch = new int[3];
 
@@ -769,13 +957,24 @@ namespace Semari.Adapters.Network.Photon
         }
 
         /// <summary>[기능]: 전송 상태 변경을 기존 표시 Port로 중계한다. [작성자]: 윤승종</summary>
-        private void HandleLinkStatusChanged() => LinkStatusChanged?.Invoke();
+        private void HandleLinkStatusChanged()
+        {
+            LinkStatusChanged?.Invoke();
+            if (IsHost && m_isActive && !m_isSceneTransition) { EvaluateUiProgress(); }
+        }
 
         /// <summary>[기능]: 아직 성립하지 않은 접속은 Failed로 완료하며 가짜 SessionEnded를 만들지 않는다. [작성자]: 윤승종</summary>
         private void FailStart()
         {
             Debug.LogWarning("[PhotonP2PSessionAdapter] 방 연결을 완료하지 못했습니다.");
             m_start?.TrySetResult(SessionResult.Failed);
+            ShutdownAsync().Forget();
+        }
+
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void FailRoomCodeCollision()
+        {
+            m_start?.TrySetResult(SessionResult.RoomCodeCollision);
             ShutdownAsync().Forget();
         }
 
@@ -807,7 +1006,7 @@ namespace Semari.Adapters.Network.Photon
             m_hub.ResetSession(); m_signaling?.Dispose(); m_signaling = null;
             if (m_client?.InRoom == true) { m_client.OpLeaveRoom(false); }
             FinishShutdown(); m_hub.Dispose();
-            RoomChanged = null; SessionEnded = null; LobbyChanged = null; LinkStatusChanged = null;
+            RoomChanged = null; SessionEnded = null; LobbyChanged = null; LinkStatusChanged = null; Changed = null;
         }
 
         /// <summary>[기능]: SDK 콜백에 client 참조/세션 fence를 캡처해 이전 세션 콜백을 폐기한다. [작성자]: 윤승종</summary>
@@ -834,7 +1033,21 @@ namespace Semari.Adapters.Network.Photon
             /// <summary>[기능]: Create 성공만으로 hs 확정을 가정하지 않는다. [작성자]: 윤승종</summary>
             public void OnCreatedRoom() { }
             /// <summary>[기능]: 방 생성 실패를 전달한다. [작성자]: 윤승종</summary>
-            public void OnCreateRoomFailed(short code, string message) { if (IsCurrent) { m_owner.FailStart(); } }
+            public void OnCreateRoomFailed(short code, string message)
+            {
+                if (!IsCurrent)
+                {
+                    return;
+                }
+                if (code == ErrorCode.GameIdAlreadyExists)
+                {
+                    m_owner.FailRoomCodeCollision();
+                }
+                else
+                {
+                    m_owner.FailStart();
+                }
+            }
             /// <summary>[기능]: 서버의 방 참가 완료를 전달한다. [작성자]: 윤승종</summary>
             public void OnJoinedRoom() { if (IsCurrent) { m_owner.HandleJoinedRoom(); } }
             /// <summary>[기능]: 코드 참가 실패를 전달한다. [작성자]: 윤승종</summary>

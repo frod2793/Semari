@@ -1,4 +1,6 @@
 using System;
+using Semari.Core.Domain;
+using Semari.Core.Ports;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -29,6 +31,11 @@ namespace Semari.Presentation.Level
         [SerializeField] private Button m_restartButton;
         [SerializeField] private Button m_returnToRoomButton;
         [SerializeField] private Button m_leaveButton;
+        [SerializeField] private GameObject m_firstPersonPortrait;
+        [SerializeField] private TMP_Text m_emojiText;
+        [SerializeField] private Button[] m_emojiButtons;
+        [SerializeField] private Button m_firstPersonButton;
+        [SerializeField] private Button m_thirdPersonButton;
         #endregion
 
         #region 내부 필드 (Private Fields)
@@ -157,6 +164,7 @@ namespace Semari.Presentation.Level
             m_viewModel.CanReturnToRoomChanged += HandleCanReturnToRoom;
             m_viewModel.CanLeaveChanged += HandleCanLeave;
             m_viewModel.ReturnToLobbyRequested += HandleReturnToLobby;
+            BindEmoji(true);
             m_viewModel.PublishCurrent();
         }
 
@@ -171,6 +179,7 @@ namespace Semari.Presentation.Level
                 return;
             }
             m_isBound = false;
+            BindEmoji(false);
             if (m_restartButton != null) { m_restartButton.onClick.RemoveListener(func_OnRestartClicked); }
             if (m_returnToRoomButton != null) { m_returnToRoomButton.onClick.RemoveListener(func_OnReturnToRoomClicked); }
             if (m_leaveButton != null) { m_leaveButton.onClick.RemoveListener(func_OnLeaveClicked); }
@@ -232,6 +241,157 @@ namespace Semari.Presentation.Level
         }
 
         #endregion
+
+        /// <summary>[기능]: 카메라와 네 이모지 버튼을 뷰 수명에 연결한다. [작성자]: 윤승종</summary>
+        private void BindEmoji(bool bind)
+        {
+            if (bind)
+            {
+                if (m_firstPersonButton != null)
+                {
+                    m_firstPersonButton.onClick.AddListener(func_OnFirstPerson);
+                }
+
+                if (m_thirdPersonButton != null)
+                {
+                    m_thirdPersonButton.onClick.AddListener(func_OnThirdPerson);
+                }
+
+                if (m_emojiButtons != null && m_emojiButtons.Length >= 4)
+                {
+                    string[] labels =
+                    {
+                        "따봉",
+                        "엑스",
+                        "위쪽",
+                        "물음표"
+                    };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (m_emojiButtons[i] == null)
+                        {
+                            continue;
+                        }
+
+                        TMP_Text label = m_emojiButtons[i].GetComponentInChildren<TMP_Text>();
+                        if (label != null)
+                        {
+                            label.text = labels[i];
+                        }
+                    }
+
+                    if (m_emojiButtons[0] != null)
+                    {
+                        m_emojiButtons[0].onClick.AddListener(func_OnThumbsUp);
+                    }
+
+                    if (m_emojiButtons[1] != null)
+                    {
+                        m_emojiButtons[1].onClick.AddListener(func_OnCross);
+                    }
+
+                    if (m_emojiButtons[2] != null)
+                    {
+                        m_emojiButtons[2].onClick.AddListener(func_OnUpArrow);
+                    }
+
+                    if (m_emojiButtons[3] != null)
+                    {
+                        m_emojiButtons[3].onClick.AddListener(func_OnQuestion);
+                    }
+                }
+
+                m_viewModel.CameraModeChanged += HandleCameraMode;
+                m_viewModel.EmojiTextChanged += HandleEmojiText;
+                m_viewModel.EmojiSelectionChanged += HandleEmojiSelection;
+            }
+            else
+            {
+                if (m_firstPersonButton != null)
+                {
+                    m_firstPersonButton.onClick.RemoveListener(func_OnFirstPerson);
+                }
+
+                if (m_thirdPersonButton != null)
+                {
+                    m_thirdPersonButton.onClick.RemoveListener(func_OnThirdPerson);
+                }
+
+                if (m_emojiButtons != null && m_emojiButtons.Length >= 4)
+                {
+                    if (m_emojiButtons[0] != null)
+                    {
+                        m_emojiButtons[0].onClick.RemoveListener(func_OnThumbsUp);
+                    }
+
+                    if (m_emojiButtons[1] != null)
+                    {
+                        m_emojiButtons[1].onClick.RemoveListener(func_OnCross);
+                    }
+
+                    if (m_emojiButtons[2] != null)
+                    {
+                        m_emojiButtons[2].onClick.RemoveListener(func_OnUpArrow);
+                    }
+
+                    if (m_emojiButtons[3] != null)
+                    {
+                        m_emojiButtons[3].onClick.RemoveListener(func_OnQuestion);
+                    }
+                }
+
+                if (m_viewModel != null)
+                {
+                    m_viewModel.CameraModeChanged -= HandleCameraMode;
+                    m_viewModel.EmojiTextChanged -= HandleEmojiText;
+                    m_viewModel.EmojiSelectionChanged -= HandleEmojiSelection;
+                }
+            }
+        }
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnFirstPerson() => m_viewModel.SelectCameraMode(CameraMode.FirstPerson);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnThirdPerson() => m_viewModel.SelectCameraMode(CameraMode.ThirdPerson);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnThumbsUp() => m_viewModel.UseEmoji(EmojiKind.ThumbsUp);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnCross() => m_viewModel.UseEmoji(EmojiKind.Cross);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnUpArrow() => m_viewModel.UseEmoji(EmojiKind.UpArrow);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnQuestion() => m_viewModel.UseEmoji(EmojiKind.Question);
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void HandleCameraMode(CameraMode mode)
+        {
+            if (m_firstPersonPortrait != null)
+            {
+                m_firstPersonPortrait.SetActive(mode == CameraMode.FirstPerson);
+            }
+        }
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void HandleEmojiText(string value)
+        {
+            if (m_emojiText != null)
+            {
+                m_emojiText.text = value;
+            }
+        }
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void HandleEmojiSelection(int selected)
+        {
+            if (m_emojiButtons == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < m_emojiButtons.Length; i++)
+            {
+                if (m_emojiButtons[i] != null && m_emojiButtons[i].image != null)
+                {
+                    m_emojiButtons[i].image.color = i == selected ? new Color(1f, 0.75f, 0.25f) : Color.white;
+                }
+            }
+        }
 
         #region 표시 및 전환 (Presentation)
         /// <summary>

@@ -144,7 +144,7 @@ namespace Semari.Tests.EditMode.P2P
             object b = typeof(PhotonRoomConfig).GetMethod("CreateSettings", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(config, null);
             Assert.AreNotSame(a, b);
             Assert.AreEqual("kr", SdkValue(a, "FixedRegion"));
-            Assert.AreEqual("semari-1.1.1", SdkValue(a, "AppVersion"));
+            Assert.AreEqual("semari-ui-261105-v1", SdkValue(a, "AppVersion"));
             Assert.IsTrue(string.IsNullOrEmpty(SdkValue(a, "AppIdFusion") as string));
         }
         [Test]

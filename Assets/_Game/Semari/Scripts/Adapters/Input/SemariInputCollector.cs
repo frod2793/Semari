@@ -73,6 +73,8 @@ namespace Semari.Adapters.Input
         private int m_hostActor;
         private double m_nextSend;
         private float m_yaw;
+        private float m_pitch;
+        public float CameraPitch => m_pitch;
         public float CameraYaw => m_yaw;
 
         /// <summary>[기능]: Scoped 포트를 주입하고 채널·링크 상태의 수명 구독을 만든다. [작성자]: 윤승종</summary>
@@ -120,7 +122,9 @@ namespace Semari.Adapters.Input
         private void Update()
         {
             if (!m_isBound || !m_isPlaying || m_isSuspended || !Application.isFocused) { return; }
-            m_yaw = Mathf.Repeat(m_yaw + m_look.ReadValue<Vector2>().x * 0.1f, 360f);
+            Vector2 look = m_look.ReadValue<Vector2>();
+            m_yaw = Mathf.Repeat(m_yaw + look.x * 0.1f, 360f);
+            m_pitch = Mathf.Clamp(m_pitch - look.y * 0.1f, -80f, 80f);
             byte held = 0, pressed = 0;
             ReadButton(m_jump, InputHeldFlags.Jump, ref held, ref pressed);
             ReadButton(m_interact, InputHeldFlags.Interact, ref held, ref pressed);

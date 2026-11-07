@@ -28,6 +28,32 @@ namespace Semari.Presentation.Lobby
         [SerializeField] private Button m_readyButton;
         [SerializeField] private TMP_Text m_readyLabel;
         [SerializeField] private Button m_startButton;
+        [SerializeField] private TMP_InputField m_nicknameInput;
+        [SerializeField] private Button m_nicknameButton;
+        [SerializeField] private Button[] m_swapButtons;
+        [SerializeField] private GameObject m_swapPanel;
+        [SerializeField] private TMP_Text m_swapText;
+        [SerializeField] private Button m_swapAcceptButton;
+        [SerializeField] private Button m_swapDeclineButton;
+        [SerializeField] private Button m_inviteButton;
+        [SerializeField] private Button m_copyCodeButton;
+        [SerializeField] private TMP_InputField m_inviteText;
+        [SerializeField] private Button m_otherRoomButton;
+        [SerializeField] private GameObject m_otherRoomPanel;
+        [SerializeField] private TMP_InputField m_otherRoomCodeInput;
+        [SerializeField] private Button m_otherRoomJoinButton;
+        [SerializeField] private Button m_otherRoomCreateButton;
+        [SerializeField] private Button m_otherRoomCloseButton;
+        [SerializeField] private Button m_helpButton;
+        [SerializeField] private GameObject m_helpPanel;
+        [SerializeField] private TMP_Text m_helpText;
+        [SerializeField] private Button m_helpCloseButton;
+        [SerializeField] private Button m_settingsButton;
+        [SerializeField] private GameObject m_settingsPanel;
+        [SerializeField] private Button m_settingsCloseButton;
+        [SerializeField] private Button m_firstPersonButton;
+        [SerializeField] private Button m_thirdPersonButton;
+        [SerializeField] private GameObject m_selectionPanel;
         #endregion
 
         #region 내부 필드 (Private Fields)
@@ -125,7 +151,22 @@ namespace Semari.Presentation.Lobby
             m_viewModel.StartButtonChanged += HandleStartButton;
             m_viewModel.RoomPanelVisibleChanged += HandleRoomPanelVisible;
 
+            BindUi261105(true);
+            if (m_viewModel.IsUiMode)
+            {
+                foreach (Button button in m_animalButtons)
+                {
+                    if (button != null)
+                    {
+                        button.gameObject.SetActive(false);
+                    }
+                }
+                if (m_startButton != null) m_startButton.gameObject.SetActive(false);
+            }
+            if (m_inviteText != null) m_inviteText.readOnly = true;
+            if (m_helpText != null) m_helpText.text = "준비 버튼을 눌러 게임을 시작하세요. 다른 플레이어에게 역할 교환을 요청할 수 있습니다. 모두 준비한 뒤 같은 스테이지를 선택하세요.";
             m_viewModel.PublishCurrent();
+            m_viewModel.EnterAsync(destroyCancellationToken).Forget();
         }
 
         /// <summary>
@@ -139,6 +180,7 @@ namespace Semari.Presentation.Lobby
                 return;
             }
             m_isBound = false;
+            BindUi261105(false);
 
             if (m_createButton != null)
             {
@@ -267,6 +309,378 @@ namespace Semari.Presentation.Lobby
         }
         #endregion
 
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void BindUi261105(bool bind)
+        {
+            if (bind)
+            {
+                if (m_nicknameButton != null)
+                {
+                    m_nicknameButton.onClick.AddListener(func_OnEditNicknameClicked);
+                }
+
+                if (m_swapButtons != null && m_swapButtons.Length >= 3)
+                {
+                    if (m_swapButtons[0] != null)
+                    {
+                        m_swapButtons[0].onClick.AddListener(func_OnSwap0);
+                    }
+
+                    if (m_swapButtons[1] != null)
+                    {
+                        m_swapButtons[1].onClick.AddListener(func_OnSwap1);
+                    }
+
+                    if (m_swapButtons[2] != null)
+                    {
+                        m_swapButtons[2].onClick.AddListener(func_OnSwap2);
+                    }
+                }
+
+                if (m_swapAcceptButton != null)
+                {
+                    m_swapAcceptButton.onClick.AddListener(func_OnSwapAccepted);
+                }
+
+                if (m_swapDeclineButton != null)
+                {
+                    m_swapDeclineButton.onClick.AddListener(func_OnSwapDeclined);
+                }
+
+                if (m_inviteButton != null)
+                {
+                    m_inviteButton.onClick.AddListener(func_OnInviteClicked);
+                }
+
+                if (m_copyCodeButton != null)
+                {
+                    m_copyCodeButton.onClick.AddListener(func_OnCopyCodeClicked);
+                }
+
+                if (m_otherRoomButton != null)
+                {
+                    m_otherRoomButton.onClick.AddListener(func_OnOtherRoomClicked);
+                }
+
+                if (m_helpButton != null)
+                {
+                    m_helpButton.onClick.AddListener(func_OnHelpClicked);
+                }
+
+                if (m_settingsButton != null)
+                {
+                    m_settingsButton.onClick.AddListener(func_OnSettingsClicked);
+                }
+
+                if (m_firstPersonButton != null)
+                {
+                    m_firstPersonButton.onClick.AddListener(func_OnFirstPerson);
+                }
+
+                if (m_thirdPersonButton != null)
+                {
+                    m_thirdPersonButton.onClick.AddListener(func_OnThirdPerson);
+                }
+
+                m_viewModel.SwapButtonChanged += HandleSwapButton;
+                m_viewModel.SwapPromptChanged += HandleSwapPrompt;
+                m_viewModel.InviteStatusChanged += HandleInviteStatus;
+                m_viewModel.SelectionVisibleChanged += HandleSelectionVisible;
+                m_viewModel.ShareTextChanged += HandleShareText;
+                if (m_otherRoomJoinButton != null)
+                {
+                    m_otherRoomJoinButton.onClick.AddListener(func_OnOtherRoomJoin);
+                }
+
+                if (m_otherRoomCreateButton != null)
+                {
+                    m_otherRoomCreateButton.onClick.AddListener(func_OnOtherRoomCreate);
+                }
+
+                if (m_otherRoomCloseButton != null)
+                {
+                    m_otherRoomCloseButton.onClick.AddListener(func_OnOtherRoomClose);
+                }
+
+                if (m_helpCloseButton != null)
+                {
+                    m_helpCloseButton.onClick.AddListener(func_OnHelpClose);
+                }
+
+                if (m_settingsCloseButton != null)
+                {
+                    m_settingsCloseButton.onClick.AddListener(func_OnSettingsClose);
+                }
+            }
+            else
+            {
+                if (m_nicknameButton != null)
+                {
+                    m_nicknameButton.onClick.RemoveListener(func_OnEditNicknameClicked);
+                }
+
+                if (m_swapButtons != null && m_swapButtons.Length >= 3)
+                {
+                    if (m_swapButtons[0] != null)
+                    {
+                        m_swapButtons[0].onClick.RemoveListener(func_OnSwap0);
+                    }
+
+                    if (m_swapButtons[1] != null)
+                    {
+                        m_swapButtons[1].onClick.RemoveListener(func_OnSwap1);
+                    }
+
+                    if (m_swapButtons[2] != null)
+                    {
+                        m_swapButtons[2].onClick.RemoveListener(func_OnSwap2);
+                    }
+                }
+
+                if (m_swapAcceptButton != null)
+                {
+                    m_swapAcceptButton.onClick.RemoveListener(func_OnSwapAccepted);
+                }
+
+                if (m_swapDeclineButton != null)
+                {
+                    m_swapDeclineButton.onClick.RemoveListener(func_OnSwapDeclined);
+                }
+
+                if (m_inviteButton != null)
+                {
+                    m_inviteButton.onClick.RemoveListener(func_OnInviteClicked);
+                }
+
+                if (m_copyCodeButton != null)
+                {
+                    m_copyCodeButton.onClick.RemoveListener(func_OnCopyCodeClicked);
+                }
+
+                if (m_otherRoomButton != null)
+                {
+                    m_otherRoomButton.onClick.RemoveListener(func_OnOtherRoomClicked);
+                }
+
+                if (m_helpButton != null)
+                {
+                    m_helpButton.onClick.RemoveListener(func_OnHelpClicked);
+                }
+
+                if (m_settingsButton != null)
+                {
+                    m_settingsButton.onClick.RemoveListener(func_OnSettingsClicked);
+                }
+
+                if (m_firstPersonButton != null)
+                {
+                    m_firstPersonButton.onClick.RemoveListener(func_OnFirstPerson);
+                }
+
+                if (m_thirdPersonButton != null)
+                {
+                    m_thirdPersonButton.onClick.RemoveListener(func_OnThirdPerson);
+                }
+
+                m_viewModel.SwapButtonChanged -= HandleSwapButton;
+                m_viewModel.SwapPromptChanged -= HandleSwapPrompt;
+                m_viewModel.InviteStatusChanged -= HandleInviteStatus;
+                m_viewModel.SelectionVisibleChanged -= HandleSelectionVisible;
+                m_viewModel.ShareTextChanged -= HandleShareText;
+                if (m_otherRoomJoinButton != null)
+                {
+                    m_otherRoomJoinButton.onClick.RemoveListener(func_OnOtherRoomJoin);
+                }
+
+                if (m_otherRoomCreateButton != null)
+                {
+                    m_otherRoomCreateButton.onClick.RemoveListener(func_OnOtherRoomCreate);
+                }
+
+                if (m_otherRoomCloseButton != null)
+                {
+                    m_otherRoomCloseButton.onClick.RemoveListener(func_OnOtherRoomClose);
+                }
+
+                if (m_helpCloseButton != null)
+                {
+                    m_helpCloseButton.onClick.RemoveListener(func_OnHelpClose);
+                }
+
+                if (m_settingsCloseButton != null)
+                {
+                    m_settingsCloseButton.onClick.RemoveListener(func_OnSettingsClose);
+                }
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnEditNicknameClicked()
+        {
+            if (m_nicknameInput != null)
+            {
+                m_viewModel.EditNickname(m_nicknameInput.text);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwap0() => func_OnSwapClicked(m_viewModel.GetPlayerId(0));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwap1() => func_OnSwapClicked(m_viewModel.GetPlayerId(1));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwap2() => func_OnSwapClicked(m_viewModel.GetPlayerId(2));
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwapClicked(int targetPlayerId) => m_viewModel.RequestSwap(targetPlayerId);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwapAccepted() => m_viewModel.ReplySwap(true);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSwapDeclined() => m_viewModel.ReplySwap(false);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnInviteClicked()
+        {
+            if (m_inviteText != null)
+            {
+                m_inviteText.readOnly = true;
+                m_inviteText.text = m_viewModel.ShareText;
+            }
+
+            m_viewModel.CopyInviteAsync(false, destroyCancellationToken).Forget();
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnCopyCodeClicked() => m_viewModel.CopyInviteAsync(true, destroyCancellationToken).Forget();
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnOtherRoomClicked()
+        {
+            OpenOtherRoomAsync().Forget();
+        }
+
+        /// <summary>[기능]: 퇴장 완료 후 활성 뷰에서만 방 선택을 연다. [작성자]: 윤승종</summary>
+        private async UniTask OpenOtherRoomAsync()
+        {
+            var token = destroyCancellationToken;
+            LobbyViewModel viewModel = m_viewModel;
+            if (viewModel == null || viewModel.IsDisposed) return;
+            await viewModel.LeaveAsync().AttachExternalCancellation(token).SuppressCancellationThrow();
+            if (token.IsCancellationRequested || !m_isBound || !isActiveAndEnabled || !ReferenceEquals(viewModel, m_viewModel) || viewModel.IsDisposed)
+            {
+                return;
+            }
+            if (m_otherRoomPanel != null && viewModel.IsOffline)
+            {
+                m_otherRoomPanel.SetActive(true);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnHelpClicked()
+        {
+            if (m_helpPanel != null)
+            {
+                m_helpPanel.SetActive(!m_helpPanel.activeSelf);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSettingsClicked()
+        {
+            if (m_settingsPanel != null)
+            {
+                m_settingsPanel.SetActive(!m_settingsPanel.activeSelf);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnFirstPerson() => m_viewModel.SetCameraMode(Semari.Core.Ports.CameraMode.FirstPerson);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnThirdPerson() => m_viewModel.SetCameraMode(Semari.Core.Ports.CameraMode.ThirdPerson);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleSwapButton(int slot, bool enabled)
+        {
+            if (m_swapButtons != null && slot >= 0 && slot < m_swapButtons.Length && m_swapButtons[slot] != null)
+            {
+                m_swapButtons[slot].gameObject.SetActive(enabled);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleSwapPrompt(string text, bool receiving, bool waiting)
+        {
+            if (m_swapPanel != null)
+            {
+                m_swapPanel.SetActive(receiving || waiting);
+            }
+
+            if (m_swapText != null)
+            {
+                m_swapText.text = text;
+            }
+
+            if (m_swapAcceptButton != null)
+            {
+                m_swapAcceptButton.gameObject.SetActive(receiving);
+            }
+
+            if (m_swapDeclineButton != null)
+            {
+                m_swapDeclineButton.gameObject.SetActive(receiving);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnOtherRoomJoin()
+        {
+            if (m_otherRoomCodeInput != null)
+            {
+                m_viewModel.JoinRoomAsync(m_otherRoomCodeInput.text, destroyCancellationToken).Forget();
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnOtherRoomCreate()
+        {
+            m_viewModel.CreateNewRoomAsync(destroyCancellationToken).Forget();
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnOtherRoomClose()
+        {
+            if (m_otherRoomPanel != null)
+            {
+                m_otherRoomPanel.SetActive(false);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnHelpClose()
+        {
+            if (m_helpPanel != null)
+            {
+                m_helpPanel.SetActive(false);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void func_OnSettingsClose()
+        {
+            if (m_settingsPanel != null)
+            {
+                m_settingsPanel.SetActive(false);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleShareText(string text)
+        {
+            if (m_inviteText != null)
+            {
+                m_inviteText.text = text;
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleInviteStatus(string text)
+        {
+            if (m_statusText != null)
+            {
+                m_statusText.text = text;
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleSelectionVisible(bool visible)
+        {
+            if (m_selectionPanel != null)
+            {
+                m_selectionPanel.SetActive(visible);
+            }
+        }
+
         #region 표시 (Presentation)
         /// <summary>
         /// [기능]: 상태 텍스트 UI를 갱신한다.
@@ -358,7 +772,7 @@ namespace Semari.Presentation.Lobby
         {
             if (m_startButton != null)
             {
-                m_startButton.gameObject.SetActive(visible);
+                m_startButton.gameObject.SetActive(visible && !m_viewModel.IsUiMode);
                 m_startButton.interactable = interactable;
             }
         }
@@ -369,6 +783,7 @@ namespace Semari.Presentation.Lobby
         /// </summary>
         private void HandleRoomPanelVisible(bool visible)
         {
+            if (visible && m_otherRoomPanel != null) m_otherRoomPanel.SetActive(false);
             if (m_roomPanel != null)
             {
                 m_roomPanel.SetActive(visible);

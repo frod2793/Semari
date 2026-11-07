@@ -14,6 +14,22 @@ namespace Semari.Tests.EditMode.P2P
     /// </summary>
     public sealed class LevelLoadBarrierTests
     {
+        [Test]
+        public void ReadyMaskTracksOnlyCurrentGeneration()
+        {
+            var barrier = new LevelLoadBarrier();
+            barrier.SetActors(1, 2, 3);
+            barrier.TryBeginHostLevelLoad(1, false, 0, out ushort generation, out _);
+            Assert.AreEqual(0, barrier.ReadyMask);
+            Assert.IsFalse(barrier.RecordSceneReady(1, (ushort)(generation + 1), BarrierSceneKind.Level));
+            Assert.IsTrue(barrier.RecordSceneReady(1, generation, BarrierSceneKind.Level));
+            Assert.IsTrue(barrier.RecordSceneReady(3, generation, BarrierSceneKind.Level));
+            Assert.AreEqual(5, barrier.ReadyMask);
+            Assert.IsFalse(barrier.IsComplete());
+            barrier.AbortPendingBarrier();
+            Assert.AreEqual(0, barrier.ReadyMask);
+        }
+
         /// <summary>
         /// [기능]: 미점유 actor나 다른 gen·scene의 SceneReady는 무시되고, 호스트는 3명 전원 준비 완료 후에만 LevelBegin이 커밋되며,
         ///         시뮬레이션 데이터(Playing만)와 레벨 제어 데이터(Playing/Cleared/Aborted) 게이트가 구분 동작하는지 검증한다.

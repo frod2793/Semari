@@ -17,6 +17,12 @@ namespace Semari.Adapters.P2P.Wire
         LobbySelect = 10,
         LobbyReady = 11,
         LobbySnapshot = 12,
+        Nickname = 13,
+        SwapRequest = 14,
+        SwapReply = 15,
+        StageVote = 16,
+        UiSnapshot = 17,
+        LoadingReadyStatus = 18,
 
         // 레벨 전환 및 공유 상태 (ctrl)
         LevelLoad = 20,
@@ -34,6 +40,8 @@ namespace Semari.Adapters.P2P.Wire
 
         // 실시간 입력 및 물리 스냅숏 (state)
         Input = 40,
-        Snapshot = 41
+        Snapshot = 41,
+        EmojiRequest = 42,
+        EmojiEvent = 43
     }
 }

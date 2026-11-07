@@ -16,8 +16,8 @@ namespace Semari.Adapters.Network.Photon
     /// </summary>
     public sealed class PhotonRoomConfig
     {
-        public const string Version = "semari-1.1.1";
-        public const uint CompatibilityId = 0x00010101;
+        public const string Version = "semari-ui-261105-v1";
+        public const uint CompatibilityId = 0x26110501;
         private readonly string m_appIdRealtime;
         public string AppVersion => Version;
         public string FixedRegion => "kr";

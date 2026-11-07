@@ -9,6 +9,7 @@ namespace Semari.Core.UseCases
         Success,
         Failed,
         Cancelled,
-        Rejected
+        Rejected,
+        RoomCodeCollision
     }
 }

@@ -427,4 +427,190 @@ public static class BuildSemariLevel01Scene
     }
     /// <summary>[기능]: 실패를 성공으로 숨기지 않는다. [작성자]: 윤승종</summary>
     private static void Require(bool condition, string reason) { if (!condition) { throw new InvalidOperationException("[BuildSemariLevel01Scene] " + reason); } }
+    /// <summary>[기능]: 레벨 HUD 패치 대상을 저장 없이 확인한다. [작성자]: 윤승종</summary>
+    public static string PatchLevelUi261105DryRun()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene open = SceneManager.GetSceneAt(i);
+                if (open.isDirty || (open.path == ScenePath && open.isLoaded))
+                {
+                    throw new InvalidOperationException("열린 씬이 있어 점검을 중단합니다.");
+                }
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    LevelHudView view = root.GetComponentInChildren<LevelHudView>(true);
+                    if (view == null)
+                    {
+                        continue;
+                    }
+
+                    var fields = new SerializedObject(view);
+                    TMP_Text objective = fields.FindProperty("m_objectiveText").objectReferenceValue as TMP_Text;
+                    if (objective == null || objective.font == null)
+                    {
+                        throw new InvalidOperationException("HUD 폰트가 없습니다.");
+                    }
+
+                    return "레벨 대상 및 폰트 확인; 저장 없음";
+                }
+
+                throw new InvalidOperationException("HUD가 없습니다.");
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+    /// <summary>[기능]: 기존 레벨 HUD의 임시 시점 및 이모지 UI만 연결한다. [작성자]: 윤승종</summary>
+    public static string PatchLevelUi261105()
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene open = SceneManager.GetSceneAt(i);
+                if (open.isDirty || (open.path == ScenePath && open.isLoaded))
+                {
+                    throw new InvalidOperationException("열린 씬을 보존하기 위해 레벨 HUD 패치를 중단합니다.");
+                }
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                LevelHudView view = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    LevelHudView[] views = root.GetComponentsInChildren<LevelHudView>(true);
+                    if (views.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (view != null || views.Length != 1)
+                    {
+                        throw new InvalidOperationException("HUD 뷰가 여러 개입니다.");
+                    }
+
+                    view = views[0];
+                }
+
+                if (view == null)
+                {
+                    throw new InvalidOperationException("HUD 뷰가 없습니다.");
+                }
+
+                var fields = new SerializedObject(view);
+                TMP_Text animal = fields.FindProperty("m_myAnimalText").objectReferenceValue as TMP_Text;
+                TMP_Text objective = fields.FindProperty("m_objectiveText").objectReferenceValue as TMP_Text;
+                if (animal == null || objective == null || objective.font == null)
+                {
+                    throw new InvalidOperationException("기존 HUD 또는 폰트 참조가 없습니다.");
+                }
+
+                Transform canvas = view.transform;
+                animal.transform.SetParent(canvas, false);
+                Transform old = canvas.Find("LevelUi261105");
+                if (old != null)
+                {
+                    Object.DestroyImmediate(old.gameObject);
+                }
+
+                GameObject group = new GameObject("LevelUi261105", typeof(RectTransform));
+                group.transform.SetParent(canvas, false);
+                RectTransform groupRect = group.GetComponent<RectTransform>();
+                groupRect.anchorMin = Vector2.zero;
+                groupRect.anchorMax = Vector2.one;
+                groupRect.offsetMin = groupRect.offsetMax = Vector2.zero;
+                GameObject portrait = new GameObject("내 동물 초상", typeof(RectTransform), typeof(Image));
+                portrait.transform.SetParent(group.transform, false);
+                var portraitRect = portrait.GetComponent<RectTransform>();
+                portraitRect.anchorMin = portraitRect.anchorMax = portraitRect.pivot = new Vector2(0, 0);
+                portraitRect.anchoredPosition = new Vector2(30, 30);
+                portraitRect.sizeDelta = new Vector2(300, 120);
+                portrait.GetComponent<Image>().color = new Color(.2f, .3f, .4f, .95f);
+                portrait.GetComponent<Image>().raycastTarget = false;
+                animal.transform.SetParent(portrait.transform, false);
+                animal.rectTransform.anchorMin = Vector2.zero;
+                animal.rectTransform.anchorMax = Vector2.one;
+                animal.rectTransform.offsetMin = animal.rectTransform.offsetMax = Vector2.zero;
+                animal.alignment = TextAlignmentOptions.Center;
+                objective.rectTransform.anchorMin = objective.rectTransform.anchorMax = objective.rectTransform.pivot = new Vector2(.5f, 1);
+                objective.rectTransform.anchoredPosition = new Vector2(0, -25);
+                objective.rectTransform.sizeDelta = new Vector2(1000, 100);
+                objective.alignment = TextAlignmentOptions.Center;
+                Button first = UiButton261105(group.transform, "1인칭", new Vector2(1420, -30), objective.font);
+                Button third = UiButton261105(group.transform, "3인칭", new Vector2(1650, -30), objective.font);
+                string[] names =
+                {
+                    "따봉",
+                    "엑스",
+                    "위쪽",
+                    "물음표"
+                };
+                Button[] emojis = new Button[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    emojis[i] = UiButton261105(group.transform, names[i], new Vector2(500 + i * 220, -920), objective.font);
+                }
+
+                TMP_Text emojiText = Text(group.transform, "이모지 알림", new Vector2(580, -820), "");
+                emojiText.font = objective.font;
+                emojiText.raycastTarget = false;
+                SetHudRef261105(fields, "m_firstPersonPortrait", portrait);
+                SetHudRef261105(fields, "m_emojiText", emojiText);
+                SerializedProperty array = fields.FindProperty("m_emojiButtons");
+                if (array == null)
+                {
+                    throw new InvalidOperationException("이모지 배열이 없습니다.");
+                }
+
+                array.arraySize = emojis.Length;
+                for (int i = 0; i < emojis.Length; i++)
+                {
+                    array.GetArrayElementAtIndex(i).objectReferenceValue = emojis[i];
+                }
+
+                SetHudRef261105(fields, "m_firstPersonButton", first);
+                SetHudRef261105(fields, "m_thirdPersonButton", third);
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                if (!EditorSceneManager.SaveScene(scene))
+                {
+                    throw new InvalidOperationException("레벨 씬 저장 실패");
+                }
+
+                return "레벨 HUD 저장 완료";
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static void SetHudRef261105(SerializedObject fields, string name, Object value)
+        {
+            SerializedProperty property = fields.FindProperty(name);
+            if (property == null)
+            {
+                throw new InvalidOperationException("HUD 필드 누락: " + name);
+            }
+
+            property.objectReferenceValue = value;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static Button UiButton261105(Transform parent, string title, Vector2 position, TMP_FontAsset font)
+        {
+            Button button = Button(parent, "UI_" + title, position, title);
+            TMP_Text label = button.GetComponentInChildren<TMP_Text>();
+            label.font = font;
+            label.raycastTarget = false;
+            button.GetComponent<Image>().color = new Color(.8f, .85f, .9f, 1);
+            return button;
+        }
+
 }

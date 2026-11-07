@@ -73,12 +73,22 @@ namespace Semari.Adapters.Level
 
         /// <summary>[기능]: Root 구체 타입 없이 Scoped 채널·포트·브리지만 주입한다. [작성자]: 윤승종</summary>
         [Inject]
-        public void Construct(IGameChannel channel, ILobbyPort lobby, ILevelFlowPort flow, LevelStateBridge bridge)
+        public void Construct(IGameChannel channel, ILobbyPort lobby, ILevelFlowPort flow, LevelStateBridge bridge, ILocalUiStatePort localUi = null)
         {
             if (m_isInjected) { return; }
             m_channel = channel; m_lobby = lobby; m_flow = flow; m_bridge = bridge;
+            if (localUi != null) ApplyCameraMode(localUi.CameraMode);
             m_isInjected = true;
             BindIfReady();
+        }
+
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        public void ApplyCameraMode(CameraMode mode)
+        {
+            if (this != null && m_camera != null)
+            {
+                m_camera.SetMode(mode);
+            }
         }
 
         /// <summary>[기능]: Awake와 DI 주입 순서에 의존하지 않고 한 번 바인딩한다. [작성자]: 윤승종</summary>

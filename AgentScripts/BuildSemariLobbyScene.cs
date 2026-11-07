@@ -499,4 +499,396 @@ public static class BuildSemariLobbyScene
         field.text = DefaultRoomCode;
         return field;
     }
+    /// <summary>[기능]: 저장하지 않고 로비 패치의 대상과 폰트를 확인한다. [작성자]: 윤승종</summary>
+    public static string PatchLobbyUi261105DryRun()
+        {
+            return PatchLobbyUi261105Internal(true);
+        }
+
+    /// <summary>[기능]: 기존 로비 씬에 임시 UI 계층만 연결한다. [작성자]: 윤승종</summary>
+    public static string PatchLobbyUi261105()
+        {
+            return PatchLobbyUi261105Internal(false);
+        }
+
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static string PatchLobbyUi261105Internal(bool dryRun)
+        {
+            Scene existing = SceneManager.GetSceneByPath(ScenePath);
+            if (existing.IsValid() && existing.isLoaded)
+            {
+                throw new System.InvalidOperationException("대상 로비가 이미 열려 있어 보존을 위해 중단합니다.");
+            }
+
+            if (HasDirtyUntitledScene())
+            {
+                throw new System.InvalidOperationException("저장되지 않은 변경 씬이 있어 보존을 위해 중단합니다.");
+            }
+
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                LobbyView view = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    LobbyView[] views = root.GetComponentsInChildren<LobbyView>(true);
+                    if (views.Length > 0)
+                    {
+                        if (view != null || views.Length != 1)
+                        {
+                            throw new System.InvalidOperationException("로비 뷰가 여러 개입니다.");
+                        }
+
+                        view = views[0];
+                    }
+                }
+
+                if (view == null)
+                {
+                    throw new System.InvalidOperationException("로비 뷰가 없습니다.");
+                }
+
+                var fields = new SerializedObject(view);
+                var status = fields.FindProperty("m_statusText").objectReferenceValue as TMP_Text;
+                if (status == null || status.font == null)
+                {
+                    throw new System.InvalidOperationException("기존 한글 폰트 참조가 없습니다.");
+                }
+
+                if (dryRun)
+                {
+                    return "로비 대상 및 폰트 확인; 저장 없음";
+                }
+
+                Transform parent = view.transform;
+                GameObject room = fields.FindProperty("m_roomPanel").objectReferenceValue as GameObject;
+                SerializedProperty slotFields = fields.FindProperty("m_slotTexts");
+                if (room == null || slotFields == null || slotFields.arraySize != 3)
+                {
+                    throw new System.InvalidOperationException("기존 카드 참조가 없습니다.");
+                }
+
+                TMP_Text[] slotLabels = new TMP_Text[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    slotLabels[i] = slotFields.GetArrayElementAtIndex(i).objectReferenceValue as TMP_Text;
+                    if (slotLabels[i] == null)
+                    {
+                        throw new System.InvalidOperationException("기존 카드 텍스트가 없습니다.");
+                    }
+
+                    slotLabels[i].transform.SetParent(room.transform, false);
+                }
+
+                Transform old = parent.Find("SemariUi261105");
+                if (old != null)
+                {
+                    Object.DestroyImmediate(old.gameObject);
+                }
+
+                GameObject group = UiPanel(parent, "SemariUi261105", Vector2.zero, new Vector2(1800, 1000), new Color(0, 0, 0, 0));
+                group.GetComponent<Image>().raycastTarget = false;
+                RectTransform groupRect = group.GetComponent<RectTransform>();
+                groupRect.anchorMin = Vector2.zero;
+                groupRect.anchorMax = Vector2.one;
+                groupRect.offsetMin = groupRect.offsetMax = Vector2.zero;
+                status.rectTransform.anchorMin = status.rectTransform.anchorMax = status.rectTransform.pivot = new Vector2(0, 0);
+                status.rectTransform.anchoredPosition = new Vector2(30, 30);
+                status.rectTransform.sizeDelta = new Vector2(780, 65);
+                status.alignment = TextAlignmentOptions.Left;
+                Transform ui = group.transform;
+                TMP_FontAsset font = status.font;
+                UiText(ui, "세마리", new Vector2(0, 210), new Vector2(600, 90), font, 44);
+                Color[] cardColors =
+                {
+                    new Color(.44f, .32f, .22f, .95f),
+                    new Color(.22f, .3f, .45f, .95f),
+                    new Color(.4f, .25f, .35f, .95f)
+                };
+                for (int i = 0; i < 3; i++)
+                {
+                    GameObject card = UiPanel(ui, "플레이어 카드 " + (i + 1), new Vector2(-400 + i * 400, -100), new Vector2(370, 150), cardColors[i]);
+                    card.GetComponent<Image>().raycastTarget = false;
+                    slotLabels[i].transform.SetParent(card.transform, false);
+                    RectTransform labelRect = slotLabels[i].rectTransform;
+                    labelRect.anchorMin = Vector2.zero;
+                    labelRect.anchorMax = Vector2.one;
+                    labelRect.offsetMin = new Vector2(10, 8);
+                    labelRect.offsetMax = new Vector2(-10, -8);
+                    slotLabels[i].alignment = TextAlignmentOptions.Center;
+                    slotLabels[i].enableWordWrapping = true;
+                }
+
+                TMP_InputField nickname = UiInput(ui, "닉네임", new Vector2(-400, 315), new Vector2(300, 54), font);
+                Button edit = UiButton(ui, "닉네임 저장", new Vector2(-170, 315), new Vector2(150, 54), font);
+                Button[] swaps = new Button[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    swaps[i] = UiButton(ui, "역할 교환", new Vector2(-400 + i * 400, -180), new Vector2(150, 55), font);
+                }
+
+                Button invite = UiButton(ui, "초대하기", new Vector2(-690, 420), new Vector2(165, 55), font);
+                Button codeCopy = UiButton(ui, "방 코드 복사", new Vector2(-490, 420), new Vector2(190, 55), font);
+                TMP_InputField share = UiInput(ui, "초대 정보", new Vector2(0, 420), new Vector2(740, 66), font);
+                share.characterLimit = 0;
+                share.readOnly = true;
+                share.lineType = TMP_InputField.LineType.MultiLineNewline;
+                Button other = UiButton(ui, "다른 방", new Vector2(560, 420), new Vector2(160, 55), font);
+                Button help = UiButton(ui, "도움말", new Vector2(740, 420), new Vector2(150, 55), font);
+                Button settings = UiButton(ui, "설정", new Vector2(740, 350), new Vector2(150, 55), font);
+                GameObject swapPanel = UiPanel(ui, "교환 요청", new Vector2(-470, -330), new Vector2(600, 220), new Color(.15f, .2f, .3f, .98f));
+                TMP_Text swapText = UiText(swapPanel.transform, "요청 문구", new Vector2(0, 55), new Vector2(560, 95), font, 26);
+                Button accept = UiButton(swapPanel.transform, "네", new Vector2(-100, -60), new Vector2(150, 55), font);
+                Button decline = UiButton(swapPanel.transform, "싫어요", new Vector2(100, -60), new Vector2(150, 55), font);
+                swapPanel.SetActive(false);
+                GameObject otherPanel = UiModal(ui, "다른 방 선택");
+                TMP_InputField otherCode = UiInput(otherPanel.transform, "방 코드", new Vector2(0, 80), new Vector2(400, 55), font);
+                Button otherJoin = UiButton(otherPanel.transform, "참가", new Vector2(-200, -40), new Vector2(160, 55), font);
+                Button otherCreate = UiButton(otherPanel.transform, "새 방", new Vector2(0, -40), new Vector2(160, 55), font);
+                Button otherClose = UiButton(otherPanel.transform, "닫기", new Vector2(200, -40), new Vector2(160, 55), font);
+                otherPanel.SetActive(false);
+                GameObject helpPanel = UiModal(ui, "도움말");
+                TMP_Text helpText = UiText(helpPanel.transform, "조작 안내", new Vector2(0, 45), new Vector2(780, 250), font, 28);
+                Button helpClose = UiButton(helpPanel.transform, "닫기", new Vector2(0, -150), new Vector2(160, 55), font);
+                helpPanel.SetActive(false);
+                GameObject settingsPanel = UiModal(ui, "설정");
+                Button first = UiButton(settingsPanel.transform, "1인칭", new Vector2(-170, 30), new Vector2(160, 55), font);
+                Button third = UiButton(settingsPanel.transform, "3인칭", new Vector2(20, 30), new Vector2(160, 55), font);
+                Button settingsClose = UiButton(settingsPanel.transform, "닫기", new Vector2(0, -80), new Vector2(160, 55), font);
+                settingsPanel.SetActive(false);
+                GameObject selection = UiPanel(ui, "스테이지 선택", Vector2.zero, new Vector2(1150, 750), new Color(.12f, .17f, .25f, .98f));
+                UiText(selection.transform, "스테이지를 선택하세요", new Vector2(0, 320), new Vector2(1000, 60), font, 34);
+                GameObject viewport = UiPanel(selection.transform, "Viewport", new Vector2(0, -15), new Vector2(1050, 600), new Color(.2f, .24f, .32f, 1));
+                viewport.AddComponent<RectMask2D>();
+                GameObject content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+                content.transform.SetParent(viewport.transform, false);
+                RectTransform contentRect = content.GetComponent<RectTransform>();
+                contentRect.anchorMin = new Vector2(0, 1);
+                contentRect.anchorMax = new Vector2(1, 1);
+                contentRect.pivot = new Vector2(.5f, 1);
+                contentRect.sizeDelta = Vector2.zero;
+                var layout = content.GetComponent<VerticalLayoutGroup>();
+                layout.spacing = 8;
+                layout.childControlHeight = true;
+                layout.childForceExpandHeight = false;
+                content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+                Button row = UiButton(content.transform, "스테이지", Vector2.zero, new Vector2(1000, 72), font);
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 72;
+                TMP_Text titleLabel = row.GetComponentInChildren<TMP_Text>();
+                titleLabel.alignment = TextAlignmentOptions.Left;
+                titleLabel.rectTransform.anchorMin = new Vector2(0, 0);
+                titleLabel.rectTransform.anchorMax = new Vector2(.48f, 1);
+                titleLabel.rectTransform.offsetMin = new Vector2(24, 4);
+                titleLabel.rectTransform.offsetMax = new Vector2(0, -4);
+                TMP_Text voteLabel = UiText(row.transform, "", Vector2.zero, Vector2.zero, font, 22);
+                voteLabel.color = Color.black;
+                voteLabel.alignment = TextAlignmentOptions.Right;
+                voteLabel.rectTransform.anchorMin = new Vector2(.48f, 0);
+                voteLabel.rectTransform.anchorMax = Vector2.one;
+                voteLabel.rectTransform.offsetMin = new Vector2(0, 4);
+                voteLabel.rectTransform.offsetMax = new Vector2(0, -4);
+                row.gameObject.SetActive(false);
+                ScrollRect scroll = selection.AddComponent<ScrollRect>();
+                scroll.viewport = viewport.GetComponent<RectTransform>();
+                scroll.content = contentRect;
+                scroll.horizontal = false;
+                selection.transform.SetSiblingIndex(swapPanel.transform.GetSiblingIndex());
+                StageSelectionView selectionView = selection.AddComponent<StageSelectionView>();
+                var selectionFields = new SerializedObject(selectionView);
+                SetRef(selectionFields, "m_scroll", scroll);
+                SetRef(selectionFields, "m_rowTemplate", row);
+                selectionFields.ApplyModifiedPropertiesWithoutUndo();
+                selection.SetActive(false);
+                SetRef(fields, "m_nicknameInput", nickname);
+                SetRef(fields, "m_nicknameButton", edit);
+                SetArray(fields, "m_swapButtons", swaps);
+                SetRef(fields, "m_swapPanel", swapPanel);
+                SetRef(fields, "m_swapText", swapText);
+                SetRef(fields, "m_swapAcceptButton", accept);
+                SetRef(fields, "m_swapDeclineButton", decline);
+                SetRef(fields, "m_inviteButton", invite);
+                SetRef(fields, "m_copyCodeButton", codeCopy);
+                SetRef(fields, "m_inviteText", share);
+                SetRef(fields, "m_otherRoomButton", other);
+                SetRef(fields, "m_otherRoomPanel", otherPanel);
+                SetRef(fields, "m_otherRoomCodeInput", otherCode);
+                SetRef(fields, "m_otherRoomJoinButton", otherJoin);
+                SetRef(fields, "m_otherRoomCreateButton", otherCreate);
+                SetRef(fields, "m_otherRoomCloseButton", otherClose);
+                SetRef(fields, "m_helpButton", help);
+                SetRef(fields, "m_helpPanel", helpPanel);
+                SetRef(fields, "m_helpText", helpText);
+                SetRef(fields, "m_helpCloseButton", helpClose);
+                SetRef(fields, "m_settingsButton", settings);
+                SetRef(fields, "m_settingsPanel", settingsPanel);
+                SetRef(fields, "m_settingsCloseButton", settingsClose);
+                SetRef(fields, "m_firstPersonButton", first);
+                SetRef(fields, "m_thirdPersonButton", third);
+                SetRef(fields, "m_selectionPanel", selection);
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                if (!EditorSceneManager.SaveScene(scene))
+                {
+                    throw new System.InvalidOperationException("로비 씬 저장 실패");
+                }
+
+                return "로비 UI 저장 완료";
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+    /// <summary>[기능]: Root 프리팹에 상시 구독자와 별도 로딩 패널을 연결한다. [작성자]: 윤승종</summary>
+    public static string PatchRootLoadingOverlay261105()
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                Transform old = root.transform.Find("LoadingOverlay261105");
+                if (old != null)
+                {
+                    Object.DestroyImmediate(old.gameObject);
+                }
+
+                GameObject host = new GameObject("LoadingOverlay261105", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(LoadingOverlayView));
+                host.transform.SetParent(root.transform, false);
+                host.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                host.GetComponent<Canvas>().sortingOrder = 1000;
+                var scaler = host.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920, 1080);
+                TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath("87290193e0c734ce284e5475615078b6"));
+                if (font == null)
+                {
+                    throw new System.InvalidOperationException("기존 한글 폰트를 찾지 못했습니다.");
+                }
+
+                GameObject panel = UiPanel(host.transform, "로딩 패널", Vector2.zero, new Vector2(1920, 1080), new Color(.08f, .11f, .17f, .98f));
+                RectTransform panelRect = panel.GetComponent<RectTransform>();
+                panelRect.anchorMin = Vector2.zero;
+                panelRect.anchorMax = Vector2.one;
+                panelRect.offsetMin = panelRect.offsetMax = Vector2.zero;
+                UiText(panel.transform, "로딩 중", new Vector2(0, 120), new Vector2(700, 80), font, 44);
+                GameObject track = UiPanel(panel.transform, "빈 진행 막대", Vector2.zero, new Vector2(900, 45), new Color(.3f, .32f, .35f, 1));
+                GameObject bar = UiPanel(track.transform, "진행 막대", Vector2.zero, Vector2.zero, new Color(.8f, .7f, .25f));
+                RectTransform fillRect = bar.GetComponent<RectTransform>();
+                fillRect.anchorMin = Vector2.zero;
+                fillRect.anchorMax = Vector2.one;
+                fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
+                Image fill = bar.GetComponent<Image>();
+                Sprite fillSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+                if (fillSprite == null)
+                {
+                    throw new System.InvalidOperationException("Unity 기본 UI 스프라이트를 찾지 못했습니다.");
+                }
+
+                fill.sprite = fillSprite;
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                TMP_Text ready = UiText(panel.transform, "플레이어 준비 0/3", new Vector2(0, -100), new Vector2(700, 60), font, 30);
+                var fields = new SerializedObject(host.GetComponent<LoadingOverlayView>());
+                SetRef(fields, "m_panel", panel);
+                SetRef(fields, "m_progress", fill);
+                SetRef(fields, "m_readyText", ready);
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                panel.SetActive(false);
+                if (PrefabUtility.SaveAsPrefabAsset(root, PrefabPath) == null)
+                {
+                    throw new System.InvalidOperationException("Root 프리팹 저장 실패");
+                }
+
+                return "Root 로딩 UI 저장 완료";
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static void SetRef(SerializedObject target, string name, Object value)
+        {
+            SerializedProperty property = target.FindProperty(name);
+            if (property == null)
+            {
+                throw new System.InvalidOperationException("직렬화 필드 누락: " + name);
+            }
+
+            property.objectReferenceValue = value;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static void SetArray(SerializedObject target, string name, Button[] values)
+        {
+            SerializedProperty property = target.FindProperty(name);
+            if (property == null)
+            {
+                throw new System.InvalidOperationException("직렬화 배열 누락: " + name);
+            }
+
+            property.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+            {
+                property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static GameObject UiModal(Transform parent, string name)
+        {
+            GameObject modal = UiPanel(parent, name, Vector2.zero, Vector2.zero, new Color(.08f, .1f, .15f, .96f));
+            RectTransform rect = modal.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return modal;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static GameObject UiPanel(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = (RectTransform)go.transform;
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = size;
+            go.GetComponent<Image>().color = color;
+            return go;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static TMP_Text UiText(Transform parent, string text, Vector2 pos, Vector2 size, TMP_FontAsset font, float fontSize)
+        {
+            GameObject go = new GameObject("텍스트", typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            TMP_Text label = go.GetComponent<TMP_Text>();
+            label.font = font;
+            label.text = text;
+            label.fontSize = fontSize;
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableWordWrapping = true;
+            label.raycastTarget = false;
+            RectTransform rect = label.rectTransform;
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = size;
+            return label;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static Button UiButton(Transform parent, string label, Vector2 pos, Vector2 size, TMP_FontAsset font)
+        {
+            GameObject go = UiPanel(parent, "버튼_" + label, pos, size, new Color(.8f, .85f, .9f, 1));
+            Button button = go.AddComponent<Button>();
+            TMP_Text text = UiText(go.transform, label, Vector2.zero, size - new Vector2(10, 4), font, 24);
+            text.color = Color.black;
+            return button;
+        }
+    /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private static TMP_InputField UiInput(Transform parent, string name, Vector2 pos, Vector2 size, TMP_FontAsset font)
+        {
+            TMP_InputField field = CreateInput(parent, pos);
+            field.name = name;
+            field.text = string.Empty;
+            field.characterLimit = 0;
+            field.textComponent.font = font;
+            field.GetComponent<RectTransform>().sizeDelta = size;
+            return field;
+        }
+
 }

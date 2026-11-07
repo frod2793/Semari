@@ -20,6 +20,11 @@ namespace Semari.Presentation.Level
         private readonly LevelSessionUseCase m_levelSession;
         private readonly SessionCoordinator m_coordinator;
         private readonly ILevelFlowPort m_levelFlowPort;
+        private readonly IEmojiPort m_emoji;
+        private readonly ILocalUiStatePort m_localUi;
+        private readonly StageCatalog m_catalog = new StageCatalog();
+        private CancellationTokenSource m_emojiDisplay;
+        private int m_emojiGeneration;
         private bool m_isDisposed;
         private bool m_isLeaving;
         private bool m_isRequesting;
@@ -42,6 +47,9 @@ namespace Semari.Presentation.Level
         public event Action<string> StatusTextChanged;
         public event Action<string> ConnectionOverlayTextChanged;
         public event Action ReturnToLobbyRequested;
+        public event Action<CameraMode> CameraModeChanged;
+        public event Action<string> EmojiTextChanged;
+        public event Action<int> EmojiSelectionChanged;
         #endregion
 
         /// <summary>
@@ -49,13 +57,16 @@ namespace Semari.Presentation.Level
         /// [작성자]: 윤승종
         /// </summary>
         public LevelHudViewModel(ILevelStatePort levelStatePort, ILobbyPort lobbyPort,
-            LevelSessionUseCase levelSession, SessionCoordinator coordinator, ILevelFlowPort levelFlowPort)
+            LevelSessionUseCase levelSession, SessionCoordinator coordinator, ILevelFlowPort levelFlowPort, IEmojiPort emoji = null, ILocalUiStatePort localUi = null)
         {
             m_levelStatePort = levelStatePort ?? throw new ArgumentNullException(nameof(levelStatePort));
             m_lobbyPort = lobbyPort ?? throw new ArgumentNullException(nameof(lobbyPort));
             m_levelSession = levelSession ?? throw new ArgumentNullException(nameof(levelSession));
             m_coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             m_levelFlowPort = levelFlowPort ?? throw new ArgumentNullException(nameof(levelFlowPort));
+            m_emoji = emoji;
+            m_localUi = localUi;
+            if (m_emoji != null) m_emoji.Received += HandleEmoji;
             m_levelStatePort.Changed += HandleLevelChanged;
             m_lobbyPort.LobbyChanged += HandleLobbyChanged;
             m_coordinator.PhaseChanged += HandlePhaseChanged;
@@ -126,7 +137,10 @@ namespace Semari.Presentation.Level
             LobbySnapshot lobby = m_lobbyPort.Current;
             int localSlot = lobby.FindSlot(m_lobbyPort.LocalPlayerId);
             int keySlot = lobby.FindSlot(level.KeyHolderPlayerId);
-            ObjectiveTextChanged?.Invoke("상자 → 고양이 → 햄스터 → 열쇠 → 출구");
+            ushort stageId = lobby.SelectedStageId;
+            ObjectiveTextChanged?.Invoke(m_catalog.TryGet(stageId, out StageDefinition stage) && stage.IsPlayable ? stage.Title + "\n" + stage.Hint : "상자 → 고양이 → 햄스터 → 열쇠 → 출구");
+            CameraModeChanged?.Invoke(m_localUi?.CameraMode ?? CameraMode.ThirdPerson);
+            if (level.Phase == LevelPhase.Cleared && stageId != 0 && m_levelFlowPort.CurrentLevelLoad.Generation > 0 && lobby.Stage == LobbyStage.InLevel && m_catalog.TryGet(stageId, out StageDefinition cleared) && cleared.IsPlayable && m_localUi != null && !m_localUi.HasCleared(stageId)) m_localUi.MarkCleared(stageId);
             MyAnimalChanged?.Invoke(localSlot >= 0 ? FormatAnimal(lobby.GetSlot(localSlot).Animal) : "미배정");
             KeyStatusChanged?.Invoke(keySlot >= 0 ? $"열쇠: {FormatAnimal(lobby.GetSlot(keySlot).Animal)}" : "열쇠 없음");
             DoorStatusChanged?.Invoke(level.IsDoorOpen ? "문 열림" : "문 닫힘");
@@ -160,6 +174,72 @@ namespace Semari.Presentation.Level
         }
         #endregion
 
+        /// <summary>[기능]: 로컬 시점 설정을 저장하고 뷰에 전달한다. [작성자]: 윤승종</summary>
+        public void SelectCameraMode(CameraMode mode)
+        {
+            if (m_isDisposed)
+            {
+                return;
+            }
+
+            if (m_localUi != null)
+            {
+                m_localUi.CameraMode = mode;
+            }
+
+            CameraModeChanged?.Invoke(mode);
+        }
+        /// <summary>[기능]: 네 종류 중 하나를 반복 사용 요청한다. [작성자]: 윤승종</summary>
+        public void UseEmoji(EmojiKind kind)
+        {
+            if (m_isDisposed || (byte)kind > 3)
+            {
+                return;
+            }
+
+            EmojiSelectionChanged?.Invoke((int)kind);
+            m_emoji?.RequestEmoji(kind);
+        }
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private void HandleEmoji(EmojiEvent value)
+        {
+            if (m_isDisposed)
+            {
+                return;
+            }
+
+            int slot = m_lobbyPort.Current.FindSlot(value.PlayerId);
+            if (slot < 0)
+            {
+                return;
+            }
+
+            m_emojiDisplay?.Cancel();
+            m_emojiDisplay?.Dispose();
+            m_emojiDisplay = new CancellationTokenSource();
+            m_emojiGeneration = m_levelFlowPort.CurrentLevelLoad.Generation;
+            string label = value.Kind == EmojiKind.ThumbsUp ? "따봉" : value.Kind == EmojiKind.Cross ? "엑스" : value.Kind == EmojiKind.UpArrow ? "위쪽" : "물음표";
+            EmojiTextChanged?.Invoke(FormatAnimal(m_lobbyPort.Current.GetSlot(slot).Animal) + ": " + label);
+            HideEmojiAsync(m_emojiGeneration, m_emojiDisplay.Token).Forget();
+        }
+        /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
+        private async UniTask HideEmojiAsync(int generation, CancellationToken token)
+        {
+            try
+            {
+                await UniTask.Delay(TimeSpan.FromSeconds(2), ignoreTimeScale: true, cancellationToken: token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (!m_isDisposed && generation == m_levelFlowPort.CurrentLevelLoad.Generation)
+            {
+                EmojiTextChanged?.Invoke(string.Empty);
+            }
+        }
+
         #region 수명 (Lifetime)
         /// <summary>
         /// [기능]: 모든 포트 구독을 해제하고 미완료 비동기 작업의 UI 발행을 막는다.
@@ -172,6 +252,10 @@ namespace Semari.Presentation.Level
                 return;
             }
             m_isDisposed = true;
+            m_emojiDisplay?.Cancel();
+            m_emojiDisplay?.Dispose();
+            if (m_emoji != null) m_emoji.Received -= HandleEmoji;
+            CameraModeChanged = null; EmojiTextChanged = null; EmojiSelectionChanged = null;
             m_levelStatePort.Changed -= HandleLevelChanged;
             m_lobbyPort.LobbyChanged -= HandleLobbyChanged;
             m_coordinator.PhaseChanged -= HandlePhaseChanged;
@@ -289,6 +373,14 @@ namespace Semari.Presentation.Level
         private void HandleLevelChanged(LevelSnapshot snapshot)
         {
             m_lastError = string.Empty;
+            if (m_emojiDisplay != null && (snapshot.Phase != LevelPhase.Playing || m_emojiGeneration != m_levelFlowPort.CurrentLevelLoad.Generation))
+            {
+                m_emojiDisplay.Cancel();
+                m_emojiDisplay.Dispose();
+                m_emojiDisplay = null;
+                EmojiTextChanged?.Invoke(string.Empty);
+            }
+
             PublishCurrent();
         }
 

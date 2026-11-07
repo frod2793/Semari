@@ -13,7 +13,8 @@ namespace Semari.Core.Ports
     {
         Success,
         Failed,
-        Cancelled
+        Cancelled,
+        RoomCodeCollision
     }
 
     /// <summary>

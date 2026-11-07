@@ -1,4 +1,8 @@
 using NUnit.Framework;
+using System.Threading;
+using System.Threading.Tasks;
+using Cysharp.Threading.Tasks;
+using Semari.Core.Ports;
 using Semari.Core.Domain;
 using Semari.Core.UseCases;
 using Semari.Presentation.Lobby;
@@ -11,6 +15,70 @@ namespace Semari.Tests.EditMode
     /// </summary>
     public sealed class LobbyViewModelTests
     {
+        [TestCase(SessionResult.RoomCodeCollision, 3)]
+        [TestCase(SessionResult.Failed, 1)]
+        public async Task AutoCreateRetriesOnlyCollision(SessionResult result, int attempts)
+        {
+            RoomEntryRequest.TryParse(null, null, out var request);
+            var entry = new FakeRoomEntryPort { Current = request };
+            var coordinator = new SessionCoordinator();
+            var session = new FakeSessionPort { NextResult = result };
+            var lobby = new FakeLobbyPort();
+            using (var vm = new LobbyViewModel(coordinator, session, new LobbyUseCase(coordinator, lobby), lobby,
+                new CreateRoomUseCase(coordinator, session), new JoinRoomUseCase(coordinator, session),
+                new LeaveSessionUseCase(coordinator, session), new FakeLevelFlowPort(), entry))
+            {
+                await vm.EnterAsync(CancellationToken.None);
+                Assert.AreEqual(attempts, session.HostStartCount);
+            }
+        }
+
+        [Test]
+        public void EachReadyCardDisplaysReadyMarker()
+        {
+            var coordinator = new SessionCoordinator();
+            coordinator.TryBeginConnect();
+            coordinator.CompleteConnect(true);
+            var session = new FakeSessionPort();
+            var lobby = new FakeLobbyPort();
+            lobby.PublishSnapshot(Snapshot(LobbyStage.Lobby));
+            using (var vm = new LobbyViewModel(coordinator, session, new LobbyUseCase(coordinator, lobby), lobby,
+                new CreateRoomUseCase(coordinator, session), new JoinRoomUseCase(coordinator, session),
+                new LeaveSessionUseCase(coordinator, session), new FakeLevelFlowPort()))
+            {
+                string[] labels = new string[3];
+                vm.SlotTextChanged += (slot, text) => labels[slot] = text;
+                vm.PublishCurrent();
+                for (int slot = 0; slot < 3; slot++)
+                {
+                    StringAssert.Contains("READY!", labels[slot]);
+                }
+            }
+        }
+
+        [Test]
+        public async Task InitialEntryRunsOnceAndDisposeStopsLateCopy()
+        {
+            RoomEntryRequest.TryParse(null, null, out var request);
+            var entry = new FakeRoomEntryPort { Current = request, Pending = new UniTaskCompletionSource<InviteCopyResult>() };
+            var coordinator = new SessionCoordinator();
+            var session = new FakeSessionPort();
+            var lobby = new FakeLobbyPort();
+            var vm = new LobbyViewModel(coordinator, session, new LobbyUseCase(coordinator, lobby), lobby,
+                new CreateRoomUseCase(coordinator, session), new JoinRoomUseCase(coordinator, session),
+                new LeaveSessionUseCase(coordinator, session), new FakeLevelFlowPort(), entry);
+            await vm.EnterAsync(CancellationToken.None);
+            await vm.EnterAsync(CancellationToken.None);
+            Assert.AreEqual(1, session.HostStartCount);
+            int updates = 0;
+            vm.InviteStatusChanged += _ => updates++;
+            UniTask copy = vm.CopyInviteAsync(true, CancellationToken.None);
+            vm.Dispose();
+            entry.Pending.TrySetResult(InviteCopyResult.Denied);
+            await copy;
+            Assert.AreEqual(0, updates);
+        }
+
         [Test]
         public void InLevelSnapshotBeforeLobbyStage_ShowsReturningWithoutRoomPanel()
         {

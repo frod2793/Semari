@@ -93,6 +93,7 @@ namespace Semari.Core.UseCases
             {
                 case SessionResult.Success: return SessionOperationResult.Success;
                 case SessionResult.Cancelled: return SessionOperationResult.Cancelled;
+                case SessionResult.RoomCodeCollision: return SessionOperationResult.RoomCodeCollision;
                 default: return SessionOperationResult.Failed;
             }
         }

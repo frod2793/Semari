@@ -16,6 +16,32 @@ namespace Semari.Tests.EditMode
     /// </summary>
     public sealed class LevelHudViewModelTests
     {
+        [Test]
+        public void ClearedStageIsLocalAndEmojiRemainsReusable()
+        {
+            var coordinator = new SessionCoordinator();
+            var lobby = new FakeLobbyPort { LocalPlayerId = 1 };
+            lobby.PublishSnapshot(new LobbySnapshot(1, LobbyStage.InLevel, 1,
+                new LobbySlot(1, Animal.Dog, true), new LobbySlot(2, Animal.Cat, true),
+                new LobbySlot(3, Animal.Hamster, true), 1, default));
+            var state = new FakeHudLevelStatePort();
+            var flow = new FakeLevelFlowPort { CurrentLevelLoad = new LevelLoadContext(7, 0) };
+            var session = new HudSessionPort();
+            var emoji = new FakeEmojiPort();
+            var local = new FakeLocalUiStatePort();
+            using (var vm = new LevelHudViewModel(state, lobby,
+                new LevelSessionUseCase(coordinator, state, new LeaveSessionUseCase(coordinator, session)),
+                coordinator, flow, emoji, local))
+            {
+                state.Publish(Snapshot(LevelPhase.Cleared));
+                Assert.AreEqual(1, local.ClearedStage);
+                for (int i = 0; i < 100; i++) vm.UseEmoji(EmojiKind.Question);
+                Assert.AreEqual(100, emoji.Count);
+                vm.SelectCameraMode(CameraMode.FirstPerson);
+                Assert.AreEqual(CameraMode.FirstPerson, local.CameraMode);
+            }
+        }
+
         [TestCase(LevelPhase.Playing, false, false)]
         [TestCase(LevelPhase.Cleared, true, false)]
         [TestCase(LevelPhase.Aborted, false, true)]

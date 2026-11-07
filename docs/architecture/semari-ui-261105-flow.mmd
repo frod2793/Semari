@@ -1,0 +1,88 @@
+%% Semari UI 261105: PDF p1~p5 기준 구현 계획용 흐름도
+%% 계획문서: ../superpowers/plans/2026-11-07-semari-ui-261105.md
+%% 현재 상태: 임시 UI 제품 파일 구현 및 허용 Unity 컴파일 완료.
+%% 테스트·런타임·시각·3인 통신·빌드 검증은 not_run. 현재 근거: ../implementation/semari-ui-261105-implementation.md
+%% 실선: 요구되는 정상 흐름. 점선: 원문 미정에 대한 권장 복구/로컬 표현 정책.
+%% 기존 LobbyStage 번호 0~3 보존, StageSelection=4 구현.
+flowchart TD
+    Entry["P1-01 첫 진입"] --> Code{"유효한 코드 전달됨?"}
+    Code -->|없음| Create["기존 CreateRoomUseCase<br/>초기 요청 1회 · 충돌 시 최대 3회"]
+    Code -->|있음| Join["기존 JoinRoomUseCase<br/>해당 방 즉시 참가 1회"]
+    Code -.->|잘못된 코드/링크| EntryFailure
+    Create --> Connected{"호스트/세션 확정 성공?"}
+    Join --> Connected
+    Connected -->|예| Landing["p1 Landing · LobbyStage.Lobby<br/>입장순 Dog/Cat/Hamster · 형용사+명사 닉네임<br/>본인 나/펜 · 타인 교환 · 방 코드/초대/다른 방/도움말/설정"]
+    Connected -.->|실패| EntryFailure["권장: 오류 표시<br/>재시도/코드 수정/새 방을 명시 선택<br/>링크 실패를 임의 새 방으로 바꾸지 않음"]
+    EntryFailure -.-> Entry
+
+    Landing --> Invite["P1-06 초대 링크 복사 요청<br/>확정 전 성공 문구 금지"]
+    Invite --> ClipboardGate{"WebGL 보안 컨텍스트/API<br/>실제 사용자 클릭 제스처?"}
+    ClipboardGate -->|충족| CopyPending["SemariRoomEntry JS bridge<br/>writeText Promise 결과 대기"]
+    ClipboardGate -.->|클릭 제스처 없음| DomCopy["사용자가 DOM 복사 버튼 클릭<br/>동기 click handler에서 writeText 시작"]
+    DomCopy --> CopyPending
+    CopyPending -->|resolve 확정| CopySuccess["초대 링크 복사됨"]
+    CopyPending -.->|권한 거절/실패/취소/15초 상한| CopyFallback["새 클릭으로 방 코드만 복사 재시도<br/>재거절/비보안/미지원은 선택 가능한 코드·URL<br/>fallback 노출을 복사 성공으로 판정하지 않음"]
+    ClipboardGate -.->|HTTPS 미충족/API 부재| CopyFallback
+    Invite -.->|공유 URL 미설정| CopyFallback
+    CopySuccess --> Landing
+    CopyFallback -.-> Landing
+
+    Landing --> Nickname["P1-02 본인 닉네임 변경 요청"]
+    Nickname --> NickGate["Core 규칙 + 호스트의 발신자 검증"]
+    NickGate --> Snapshot["유일한 확정 상태: LobbyRoster snapshot/revision<br/>P2P UiSnapshot → ViewModel → View"]
+    Snapshot --> Landing
+
+    Landing --> SwapRequest["P2 타인 역할 교환 요청"]
+    SwapRequest --> SwapGate{"호스트: 점유/본인 아님/revision 일치<br/>권장: 방당 pending 1개"}
+    SwapGate -->|채택| Pending["p2 좌하단 양측 UI<br/>발신: 대답 기다림 · 수신: 네/싫어요"]
+    SwapGate -.->|거절/Busy/단계 변경| Landing
+    Pending --> Answer{"수신자의 호스트 검증된 응답"}
+    Answer -->|네| Atomic["P2-01 양자동물 원자 교환<br/>단일 revision · 이름/PlayerId/자리 불변<br/>권장: 양측 ready 해제"]
+    Answer -->|싫어요| Close["양측 pending UI 닫기<br/>동물 변경 없음"]
+    Pending -.->|권장: 15초 만료/퇴장| Close
+    Atomic --> Snapshot
+    Close --> ReadyGate
+
+    Landing --> Ready["P1-04 준비 요청<br/>호스트 확정 후 READY 표시"]
+    Ready --> ReadyGate{"P1-05 호스트 Core 판정<br/>3인 준비/서로 다른 동물/pending 없음?"}
+    ReadyGate -->|아니오| Landing
+    ReadyGate -->|예| Selection["p3 StageSelection=4<br/>기존 로비 씬 패널 · 스크롤 목록<br/>행 우측 현재 동물 Dog/Cat/Hamster 순 정렬"]
+    LocalProgress["본인 로컬 클리어 기록<br/>ILocalUiStatePort · 네트워크 전송 없음"] -.->|본인 별표만| Selection
+    Selection --> Vote["P3-01 스테이지 투표 요청"]
+    Vote --> Consensus{"P3-03 호스트 재검증<br/>3인 동일 stageId + 실행 가능한 catalog?"}
+    Consensus -->|미투표/불일치| Selection
+    Consensus -->|합의| Freeze["기존 전환 게이트 + ph0→1 CAS 확정<br/>Starting · 최종 snapshot/로스터 동결<br/>선택 stageId → 실제 sceneName"]
+    Selection -.->|권장: 인원 변동| ResetLobby["투표/준비 해제 · Landing 복귀"]
+    ResetLobby -.-> Landing
+
+    Freeze --> LevelLoad["기존 LevelLoadBarrier 세대 발급<br/>LevelLoad · 모든 피어 같은 stageId/세대"]
+    LevelLoad --> Loading["p4 Root 로딩 overlay<br/>로컬 실제 진행률 + 전원 준비 N/3 분리"]
+    Loading --> Registered["기존 LevelNetSync<br/>동물/필수 엔티티 등록 후 SceneReady<br/>로컬 로딩 100%만으로 플레이 금지"]
+    Registered --> Barrier{"동일 epoch/세대의<br/>동결된 3인 모두 Ready?"}
+    Barrier -->|아니오| Waiting["P4-01 전원 준비 대기<br/>로컬100%와 구분"]
+    Waiting --> Barrier
+    Barrier -->|예| Begin["호스트 ph1→2 확정 · LevelBegin<br/>기존 SessionStateRelay의 InLevel 반영"]
+    Begin --> Game["p5 InGame · 입력/물리 시작<br/>중앙상단 stageId별 정보/힌트"]
+
+    Loading -.->|실패/기존 20초 timeout/이탈| Recovery["기존 실패 세대 폐기<br/>권장: 새 세대 로비 barrier 1회<br/>ph1→0 확정 후 준비/투표 초기화"]
+    Waiting -.->|실패/timeout| Recovery
+    Recovery -.->|성공| Landing
+    Recovery -.->|복구 실패/호스트 이탈| Offline["기존 세션 종료<br/>오류/재입장 UI · 무한 자동 재시도 없음"]
+    Offline -.-> Entry
+
+    Game --> Camera["P5-01 로컬 설정 1인칭/3인칭<br/>1인칭만 좌하단 본인 동물 초상"]
+    Game --> Emoji["P5-03 고정 4종 무제한 사용 요청<br/>따봉 · X · 위쪽 화살표 · 물음표"]
+    Emoji --> EmojiGate["호스트: 멤버/세대/enum/중복 검증 유지<br/>횟수·소모·쿨다운 없음"]
+    EmojiGate --> EmojiBroadcast["EmojiEvent → 모든 피어 표현<br/>권장: 최근 표현 2초 · 새 표현으로 교체"]
+    Game --> Cleared["기존 호스트 LevelState.Cleared 확정"]
+    Cleared -.->|본인 stageId 멱등 저장| LocalProgress
+    Game --> Return["기존 재시작/방 복귀/나가기 요청"]
+    Return -->|동일 stage 재시작| LevelLoad
+    Return -->|전원 방 복귀| ReturnRoom["기존 새 세대 로비 barrier<br/>정상 InLevel 복귀는 ph2→0 CAS 확정"]
+    ReturnRoom --> Landing
+    ReturnRoom -.->|복귀 실패| Offline
+    Return -->|나가기| Offline
+
+    Guard["공통 경계<br/>Hexagonal Clean · MVVM · VContainer · UniTask 유지<br/>Photon=매칭/시그널링 · 실게임=WebRTC 호스트 권위<br/>기존 Fusion/28B codec 보존 · UI 단독 전환 금지<br/>새 패키지/백엔드/TURN/AppId/7개 실레벨 제작은 별도 범위"]
+    Guard -.-> Snapshot
+    Guard -.-> Barrier

@@ -25,12 +25,22 @@ namespace Semari.Presentation.Lobby
         private readonly JoinRoomUseCase m_joinRoom;
         private readonly LeaveSessionUseCase m_leaveSession;
         private readonly ILevelFlowPort m_levelFlowPort;
+        private readonly IRoomEntryPort m_entry;
+        private readonly ILocalUiStatePort m_localUi;
+        private readonly LobbyUiUseCase m_uiUseCase;
+        private readonly CancellationTokenSource m_lifetime = new CancellationTokenSource();
+        private bool m_entered;
+        private bool m_nicknameApplied;
         private bool m_isDisposed;
         private RoomState m_lastRoom;
         private string m_lastError = string.Empty;
         #endregion
 
         #region 이벤트 (Events)
+        public bool IsUiMode => m_uiUseCase != null;
+        /// <summary>[기능]: 뷰가 비동기 작업 완료 후 폐기 여부를 확인한다. [작성자]: 윤승종</summary>
+        public bool IsDisposed => m_isDisposed;
+        public bool IsOffline => m_coordinator.Phase == SessionPhase.Offline;
         public event Action<string> StatusTextChanged;
         public event Action<bool> CanConnectChanged;
         public event Action<bool> CanLeaveChanged;
@@ -41,6 +51,11 @@ namespace Semari.Presentation.Lobby
         public event Action<bool, string> ReadyButtonChanged;
         public event Action<bool, bool> StartButtonChanged;
         public event Action<bool> RoomPanelVisibleChanged;
+        public event Action<int, bool> SwapButtonChanged;
+        public event Action<string, bool, bool> SwapPromptChanged;
+        public event Action<string> InviteStatusChanged;
+        public event Action<bool> SelectionVisibleChanged;
+        public event Action<string> ShareTextChanged;
         #endregion
 
         /// <summary>
@@ -55,7 +70,7 @@ namespace Semari.Presentation.Lobby
             CreateRoomUseCase createRoom,
             JoinRoomUseCase joinRoom,
             LeaveSessionUseCase leaveSession,
-            ILevelFlowPort levelFlowPort)
+            ILevelFlowPort levelFlowPort, IRoomEntryPort entry = null, ILocalUiStatePort localUi = null, LobbyUiUseCase uiUseCase = null)
         {
             m_coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             m_sessionPort = sessionPort ?? throw new ArgumentNullException(nameof(sessionPort));
@@ -66,6 +81,10 @@ namespace Semari.Presentation.Lobby
             m_leaveSession = leaveSession ?? throw new ArgumentNullException(nameof(leaveSession));
             m_levelFlowPort = levelFlowPort ?? throw new ArgumentNullException(nameof(levelFlowPort));
 
+            m_entry = entry;
+            m_localUi = localUi;
+            m_uiUseCase = uiUseCase;
+            if (m_entry != null) m_entry.Received += HandleEntry;
             m_coordinator.PhaseChanged += HandlePhaseChanged;
             m_sessionPort.RoomChanged += HandleRoomChanged;
             m_lobbyPort.LobbyChanged += HandleLobbyChanged;
@@ -149,6 +168,148 @@ namespace Semari.Presentation.Lobby
         }
         #endregion
 
+        /// <summary>[기능]: 초기 실행 요청을 한 번만 처리한다. [작성자]: 윤승종</summary>
+        public async UniTask EnterAsync(CancellationToken cancellationToken)
+        {
+            if (m_entered || m_entry == null || m_isDisposed)
+            {
+                return;
+            }
+
+            m_entered = true;
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, m_lifetime.Token))
+            {
+                await EnterRequestAsync(m_entry.Current, linked.Token);
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public UniTask CreateNewRoomAsync(CancellationToken token)
+        {
+            RoomEntryRequest.TryParse(null, null, out RoomEntryRequest request);
+            return EnterRequestAsync(request, token);
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private void HandleEntry(RoomEntryRequest request)
+        {
+            if (!m_isDisposed && m_coordinator.Phase == SessionPhase.Offline)
+            {
+                EnterRequestAsync(request, m_lifetime.Token).Forget();
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        private async UniTask EnterRequestAsync(RoomEntryRequest request, CancellationToken token)
+        {
+            if (m_coordinator.Phase != SessionPhase.Offline || m_coordinator.IsTransitioning)
+            {
+                return;
+            }
+
+            if (request.Kind == RoomEntryKind.Join)
+            {
+                await JoinRoomAsync(request.RoomCode, token);
+            }
+            else if (request.Kind == RoomEntryKind.Create)
+            {
+                const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+                var random = new Random();
+                var attempted = new System.Collections.Generic.HashSet<string>();
+                for (int attempt = 0; attempt < 3 && !token.IsCancellationRequested; attempt++)
+                {
+                    char[] code = new char[6];
+                    string candidate;
+                    do
+                    {
+                        for (int i = 0; i < code.Length; i++)
+                        {
+                            code[i] = alphabet[random.Next(alphabet.Length)];
+                        }
+
+                        candidate = new string (code);
+                    }
+                    while (!attempted.Add(candidate));
+                    SessionOperationResult result = await m_createRoom.ExecuteAsync(candidate, token);
+                    if (m_isDisposed || token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (result != SessionOperationResult.RoomCodeCollision)
+                    {
+                        RecordResult(result);
+                        return;
+                    }
+
+                    await m_sessionPort.ShutdownAsync();
+                    if (m_isDisposed || token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (attempt == 2)
+                    {
+                        RecordResult(result);
+                    }
+                }
+            }
+            else
+            {
+                m_lastError = "잘못된 초대 주소입니다";
+                Publish();
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void EditNickname(string nickname)
+        {
+            if (m_uiUseCase != null && m_uiUseCase.RequestNickname(nickname) == SessionOperationResult.Success && m_localUi != null)
+            {
+                m_localUi.Nickname = nickname;
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void RequestSwap(int playerId) => m_uiUseCase?.RequestSwap(playerId, m_lobbyPort.Current.Revision);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void ReplySwap(bool accept) => m_uiUseCase?.ReplySwap(m_lobbyPort.Current.PendingSwap.Id, accept);
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public int GetPlayerId(int slot) => m_lobbyPort.Current.GetSlot(slot).PlayerId;
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public void SetCameraMode(CameraMode mode)
+        {
+            if (m_localUi != null)
+            {
+                m_localUi.CameraMode = mode;
+            }
+        }
+        /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
+        public async UniTask CopyInviteAsync(bool codeOnly, CancellationToken token)
+        {
+            if (m_entry == null || m_isDisposed)
+            {
+                return;
+            }
+
+            string roomCode = m_lastRoom.RoomCode;
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(token, m_lifetime.Token))
+            {
+                InviteCopyResult result = codeOnly ? await m_entry.CopyRoomCodeAsync(roomCode, linked.Token) : await m_entry.CopyInviteAsync(roomCode, linked.Token);
+                if (m_isDisposed || linked.IsCancellationRequested || roomCode != m_lastRoom.RoomCode || m_coordinator.Phase != SessionPhase.InRoom)
+                {
+                    return;
+                }
+
+                InviteStatusChanged?.Invoke(result == InviteCopyResult.Copied ? (codeOnly ? "방 코드 복사됨" : "초대 링크 복사됨") : $"복사 실패: {result}");
+            }
+        }
+        public string ShareText
+        {
+            get
+            {
+                string code = m_lastRoom.RoomCode ?? string.Empty;
+                string url = m_entry?.GetInviteText(code) ?? string.Empty;
+                return string.IsNullOrEmpty(url) ? code + "\n초대 주소 미확인" : code + "\n" + url;
+            }
+        }
+
+
         #region 수명 (Lifetime)
         /// <summary>
         /// [기능]: Lobby 스코프 파괴 시 구독을 해제한다.
@@ -161,6 +322,8 @@ namespace Semari.Presentation.Lobby
                 return;
             }
             m_isDisposed = true;
+            m_lifetime.Cancel();
+            if (m_entry != null) m_entry.Received -= HandleEntry;
             m_coordinator.PhaseChanged -= HandlePhaseChanged;
             m_sessionPort.RoomChanged -= HandleRoomChanged;
             m_lobbyPort.LobbyChanged -= HandleLobbyChanged;
@@ -198,7 +361,7 @@ namespace Semari.Presentation.Lobby
                     break;
             }
 
-            string readyMarker = slot.IsReady ? " [준비]" : " [대기]";
+            string readyMarker = slot.IsReady ? " READY!" : " [대기]";
             bool isHost = snapshot.HostPlayerId == slot.PlayerId && slot.PlayerId > LobbySlot.EmptyPlayerId;
             bool isMe = slot.PlayerId == localPlayerId && localPlayerId > LobbySlot.EmptyPlayerId;
 
@@ -216,7 +379,7 @@ namespace Semari.Presentation.Lobby
                 tag = " (나)";
             }
 
-            return $"{animalName}{readyMarker}{tag}";
+            return $"{animalName} {slot.Nickname}{readyMarker}{tag}";
         }
 
         /// <summary>
@@ -265,7 +428,12 @@ namespace Semari.Presentation.Lobby
         /// </summary>
         private void HandlePhaseChanged(SessionPhase phase)
         {
-            Publish();
+            if (phase == SessionPhase.InRoom) HandleLobbyChanged(m_lobbyPort.Current);
+            else
+            {
+                if (phase == SessionPhase.Offline) m_nicknameApplied = false;
+                Publish();
+            }
         }
 
         /// <summary>
@@ -284,6 +452,10 @@ namespace Semari.Presentation.Lobby
         /// </summary>
         private void HandleLobbyChanged(LobbySnapshot snapshot)
         {
+            if (!m_nicknameApplied && m_uiUseCase != null && m_localUi != null && snapshot.FindSlot(m_lobbyPort.LocalPlayerId) >= 0 && !string.IsNullOrEmpty(m_localUi.Nickname))
+            {
+                m_nicknameApplied = m_uiUseCase.RequestNickname(m_localUi.Nickname) == SessionOperationResult.Success;
+            }
             Publish();
         }
 
@@ -323,6 +495,8 @@ namespace Semari.Presentation.Lobby
 
             bool inRoom = phase == SessionPhase.InRoom && !isReturning;
             RoomPanelVisibleChanged?.Invoke(inRoom);
+            ShareTextChanged?.Invoke(ShareText);
+            SelectionVisibleChanged?.Invoke(inRoom && m_lobbyPort.Current.Stage == LobbyStage.StageSelection);
 
             if (inRoom)
             {
@@ -334,6 +508,7 @@ namespace Semari.Presentation.Lobby
                 {
                     SlotTextChanged?.Invoke(i, FormatSlot(current, i, localPlayerId));
                     LobbySlot slot = current.GetSlot(i);
+                    SwapButtonChanged?.Invoke(i, current.Stage == LobbyStage.Lobby && current.PendingSwap.Id == 0 && slot.IsOccupied && slot.PlayerId != localPlayerId);
                     SlotLinkTextChanged?.Invoke(i, !slot.IsOccupied ? string.Empty
                         : slot.PlayerId == localPlayerId ? "나"
                         : FormatLinkStatus(m_levelFlowPort.GetLinkStatus(slot.PlayerId)));
@@ -346,9 +521,16 @@ namespace Semari.Presentation.Lobby
                     AnimalButtonChanged?.Invoke(i, canSelect);
                 }
 
+                SwapRequest pending = current.PendingSwap;
+                int other = pending.FromPlayerId == localPlayerId ? pending.ToPlayerId : pending.FromPlayerId;
+                int otherSlot = current.FindSlot(other);
+                string otherName = otherSlot >= 0 ? current.GetSlot(otherSlot).Nickname : string.Empty;
+                bool receiving = pending.Id != 0 && pending.ToPlayerId == localPlayerId;
+                bool waiting = pending.Id != 0 && pending.FromPlayerId == localPlayerId;
+                SwapPromptChanged?.Invoke(receiving ? $"{otherName}가 역할을 바꾸자고 해요\n바꿔주실래요?" : waiting ? $"{otherName}의 대답을 기다리는 중..." : string.Empty, receiving, waiting);
                 bool isReady = localSlot >= 0 && current.GetSlot(localSlot).IsReady;
                 bool canToggleReady = localSlot >= 0 && LobbyRules.CanSetReady(current, localSlot, !isReady);
-                string readyLabel = isReady ? "준비 취소" : "준비";
+                string readyLabel = isReady ? "READY!" : "준비";
                 ReadyButtonChanged?.Invoke(canToggleReady, readyLabel);
 
                 bool isHost = m_lobbyUseCase.IsLocalHost;

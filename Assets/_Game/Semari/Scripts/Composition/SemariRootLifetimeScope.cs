@@ -1,4 +1,5 @@
 using Semari.Adapters.Network.Photon;
+using Semari.Adapters.Platform;
 using Semari.Adapters.P2P.Link;
 using Semari.Adapters.P2P.Rtc;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -7,6 +8,7 @@ using Semari.Adapters.P2P.Rtc.Browser;
 using Semari.Adapters.P2P.Rtc.Native;
 #endif
 using Semari.Core.Ports;
+using Semari.Presentation.Lobby;
 using Semari.Core.UseCases;
 using VContainer;
 using VContainer.Unity;
@@ -40,11 +42,13 @@ namespace Semari.Composition
         /// </summary>
         private static void ConfigurePorts(IContainerBuilder builder)
         {
+            builder.Register<RoomEntryAdapter>(Lifetime.Singleton).As<IRoomEntryPort>();
+            builder.Register<LocalUiStateAdapter>(Lifetime.Singleton).As<ILocalUiStatePort>();
             builder.Register(_ => new P2PLinkHub(CreateRtcDriver(),
                 () => Time.realtimeSinceStartupAsDouble, TurnDevCredentialSource.Load(false)), Lifetime.Singleton)
                 .AsSelf().As<IGameChannel>();
             builder.Register(resolver => new PhotonP2PSessionAdapter(resolver.Resolve<P2PLinkHub>()), Lifetime.Singleton)
-                .As<ISessionPort, ILobbyPort, ILevelFlowPort>();
+                .As<ISessionPort, ILobbyPort, ILevelFlowPort, ILobbyUiPort>().As<ILoadingStatusPort>();
         }
 
         /// <summary>[기능]: Hub가 단독 소유할 플랫폼 RTC 드라이버를 한 번 만든다. [작성자]: 윤승종</summary>
@@ -68,6 +72,9 @@ namespace Semari.Composition
             builder.Register<JoinRoomUseCase>(Lifetime.Singleton);
             builder.Register<LeaveSessionUseCase>(Lifetime.Singleton);
             builder.Register<LobbyUseCase>(Lifetime.Singleton);
+            builder.Register<LobbyUiUseCase>(Lifetime.Singleton);
+            builder.Register<LoadingOverlayViewModel>(Lifetime.Singleton);
+            builder.RegisterComponentInHierarchy<LoadingOverlayView>();
             builder.Register<SessionStateRelay>(Lifetime.Singleton);
             builder.RegisterBuildCallback(resolver => resolver.Resolve<SessionStateRelay>());
         }

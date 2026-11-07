@@ -11,7 +11,8 @@ namespace Semari.Core.Domain
         None = 0,
         Lobby = 1,
         Starting = 2,
-        InLevel = 3
+        InLevel = 3,
+        StageSelection = 4
     }
 
     /// <summary>
@@ -28,6 +29,9 @@ namespace Semari.Core.Domain
         public int PlayerId { get; }
         public Animal Animal { get; }
         public bool IsReady { get; }
+        private readonly string m_nickname;
+        public string Nickname => m_nickname ?? string.Empty;
+        public ushort SelectedStageId { get; }
         public bool IsOccupied => PlayerId > EmptyPlayerId;
         #endregion
 
@@ -36,7 +40,18 @@ namespace Semari.Core.Domain
         /// [작성자]: 윤승종
         /// </summary>
         public LobbySlot(int playerId, Animal animal, bool isReady)
+            : this(playerId, animal, isReady, string.Empty, 0)
         {
+        }
+
+        /// <summary>
+        /// [기능]: 슬롯 상태를 초기화한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public LobbySlot(int playerId, Animal animal, bool isReady, string nickname, ushort selectedStageId)
+        {
+            m_nickname = nickname;
+            SelectedStageId = selectedStageId;
             PlayerId = playerId;
             Animal = animal;
             IsReady = isReady;
@@ -49,7 +64,7 @@ namespace Semari.Core.Domain
         /// </summary>
         public bool Equals(LobbySlot other)
         {
-            return PlayerId == other.PlayerId && Animal == other.Animal && IsReady == other.IsReady;
+            return PlayerId == other.PlayerId && Animal == other.Animal && IsReady == other.IsReady && Nickname == other.Nickname && SelectedStageId == other.SelectedStageId;
         }
 
         /// <summary>
@@ -67,7 +82,7 @@ namespace Semari.Core.Domain
         /// </summary>
         public override int GetHashCode()
         {
-            return HashCode.Combine(PlayerId, (byte)Animal, IsReady);
+            return HashCode.Combine(PlayerId, (byte)Animal, IsReady, Nickname, SelectedStageId);
         }
 
         /// <summary>
@@ -91,6 +106,32 @@ namespace Semari.Core.Domain
     }
 
     /// <summary>
+    /// [기능]: UI 로비 상태와 관련된 동작을 제공한다.
+    /// [작성자]: 윤승종
+    /// </summary>
+    public readonly struct SwapRequest : IEquatable<SwapRequest>
+    {
+        public uint Id { get; }
+        public int FromPlayerId { get; }
+        public int ToPlayerId { get; }
+        public long ExpiresAtHostMilliseconds { get; }
+        /// <summary>
+        /// [기능]: 교환 요청 상태를 초기화한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public SwapRequest(uint id, int fromPlayerId, int toPlayerId, long expiresAtHostMilliseconds)
+        {
+            Id = id;
+            FromPlayerId = fromPlayerId;
+            ToPlayerId = toPlayerId;
+            ExpiresAtHostMilliseconds = expiresAtHostMilliseconds;
+        }
+        public bool Equals(SwapRequest other) => Id == other.Id && FromPlayerId == other.FromPlayerId && ToPlayerId == other.ToPlayerId && ExpiresAtHostMilliseconds == other.ExpiresAtHostMilliseconds;
+        public override bool Equals(object obj) => obj is SwapRequest other && Equals(other);
+        public override int GetHashCode() => HashCode.Combine(Id, FromPlayerId, ToPlayerId, ExpiresAtHostMilliseconds);
+    }
+
+    /// <summary>
     /// [기능]: 3인 로비 전체 스냅샷 DTO. 불변 struct.
     /// [작성자]: 윤승종
     /// </summary>
@@ -107,6 +148,8 @@ namespace Semari.Core.Domain
         public LobbySlot Slot0 { get; }
         public LobbySlot Slot1 { get; }
         public LobbySlot Slot2 { get; }
+        public ushort SelectedStageId { get; }
+        public SwapRequest PendingSwap { get; }
         #endregion
 
         /// <summary>
@@ -114,7 +157,18 @@ namespace Semari.Core.Domain
         /// [작성자]: 윤승종
         /// </summary>
         public LobbySnapshot(int revision, LobbyStage stage, int hostPlayerId, LobbySlot slot0, LobbySlot slot1, LobbySlot slot2)
+            : this(revision, stage, hostPlayerId, slot0, slot1, slot2, 0, default)
         {
+        }
+
+        /// <summary>
+        /// [기능]: 로비 스냅샷을 초기화한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        public LobbySnapshot(int revision, LobbyStage stage, int hostPlayerId, LobbySlot slot0, LobbySlot slot1, LobbySlot slot2, ushort selectedStageId, SwapRequest pendingSwap)
+        {
+            SelectedStageId = selectedStageId;
+            PendingSwap = pendingSwap;
             Revision = revision;
             Stage = stage;
             HostPlayerId = hostPlayerId;
@@ -181,7 +235,7 @@ namespace Semari.Core.Domain
                    HostPlayerId == other.HostPlayerId &&
                    Slot0.Equals(other.Slot0) &&
                    Slot1.Equals(other.Slot1) &&
-                   Slot2.Equals(other.Slot2);
+                   Slot2.Equals(other.Slot2) && SelectedStageId == other.SelectedStageId && PendingSwap.Equals(other.PendingSwap);
         }
 
         /// <summary>
@@ -199,7 +253,7 @@ namespace Semari.Core.Domain
         /// </summary>
         public override int GetHashCode()
         {
-            return HashCode.Combine(Revision, (byte)Stage, HostPlayerId, Slot0, Slot1, Slot2);
+            return HashCode.Combine(Revision, (byte)Stage, HostPlayerId, Slot0, Slot1, Slot2, SelectedStageId, PendingSwap);
         }
 
         /// <summary>

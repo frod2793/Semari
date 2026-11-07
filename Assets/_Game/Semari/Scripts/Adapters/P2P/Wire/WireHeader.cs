@@ -77,6 +77,12 @@ namespace Semari.Adapters.P2P.Wire
                 case WireMessageType.LobbySelect:
                 case WireMessageType.LobbyReady:
                 case WireMessageType.LobbySnapshot:
+                case WireMessageType.Nickname:
+                case WireMessageType.SwapRequest:
+                case WireMessageType.SwapReply:
+                case WireMessageType.StageVote:
+                case WireMessageType.UiSnapshot:
+                case WireMessageType.LoadingReadyStatus:
                 case WireMessageType.LevelLoad:
                 case WireMessageType.SceneReady:
                 case WireMessageType.SceneLoadFailed:
@@ -89,6 +95,8 @@ namespace Semari.Adapters.P2P.Wire
                 case WireMessageType.ResyncRequest:
                 case WireMessageType.Input:
                 case WireMessageType.Snapshot:
+                case WireMessageType.EmojiRequest:
+                case WireMessageType.EmojiEvent:
                     return true;
                 default:
                     return false;

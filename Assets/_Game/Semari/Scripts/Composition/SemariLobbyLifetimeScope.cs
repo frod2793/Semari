@@ -17,6 +17,8 @@ namespace Semari.Composition
         protected override void Configure(IContainerBuilder builder)
         {
             builder.Register<LobbyViewModel>(Lifetime.Scoped);
+            builder.Register<StageSelectionViewModel>(Lifetime.Scoped);
+            builder.RegisterComponentInHierarchy<StageSelectionView>();
             builder.RegisterComponentInHierarchy<LobbyView>();
         }
     }

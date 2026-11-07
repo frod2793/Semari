@@ -119,6 +119,21 @@ namespace Semari.Adapters.P2P.Protocol
         /// </summary>
         public bool HasPending => m_hasPending;
 
+        /// <summary>[기능]: 현재 대기 세대의 준비 슬롯을 비트로 반환한다. [작성자]: 윤승종</summary>
+        public byte ReadyMask
+        {
+            get
+            {
+                byte mask = 0;
+                if (!m_hasPending) return mask;
+                for (int i = 0; i < MaxPlayers; i++)
+                {
+                    if (m_actors[i] > 0 && m_ready[i]) mask |= (byte)(1 << i);
+                }
+                return mask;
+            }
+        }
+
         /// <summary>
         /// [기능]: LevelBegin 커밋 이후 인게임 플레이 중인지 여부를 반환한다.
         /// [작성자]: 윤승종
