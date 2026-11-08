@@ -22,7 +22,7 @@
 | 사용자 확정(토폴로지) | **D-X1 Photon 매칭 + 별도 P2P 실시간 플레이**: Photon은 방 생성·참가·발견, 실시간 게임은 플레이어 1명(호스트)이 게임·서버 로직 권위를 직접 구현하는 P2P. Standalone·WebGL 모두 호스트 가능(WebGL 호스트 필수 허용). Fusion Host의 Photon relay로 대체하지 않음. **D-X2 Photon 무료 범위 우선**(현재 앱 실제 플랜, Realtime 단독 시 적용 플랜 확인 `not_run`) |
 | 미결정 | relay 서비스·무료 한도·약관 선정(D-X3 폴백 허용은 확정, Photon 게임 relay 자동 대체 없음), P2P 전송 기술(WebRTC DataChannel 후보 — `com.unity.webrtc`는 WebGL 미지원), 로비 매칭 경로(Fusion 유지 vs Photon Realtime), 브라우저 호스트 안정성 정책, 무료 한도 측정. 현 로비의 `GameMode.Host/Client`는 구현 사실 |
 | 원문 사실, 별도 결정 | 초대 링크(G-24) — 이번 지시 범위 밖, 방 참가는 현행 방 코드 유지 |
-| 배제 (G-26~G-28) | 파밍·재화·성장·금고·제한 시간 탈출·무작위 정보. 옛 `docs/GameRules.md`와 옛 `GameScene`/`GW_Devpirot.Main` 코드를 Semari에 재적용·재사용하지 않음 |
+| 배제 (G-26~G-28) | 파밍·재화·성장·금고·제한 시간 탈출·무작위 정보. 폐기된 옛 규칙과 옛 `GameScene`/`GW_Devpirot.Main` 코드를 Semari에 재적용·재사용하지 않음 |
 | 유지 (G-29, G-30) | 이모지 카드(보유·사용 무제한, 소소한 재미), "소통 없이 클리어"는 선택 챌린지 |
 | 3D | 게임은 3D 물리 퍼즐(G-12 "3D 공간을 2D로 단순화한 예시", A-00 표지). 2D 게임으로 바꾸지 않음 |
 | 설치본 | Fusion `2.0.12 Stable 1861`(`Assets/ThirdParty/Photon/Fusion/build_info.txt`), Physics Addon(`Assets/Photon/FusionAddons/Physics/physics_build_info.txt` = `2.0.4 1038`, asmdef `Fusion.Addons.Physics`), Input System(`Library/PackageCache/com.unity.inputsystem@…`), Cinemachine(`com.unity.cinemachine@…`). **새 패키지·업그레이드·Host Migration 추가 없음**. WebGL 빌드 타깃은 제품 범위에 들어왔으나 `AllowClientServerModesInWebGL` 변경은 §6 조건부 예외 E-X1 승인 후로만(지금 미변경). P2P 전송 SDK 도입은 별도 승인 필요(지금 설치 없음) |
