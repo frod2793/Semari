@@ -101,14 +101,14 @@ Editor 전용 코드는 `Scripts/Editor`(`GW_Devpirot.Editor` asmdef)와 `99_Edi
 - 대기실 준비 장벽 — `NetworkPlayerInfo.RoomState`: `Connected → ProfileReady → Ready → SceneLoading → SceneLoaded → Spawned`. 호스트는 전원 `Ready`일 때만 시작할 수 있고, 시작 시 세션 `RoomPhase`를 `LoadingGame`으로 바꿔 신규 참가를 차단합니다.
 - 세션 공개 속성: `HostName`, `RoomPhase`, `AllowQuickJoin`, `IsLocked`, `RoomDisplayName`, `RoomVersion`, `TestMode`. **비밀번호 원문·해시는 공개 속성에 저장하지 않습니다** — `IsLocked`만 노출하고 참가 시 호스트가 Connection Token을 검증합니다.
 
-전체 사양은 `docs/NetworkArchitectureSpec.md`.
+현재 Semari 네트워크 설계는 `docs/architecture/semari-p2p-design.md`와 사용자의 최신 지시를 따릅니다.
 
 ## 4. 사양 문서 — 구현의 권위
 
-게임 규칙을 바꾸거나 새로 만들 때는 코드보다 이 문서들이 기준입니다.
+현재 Semari 게임 규칙은 사용자의 최신 지시와 다음 설계 문서를 기준으로 확인합니다.
 
-- **`docs/GameRules.md`** — Confluence 원문(기본 규칙 리뉴얼 / 이모지 카드 / 연구소 오브젝트)을 항목·표 단위로 재구성한 구현 기준 문서. 원문이 불완전하거나 충돌하면 임의 해석하지 않고 문서 하단 **원문 확인 필요 사항**에 기록하는 규약입니다.
-- **`docs/NetworkArchitectureSpec.md`** — 네트워크 생명주기 사양.
+- **`docs/superpowers/specs/2026-10-30-semari-game-design.md`** — 현재 Semari 게임 설계.
+- **`docs/architecture/semari-p2p-design.md`** — 현재 Semari P2P 네트워크 설계.
 - **`docs/superpowers/plans/YYYY-MM-DD-<slug>.md`**, **`docs/superpowers/specs/`** — 작업 단위 계획·설계 문서. 새 기능 작업은 여기에 계획 문서를 남기는 흐름을 따릅니다.
 - `.agents/docs/design-docs/`, `exec-plans/`, `product-specs/`에 템플릿이 있습니다.
 
