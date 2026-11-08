@@ -10,9 +10,9 @@ using Semari.Presentation.Level;
 /// <summary>[기능]: 스테이지 선택과 로딩 및 HUD를 배치한다. [작성자]: 윤승종</summary>
 public static class PatchSemariStageHud261105Layout
 {
-    private const string Lobby = "Assets/_Game/Semari/Scenes/Semari_Lobby.unity";
-    private const string Level = "Assets/_Game/Semari/Scenes/Semari_Level01.unity";
-    private const string Root = "Assets/_Game/Semari/Prefabs/SemariRootLifetimeScope.prefab";
+    private const string Lobby = "Assets/_Game/Scenes/Lobby.unity";
+    private const string Level = "Assets/_Game/Scenes/Level01.unity";
+    private const string Root = "Assets/_Game/Prefabs/SemariRootLifetimeScope.prefab";
     /// <summary>[기능]: 기존 스테이지 선택 패널을 화면 왼쪽에 배치한다. [작성자]: 윤승종</summary>
     public static string Stage()
     {

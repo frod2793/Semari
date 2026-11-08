@@ -31,8 +31,8 @@ using Debug = UnityEngine.Debug;
 /// <summary>[기능]: 승인된 Level01 자산만 생성·검증하고 무관한 열린 씬/자산을 보존한다. [작성자]: 윤승종</summary>
 public static class BuildSemariLevel01Scene
 {
-    private const string Root = "Assets/_Game/Semari/";
-    private const string ScenePath = Root + "Scenes/Semari_Level01.unity";
+    private const string Root = "Assets/_Game/";
+    private const string ScenePath = Root + "Scenes/Level01.unity";
     private const string NativePath = Root + "Plugins/macOS/libdatachannel.dylib";
     private static readonly string[] Names = { "Dog", "Cat", "Hamster" };
 
@@ -325,7 +325,7 @@ public static class BuildSemariLevel01Scene
         Require(EditorApplication.isPlaying, "PlayMode 필요");
         var root = Object.FindFirstObjectByType<SemariRootLifetimeScope>(); Require(root != null && root.Container != null, "실제 런타임 Root");
         var coordinator = root.Container.Resolve<SessionCoordinator>(); Require(coordinator.TryBeginConnect(), "오프라인 테스트 Core 초기화"); coordinator.CompleteConnect(true); coordinator.EnterLevel();
-        var operation = SceneManager.LoadSceneAsync("Semari_Level01");
+        var operation = SceneManager.LoadSceneAsync("Level01");
         while (!operation.isDone) { await Task.Delay(10); }
         return VerifyScene();
     }
@@ -409,7 +409,7 @@ public static class BuildSemariLevel01Scene
     /// <summary>[기능]: 로비 원본을 preview로만 읽어 2줄 슬롯 텍스트의 실제 폰트 높이를 검사한다. 저장하지 않는다. [작성자]: 윤승종</summary>
     public static string InspectLobbyLayout()
     {
-        var scene = EditorSceneManager.OpenPreviewScene(Root + "Scenes/Semari_Lobby.unity");
+        var scene = EditorSceneManager.OpenPreviewScene(Root + "Scenes/Lobby.unity");
         try
         {
             var view = scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<Semari.Presentation.Lobby.LobbyView>(true)).Single();

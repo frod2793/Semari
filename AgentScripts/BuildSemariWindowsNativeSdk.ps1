@@ -333,7 +333,7 @@ if ($headersText -notmatch "8664 machine \(x64\)") {
 Write-Host "[BuildSemariWindowsNativeSdk] [검증 통과] PE 아키텍처: x64"
 
 # Exports 검증 (LibDataChannelApi.cs에서 동적 추출된 44개 CAPI 심볼)
-$apiSourcePath = Join-Path $ProjectRoot "Assets\_Game\Semari\Scripts\Adapters\P2P\Rtc\Native\LibDataChannelApi.cs"
+$apiSourcePath = Join-Path $ProjectRoot "Assets\_Game\Scripts\Adapters\P2P\Rtc\Native\LibDataChannelApi.cs"
 if (-not (Test-Path $apiSourcePath)) {
     throw "[BuildSemariWindowsNativeSdk] LibDataChannelApi.cs를 찾을 수 없습니다: $apiSourcePath"
 }
@@ -438,7 +438,7 @@ Run-ProcessWithLog -name "abi-compile" -commandLine $abiCmd -logPath $abiLog
 Write-Host "[BuildSemariWindowsNativeSdk] [검증 통과] C bool 및 4개 구조체 크기(56/12/32/48)와 오프셋(35항목) 총 39항목 정적 검증 완료"
 
 # 8. Unity 플러그인 폴더로 DLL 배치 및 해시 일치 확인
-$targetPluginDir = Join-Path $ProjectRoot "Assets\_Game\Semari\Plugins\Windows\x86_64"
+$targetPluginDir = Join-Path $ProjectRoot "Assets\_Game\Plugins\Windows\x86_64"
 if (-not (Test-Path $targetPluginDir)) {
     New-Item -ItemType Directory -Path $targetPluginDir -Force | Out-Null
 }

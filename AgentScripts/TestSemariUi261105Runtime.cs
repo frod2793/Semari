@@ -551,7 +551,7 @@ public static class TestSemariUi261105Runtime
                 }
                 await UniTask.Delay(2500);
 
-                bool inLevel01 = SceneManager.GetActiveScene().name == "Semari_Level01";
+                bool inLevel01 = SceneManager.GetActiveScene().name == "Level01";
                 bool overlayHidden = loadingPanel == null || !loadingPanel.activeSelf;
 
                 AddRequirement(result, "P4-01", "PARTIAL", $"호스트 씬 전환({inLevel01}) 및 2인 대기({stillWaiting2}) -> 3인 완료 후 오버레이 숨김({overlayHidden}) 관측 (수동 peer 패킷에 의한 프로토콜 배리어 부분 검증, 실제 3인 독립 클라이언트 씬 렌더링은 아님)", p4Loading1920, $"{resLoad1920.w}x{resLoad1920.h}");

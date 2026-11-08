@@ -24,11 +24,11 @@ using VContainer.Unity;
 public static class BuildSemariLobbyScene
 {
     #region 상수 (Constants)
-    private const string PrefabFolder = "Assets/_Game/Semari/Prefabs";
-    private const string SceneFolder = "Assets/_Game/Semari/Scenes";
+    private const string PrefabFolder = "Assets/_Game/Prefabs";
+    private const string SceneFolder = "Assets/_Game/Scenes";
     private const string PrefabPath = PrefabFolder + "/SemariRootLifetimeScope.prefab";
-    private const string ScenePath = SceneFolder + "/Semari_Lobby.unity";
-    private const string LevelEntryScenePath = SceneFolder + "/Semari_LevelEntry.unity";
+    private const string ScenePath = SceneFolder + "/Lobby.unity";
+    private const string LevelEntryScenePath = SceneFolder + "/LevelEntry.unity";
     private const string SettingsPath = "Assets/_Game/Data/VContainerSettings.asset";
     private const string DefaultRoomCode = "SEMARI";
     #endregion

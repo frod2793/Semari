@@ -1,0 +1,232 @@
+{
+  "timestamp": "2026-11-08 21:40:00",
+  "reviewScope": "Semari UI 기획서 261105 기준 20개 요구사항 독립 정밀 리뷰 판정",
+  "gitSha": "520388fc21ed1c1cc14e4f77456de9ac8b6d39a0",
+  "editorVersion": "6000.3.26f1",
+  "canonicalProjectRoot": "E:/Unity_workSpace/Projects/GW_Devpirot",
+  "originalRunScriptSha256": "98FC18A68DDE374630AF0FAC44555BF7F0A4FBFA865D06A8C8E32AD71F1AA6C5",
+  "refinedScriptSha256": "3BA370A754AA93256423B2053BA1E4A02545DC9C4D45036B44126131586D7CE3",
+  "evidenceDirectory": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332",
+  "statusCounts": {
+    "PASS": 12,
+    "PARTIAL": 5,
+    "NOT_RUN": 3,
+    "FAIL": 0,
+    "TOTAL": 20
+  },
+  "additionalDimensions": {
+    "resolution_1280x720": "NOT_RUN (에디터 단일 렌더 타깃 1920x1080 고정 및 임의 리사이즈 방지 원칙에 따른 미실행)"
+  },
+  "requirements": [
+    {
+      "id": "P1-01",
+      "status": "PASS",
+      "assertCondition": "방 코드 없는 진입 시 6자리 영숫자 새 방 자동 생성 및 Photon InRoom 진입",
+      "actualValue": "roomCode=JA****, InRoom=True, Slot0Occupied=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-lobby-landing.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "Photon Realtime(kr) 실제 6자리 방 생성 및 Slot0 CAS 점유 확인 완료"
+    },
+    {
+      "id": "P1-02",
+      "status": "PASS",
+      "assertCondition": "랜덤 형용사+명사 닉네임 자동 생성 및 펜 아이콘 수정 후 원격 피어 스냅샷 동기화",
+      "actualValue": "initial='멋진호랑이', modified='용감한사자', localOk=True, remoteSynced=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-nickname-sync.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(Dog) + Peer1(Cat) + Peer2(Hamster)",
+      "limitations": "로컬 변경 및 P2P 링크를 통한 원격 피어 스냅샷 실시간 일치 확인"
+    },
+    {
+      "id": "P1-03",
+      "status": "PASS",
+      "assertCondition": "입장 순서에 따른 동물 자동 배정 (Slot0=Dog, Slot1=Cat, Slot2=Hamster)",
+      "actualValue": "Slot0=Dog, Slot1=Cat, Slot2=Hamster",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-lobby-landing.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(Dog) + Peer1(Cat) + Peer2(Hamster)",
+      "limitations": "기획 규격대로 입장 순서별 동물 자동 할당 확인"
+    },
+    {
+      "id": "P1-04",
+      "status": "PASS",
+      "assertCondition": "본인 동물 '나' 라벨 표시, 타 플레이어 동물 '교환' 버튼 노출, 준비 시 'READY' 텍스트 표시",
+      "actualValue": "selfLabel=True, swapButtons(Slot1=True,Slot2=True), readyLabel=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-nickname-sync.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(Dog) + Peer1(Cat) + Peer2(Hamster)",
+      "limitations": "본인/타인 UI 분기 및 준비 상태 시각화 확인"
+    },
+    {
+      "id": "P1-05",
+      "status": "PASS",
+      "assertCondition": "세 플레이어 모두 준비 완료 시 스테이지 선택 화면으로 자동 전환",
+      "actualValue": "stageViewActive=True, stageEnum=StageSelection",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-stage-transition.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host + Peer1 + Peer2",
+      "limitations": "3인 준비 수렴 후 StageSelection 뷰 자동 전환 관측"
+    },
+    {
+      "id": "P1-06",
+      "status": "PARTIAL",
+      "assertCondition": "도움말·설정 모달 오픈/클로즈 및 클립보드 복사(PASS), 레이캐스트 블로킹 및 다른방 모달 런타임 미진입(PARTIAL)",
+      "actualValue": "help(open=True,close=True,flag=True), settings(open=True,close=True,flag=True), otherRoom(flag=True,actualOpenClose=not_run), clipOk=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-popups-verified.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "Editor Host 환경 검증 (Standalone 아님), 브라우저 클립보드 미실행, Image.raycastTarget 플래그만 검사되어 EventSystem 완전 블로킹 및 다른방 모달은 미실측"
+    },
+    {
+      "id": "P1-07",
+      "status": "NOT_RUN",
+      "assertCondition": "기획서 1p 원본 키 비주얼 배경 및 캐릭터/닉네임/버튼 2D 아트 리소스 미확보 placeholder 상태",
+      "actualValue": "기획서 원본 2D 그래픽 에셋 미확보로 임시 색상 도형 및 텍스트 placeholder 유지 중",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p1-lobby-landing.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "기능 assert 범위 외 기획 시각 차이 (Unmet Visual Finding)"
+    },
+    {
+      "id": "P2-01",
+      "status": "PASS",
+      "assertCondition": "교환 수신 팝업 노출, '네' 수락 시 동물 맞교환(Dog<->Cat) 및 양측 준비 상태(IsReady=false) 초기화",
+      "actualValue": "promptShown=True, swapped(Slot0=Cat,Slot1=Dog), readyReset=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p2-swap-prompt.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(Dog->Cat) <-> Peer1(Cat->Dog)",
+      "limitations": "교환 수락 후 실시간 동물 변경 및 준비 상태 자동 해제 확인"
+    },
+    {
+      "id": "P2-02",
+      "status": "PASS",
+      "assertCondition": "교환 요청 발신 유저 화면에 '대답을 기다리는 중...' 표시 및 상대방 거절 시 패널 닫힘",
+      "actualValue": "waitingShown=True, declinedClosed=True, currentPendingId=0",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p2-swap-wait.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(Dog) <-> Peer1(Cat)",
+      "limitations": "교환 요청 대기 팝업 노출 및 거절 응답 수신 시 안전 닫힘 확인"
+    },
+    {
+      "id": "P3-01",
+      "status": "PASS",
+      "assertCondition": "선택한 스테이지에 동물 아이콘 표시 (Dog/Cat/Hamster 우측 정렬), 불일치 시 로딩 미진입",
+      "actualValue": "dogActive=True, catActive=True, hamsterInactive=True, rightAligned=True, loadingNotEntered=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p3-stage-vote-mismatch.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(1번) + Peer1(1번) + Peer2(미투표)",
+      "limitations": "2명 투표 시 동물 아이콘 순서 정렬 및 만장일치 전 로딩 화면 차단 확인"
+    },
+    {
+      "id": "P3-02",
+      "status": "PASS",
+      "assertCondition": "본인 클리어 기록이 있는 스테이지 좌측 상단 별표 표시 (본인 화면 한정)",
+      "actualValue": "stage1StarActive=True, stage2StarInactive=True, PlayerPrefs원복완료",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p3-stage-scroll-row7.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "1번 스테이지 클리어 별 노출 및 2번 미클리어 비노출 확인 후 저장값 안전 복원"
+    },
+    {
+      "id": "P3-03",
+      "status": "PASS",
+      "assertCondition": "세 플레이어 모두 같은 스테이지 선택 시 로딩 화면으로 자동 이동",
+      "actualValue": "loadingPanelActive=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p4-loading-overlay.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host(1번) + Peer1(1번) + Peer2(1번)",
+      "limitations": "3/3 전원 일치 투표 즉시 로딩 오버레이 팝업 확인"
+    },
+    {
+      "id": "P3-04",
+      "status": "PARTIAL",
+      "assertCondition": "스테이지 7개 목록 존재(PASS), 최하단 교집합 런타임 계산(PASS), 캡처 시점 불일치 및 스크롤 종합(PARTIAL)",
+      "actualValue": "hasScroll=True, rowCount=7, row7IntersectRuntime=True, capturedNormalized=1.0",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p3-stage-scroll-row7.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "7개 행 인스턴스화 및 런타임 Rect 교집합 assert는 통과했으나, 원본 실행 스크립트에서 캡처 직전 verticalNormalizedPosition=1 리셋으로 인해 첨부 PNG상 row 7 미노출(미스얼라인), 종합 PARTIAL 판정"
+    },
+    {
+      "id": "P3-05",
+      "status": "NOT_RUN",
+      "assertCondition": "기획서 3p 원본 스테이지 카드/별 2D 그래픽 리소스 미확보 placeholder 상태",
+      "actualValue": "기획서 원본 백판 및 별 그래픽 미확보로 임시 버튼 및 텍스트 '★' 유지",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p3-stage-scroll-row7.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "기능 assert 검증 완료, 그래픽 에셋 미배포에 따른 placeholder 유지"
+    },
+    {
+      "id": "P4-01",
+      "status": "PARTIAL",
+      "assertCondition": "모든 플레이어 로딩 완료 시 인게임 화면 이동 (프로토콜 배리어)",
+      "actualValue": "inLevelScene=True, overlayHidden=True, peerBarrierSynced=true",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p4-loading-overlay.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host + Peer1 + Peer2",
+      "limitations": "수동 피어 SceneReady 패킷에 의한 프로토콜 배리어 부분 검증 (독립 3인 클라이언트 실 빌드 렌더링은 아님)"
+    },
+    {
+      "id": "P4-02",
+      "status": "PASS",
+      "assertCondition": "로딩 바 및 플레이어 준비 상태 텍스트 렌더링",
+      "actualValue": "readyText='플레이어 준비 1/3', textValid=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p4-loading-overlay.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host + Peer1 + Peer2",
+      "limitations": "로딩 패널 활성화 및 플레이어 준비 카운트 텍스트 확인"
+    },
+    {
+      "id": "P5-01",
+      "status": "PARTIAL",
+      "assertCondition": "1인칭/3인칭 카메라 Mode 전환 및 초상화 On/Off(PASS 서브체크), 로컬 모델 SkinnedMeshRenderer 가시성 미실측(PARTIAL)",
+      "actualValue": "1인칭(mode=True,portrait=True), 3인칭(mode=True,portraitHide=True), localModelRenderCheck=unverified",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p5-hud-camera-modes.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "CameraMode 열거형 및 초상화 UI 활성/비활성은 검증되었으나, 1P 시 로컬 동물 메시 렌더러 비활성화 실측이 누락되었고 첨부 PNG는 3P 상태만 보여주므로 PARTIAL로 판정"
+    },
+    {
+      "id": "P5-02",
+      "status": "PASS",
+      "assertCondition": "중앙 상단에 스테이지 정보 및 힌트 상시 노출",
+      "actualValue": "objectiveText='햄스터와 상자\n상자 > 고양이 > 햄스터 > 열쇠 > 출구'",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p5-hud-camera-modes.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "스테이지 미션 힌트 텍스트 상시 노출 확인"
+    },
+    {
+      "id": "P5-03",
+      "status": "PARTIAL",
+      "assertCondition": "이모지 카드 4종 로컬 8회 클릭 및 레이캐스트 적중(PASS 서브체크), 원격 SDK 이모지 유선 수신 미관측(PARTIAL)",
+      "actualValue": "buttonsCount=4, clicks=8/8, raycastHits=8/8, remoteReceiverObserved=False",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p5-emoji-sequential.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host (Dog)",
+      "limitations": "로컬 UI 버튼 8회 클릭 및 EventSystem 레이캐스트 적중 8/8회는 확인되었으나, 원격 피어 측의 실제 패킷 수신 및 피드백 표시는 직접 관측되지 않아 종합 PARTIAL 판정"
+    },
+    {
+      "id": "P5-04",
+      "status": "NOT_RUN",
+      "assertCondition": "기획서 5p 원본 인게임 이모지 카드 슬롯/힌트 백판 2D 아트 리소스 미확보 placeholder 상태",
+      "actualValue": "기획서 원본 백판 및 이모지 그래픽 미확보로 임시 버튼 및 텍스트 유지",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08/20261108-123332/p5-emoji-sequential.png",
+      "observedResolution": "1920x1080",
+      "topology": "Host (Dog)",
+      "limitations": "기능 assert 검증 완료, 비주얼 에셋 미확보에 따른 placeholder 유지"
+    }
+  ],
+  "visualFindings": [
+    {
+      "scope": "스테이지 선택 화면 (P3)",
+      "description": "p3-stage-scroll-row7.png 화면 우측 하단에 로비 화면의 'READY' 버튼이 비정상 잔존하여 노출됨. 기획서 3p에는 스테이지 선택 화면에 READY 버튼이 존재하지 않으므로 제품 팀의 검토가 필요함."
+    },
+    {
+      "scope": "인게임 HUD (P5)",
+      "description": "인게임 HUD 우측 상단에 재시작 및 로비 복귀 버튼이 기능적 UI로 유지되어 있음. 기획서 근거 없이 임의로 버그로 규정하지 않으며 현행 기능 UI로 보존됨."
+    }
+  ]
+}

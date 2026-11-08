@@ -18,7 +18,7 @@ const vm = require("vm");
 
 const JSLIB_PATH = path.resolve(
     __dirname,
-    "../Assets/_Game/Semari/Plugins/WebGL/SemariRtc.jslib"
+    "../Assets/_Game/Plugins/WebGL/SemariRtc.jslib"
 );
 
 function createMockEnvironment() {

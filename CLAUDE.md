@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Unity `6000.3.19f1` + Photon Fusion 2 기반 협동 잠입·탈출 멀티플레이어 게임. URP, VContainer(DI), UniTask, DOTween, Input System(New).
 
-씬은 3개: `TitleScene` → `OutGameScene`(로비/대기실) → `GameScene`(인게임).
+운영 씬은 `Assets/_Game/Scenes/`의 `Bootstrap` → `Lobby` → `Level01`이다. `Bootstrap`을 실행하면 로비로 자동 진입한다. `LevelEntry`는 기존 Fusion 어댑터의 정상 호출을 위한 호환 씬으로 유지한다. 옛 `GameScene`과 `OutGameScene`은 제거했다.
 
 ## 2. 명령어
 

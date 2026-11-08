@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-11-08 21:29:40",
+  "gitSha": "520388fc21ed1c1cc14e4f77456de9ac8b6d39a0",
+  "editorVersion": "6000.3.26f1",
+  "initialConsoleCursor": 224,
+  "finalConsoleCursor": 224,
+  "baselineErrors": 0,
+  "newErrors": 0,
+  "newWarnings": 0,
+  "compileOk": true,
+  "staticOk": false,
+  "overallSuccess": false,
+  "evidenceDirectory": "docs/evidence/semari/ui-validation-2026-11-08\\20261108-122940",
+  "requirements": [
+    {
+      "id": "P1-01",
+      "status": "PASS",
+      "assertCondition": "방 코드 없는 진입 시 6자리 영숫자 새 방 자동 생성 및 Photon InRoom 진입",
+      "actualValue": "roomCode=P3V5HJ, InRoom=True, validLength=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08\\20261108-122940\\p1-lobby-landing.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "실제 6자리 코드 생성 및 Photon 네트워크 방 진입 완료"
+    },
+    {
+      "id": "P1-06",
+      "status": "PARTIAL",
+      "assertCondition": "도움말·설정·다른방 모달 오픈/클로즈 및 배경 레이캐스트 차단, 클립보드 복사 실측",
+      "actualValue": "help(open=True,close=True,block=True), settings(open=True,close=True,block=True), otherRoom(open=False,close=True,block=True), clipOk=True",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08\\20261108-122940\\p1-popups-verified.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "클립보드는 Standalone 백업/복원 안전 테스트, 브라우저 환경 클립보드 권한은 런타임 제약 분리"
+    },
+    {
+      "id": "P1-07",
+      "status": "NOT_RUN",
+      "assertCondition": "기획서 1p 상용 키 비주얼 배경 및 캐릭터/닉네임/버튼 정식 일러스트 리소스 미확보 placeholder 상태",
+      "actualValue": "디자인 팀 원본 2D 리소스 미배포로 임시 색상 도형 및 텍스트 placeholder 유지 중",
+      "evidencePath": "docs/evidence/semari/ui-validation-2026-11-08\\20261108-122940\\p1-lobby-landing.png",
+      "observedResolution": "1920x1080",
+      "topology": "Editor Host (Dog)",
+      "limitations": "기능성 UI 레이아웃 완성 상태이나 아트 에셋 미확보에 따른 시각적 차이"
+    }
+  ],
+  "capturedImages": [
+    "p1-lobby-landing.png (IHDR 실측: 1920x1080)",
+    "p1-popups-verified.png (IHDR 실측: 1920x1080)"
+  ],
+  "logs": [
+    "[VerifySemariUiAfterCleanup20261108] === Semari UI 레거시 정리 후 런타임 정밀 실측 시작 ===",
+    "[VerifySemariUiAfterCleanup20261108] Full Runtime 검증 시작",
+    "[VerifySemariUiAfterCleanup20261108] LobbyView 및 Lobby 씬 활성화 확인.",
+    "[VerifySemariUiAfterCleanup20261108] [P1-01] 호스트 방 자동 생성 대기",
+    "[VerifySemariUiAfterCleanup20261108] 화면 캡처 저장: p1-lobby-landing.png (1920x1080)",
+    "[VerifySemariUiAfterCleanup20261108] [요구사항 P1-01] PASS (1920x1080): 방 코드 없는 진입 시 6자리 영숫자 새 방 자동 생성 및 Photon InRoom 진입 -> roomCode=P3V5HJ, InRoom=True, validLength=True",
+    "[VerifySemariUiAfterCleanup20261108] [Lobby] UI 기하 검사: 활성 TMP_Text=41, 텍스트 잘림=0",
+    "[VerifySemariUiAfterCleanup20261108] [P1-02] 닉네임 자동 생성 및 수정 검증 시작",
+    "[VerifySemariUiAfterCleanup20261108] [P1-04] 본인 표시 및 준비 버튼 동작 검증 시작",
+    "[VerifySemariUiAfterCleanup20261108] [P1-06] 팝업 모달 블로킹 및 클립보드 검증 시작",
+    "[VerifySemariUiAfterCleanup20261108] 화면 캡처 저장: p1-popups-verified.png (1920x1080)",
+    "[VerifySemariUiAfterCleanup20261108] [요구사항 P1-06] PARTIAL (1920x1080): 도움말·설정·다른방 모달 오픈/클로즈 및 배경 레이캐스트 차단, 클립보드 복사 실측 -> help(open=True,close=True,block=True), settings(open=True,close=True,block=True), otherRoom(open=False,close=True,block=True), clipOk=True",
+    "[VerifySemariUiAfterCleanup20261108] [요구사항 P1-07] NOT_RUN (1920x1080): 기획서 1p 상용 키 비주얼 배경 및 캐릭터/닉네임/버튼 정식 일러스트 리소스 미확보 placeholder 상태 -> 디자인 팀 원본 2D 리소스 미배포로 임시 색상 도형 및 텍스트 placeholder 유지 중",
+    "[VerifySemariUiAfterCleanup20261108] 동료 2명 SDK 세션 생성 및 방 참가 시작",
+    "[VerifySemariUiAfterCleanup20261108] peer1_Cat 방 참가 결과: Failed, HostInRoom=False",
+    "[VerifySemariUiAfterCleanup20261108] peer1_Cat 참가 실패: System.InvalidOperationException: peer1_Cat 방 참가 실패.",
+    "[VerifySemariUiAfterCleanup20261108] 런타임 검증 중 예외 발생: System.InvalidOperationException: peer1_Cat 방 참가 실패.\n  at Semari.Verification.VerifySemariUiAfterCleanup20261108.StartPeer (Semari.Adapters.Network.Photon.PhotonP2PSessionAdapter session, System.String roomCode, System.String name) [0x00198] in E:\\Unity_workSpace\\Projects\\GW_Devpirot\\AgentScripts\\VerifySemariUiAfterCleanup20261108.cs:1118 \r\n  at Semari.Verification.VerifySemariUiAfterCleanup20261108.ExecuteFullRuntimeValidation () [0x011cf] in E:\\Unity_workSpace\\Projects\\GW_Devpirot\\AgentScripts\\VerifySemariUiAfterCleanup20261108.cs:492 ",
+    "[VerifySemariUiAfterCleanup20261108] 자원 정리 및 세션 안전 종료 시작",
+    "[VerifySemariUiAfterCleanup20261108] Client1 세션 안전 종료 완료.",
+    "[VerifySemariUiAfterCleanup20261108] Client2 세션 안전 종료 완료.",
+    "[VerifySemariUiAfterCleanup20261108] Host 세션 안전 종료 완료.",
+    "[VerifySemariUiAfterCleanup20261108] 자원 정리 및 클립보드/PlayerPrefs 원복 완료."
+  ],
+  "statusCounts": {
+    "PASS": 1,
+    "PARTIAL": 1,
+    "FAIL": 0,
+    "NOT_RUN": 1
+  }
+}

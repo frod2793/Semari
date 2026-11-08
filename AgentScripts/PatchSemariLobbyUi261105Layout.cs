@@ -12,7 +12,7 @@ public static class PatchSemariLobbyUi261105Layout
     /// <summary>[기능]: 기존 오브젝트와 참조를 유지하며 로비 배치를 저장한다. [작성자]: 윤승종</summary>
     public static string Apply()
     {
-        const string path = "Assets/_Game/Semari/Scenes/Semari_Lobby.unity";
+        const string path = "Assets/_Game/Scenes/Lobby.unity";
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
             Scene open = SceneManager.GetSceneAt(i);
@@ -75,7 +75,7 @@ public static class PatchSemariLobbyUi261105Layout
     /// <summary>[기능]: 직렬화 참조를 검증한다. [작성자]: 윤승종</summary>
     public static string CheckReferences()
     {
-        const string path = "Assets/_Game/Semari/Scenes/Semari_Lobby.unity";
+        const string path = "Assets/_Game/Scenes/Lobby.unity";
         Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
         try
         {

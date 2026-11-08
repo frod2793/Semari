@@ -36,26 +36,27 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 3. 패키지 임포트와 스크립트 컴파일이 끝날 때까지 기다립니다.
 4. Build Settings에 등록된 씬 순서를 확인합니다.
 
-   1. `Assets/_Game/Scenes/TitleScene.unity`
-   2. `Assets/_Game/Scenes/GameScene.unity`
-   3. `Assets/_Game/Scenes/OutGameScene.unity`
+   1. `Assets/_Game/Scenes/Bootstrap.unity` — 실행 진입점, 로비 자동 이동
+   2. `Assets/_Game/Scenes/Lobby.unity`
+   3. `Assets/_Game/Scenes/Level01.unity`
+   4. `Assets/_Game/Scenes/LevelEntry.unity` — 기존 Fusion 어댑터 호환 경로
 
 5. Photon Fusion App ID 등 네트워크 설정이 팀 환경과 일치하는지 확인한 뒤 실행합니다.
 
 ## Semari 모듈 (신규 아키텍처)
 
-`Assets/_Game/Semari/`에 위치하며, WebGL(PC 브라우저)·Windows·macOS 크로스 멀티플레이(전원 WebGL 방 포함)를 목표로 하는 독립 모듈입니다.
+`Assets/_Game/`에 위치하며, WebGL(PC 브라우저)·Windows·macOS 크로스 멀티플레이(전원 WebGL 방 포함)를 목표로 하는 독립 모듈입니다.
 현재 활성 구현 스택은 Photon Realtime 매칭·시그널링 + WebRTC 호스트 권위 P2P(libdatachannel Native / Browser DataChannel), UniTask, VContainer이며, Hexagonal Architecture(Ports & Adapters, Clean Architecture)와 UI MVVM 패턴을 적용합니다. [Photon 무료 매칭 + 호스트 권위 P2P 목표](docs/architecture/semari-cross-platform-networking.md)는 Standalone·WebGL 호스트와 혼합 3인을 포함합니다. 현재 STUN only이며 무료 TURN 조건·G-RELAY와 실플랫폼 검증은 남아 있습니다. 기존 Fusion 로비 어댑터는 보존합니다. [현재 통합·다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md).
 
 > **범위 구분 안내**: 기존 모듈의 `NetworkManager` 규칙은 레거시/기존 시스템에만 적용되며, Semari 모듈은 `NetworkManager` 싱글톤을 사용하지 않고 `ISessionPort` / `PhotonP2PSessionAdapter` 및 VContainer DI 기반의 Hexagonal 아키텍처를 독립적으로 따릅니다. `FusionSessionAdapter`는 보존 경로입니다.
 
-### 계층 구조 (`Assets/_Game/Semari/`)
+### 계층 구조 (`Assets/_Game/`)
 
 - `Scripts/Core/` (`Semari.Core.asmdef`): 도메인 엔티티·상태(`SessionPhase`, `RoomState`), 포트 인터페이스(`ISessionPort`), 유스케이스(`SessionCoordinator`, `CreateRoomUseCase`, `JoinRoomUseCase`, `LeaveSessionUseCase`). Unity 엔진 비의존(`noEngineReferences: true`).
 - `Scripts/Adapters/` (`Semari.Adapters.asmdef`): Photon Realtime/P2P 세션·Native/Browser RTC·레벨 물리/복제 연동 계층. 기존 `FusionSessionAdapter`·`SemariRunnerCallbacks`도 보존.
 - `Scripts/Presentation/` (`Semari.Presentation.asmdef`): UI View/ViewModel (`LobbyView`, `LobbyViewModel`). 화면 바인딩 및 사용자 인터랙션 처리.
 - `Scripts/Composition/` (`Semari.Composition.asmdef`): DI 조립 계층 (`SemariRootLifetimeScope`, `SemariLobbyLifetimeScope`).
-- `Prefabs/`, `Scenes/`, `Tests/EditMode/`: 모듈 전용 프리팹(`SemariRootLifetimeScope.prefab`), 씬(`Semari_Lobby.unity`), 회귀 테스트(`Semari.Tests.EditMode.asmdef`).
+- `Prefabs/`, `Scenes/`, `Tests/EditMode/`: 모듈 전용 프리팹(`SemariRootLifetimeScope.prefab`), 씬(`Bootstrap.unity`, `Lobby.unity`, `Level01.unity`, 호환 `LevelEntry.unity`), 회귀 테스트(`Semari.Tests.EditMode.asmdef`).
 
 ### 진행 상태
 
@@ -78,25 +79,25 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 
 ```text
 Assets/_Game/
+├── Art/                 # 현행 캐릭터 컨트롤러
 ├── Art_2D/              # UI, 아이콘, 폰트
 ├── Art_3D/              # 모델, 머티리얼, 물리 리소스
-├── Data/                # ItemData, 데이터베이스, 로드아웃
-├── Prefabs/             # 플레이어, 아이템, 네트워크 프리팹
-├── Scenes/              # Title / Game / OutGame 씬
-├── Scripts/             # 기존 게임 로직 및 시스템
-│   ├── 00_Systems/      # 공통 시스템, DI, 서비스
-│   ├── 01_Managers/     # 게임 진행 및 전역 관리
-│   ├── 02_Network/      # Fusion 세션·로비·Runner 관리
-│   ├── 03_Player/       # 이동, 상호작용, 인벤토리
-│   ├── 04_Items/        # 아이템 및 전리품 로직
-│   ├── 06_UI/           # UI View / ViewModel
-│   └── 08_Props/        # 문, 금고 등 월드 오브젝트
-├── Semari/              # [신규] Hexagonal Clean + MVVM 모듈
-│   ├── Prefabs/         # Semari 전용 프리팹
-│   ├── Scenes/          # Semari_Lobby 씬 등
-│   ├── Scripts/         # Core / Adapters / Presentation / Composition
-│   └── Tests/EditMode/  # Semari 전용 EditMode 테스트
-└── Tests/EditMode/      # 기존 모듈 EditMode 회귀 테스트
+├── Audio/
+├── Data/                # 기존 데이터 및 Animals 프로필
+├── Input/
+├── Materials/
+├── Plugins/             # native / WebGL 플러그인
+├── Prefabs/             # 기존 프리팹 및 Animals / SemariRootLifetimeScope
+├── Resources/           # 기존 UXML 및 SemariPhotonConfig
+├── Scenes/              # Bootstrap / Lobby / Level01 / 호환 LevelEntry, 기존 EXR 원본
+├── Scripts/
+│   ├── Core/
+│   ├── Adapters/
+│   ├── Presentation/
+│   └── Composition/
+├── Settings/
+├── Tests/EditMode/      # Semari EditMode 테스트
+└── _DesignSource/
 ```
 
 ## 문서

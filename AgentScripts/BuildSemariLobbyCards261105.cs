@@ -12,7 +12,7 @@ public static class BuildSemariLobbyCards261105
     /// <summary>[기능]: 카드의 기존 객체를 보존하고 별도 라벨을 저장한다. [작성자]: 윤승종</summary>
     public static string Apply()
     {
-        const string path = "Assets/_Game/Semari/Scenes/Semari_Lobby.unity";
+        const string path = "Assets/_Game/Scenes/Lobby.unity";
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
             Scene open = SceneManager.GetSceneAt(i);
@@ -84,7 +84,7 @@ public static class BuildSemariLobbyCards261105
     /// <summary>[기능]: 카드의 직렬화 참조와 부모 관계를 확인한다. [작성자]: 윤승종</summary>
     public static string CheckReferences()
     {
-        Scene scene = EditorSceneManager.OpenScene("Assets/_Game/Semari/Scenes/Semari_Lobby.unity", OpenSceneMode.Additive);
+        Scene scene = EditorSceneManager.OpenScene("Assets/_Game/Scenes/Lobby.unity", OpenSceneMode.Additive);
         try
         {
             LobbyView view = null;

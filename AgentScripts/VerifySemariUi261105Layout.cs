@@ -21,8 +21,8 @@ public static class VerifySemariUi261105Layout
     {
         if (EditorSceneManager.sceneCount != 1) throw new InvalidOperationException("열린 씬이 하나가 아닙니다.");
         Scene title = SceneManager.GetActiveScene();
-        if (title.path != "Assets/_Game/Scenes/TitleScene.unity" || title.isDirty) throw new InvalidOperationException("기존 TitleScene이 변경되었거나 다릅니다.");
-        Scene source = EditorSceneManager.OpenScene("Assets/_Game/Semari/Scenes/Semari_Lobby.unity", OpenSceneMode.Additive);
+        if (title.path != "Assets/_Game/Scenes/Bootstrap.unity" || title.isDirty) throw new InvalidOperationException("기존 TitleScene이 변경되었거나 다릅니다.");
+        Scene source = EditorSceneManager.OpenScene("Assets/_Game/Scenes/Lobby.unity", OpenSceneMode.Additive);
         try
         {
             Canvas canvas = null;
@@ -390,7 +390,7 @@ public static class VerifySemariUi261105Layout
     private static string LoadingFixture(float progress,int ready,bool waiting)
     {
         GameObject old=GameObject.Find("LoadingFixture"); if(old!=null) UnityEngine.Object.DestroyImmediate(old);
-        GameObject prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Semari/Prefabs/SemariRootLifetimeScope.prefab");
+        GameObject prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/SemariRootLifetimeScope.prefab");
         Transform template=prefab.transform.Find("LoadingOverlay261105");
         GameObject clone=UnityEngine.Object.Instantiate(template.gameObject); clone.name="LoadingFixture";
         var port=new FakeLoadingStatusPort(); port.Publish(new LoadingStatus(1,1,progress,ready,waiting,false));
@@ -404,8 +404,8 @@ public static class VerifySemariUi261105Layout
     public static string PrepareLevel()
     {
         if(EditorSceneManager.sceneCount!=1) throw new InvalidOperationException("scene count");
-        Scene title=SceneManager.GetActiveScene(); if(title.isDirty || title.path!="Assets/_Game/Scenes/TitleScene.unity") throw new InvalidOperationException("title dirty");
-        Scene source=EditorSceneManager.OpenScene("Assets/_Game/Semari/Scenes/Semari_Level01.unity",OpenSceneMode.Additive);
+        Scene title=SceneManager.GetActiveScene(); if(title.isDirty || title.path!="Assets/_Game/Scenes/Bootstrap.unity") throw new InvalidOperationException("title dirty");
+        Scene source=EditorSceneManager.OpenScene("Assets/_Game/Scenes/Level01.unity",OpenSceneMode.Additive);
         try
         {
             LevelHudView view=null; foreach(GameObject root in source.GetRootGameObjects()) { var item=root.GetComponentInChildren<LevelHudView>(true); if(item!=null) view=item; }
@@ -585,7 +585,7 @@ public static class VerifySemariUi261105Layout
     {
         var view=GameObject.Find("SemariLevelFixture").GetComponent<LevelHudView>(); var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
         var vm=(LevelHudViewModel)typeof(LevelHudView).GetField("m_viewModel",flags).GetValue(view);
-        var catalog=new StageCatalog(new[]{new StageDefinition(1,"Long stage title WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","Hint WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","Semari_Level01",true)});
+        var catalog=new StageCatalog(new[]{new StageDefinition(1,"Long stage title WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","Hint WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","Level01",true)});
         typeof(LevelHudViewModel).GetField("m_catalog",flags).SetValue(vm,catalog); vm.PublishCurrent();
         var f=new SerializedObject(view); var label=(TMP_Text)f.FindProperty("m_objectiveText").objectReferenceValue; label.ForceMeshUpdate();
         return "overflow="+label.isTextOverflowing+" text="+label.text;
@@ -644,7 +644,7 @@ public static class VerifySemariUi261105Layout
         if (Application.isPlaying) throw new InvalidOperationException("PlayMode 종료가 필요합니다.");
         Scene fixture = SceneManager.GetActiveScene();
         if (!string.IsNullOrEmpty(fixture.path)) throw new InvalidOperationException("임시 씬이 아닙니다.");
-        Scene title = EditorSceneManager.OpenScene("Assets/_Game/Scenes/TitleScene.unity", OpenSceneMode.Additive);
+        Scene title = EditorSceneManager.OpenScene("Assets/_Game/Scenes/Bootstrap.unity", OpenSceneMode.Additive);
         SceneManager.SetActiveScene(title);
         EditorSceneManager.CloseScene(fixture, true);
         return "TitleScene 복원";

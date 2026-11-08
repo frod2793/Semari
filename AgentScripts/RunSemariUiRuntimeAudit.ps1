@@ -232,8 +232,8 @@ try {
     # Auto-tick 활성화 (--json 적용 및 검증)
     $null = Invoke-UnityCmd -StepName "set-autotick" -CommandArgs "command editor set_auto_tick --project-path `"$canonicalProjectRoot`" --enabled true --json" -ExpectJson $true
 
-    # Semari_Lobby 씬 열기
-    $null = Invoke-UnityCmd -StepName "scene-open" -CommandArgs "command scene open --project-path `"$canonicalProjectRoot`" --path `"Assets/_Game/Semari/Scenes/Semari_Lobby.unity`" --json" -ExpectJson $true
+    # Lobby 씬 열기
+    $null = Invoke-UnityCmd -StepName "scene-open" -CommandArgs "command scene open --project-path `"$canonicalProjectRoot`" --path `"Assets/_Game/Scenes/Lobby.unity`" --json" -ExpectJson $true
 
     # PlayMode 진입
     $null = Invoke-UnityCmd -StepName "play-start" -CommandArgs "command editor.playmode start --project-path `"$canonicalProjectRoot`" --json" -ExpectJson $true

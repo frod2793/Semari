@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 public static class ConfigureSemariWindowsNativePlugin
 {
-    private const string PluginPath = "Assets/_Game/Semari/Plugins/Windows/x86_64/datachannel.dll";
+    private const string PluginPath = "Assets/_Game/Plugins/Windows/x86_64/datachannel.dll";
 
     /// <summary>
     /// [기능]: PluginImporter를 통해 datachannel.dll의 플랫폼 호환성을 구성하고 Getter로 재검증한 후 결과를 반환한다.
