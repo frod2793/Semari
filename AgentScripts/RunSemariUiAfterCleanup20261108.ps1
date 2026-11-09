@@ -26,6 +26,74 @@ $hash = (Get-FileHash -Path $scriptPath -Algorithm SHA256).Hash
 Set-Content -Path (Join-Path $receiptDir "script-sha256.txt") -Value $hash -Encoding utf8
 Write-Host "Runner Script SHA256: $hash"
 
+# [기능]: CLI의 평탄/명시적 외피 결과와 러너 요구사항을 검증한다. [작성자]: 윤승종
+function Get-SemariAuditStatus {
+    param($parsedJson)
+    # CLI 외피의 성공과 러너가 반환한 JSON은 서로 다른 계약이다.
+    if ($null -eq $parsedJson -or -not ($parsedJson.success -is [bool]) -or -not $parsedJson.success) {
+        throw "script.run 외부 결과가 없거나 실패했습니다."
+    }
+    if ($parsedJson.PSObject.Properties['data']) {
+        if ($null -eq $parsedJson.data -or $null -eq $parsedJson.data.result -or
+            ($parsedJson.PSObject.Properties['errors'] -and @($parsedJson.errors).Count -gt 0)) {
+            throw "script.run 외부 응답이 잘못됐습니다."
+        }
+        $execution = $parsedJson.data.result
+    } else {
+        $execution = $parsedJson
+    }
+    if ($null -eq $execution -or -not ($execution.success -is [bool]) -or -not $execution.success -or
+        -not ($execution.result -is [string]) -or [string]::IsNullOrWhiteSpace($execution.result)) {
+        throw "러너 결과가 없거나 script.run 내부 실행이 실패했습니다."
+    }
+    try {
+        $audit = $execution.result | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "러너 결과 JSON을 해석하지 못했습니다."
+    }
+    if ($null -eq $audit -or -not ($audit.overallSuccess -is [bool]) -or
+        -not ($audit.executionInterrupted -is [bool]) -or $audit.executionInterrupted -or
+        -not $audit.PSObject.Properties['statusCounts'] -or $null -eq $audit.statusCounts -or
+        -not $audit.PSObject.Properties['requirements'] -or $null -eq $audit.requirements) {
+        throw "러너 결과에 필수 필드가 없거나 형식이 잘못됐습니다."
+    }
+    $expectedIds = @('P1-01','P1-02','P1-03','P1-04','P1-05','P1-06','P1-07','P2-01','P2-02','P3-01','P3-02','P3-03','P3-04','P3-05','P4-01','P4-02','P5-01','P5-02','P5-03','P5-04')
+    $seen = @{}
+    $counts = @{ PASS = 0; PARTIAL = 0; NOT_RUN = 0; FAIL = 0 }
+    $limited = $false
+    foreach ($requirement in @($audit.requirements)) {
+        if ($null -eq $requirement -or -not ($requirement.id -is [string]) -or
+            $requirement.id -cnotin $expectedIds -or $seen.ContainsKey($requirement.id) -or
+            -not ($requirement.status -is [string]) -or $requirement.status -cnotin @('PASS','PARTIAL','NOT_RUN','FAIL','BLOCKED')) {
+            throw "러너 요구사항 결과가 누락·중복됐거나 형식이 잘못됐습니다."
+        }
+        $seen[$requirement.id] = $true
+        if ($requirement.status -cin @('FAIL','BLOCKED')) {
+            throw "러너 요구사항 실패 또는 차단: $($requirement.id) ($($requirement.status))"
+        }
+        $counts[$requirement.status]++
+        if ($requirement.status -cin @('PARTIAL','NOT_RUN')) { $limited = $true }
+    }
+    if ($seen.Count -ne $expectedIds.Count) {
+        throw "러너의 20개 요구사항 결과가 모두 존재하지 않습니다."
+    }
+    foreach ($key in @('PASS','PARTIAL','FAIL','NOT_RUN')) {
+        $property = $audit.statusCounts.PSObject.Properties[$key]
+        if ($null -eq $property -or $property.Value -isnot [int] -and $property.Value -isnot [long] -or $property.Value -ne $counts[$key]) {
+            throw "러너 집계가 요구사항과 다르거나 누락됐습니다: $key"
+        }
+    }
+    if ($limited) {
+        if ($audit.overallSuccess) { throw "제한 관측 결과와 전체 성공 값이 일치하지 않습니다." }
+        $auditStatus = 'PARTIAL_OR_NOT_RUN'
+        Write-Warning "러너에 PARTIAL 또는 NOT_RUN이 포함되어 전체 PASS가 아닙니다."
+    } else {
+        if (-not $audit.overallSuccess) { throw "전체 PASS 결과와 러너 성공 값이 일치하지 않습니다." }
+        $auditStatus = 'PASS'
+    }
+    return $auditStatus
+}
+
 function Invoke-UnityCmd {
     param(
         [string]$StepName,
@@ -49,15 +117,61 @@ function Invoke-UnityCmd {
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
 
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    $stdout = $proc.StandardOutput.ReadToEnd()
-    $stderr = $proc.StandardError.ReadToEnd()
-    $proc.WaitForExit()
-    $exitCode = $proc.ExitCode
+    # 두 파이프를 동시에 파일로 비동기 배출한다. 타임아웃 시 Unity Editor가 아닌 CLI 자식만 종료한다.
+    $proc = $null
+    $stdoutStream = $null
+    $stderrStream = $null
+    $stdoutTask = $null
+    $stderrTask = $null
+    $exitCode = $null
+    $timedOut = $false
+    $drainCompleted = $false
+    $childExited = $false
+    try {
+        $stdoutStream = [System.IO.File]::Open($stdoutFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $stderrStream = [System.IO.File]::Open($stderrFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if ($null -eq $proc) {
+            throw "Unity CLI 자식을 시작하지 못했습니다: $StepName"
+        }
+        $stdoutTask = $proc.StandardOutput.BaseStream.CopyToAsync($stdoutStream)
+        $stderrTask = $proc.StandardError.BaseStream.CopyToAsync($stderrStream)
+        $childExited = $proc.WaitForExit(180000)
+        if (-not $childExited) {
+            $timedOut = $true
+            try { $proc.Kill() } catch { }
+            $childExited = $proc.WaitForExit(2000)
+        }
+        try {
+            $drainCompleted = [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($stdoutTask, $stderrTask), 2000)
+        } catch {
+            $drainCompleted = $false
+        }
+        if ($childExited) {
+            $exitCode = $proc.ExitCode
+        }
+    } finally {
+        if ($null -ne $proc) { $proc.Dispose() }
+        if ($null -ne $stdoutStream) { $stdoutStream.Dispose() }
+        if ($null -ne $stderrStream) { $stderrStream.Dispose() }
+        $exitStatus = if ($timedOut) { "TIMEOUT; childExited=$childExited; exitCode=$exitCode; drainCompleted=$drainCompleted" } elseif ($null -ne $exitCode -and $drainCompleted) { "$exitCode" } elseif ($null -ne $exitCode) { "$exitCode; drainCompleted=False" } else { "START_OR_PROCESS_ERROR; drainCompleted=$drainCompleted" }
+        Set-Content -Path $exitFile -Value $exitStatus -Encoding utf8
+    }
 
-    Set-Content -Path $stdoutFile -Value $stdout -Encoding utf8
-    Set-Content -Path $stderrFile -Value $stderr -Encoding utf8
-    Set-Content -Path $exitFile -Value $exitCode.ToString() -Encoding utf8
+    if ($timedOut) {
+        throw "Unity CLI 시간 초과: '$StepName'. 자식 종료·출력 상태는 receipt를 확인하세요."
+    }
+    if (-not $drainCompleted) {
+        throw "Unity CLI 출력 수집이 제한 시간 내 완료되지 않았습니다: '$StepName'."
+    }
+    # 원시 receipt는 보존하되 메모리 파싱의 크기를 제한한다.
+    $maxParseBytes = 64MB
+    if ((Get-Item -LiteralPath $stdoutFile).Length -gt $maxParseBytes -or
+        (Get-Item -LiteralPath $stderrFile).Length -gt $maxParseBytes) {
+        throw "Unity CLI 출력이 파싱 상한을 초과했습니다: '$StepName'. 원시 receipt는 보존됩니다."
+    }
+    $stdout = [System.IO.File]::ReadAllText($stdoutFile)
+    $stderr = [System.IO.File]::ReadAllText($stderrFile)
 
     if ($exitCode -ne 0) {
         throw "Unity command failed in step '$StepName' with native exit code $exitCode. Stderr: $stderr"
@@ -81,10 +195,23 @@ function Invoke-UnityCmd {
         $parsedPath = Join-Path $receiptDir "$StepName-parsed.json"
         Set-Content -Path $parsedPath -Value ($parsedJson | ConvertTo-Json -Depth 10) -Encoding utf8
 
+        # 명시적 success=false 또는 errors 필드 검증
         if ($parsedJson.PSObject.Properties['success'] -and -not $parsedJson.success) {
             $errDetail = if ($parsedJson.PSObject.Properties['errorMessage']) { $parsedJson.errorMessage } else { "unknown error" }
             throw "Unity JSON result indicates failure in step '$StepName': $errDetail"
         }
+        if ($parsedJson.PSObject.Properties['errors'] -and $parsedJson.errors -and $parsedJson.errors.Count -gt 0) {
+            throw "Unity JSON returned errors in step '$StepName': $($parsedJson.errors -join '; ')"
+        }
+        if ($parsedJson.PSObject.Properties['errorMessage'] -and -not [string]::IsNullOrWhiteSpace($parsedJson.errorMessage)) {
+            throw "Unity JSON returned errorMessage in step '$StepName': $($parsedJson.errorMessage)"
+        }
+    }
+
+    $auditStatus = $null
+    if ($StepName -eq "script-run") {
+        $auditStatus = Get-SemariAuditStatus -parsedJson $parsedJson
+        Set-Content -Path (Join-Path $receiptDir "$StepName-audit-status.txt") -Value $auditStatus -Encoding utf8
     }
 
     return @{
@@ -92,6 +219,7 @@ function Invoke-UnityCmd {
         Stdout = $stdout
         Stderr = $stderr
         Json = $parsedJson
+        AuditStatus = $auditStatus
     }
 }
 
@@ -176,7 +304,7 @@ try {
     # C# 런타임 정밀 검증 스크립트 실행 (Timeout: 150초)
     Write-Host "[Audit] Running VerifySemariUiAfterCleanup20261108.RunRuntimeAudit (Timeout: 150s)..."
     $runRes = Invoke-UnityCmd -StepName "script-run" -CommandArgs "command script run --project-path `"$canonicalProjectRoot`" --file `"AgentScripts/VerifySemariUiAfterCleanup20261108.cs`" --entry `"Semari.Verification.VerifySemariUiAfterCleanup20261108.RunRuntimeAudit`" --timeout 150 --json" -ExpectJson $true
-    Write-Host "[Audit] Script execution completed."
+    Write-Host "[Audit] Script execution completed. Result: $($runRes.AuditStatus)"
 
 } finally {
     Write-Host "=== Finally Cleanup Block ==="

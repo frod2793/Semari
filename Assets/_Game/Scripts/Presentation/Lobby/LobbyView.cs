@@ -56,6 +56,8 @@ namespace Semari.Presentation.Lobby
         #region 내부 필드 (Private Fields)
         private LobbyViewModel m_viewModel;
         private bool m_isBound;
+        private TMP_Text m_statusFeedback;
+        private TMP_Text m_inviteFeedback;
         private readonly string[] m_slotLabels = new string[3];
         #endregion
 
@@ -66,6 +68,7 @@ namespace Semari.Presentation.Lobby
         [Inject]
         public void Construct(LobbyViewModel viewModel)
         {
+            Unbind();
             m_viewModel = viewModel;
             if (isActiveAndEnabled)
             {
@@ -124,6 +127,9 @@ namespace Semari.Presentation.Lobby
             }
 
             m_isBound = true;
+            CreateFeedback();
+            m_viewModel.StatusTextChanged += HandleStatusFeedback;
+            m_viewModel.InviteStatusChanged += HandleInviteFeedback;
             m_leaveButton.onClick.AddListener(func_OnLeaveClicked);
 
             m_readyButton.onClick.AddListener(func_OnReadyClicked);
@@ -154,6 +160,12 @@ namespace Semari.Presentation.Lobby
             }
             m_isBound = false;
             BindUi261105(false);
+            if (m_viewModel != null)
+            {
+                m_viewModel.StatusTextChanged -= HandleStatusFeedback;
+                m_viewModel.InviteStatusChanged -= HandleInviteFeedback;
+            }
+            DestroyFeedback();
 
             if (m_leaveButton != null)
             {
@@ -422,6 +434,7 @@ namespace Semari.Presentation.Lobby
         /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
         private void func_OnInviteClicked()
         {
+            HandleInviteFeedback(string.Empty);
             if (m_inviteText != null)
             {
                 m_inviteText.readOnly = true;
@@ -431,7 +444,11 @@ namespace Semari.Presentation.Lobby
             m_viewModel.CopyInviteAsync(false, destroyCancellationToken).Forget();
         }
         /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
-        private void func_OnCopyCodeClicked() => m_viewModel.CopyInviteAsync(true, destroyCancellationToken).Forget();
+        private void func_OnCopyCodeClicked()
+        {
+            HandleInviteFeedback(string.Empty);
+            m_viewModel.CopyInviteAsync(true, destroyCancellationToken).Forget();
+        }
         /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
         private void func_OnOtherRoomClicked()
         {
@@ -556,6 +573,76 @@ namespace Semari.Presentation.Lobby
             if (m_selectionPanel != null)
             {
                 m_selectionPanel.SetActive(visible);
+            }
+        }
+
+        /// <summary>[기능]: 기존 캔버스에 상태와 복사 결과 안내를 별도로 만든다. [작성자]: 윤승종</summary>
+        private void CreateFeedback()
+        {
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas == null)
+            {
+                Debug.LogWarning("[LobbyView] 안내 텍스트를 표시할 캔버스가 없습니다.");
+                return;
+            }
+            m_statusFeedback = CreateFeedbackText(canvas.transform, "로비 상태 안내", -30);
+            m_inviteFeedback = CreateFeedbackText(canvas.transform, "초대 복사 안내", -90);
+        }
+
+        /// <summary>[기능]: 입력을 가로막지 않는 한글 안내 텍스트를 생성한다. [작성자]: 윤승종</summary>
+        private TMP_Text CreateFeedbackText(Transform parent, string label, float y)
+        {
+            GameObject node = new GameObject(label, typeof(RectTransform), typeof(TextMeshProUGUI));
+            node.transform.SetParent(parent, false);
+            RectTransform rect = (RectTransform)node.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, y);
+            rect.sizeDelta = new Vector2(1000f, 56f);
+            TMP_Text text = node.GetComponent<TMP_Text>();
+            text.font = m_readyLabel.font;
+            text.fontSize = 26f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.raycastTarget = false;
+            text.color = Color.white;
+            return text;
+        }
+
+        /// <summary>[기능]: 비활성화 시 동적으로 만든 안내를 제거한다. [작성자]: 윤승종</summary>
+        private void DestroyFeedback()
+        {
+            if (m_statusFeedback != null)
+            {
+                m_statusFeedback.gameObject.SetActive(false);
+                Destroy(m_statusFeedback.gameObject);
+                m_statusFeedback = null;
+            }
+            if (m_inviteFeedback != null)
+            {
+                m_inviteFeedback.gameObject.SetActive(false);
+                Destroy(m_inviteFeedback.gameObject);
+                m_inviteFeedback = null;
+            }
+        }
+
+        /// <summary>[기능]: 세션 및 오류 안내를 표시한다. [작성자]: 윤승종</summary>
+        private void HandleStatusFeedback(string text)
+        {
+            if (m_statusFeedback != null)
+            {
+                m_statusFeedback.text = text;
+            }
+            if (m_viewModel != null && m_viewModel.IsOffline)
+            {
+                HandleInviteFeedback(string.Empty);
+            }
+        }
+
+        /// <summary>[기능]: 초대 복사의 최종 결과만 표시한다. [작성자]: 윤승종</summary>
+        private void HandleInviteFeedback(string text)
+        {
+            if (m_inviteFeedback != null)
+            {
+                m_inviteFeedback.text = text;
             }
         }
 

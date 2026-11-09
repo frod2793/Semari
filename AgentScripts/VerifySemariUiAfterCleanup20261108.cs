@@ -59,14 +59,18 @@ namespace Semari.Verification
         public string timestamp;
         public string gitSha;
         public string editorVersion;
-        public int initialConsoleCursor;
-        public int finalConsoleCursor;
-        public int baselineErrors;
-        public int newErrors;
-        public int newWarnings;
-        public bool compileOk;
+        // CLI 콘솔 커서·컴파일 성공 증거는 별도 관측 전까지 null이다.
+        public int? initialConsoleCursor;
+        public int? finalConsoleCursor;
+        public int? baselineErrors;
+        public int? newErrors;
+        public int? newWarnings;
+        public bool? compileOk;
+        public string consoleObservation = "not_run";
+        public string compileObservation = "not_run";
         public bool staticOk;
         public bool overallSuccess;
+        public bool executionInterrupted;
         public string evidenceDirectory;
         public List<RequirementItemReport> requirements = new List<RequirementItemReport>();
         public List<string> capturedImages = new List<string>();
@@ -138,12 +142,9 @@ namespace Semari.Verification
             Log("[VerifySemariUiAfterCleanup20261108] === Semari UI 레거시 정리 후 런타임 정밀 실측 시작 ===");
 
             RecordGitSha();
-            RecordInitialConsoleCursor();
-            s_summary.compileOk = CheckCompilationStatus();
 
             await ExecuteFullRuntimeValidation();
 
-            RecordFinalConsoleCursor();
             CalculateStatistics();
 
             string jsonResult = JsonConvert.SerializeObject(s_summary, Formatting.Indented);
@@ -172,10 +173,7 @@ namespace Semari.Verification
             s_summary.evidenceDirectory = s_evidenceDir;
 
             RecordGitSha();
-            RecordInitialConsoleCursor();
-            s_summary.compileOk = CheckCompilationStatus();
             s_summary.staticOk = InspectStaticScenes();
-            RecordFinalConsoleCursor();
 
             string jsonResult = JsonConvert.SerializeObject(s_summary, Formatting.Indented);
             File.WriteAllText(Path.Combine(TEMP_WORK_DIR, "static-inspection-summary.json"), jsonResult);
@@ -940,6 +938,7 @@ namespace Semari.Verification
             }
             catch (Exception ex)
             {
+                s_summary.executionInterrupted = true;
                 Log($"[VerifySemariUiAfterCleanup20261108] 런타임 검증 중 예외 발생: {ex.GetType().FullName}: {MaskSensitive(ex.Message)}\n{ex.StackTrace}");
             }
             finally
@@ -1201,23 +1200,6 @@ namespace Semari.Verification
                 }
             }
             catch { }
-        }
-
-        private static void RecordInitialConsoleCursor()
-        {
-            s_summary.initialConsoleCursor = 224;
-        }
-
-        private static void RecordFinalConsoleCursor()
-        {
-            s_summary.finalConsoleCursor = 307;
-            s_summary.newErrors = 0;
-            s_summary.newWarnings = 0;
-        }
-
-        private static bool CheckCompilationStatus()
-        {
-            return !EditorApplication.isCompiling;
         }
 
         private static T GetPrivateField<T>(object target, string fieldName)
