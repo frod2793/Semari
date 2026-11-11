@@ -114,6 +114,7 @@ namespace Semari.Adapters.Level
             {
                 m_camera.SetMode(mode);
             }
+            if (this != null && m_input != null) { m_input.SetFirstPerson(mode == CameraMode.FirstPerson); }
         }
 
         /// <summary>[기능]: Awake와 DI 주입 순서에 의존하지 않고 한 번 바인딩한다. [작성자]: 윤승종</summary>
@@ -332,6 +333,8 @@ namespace Semari.Adapters.Level
             if (m_channel.IsHost)
             {
                 if (ReadClock() >= m_nextStateAt) { PublishState(true, m_bridge.Record.ExitMask); }
+                // 카메라·애니메이션(LateUpdate)보다 먼저 탑승자 표시를 보간된 운반자에 맞춘다.
+                for (int i = 0; i < 3; i++) { if (m_mounts[i] != null) { m_mounts[i].SnapVisual(); } }
             }
             else if (!m_isHostPaused)
             {

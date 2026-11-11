@@ -260,6 +260,28 @@ namespace Semari.Tests.EditMode
             }
         }
 
+        /// <summary>
+        /// [기능]: 커서 잠금 요청은 같은 값도 매번 발행하고(브라우저 재잠금), Dispose 뒤에는 발행하지 않는지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void RequestLookCapture_RepeatsAndStopsAfterDispose()
+        {
+            using (var f = new Fixture())
+            {
+                int calls = 0; bool last = false;
+                f.Vm.LookCaptureRequested += value => { calls++; last = value; };
+                f.Vm.RequestLookCapture(true);
+                f.Vm.RequestLookCapture(true);
+                Assert.AreEqual(2, calls); Assert.IsTrue(last);
+                f.Vm.RequestLookCapture(false);
+                Assert.AreEqual(3, calls); Assert.IsFalse(last);
+                f.Vm.Dispose();
+                f.Vm.RequestLookCapture(true);
+                Assert.AreEqual(3, calls);
+            }
+        }
+
         private static LevelSnapshot Snapshot(LevelPhase phase) => new LevelSnapshot(phase, false, 0, 0, 0,
             phase == LevelPhase.Aborted ? AbortReason.PlayerLeft : AbortReason.None);
 

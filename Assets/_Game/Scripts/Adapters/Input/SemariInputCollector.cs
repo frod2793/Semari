@@ -55,7 +55,8 @@ namespace Semari.Adapters.Input
     }
 
     /// <summary>[기능]: 코드 생성 InputAction으로 30Hz 입력을 수집하며 호스트 로컬도 동일 채널을 사용한다. [작성자]: 윤승종
-    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 — Q 하차 바인딩 삭제(하차는 E). 와이어의 DismountCount는 0으로 유지</summary>
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 — Q 하차 바인딩 삭제(하차는 E). 와이어의 DismountCount는 0으로 유지.
+    /// 커서 잠금(시작 시 자동, Esc 해제, 화면 클릭 재잠금), 잠금 중에만 시점 입력, 스폰 방향 초기 yaw, 1인칭 FaceLook 비트</summary>
     public sealed class SemariInputCollector : MonoBehaviour
     {
         private readonly SemariInputStream m_stream = new SemariInputStream();
@@ -74,6 +75,10 @@ namespace Semari.Adapters.Input
         private double m_nextSend;
         private float m_yaw;
         private float m_pitch;
+        private bool m_isCaptureRequested = true;
+        private bool m_isCaptured;
+        private bool m_hasObservedLock;
+        private bool m_isFirstPerson;
         public float CameraPitch => m_pitch;
         public float CameraYaw => m_yaw;
 
@@ -106,8 +111,44 @@ namespace Semari.Adapters.Input
         /// <summary>[기능]: 입력 action을 활성화한다. [작성자]: 윤승종</summary>
         private void OnEnable() { SetActionsEnabled(true); }
 
-        /// <summary>[기능]: 비활성화 시 입력 action을 정지한다. [작성자]: 윤승종</summary>
-        private void OnDisable() { SetActionsEnabled(false); }
+        /// <summary>[기능]: 비활성화 시 입력 action을 정지하고 커서를 되돌린다. [작성자]: 윤승종</summary>
+        private void OnDisable() { SetActionsEnabled(false); ReleaseCursor(); }
+
+        /// <summary>[기능]: HUD의 Esc(false)·화면 클릭(true) 요청을 받는다. 같은 값 반복 요청도 브라우저 재잠금을 위해 다시 시도한다. [작성자]: 윤승종</summary>
+        public void SetLookCapture(bool isRequested)
+        {
+            m_isCaptureRequested = isRequested;
+            if (isRequested && Cursor.lockState != CursorLockMode.Locked) { m_isCaptured = false; }
+        }
+
+        /// <summary>[기능]: 로컬 동물 바인딩 시 시점 yaw를 스폰 방향으로 맞춘다. [작성자]: 윤승종</summary>
+        public void SetInitialYaw(float degrees) { m_yaw = LookRules.ApplyYaw(degrees, 0, 0); m_pitch = 0; }
+
+        /// <summary>[기능]: 1인칭이면 입력 held에 FaceLook 비트를 실어 호스트가 몸을 시선 yaw로 돌리게 한다. [작성자]: 윤승종</summary>
+        public void SetFirstPerson(bool isFirstPerson) { m_isFirstPerson = isFirstPerson; }
+
+        /// <summary>[기능]: 잠금 조건이 바뀔 때만 Cursor 상태를 대입하고, 브라우저·OS가 스스로 잠금을 풀면 요청을 내린다. [작성자]: 윤승종</summary>
+        private void ApplyCursor()
+        {
+            if (m_isCaptured && m_hasObservedLock && Cursor.lockState != CursorLockMode.Locked) { m_isCaptureRequested = false; }
+            bool shouldCapture = LookRules.ShouldCapture(m_isCaptureRequested, m_isBound && m_isPlaying, m_isSuspended, Application.isFocused);
+            if (shouldCapture != m_isCaptured)
+            {
+                m_isCaptured = shouldCapture; m_hasObservedLock = false;
+                Cursor.lockState = shouldCapture ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !shouldCapture;
+                return;
+            }
+            if (m_isCaptured && !m_hasObservedLock && Cursor.lockState == CursorLockMode.Locked) { m_hasObservedLock = true; }
+        }
+
+        /// <summary>[기능]: 씬을 떠나거나 비활성화될 때 커서를 풀고 보이게 한다. [작성자]: 윤승종</summary>
+        private void ReleaseCursor()
+        {
+            if (!m_isCaptured && Cursor.lockState != CursorLockMode.Locked) { return; }
+            m_isCaptured = false; m_hasObservedLock = false;
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+        }
 
         /// <summary>[기능]: 소유 action의 활성 상태를 변경한다. [작성자]: 윤승종</summary>
         private void SetActionsEnabled(bool isEnabled)
@@ -120,15 +161,20 @@ namespace Semari.Adapters.Input
         /// <summary>[기능]: 입력 에지를 매 프레임 누적하고 샘플은 30Hz로 호스트에게 송신한다. [작성자]: 윤승종</summary>
         private void Update()
         {
+            ApplyCursor();
             if (!m_isBound || !m_isPlaying || m_isSuspended || !Application.isFocused) { return; }
-            Vector2 look = m_look.ReadValue<Vector2>();
-            m_yaw = Mathf.Repeat(m_yaw + look.x * 0.1f, 360f);
-            m_pitch = Mathf.Clamp(m_pitch - look.y * 0.1f, -80f, 80f);
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                Vector2 look = m_look.ReadValue<Vector2>();
+                m_yaw = LookRules.ApplyYaw(m_yaw, look.x, LookRules.DefaultSensitivity);
+                m_pitch = LookRules.ApplyPitch(m_pitch, look.y, LookRules.DefaultSensitivity);
+            }
             byte held = 0, pressed = 0;
             ReadButton(m_jump, InputHeldFlags.Jump, ref held, ref pressed);
             ReadButton(m_interact, InputHeldFlags.Interact, ref held, ref pressed);
             Vector2 move = Vector2.ClampMagnitude(m_move.ReadValue<Vector2>(), 1);
             if (move.sqrMagnitude > 0) { held |= (byte)InputHeldFlags.Push; }
+            if (m_isFirstPerson) { held |= (byte)InputHeldFlags.FaceLook; }
             m_stream.ObserveButtons(held, pressed);
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < m_nextSend) { return; }
@@ -199,9 +245,10 @@ namespace Semari.Adapters.Input
             m_channel.Send(m_hostActor, WireChannel.Ctrl, writer.WrittenSpan);
         }
 
-        /// <summary>[기능]: 채널 구독과 InputAction 자원을 해제한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 채널 구독과 InputAction 자원을 해제하고 커서를 되돌린다. [작성자]: 윤승종</summary>
         private void OnDestroy()
         {
+            ReleaseCursor();
             if (m_isBound)
             {
                 m_channel.MessageReceived -= OnMessage;

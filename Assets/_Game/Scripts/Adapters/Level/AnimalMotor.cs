@@ -67,7 +67,7 @@ namespace Semari.Adapters.Level
         internal void SetPlaying(bool isPlaying) { m_isPlaying = isPlaying; if (!isPlaying) { m_isJumpRising = false; m_jumpTimers.Reset(); } }
 
         /// <summary>[기능]: 클램프 입력으로 수평 가감속·점프·턱 오르기·상자 밀기를 한 fixed step 적용한다. [작성자]: 윤승종
-        /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 즉시 속도 대입을 AnimalMotion 축별 가감속으로, 임펄스 점프를 최고점 보정 속도 대입과 버퍼·유예로 교체. 운반 중 LevelRules.Loaded* 보정 적용. 장치 외부 속도(바람) 합산</summary>
+        /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 즉시 속도 대입을 AnimalMotion 축별 가감속으로, 임펄스 점프를 최고점 보정 속도 대입과 버퍼·유예로 교체. 운반 중 LevelRules.Loaded* 보정 적용. 장치 외부 속도(바람) 합산. 1인칭(FaceLook)이면 정지 중에도 몸이 시선 yaw를 따름</summary>
         public void Apply(in ProcessedInputStep input)
         {
             if (!CanAct || m_isRiding || !m_entity.CanSimulate) { m_isGrounded = false; m_jumpTimers.Reset(); m_externalVelocity = m_appliedExternalVelocity = Vector3.zero; return; }
@@ -93,7 +93,10 @@ namespace Semari.Adapters.Level
             velocity.x += m_externalVelocity.x; velocity.z += m_externalVelocity.z;
             m_appliedExternalVelocity = m_externalVelocity; m_externalVelocity = Vector3.zero;
             m_entity.Body.linearVelocity = velocity;
-            if (hasMove) { m_entity.Body.MoveRotation(Quaternion.LookRotation(direction)); }
+            if (LookRules.TryBodyYaw(input.HeldFlags, hasMove, input.YawDegrees, Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg, out float bodyYaw))
+            {
+                m_entity.Body.MoveRotation(Quaternion.Euler(0, bodyYaw, 0));
+            }
             if ((input.HeldFlags & (byte)InputHeldFlags.Push) != 0 && hasMove) { PushNearby(direction); }
         }
 

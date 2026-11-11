@@ -48,6 +48,8 @@ namespace Semari.Presentation.Level
         public event Action<string> ConnectionOverlayTextChanged;
         public event Action ReturnToLobbyRequested;
         public event Action<CameraMode> CameraModeChanged;
+        /// <summary>시점 커서 잠금 요청(true = 잠금, false = 해제). 같은 값도 매번 발행한다.</summary>
+        public event Action<bool> LookCaptureRequested;
         public event Action<string> EmojiTextChanged;
         public event Action<int> EmojiSelectionChanged;
         #endregion
@@ -174,6 +176,13 @@ namespace Semari.Presentation.Level
         }
         #endregion
 
+        /// <summary>[기능]: Esc(해제)·화면 클릭(잠금) 요청을 입력 수집기로 전달한다. 브라우저 재잠금을 위해 같은 값도 다시 발행한다. [작성자]: 윤승종</summary>
+        public void RequestLookCapture(bool isCaptured)
+        {
+            if (m_isDisposed) { return; }
+            LookCaptureRequested?.Invoke(isCaptured);
+        }
+
         /// <summary>[기능]: 로컬 시점 설정을 저장하고 뷰에 전달한다. [작성자]: 윤승종</summary>
         public void SelectCameraMode(CameraMode mode)
         {
@@ -255,7 +264,7 @@ namespace Semari.Presentation.Level
             m_emojiDisplay?.Cancel();
             m_emojiDisplay?.Dispose();
             if (m_emoji != null) m_emoji.Received -= HandleEmoji;
-            CameraModeChanged = null; EmojiTextChanged = null; EmojiSelectionChanged = null;
+            CameraModeChanged = null; EmojiTextChanged = null; EmojiSelectionChanged = null; LookCaptureRequested = null;
             m_levelStatePort.Changed -= HandleLevelChanged;
             m_lobbyPort.LobbyChanged -= HandleLobbyChanged;
             m_coordinator.PhaseChanged -= HandlePhaseChanged;

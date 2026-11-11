@@ -241,5 +241,21 @@ namespace Semari.Tests.EditMode.P2P
                 InputPacketAcceptStatus.RejectedRateLimited,
                 sequencer.ReceiveInputPacket(2, 61u, in moveFrame, in moveFrame, in moveFrame, 10.5, LevelPhase.Playing, out _));
         }
+
+        /// <summary>
+        /// [기능]: 1인칭 FaceLook held 비트(0x10)가 시퀀서를 지나 ProcessedInputStep.HeldFlags까지 보존되고 Core 상수와 값이 같은지 검증한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void FaceLookHeldBit_IsPreservedToStep_AndMatchesCoreConstant()
+        {
+            Assert.AreEqual((byte)InputHeldFlags.FaceLook, LookRules.FaceLookBit);
+            InputSequencer sequencer = new InputSequencer();
+            sequencer.SetActors(1, 2, 3);
+            InputFrame frame = new InputFrame(0, 0, 0, (byte)InputHeldFlags.FaceLook, 0, 0, 0);
+            Assert.AreEqual(InputPacketAcceptStatus.Accepted, sequencer.ReceiveInputPacket(2, 1u, default, default, in frame, 1.00, LevelPhase.Playing, out _));
+            ProcessedInputStep step = sequencer.DequeueOrGetCurrentStep(2, 1.00);
+            Assert.AreEqual(0x10, step.HeldFlags);
+        }
     }
 }

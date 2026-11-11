@@ -1,8 +1,10 @@
+using Semari.Core.Domain;
 using UnityEngine;
 
 namespace Semari.Adapters.Level
 {
-    /// <summary>[기능]: 호스트 물리와 원격 보간의 실제 이동을 읽어 동물 애니메이션만 표현한다. [작성자]: 윤승종</summary>
+    /// <summary>[기능]: 호스트 물리와 원격 보간의 실제 이동을 읽어 동물 애니메이션만 표현한다. [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 표시 접지 기준을 모터와 같은 40°(AnimalMotion.IsWalkable)로 통일</summary>
     [DisallowMultipleComponent]
     public sealed class AnimalAnimationPresenter : MonoBehaviour
     {
@@ -154,7 +156,7 @@ namespace Semari.Adapters.Level
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = m_groundHits[i];
-                if (hit.collider != null && hit.collider.attachedRigidbody != m_body && hit.normal.y >= 0.5f)
+                if (hit.collider != null && hit.collider.attachedRigidbody != m_body && AnimalMotion.IsWalkable(hit.normal.y, AnimalMotion.MaxSlopeDegrees))
                 {
                     return true;
                 }

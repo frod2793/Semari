@@ -30,7 +30,8 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: 빌더가 씬 엔티티 id와 Rigidbody를 명시한다. [작성자]: 윤승종</summary>
         public void Configure(ushort id, Rigidbody body) { m_entityId = id; m_body = body; }
 
-        /// <summary>[기능]: 동일 슬롯 id와 권위 모드를 바인딩하고 LevelBegin 전 물리를 정지한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 동일 슬롯 id와 권위 모드를 바인딩하고 LevelBegin 전 물리를 정지한다. [작성자]: 윤승종
+        /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 호스트는 Rigidbody 보간을 켜 50 Hz 물리와 렌더 프레임 사이 떨림을 없앤다(클라이언트는 자체 보간)</summary>
         public bool Initialize(ushort id, bool isHost)
         {
             if (id == 0 || m_body == null) { return false; }
@@ -38,6 +39,7 @@ namespace Semari.Adapters.Level
             m_isHost = isHost;
             m_isSimulating = false;
             m_body.isKinematic = true;
+            m_body.interpolation = isHost ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
             return true;
         }
 
@@ -90,15 +92,18 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: 보간 버퍼를 초기화한다. [작성자]: 윤승종</summary>
         public void ClearInterpolation() { m_interpolator.Clear(); }
 
-        /// <summary>[기능]: 클라이언트 kinematic Rigidbody의 위치·정규화 회전을 갱신한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 클라이언트 kinematic Rigidbody와 Transform의 위치·정규화 회전을 함께 갱신한다. [작성자]: 윤승종
+        /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: AutoSyncTransforms가 꺼져 있어 Transform이 다음 물리 스텝까지 늦던 문제 — Transform도 즉시 대입</summary>
         private void ApplyPose(in EntityRecord record)
         {
             record.GetDequantizedRotation(out float x, out float y, out float z, out float w);
             Quaternion rotation = new Quaternion(x, y, z, w);
             if (x * x + y * y + z * z + w * w < 0.00001f) { rotation = Quaternion.identity; }
             else { rotation = rotation.normalized; }
-            m_body.position = new Vector3(record.PosX, record.PosY, record.PosZ);
+            Vector3 position = new Vector3(record.PosX, record.PosY, record.PosZ);
+            m_body.position = position;
             m_body.rotation = rotation;
+            m_body.transform.SetPositionAndRotation(position, rotation);
         }
 
         /// <summary>[기능]: 호스트 낙하 복귀 또는 하차 위치를 즉시 적용하고 보간 단절을 표시한다. [작성자]: 윤승종</summary>

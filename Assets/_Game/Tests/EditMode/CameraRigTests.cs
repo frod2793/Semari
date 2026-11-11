@@ -44,5 +44,40 @@ namespace Semari.Tests.EditMode
             Assert.AreEqual(0.9f, CameraRig.ClampDistance(3.2f, 1.0f, 0.1f), 1e-5f);
             Assert.AreEqual(0f, CameraRig.ClampDistance(3.2f, 0.05f, 0.1f));
         }
+
+        /// <summary>
+        /// [기능]: 벽 검사 반지름이 강아지·고양이 0.2, 햄스터는 통로 반폭 0.20 미만(약 0.10)인지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void CollisionRadius_HamsterFitsPassage()
+        {
+            Assert.AreEqual(0.2f, CameraRig.CollisionRadius(Animal.Dog), 1e-5f);
+            Assert.AreEqual(0.2f, CameraRig.CollisionRadius(Animal.Cat), 1e-5f);
+            Assert.Less(CameraRig.CollisionRadius(Animal.Hamster), 0.20f);
+            Assert.AreEqual(0.1035f, CameraRig.CollisionRadius(Animal.Hamster), 1e-4f);
+        }
+
+        /// <summary>
+        /// [기능]: 카메라 거리가 캡슐 반지름 + 0.1 미만이면 몸을 숨기고 그 이상이면 보이는지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void ShouldHideBody_Boundary()
+        {
+            Assert.IsTrue(CameraRig.ShouldHideBody(0.34f, 0.245f));
+            Assert.IsFalse(CameraRig.ShouldHideBody(0.35f, 0.245f));
+            Assert.IsTrue(CameraRig.ShouldHideBody(0f, 0.115f));
+        }
+
+        /// <summary>
+        /// [기능]: near clip이 가장 얇은 햄스터 캡슐 반지름보다 작은지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void NearClip_SmallerThanHamsterRadius()
+        {
+            Assert.Less(CameraRig.NearClip, CameraRig.CapsuleRadius(Animal.Hamster));
+        }
     }
 }

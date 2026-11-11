@@ -55,6 +55,14 @@ namespace Semari.Adapters.Level
             m_rider.Entity.Body.rotation = body.rotation;
         }
 
+        /// <summary>[기능]: 호스트 렌더 프레임에서 탑승자 Transform을 보간된 운반자 Transform 위 탑승 지점에 맞춘다. 운반자만 Rigidbody 보간을 받아 탑승자가 뒤처져 보이는 것을 막는다. [작성자]: 윤승종</summary>
+        internal void SnapVisual()
+        {
+            if (!HasRider || m_carrier == null || !m_carrier.Entity.IsHost) { return; }
+            Transform carrier = m_carrier.transform;
+            m_rider.transform.SetPositionAndRotation(carrier.position + carrier.rotation * m_carrier.MountOffset, carrier.rotation);
+        }
+
         /// <summary>[기능]: 고양이 또는 탑승자 요청만 안전 착지 위치가 있을 때 하차시킨다. [작성자]: 윤승종</summary>
         public bool TryDismount(AnimalMotor requester)
         {

@@ -4,6 +4,7 @@ using Semari.Core.Ports;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -14,7 +15,8 @@ namespace Semari.Presentation.Level
     /// <summary>
     /// [기능]: HUD 이벤트 표시·버튼 입력·오프라인 로비 씬 전환을 담당한다.
     /// [작성자]: 윤승종
-    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 3쪽 — V 키로 1인칭/3인칭 전환(HUD 버튼 유지, 적용 기본값 Q11)
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 3쪽 — V 키로 1인칭/3인칭 전환(HUD 버튼 유지, 적용 기본값 Q11).
+    /// Esc 커서 해제, UI 밖 클릭 재잠금, 숫자 1~4 이모지 단축키(커서 잠금 중 버튼 대체)
     /// </summary>
     public sealed class LevelHudView : MonoBehaviour
     {
@@ -42,12 +44,25 @@ namespace Semari.Presentation.Level
         private CameraMode m_cameraMode = CameraMode.ThirdPerson;
         #endregion
 
-        /// <summary>[기능]: V 키 누름 프레임에 현재 시점의 반대로 전환을 요청한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: V 시점 전환, Esc 커서 해제, UI 밖 왼쪽 클릭 재잠금, 숫자 1~4 이모지를 처리한다. 할당 없음. [작성자]: 윤승종</summary>
         private void Update()
         {
+            if (m_viewModel == null) { return; }
             Keyboard keyboard = Keyboard.current;
-            if (m_viewModel == null || keyboard == null || !keyboard.vKey.wasPressedThisFrame) { return; }
-            m_viewModel.SelectCameraMode(m_cameraMode == CameraMode.FirstPerson ? CameraMode.ThirdPerson : CameraMode.FirstPerson);
+            if (keyboard != null)
+            {
+                if (keyboard.vKey.wasPressedThisFrame) { m_viewModel.SelectCameraMode(m_cameraMode == CameraMode.FirstPerson ? CameraMode.ThirdPerson : CameraMode.FirstPerson); }
+                if (keyboard.escapeKey.wasPressedThisFrame) { m_viewModel.RequestLookCapture(false); }
+                if (keyboard.digit1Key.wasPressedThisFrame) { m_viewModel.UseEmoji(EmojiKind.ThumbsUp); }
+                if (keyboard.digit2Key.wasPressedThisFrame) { m_viewModel.UseEmoji(EmojiKind.Cross); }
+                if (keyboard.digit3Key.wasPressedThisFrame) { m_viewModel.UseEmoji(EmojiKind.UpArrow); }
+                if (keyboard.digit4Key.wasPressedThisFrame) { m_viewModel.UseEmoji(EmojiKind.Question); }
+            }
+            Mouse mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject()))
+            {
+                m_viewModel.RequestLookCapture(true);
+            }
         }
 
         /// <summary>
