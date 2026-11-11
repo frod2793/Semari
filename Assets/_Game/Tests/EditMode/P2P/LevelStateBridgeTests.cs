@@ -111,6 +111,6 @@ namespace Semari.Tests.EditMode.P2P
         public static byte[] Empty(WireMessageType type) { var b = new byte[10]; new WireHeader(type, 0, 7, 0).TryWrite(b); return b; }
         public static byte[] Begin(ushort gen) { var b = new byte[16]; var w = new WireWriter(b); new WireHeader(WireMessageType.LevelBegin, 0, gen, 0).TryWrite(ref w); w.TryWriteUInt16(gen); w.TryWriteUInt32(0); return b; }
         public static byte[] Input(uint seq, InputFrame frame) { var b = new byte[38]; var w = new WireWriter(b); InputFrame.TryWritePacket(ref w, 0, 7, 0, seq, frame, frame, frame); return b; }
-        public static byte[] State(LevelStateRecord record) { var b = new byte[23]; var w = new WireWriter(b); LevelStateRecord.TryWritePacket(ref w, 0, 7, 0, record); return b; }
+        public static byte[] State(LevelStateRecord record) { var b = new byte[LevelStateRecord.PacketByteSize]; var w = new WireWriter(b); LevelStateRecord.TryWritePacket(ref w, 0, 7, 0, record); return b; }
     }
 }

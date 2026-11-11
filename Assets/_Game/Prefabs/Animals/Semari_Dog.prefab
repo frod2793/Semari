@@ -46,6 +46,7 @@ GameObject:
   - component: {fileID: 6993220586859307310}
   - component: {fileID: 1413238073471558828}
   - component: {fileID: 5847597839955772409}
+  - component: {fileID: 41464026884282837}
   m_Layer: 0
   m_Name: Semari_Dog
   m_TagString: Untagged
@@ -115,10 +116,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.35
-  m_Height: 0.8
+  m_Radius: 0.4
+  m_Height: 1.05
   m_Direction: 1
-  m_Center: {x: 0, y: 0.4, z: 0}
+  m_Center: {x: 0, y: 0.525, z: 0}
 --- !u!114 &6993220586859307310
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -165,6 +166,19 @@ MonoBehaviour:
   m_animator: {fileID: 1332551418694831255}
   m_profile: {fileID: 11400000, guid: daabae33664a54049a62f613daa361e9, type: 2}
   m_capsule: {fileID: 7503293742642135412}
+--- !u!114 &41464026884282837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6537078506774059567}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6436c7f5c30f443279cfe99a9ce42001, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Semari.Adapters::Semari.Adapters.Level.RiderMount
+  m_carrier: {fileID: 1413238073471558828}
 --- !u!1001 &4833692661061726470
 PrefabInstance:
   m_ObjectHideFlags: 0

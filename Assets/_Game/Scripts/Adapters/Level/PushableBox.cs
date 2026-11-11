@@ -8,6 +8,8 @@ namespace Semari.Adapters.Level
     {
         [SerializeField] private BoxSize m_size = BoxSize.Large;
         [SerializeField] private NetEntity m_entity;
+        /// <summary>[기능]: 하중 센서가 MU 질량을 구할 상자 크기. [작성자]: 윤승종</summary>
+        public BoxSize Size => m_size;
         public bool IsConfigured => m_entity != null && m_entity.Body != null && LevelRules.IsValidBoxSize(m_size);
 
         /// <summary>[기능]: 빌더가 상자 크기와 네트워크 엔티티를 연결한다. [작성자]: 윤승종</summary>

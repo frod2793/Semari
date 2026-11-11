@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace Semari.Adapters.Level
 {
-    /// <summary>[기능]: 고양이 위 햄스터 한 마리 탑승·추종·안전 하차를 호스트에서 검증한다. [작성자]: 윤승종</summary>
+    /// <summary>[기능]: 운반자(강아지·고양이) 위 햄스터 한 마리 탑승·추종·안전 하차를 호스트에서 검증한다. [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 7쪽 — 강아지 운반 허용, E 근접 탑승을 점프 착지 자동 탑승으로 교체</summary>
     public sealed class RiderMount : MonoBehaviour
     {
         [SerializeField] private AnimalMotor m_carrier;
@@ -13,21 +14,36 @@ namespace Semari.Adapters.Level
         public AnimalMotor Carrier => m_carrier;
         public AnimalMotor Rider => m_rider;
         public bool HasRider => m_rider != null;
-        public bool IsConfigured => m_carrier != null && m_carrier.Animal == Animal.Cat;
+        public bool IsConfigured => m_carrier != null && m_carrier.Traits.CanCarryRider;
+        /// <summary>자동 탑승 수평 판정의 여유 거리(m). 적용 기본값 Q1·Q13.</summary>
+        public const float MountReachMargin = 0.05f;
 
-        /// <summary>[기능]: 빌더가 고양이 소유자를 연결한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 빌더가 운반자 소유자를 연결한다. [작성자]: 윤승종</summary>
         public void Configure(AnimalMotor carrier) { m_carrier = carrier; }
 
-        /// <summary>[기능]: 근처의 미탑승 햄스터만 태우며 연쇄 탑승을 거절한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 거리 검사 없이 미탑승 햄스터만 태우며 연쇄 탑승을 거절한다. 자동 탑승과 스모크 검증이 사용한다. [작성자]: 윤승종
+        /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 근접 거리 검사를 TryAutoBoard로 이동, 운반자에 운반 상태 통지</summary>
         public bool TryBoard(AnimalMotor rider)
         {
             if (!IsConfigured || rider == null || !m_carrier.CanAct || !rider.CanAct || rider.IsRiding || HasRider ||
-                !LevelRules.CanBoard(m_carrier.Traits, rider.Traits, false, HasRider) ||
-                (m_carrier.Entity.Body.position - rider.Entity.Body.position).sqrMagnitude > InteractionResolver.RangeSquared) { return false; }
+                !LevelRules.CanBoard(m_carrier.Traits, rider.Traits, false, HasRider)) { return false; }
             m_rider = rider;
             m_rider.SetRiding(true);
+            m_carrier.SetCarrying(true);
             Follow();
             return true;
+        }
+
+        /// <summary>[기능]: 하강 중 운반자 캡슐 범위에 들어온 탑승자를 Core 자동 탑승 규칙으로 검증해 태운다. [작성자]: 윤승종</summary>
+        public bool TryAutoBoard(AnimalMotor rider)
+        {
+            if (!IsConfigured || rider == null || rider == m_carrier || !m_carrier.CanAct || !rider.CanAct || rider.IsRiding) { return false; }
+            Vector3 carrierFoot = m_carrier.Entity.Body.position, riderFoot = rider.Entity.Body.position;
+            float dx = riderFoot.x - carrierFoot.x, dz = riderFoot.z - carrierFoot.z;
+            float reach = m_carrier.Radius + rider.Radius + MountReachMargin;
+            if (!LevelRules.CanAutoMount(m_carrier.Traits, rider.Traits, HasRider, m_carrier.IsGrounded, rider.Entity.Body.linearVelocity.y,
+                riderFoot.y - carrierFoot.y, Mathf.Sqrt(dx * dx + dz * dz), reach)) { return false; }
+            return TryBoard(rider);
         }
 
         /// <summary>[기능]: 호스트 물리 스텝 전후에 탑승 지점을 추종한다. [작성자]: 윤승종</summary>
@@ -50,6 +66,7 @@ namespace Semari.Adapters.Level
                 if (!TryLanding(candidate, out Vector3 landing)) { continue; }
                 AnimalMotor rider = m_rider;
                 m_rider = null;
+                m_carrier.SetCarrying(false);
                 rider.SetRiding(false);
                 rider.Entity.Teleport(landing, m_carrier.Entity.Body.rotation);
                 return true;
@@ -86,6 +103,7 @@ namespace Semari.Adapters.Level
         {
             if (!HasRider || !m_carrier.CanAct || (falling != m_carrier && falling != m_rider)) { return; }
             AnimalMotor rider = m_rider; m_rider = null;
+            m_carrier.SetCarrying(false);
             rider.SetRiding(false); rider.Respawn();
         }
 
@@ -95,6 +113,7 @@ namespace Semari.Adapters.Level
             if (m_carrier == null || m_carrier.Entity.IsHost || m_rider == rider) { return; }
             if (m_rider != null) { m_rider.SetRiding(false); }
             m_rider = rider;
+            m_carrier.SetCarrying(m_rider != null);
             if (m_rider != null) { m_rider.SetRiding(true); }
         }
     }

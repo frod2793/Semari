@@ -4,6 +4,7 @@ using Semari.Core.Ports;
 using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using VContainer;
@@ -13,6 +14,7 @@ namespace Semari.Presentation.Level
     /// <summary>
     /// [기능]: HUD 이벤트 표시·버튼 입력·오프라인 로비 씬 전환을 담당한다.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 3쪽 — V 키로 1인칭/3인칭 전환(HUD 버튼 유지, 적용 기본값 Q11)
     /// </summary>
     public sealed class LevelHudView : MonoBehaviour
     {
@@ -37,7 +39,16 @@ namespace Semari.Presentation.Level
         private LevelHudViewModel m_viewModel;
         private bool m_isBound;
         private bool m_isReturning;
+        private CameraMode m_cameraMode = CameraMode.ThirdPerson;
         #endregion
+
+        /// <summary>[기능]: V 키 누름 프레임에 현재 시점의 반대로 전환을 요청한다. [작성자]: 윤승종</summary>
+        private void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (m_viewModel == null || keyboard == null || !keyboard.vKey.wasPressedThisFrame) { return; }
+            m_viewModel.SelectCameraMode(m_cameraMode == CameraMode.FirstPerson ? CameraMode.ThirdPerson : CameraMode.FirstPerson);
+        }
 
         /// <summary>
         /// [기능]: N6 빌더의 초기화 경계. 기존 진단 표시 인자는 호출자 호환을 위해 받되 사용하지 않는다.
@@ -338,6 +349,7 @@ namespace Semari.Presentation.Level
         /// <summary>[기능]: 로컬 HUD 상태를 처리한다. [작성자]: 윤승종</summary>
         private void HandleCameraMode(CameraMode mode)
         {
+            m_cameraMode = mode;
             if (m_firstPersonPortrait != null)
             {
                 m_firstPersonPortrait.SetActive(mode == CameraMode.FirstPerson);

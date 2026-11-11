@@ -54,7 +54,8 @@ namespace Semari.Adapters.Input
         }
     }
 
-    /// <summary>[기능]: 코드 생성 InputAction으로 30Hz 입력을 수집하며 호스트 로컬도 동일 채널을 사용한다. [작성자]: 윤승종</summary>
+    /// <summary>[기능]: 코드 생성 InputAction으로 30Hz 입력을 수집하며 호스트 로컬도 동일 채널을 사용한다. [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 — Q 하차 바인딩 삭제(하차는 E). 와이어의 DismountCount는 0으로 유지</summary>
     public sealed class SemariInputCollector : MonoBehaviour
     {
         private readonly SemariInputStream m_stream = new SemariInputStream();
@@ -66,7 +67,6 @@ namespace Semari.Adapters.Input
         private InputAction m_look;
         private InputAction m_jump;
         private InputAction m_interact;
-        private InputAction m_dismount;
         private bool m_isPlaying;
         private bool m_isBound;
         private bool m_isSuspended;
@@ -101,7 +101,6 @@ namespace Semari.Adapters.Input
             m_look = new InputAction("시점", InputActionType.Value, "<Mouse>/delta");
             m_jump = new InputAction("점프", InputActionType.Button, "<Keyboard>/space");
             m_interact = new InputAction("상호작용", InputActionType.Button, "<Keyboard>/e");
-            m_dismount = new InputAction("하차", InputActionType.Button, "<Keyboard>/q");
         }
 
         /// <summary>[기능]: 입력 action을 활성화한다. [작성자]: 윤승종</summary>
@@ -114,8 +113,8 @@ namespace Semari.Adapters.Input
         private void SetActionsEnabled(bool isEnabled)
         {
             if (m_move == null) { return; }
-            if (isEnabled) { m_move.Enable(); m_look.Enable(); m_jump.Enable(); m_interact.Enable(); m_dismount.Enable(); }
-            else { m_move.Disable(); m_look.Disable(); m_jump.Disable(); m_interact.Disable(); m_dismount.Disable(); }
+            if (isEnabled) { m_move.Enable(); m_look.Enable(); m_jump.Enable(); m_interact.Enable(); }
+            else { m_move.Disable(); m_look.Disable(); m_jump.Disable(); m_interact.Disable(); }
         }
 
         /// <summary>[기능]: 입력 에지를 매 프레임 누적하고 샘플은 30Hz로 호스트에게 송신한다. [작성자]: 윤승종</summary>
@@ -128,7 +127,6 @@ namespace Semari.Adapters.Input
             byte held = 0, pressed = 0;
             ReadButton(m_jump, InputHeldFlags.Jump, ref held, ref pressed);
             ReadButton(m_interact, InputHeldFlags.Interact, ref held, ref pressed);
-            ReadButton(m_dismount, InputHeldFlags.Dismount, ref held, ref pressed);
             Vector2 move = Vector2.ClampMagnitude(m_move.ReadValue<Vector2>(), 1);
             if (move.sqrMagnitude > 0) { held |= (byte)InputHeldFlags.Push; }
             m_stream.ObserveButtons(held, pressed);
@@ -210,7 +208,7 @@ namespace Semari.Adapters.Input
                 m_channel.PeerReady -= OnPeerReady;
                 m_flow.LinkStatusChanged -= OnLinkChanged;
             }
-            m_move?.Dispose(); m_look?.Dispose(); m_jump?.Dispose(); m_interact?.Dispose(); m_dismount?.Dispose();
+            m_move?.Dispose(); m_look?.Dispose(); m_jump?.Dispose(); m_interact?.Dispose();
         }
     }
 }

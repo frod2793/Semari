@@ -527,7 +527,7 @@ async function runTests() {
     //      2) 실제 전송 패킷은 JS의 nextCtrlSeq(0..6)로 정규화되는지,
     //      3) Hello의 epoch(0x10203040)가 캡처되어 다음 JS Heartbeat가 seq=7로 송신되는지 검증
     const csharpHello = new Uint8Array(26);
-    csharpHello[0] = 0x01; // proto = 1
+    csharpHello[0] = 0x02; // proto = 2 (WireHeader.CurrentProtocolVersion)
     csharpHello[1] = 0x01; // type = Hello(1)
     csharpHello[2] = 0x40; // epoch = 0x10203040 (LE)
     csharpHello[3] = 0x30;
@@ -572,8 +572,8 @@ async function runTests() {
 
     const hbPacket = ctrlDc.sentPackets[ctrlDc.sentPackets.length - 1];
     const expectedN2Golden = [
-        // 10B Header: proto=1, type=30, epoch=0x10203040, gen=0, seq=7
-        0x01, 30, 0x40, 0x30, 0x20, 0x10, 0x00, 0x00, 0x07, 0x00,
+        // 10B Header: proto=2, type=30, epoch=0x10203040, gen=0, seq=7
+        0x02, 30, 0x40, 0x30, 0x20, 0x10, 0x00, 0x00, 0x07, 0x00,
         // 10B Body: sentMs=0x000186A0, visible=0, source=1(JS), simTick=0
         0xa0, 0x86, 0x01, 0x00,
         0x00,
@@ -648,7 +648,7 @@ async function runTests() {
 
     // 나머지 슬롯을 peer1의 state 메시지로 채워 정확히 1024 슬롯 포화 상태로 만듦
     const validStatePkt = new Uint8Array(38);
-    validStatePkt[0] = 1;
+    validStatePkt[0] = 2; // proto = 2
     validStatePkt[1] = 40;
     while (state.slotCount < 1024) {
         stateDc.triggerMessage(validStatePkt);

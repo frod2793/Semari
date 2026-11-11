@@ -56,35 +56,95 @@ namespace Semari.Tests.EditMode
         }
 
         /// <summary>
-        /// [기능]: 고양이+햄스터 조합만 탑승 가능하고, 타 동물 조합·중첩 탑승·이미 점유된 carrier/rider 상태는 거절되는지 검증.
+        /// [기능]: 강아지·고양이(운반자) + 햄스터 조합만 탑승 가능하고, 타 동물 조합·중첩 탑승·이미 점유된 상태는 거절되는지 검증(사양서 v0.1 7쪽).
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void CanBoard_CatCarriesHamsterOnly_AndBlocksStackingOrOccupied()
+        public void CanBoard_DogOrCatCarriesHamster_AndBlocksStackingOrOccupied()
         {
             AnimalTraits hamster = AnimalCatalog.Get(Animal.Hamster);
             AnimalTraits cat = AnimalCatalog.Get(Animal.Cat);
             AnimalTraits dog = AnimalCatalog.Get(Animal.Dog);
 
-            // 정상: 고양이(carrier) + 햄스터(rider), 둘 다 미점유
+            // 정상: 강아지·고양이(carrier) + 햄스터(rider), 둘 다 미점유
             Assert.IsTrue(LevelRules.CanBoard(cat, hamster, riderHasRider: false, carrierHasRider: false));
+            Assert.IsTrue(LevelRules.CanBoard(dog, hamster, riderHasRider: false, carrierHasRider: false));
 
             // 이미 탑승자 보유 중이거나 중첩 상태이면 차단
             Assert.IsFalse(LevelRules.CanBoard(cat, hamster, riderHasRider: true, carrierHasRider: false));
             Assert.IsFalse(LevelRules.CanBoard(cat, hamster, riderHasRider: false, carrierHasRider: true));
+            Assert.IsFalse(LevelRules.CanBoard(dog, hamster, riderHasRider: false, carrierHasRider: true));
             Assert.IsFalse(LevelRules.CanBoard(cat, hamster, riderHasRider: true, carrierHasRider: true));
 
             // 허용되지 않는 동물 조합 차단
-            Assert.IsFalse(LevelRules.CanBoard(dog, hamster, riderHasRider: false, carrierHasRider: false));
-            Assert.IsFalse(LevelRules.CanBoard(cat, cat, riderHasRider: false, carrierHasRider: false));
             Assert.IsFalse(LevelRules.CanBoard(cat, dog, riderHasRider: false, carrierHasRider: false));
+            Assert.IsFalse(LevelRules.CanBoard(dog, cat, riderHasRider: false, carrierHasRider: false));
+            Assert.IsFalse(LevelRules.CanBoard(cat, cat, riderHasRider: false, carrierHasRider: false));
             Assert.IsFalse(LevelRules.CanBoard(hamster, cat, riderHasRider: false, carrierHasRider: false));
             Assert.IsFalse(LevelRules.CanBoard(hamster, hamster, riderHasRider: false, carrierHasRider: false));
 
-            // 위조된 특성 또는 미정의 열거형 차단
-            AnimalTraits forgedDogCarrier = new AnimalTraits(Animal.Dog, 3, 3, false, canCarryRider: true, canRide: false);
-            Assert.IsFalse(LevelRules.CanBoard(forgedDogCarrier, hamster, riderHasRider: false, carrierHasRider: false));
+            // 위조된 특성(태우면서 타기도 하는 운반자) 또는 미정의 열거형 차단
+            AnimalTraits forgedCarrier = new AnimalTraits(Animal.Dog, 3, 3, false, canCarryRider: true, canRide: true);
+            Assert.IsFalse(LevelRules.CanBoard(forgedCarrier, hamster, riderHasRider: false, carrierHasRider: false));
             Assert.IsFalse(LevelRules.CanBoard(default, hamster, riderHasRider: false, carrierHasRider: false));
+        }
+
+        /// <summary>
+        /// [기능]: 점프 착지 자동 탑승이 하강·운반자 접지·발 높이 차 0.30 m·수평 거리 조건을 모두 요구하는지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [TestCase(-1f, true, 0.30f, 0.5f, true)]
+        [TestCase(-1f, true, 0.29f, 0.5f, false)]
+        [TestCase(1f, true, 0.40f, 0.5f, false)]
+        [TestCase(-1f, false, 0.40f, 0.5f, false)]
+        [TestCase(-1f, true, 0.40f, 0.71f, false)]
+        public void CanAutoMount_RequiresDescendGroundedHeightAndReach(float vy, bool carrierGrounded, float footDiff, float distance, bool expected)
+        {
+            AnimalTraits hamster = AnimalCatalog.Get(Animal.Hamster);
+            AnimalTraits cat = AnimalCatalog.Get(Animal.Cat);
+            Assert.AreEqual(expected, LevelRules.CanAutoMount(cat, hamster, false, carrierGrounded, vy, footDiff, distance, 0.7f));
+        }
+
+        /// <summary>
+        /// [기능]: 이미 탑승자가 있는 운반자와 강아지 위 강아지 같은 조합은 자동 탑승도 거절하는지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void CanAutoMount_RejectsOccupiedCarrierAndInvalidPair()
+        {
+            AnimalTraits hamster = AnimalCatalog.Get(Animal.Hamster);
+            AnimalTraits dog = AnimalCatalog.Get(Animal.Dog);
+            Assert.IsTrue(LevelRules.CanAutoMount(dog, hamster, false, true, -1f, 0.5f, 0.5f, 0.7f));
+            Assert.IsFalse(LevelRules.CanAutoMount(dog, hamster, true, true, -1f, 0.5f, 0.5f, 0.7f));
+            Assert.IsFalse(LevelRules.CanAutoMount(dog, dog, false, true, -1f, 0.5f, 0.5f, 0.7f));
+        }
+
+        /// <summary>
+        /// [기능]: 햄스터를 태운 고양이는 점프 1.15 m·속도 3.10 m/s로 보정되고 강아지는 원값을 유지하는지 검증(적용 기본값 Q3).
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void Loaded_CatIsAdjusted_DogKeepsBase()
+        {
+            Assert.AreEqual(1.15f, LevelRules.LoadedJumpHeight(Animal.Cat, 1.35f));
+            Assert.AreEqual(3.10f, LevelRules.LoadedMaxSpeed(Animal.Cat, 4.40f));
+            Assert.AreEqual(0.52f, LevelRules.LoadedJumpHeight(Animal.Dog, 0.52f));
+            Assert.AreEqual(3.60f, LevelRules.LoadedMaxSpeed(Animal.Dog, 3.60f));
+        }
+
+        /// <summary>
+        /// [기능]: 열쇠 놓기는 Playing 단계의 현재 보유자만 가능한지 검증(사양서 v0.1 7쪽).
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void CanDropKey_OnlyHolderWhilePlaying()
+        {
+            var playing = new LevelSnapshot(LevelPhase.Playing, false, 3, 0, 0, AbortReason.None);
+            Assert.IsTrue(LevelRules.CanDropKey(playing, 3));
+            Assert.IsFalse(LevelRules.CanDropKey(playing, 2));
+            Assert.IsFalse(LevelRules.CanDropKey(playing, 0));
+            var cleared = new LevelSnapshot(LevelPhase.Cleared, false, 3, 0, 0, AbortReason.None);
+            Assert.IsFalse(LevelRules.CanDropKey(cleared, 3));
         }
 
         /// <summary>

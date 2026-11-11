@@ -13,9 +13,13 @@ MonoBehaviour:
   m_Name: CatProfile
   m_EditorClassIdentifier: Semari.Adapters::Semari.Adapters.Level.AnimalProfile
   m_animal: 2
-  m_moveSpeed: 3.5
-  m_jumpImpulse: 8.4
+  m_moveSpeed: 4.4
+  m_groundAcceleration: 19
+  m_groundDeceleration: 24
+  m_airAcceleration: 8
+  m_stepHeight: 0.23
+  m_jumpHeight: 1.35
   m_mass: 1.5
-  m_capsuleRadius: 0.22
-  m_capsuleHeight: 0.6
-  m_mountOffset: {x: 0, y: 0.55, z: -0.05}
+  m_capsuleRadius: 0.245
+  m_capsuleHeight: 0.735
+  m_mountOffset: {x: 0, y: 0.735, z: -0.05}

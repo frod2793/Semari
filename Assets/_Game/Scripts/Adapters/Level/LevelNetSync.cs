@@ -10,7 +10,8 @@ using VContainer;
 
 namespace Semari.Adapters.Level
 {
-    /// <summary>[기능]: 동일 3슬롯 스폰·등록 장벽과 호스트 물리/클라이언트 복제를 Scoped 포트로 연결한다. [작성자]: 윤승종</summary>
+    /// <summary>[기능]: 동일 3슬롯 스폰·등록 장벽과 호스트 물리/클라이언트 복제를 Scoped 포트로 연결한다. [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 운반 동물(강아지·고양이) 탑승 지점 검사, 호스트 틱의 점프 착지 자동 탑승 호출. 무게 발판·유리 바닥 장치 비트(DeviceMask) 판정·복제, 트램폴린·시소·선풍기 호스트 틱, 안내판 2비트 복제·야간 표식 로컬 바인딩</summary>
     public sealed class LevelNetSync : MonoBehaviour
     {
         #region 씬 참조
@@ -23,12 +24,24 @@ namespace Semari.Adapters.Level
         [SerializeField] private RespawnVolume m_respawn;
         [SerializeField] private LocalFollowCamera m_camera;
         [SerializeField] private SemariInputCollector m_input;
+        [SerializeField] private PressurePlate[] m_plates;
+        [SerializeField] private GlassFloor[] m_glassFloors;
+        [SerializeField] private Trampoline[] m_trampolines;
+        [SerializeField] private Seesaw[] m_seesaws;
+        [SerializeField] private WindTunnel[] m_windTunnels;
+        [SerializeField] private SignBoard[] m_signBoards;
+        [SerializeField] private NightMark[] m_nightMarks;
         #endregion
 
         #region 내부 상태
         private readonly NetEntity[] m_entities = new NetEntity[EntityRecord.MaxEntitiesPerSnapshot];
         private readonly AnimalMotor[] m_motors = new AnimalMotor[3];
         private readonly RiderMount[] m_mounts = new RiderMount[3];
+        /// <summary>장치 비트 최대 개수(LevelStateRecord.DeviceMask u16).</summary>
+        private const int MaxDevices = 16;
+        private ushort m_deviceMask;
+        /// <summary>안내판 하나의 도형 비트 마스크(NightVisionRules.SignBits).</summary>
+        private const int SignBitMask = (1 << NightVisionRules.SignBits) - 1;
         private readonly PushableBox[] m_boxes = new PushableBox[EntityRecord.MaxEntitiesPerSnapshot];
         private readonly EntityRecord[] m_records = new EntityRecord[EntityRecord.MaxEntitiesPerSnapshot];
         private readonly byte[] m_incoming = new byte[WireHeader.MaxStateMessageBytes];
@@ -70,6 +83,18 @@ namespace Semari.Adapters.Level
             m_animalPrefabs = animalPrefabs; m_spawnPoints = spawnPoints; m_sceneEntities = sceneEntities;
             m_key = key; m_door = door; m_exit = exit; m_respawn = respawn; m_camera = camera; m_input = input;
         }
+
+        /// <summary>[기능]: 장치 시험 씬·장치 레벨 빌더가 무게 발판과 유리 바닥을 지정한다. 비트 순서는 발판 다음 유리. [작성자]: 윤승종</summary>
+        public void ConfigureDevices(PressurePlate[] plates, GlassFloor[] glassFloors) { m_plates = plates; m_glassFloors = glassFloors; }
+
+        /// <summary>[기능]: 장치 시험 씬·장치 레벨 빌더가 트램폴린·시소·선풍기를 지정한다. 결과는 동물 엔티티 속도로 복제되어 장치 비트를 쓰지 않는다. [작성자]: 윤승종</summary>
+        public void ConfigureMotionDevices(Trampoline[] trampolines, Seesaw[] seesaws, WindTunnel[] windTunnels)
+        {
+            m_trampolines = trampolines; m_seesaws = seesaws; m_windTunnels = windTunnels;
+        }
+
+        /// <summary>[기능]: 장치 시험 씬·06번 레벨 빌더가 안내판(DeviceMask 2비트씩)과 야간 표식(로컬 표시)을 지정한다. [작성자]: 윤승종</summary>
+        public void ConfigureSignDevices(SignBoard[] signBoards, NightMark[] nightMarks) { m_signBoards = signBoards; m_nightMarks = nightMarks; }
 
         /// <summary>[기능]: Root 구체 타입 없이 Scoped 채널·포트·브리지만 주입한다. [작성자]: 윤승종</summary>
         [Inject]
@@ -143,6 +168,13 @@ namespace Semari.Adapters.Level
                 }
                 m_occupiedMask = roster.OccupiedSlotMask;
                 m_key.SetAuthority(m_channel.IsHost); m_door.SetAuthority(m_channel.IsHost);
+                if (m_plates != null) { for (int i = 0; i < m_plates.Length; i++) { m_plates[i].SetAuthority(m_channel.IsHost); } }
+                if (m_glassFloors != null) { for (int i = 0; i < m_glassFloors.Length; i++) { m_glassFloors[i].SetAuthority(m_channel.IsHost); } }
+                if (m_trampolines != null) { for (int i = 0; i < m_trampolines.Length; i++) { m_trampolines[i].SetAuthority(m_channel.IsHost); } }
+                if (m_seesaws != null) { for (int i = 0; i < m_seesaws.Length; i++) { m_seesaws[i].SetAuthority(m_channel.IsHost); } }
+                if (m_windTunnels != null) { for (int i = 0; i < m_windTunnels.Length; i++) { m_windTunnels[i].SetAuthority(m_channel.IsHost); } }
+                if (m_signBoards != null) { for (int i = 0; i < m_signBoards.Length; i++) { m_signBoards[i].SetAuthority(m_channel.IsHost); } }
+                m_deviceMask = 0;
                 for (int i = 0; i < m_sceneEntities.Length; i++)
                 {
                     NetEntity entity = m_sceneEntities[i];
@@ -168,10 +200,14 @@ namespace Semari.Adapters.Level
                         FailRegistration("동물 필수 컴포넌트 또는 엔티티 id가 유효하지 않습니다."); return;
                     }
                     m_mounts[index] = motor.GetComponent<RiderMount>();
-                    if (animal == Animal.Cat && (m_mounts[index] == null || !m_mounts[index].IsConfigured)) { FailRegistration("고양이 탑승 지점이 누락되었습니다."); return; }
-                    if (slot.PlayerId == m_channel.LocalActor) { m_camera.Bind(motor.transform, m_input); }
+                    if (motor.Traits.CanCarryRider && (m_mounts[index] == null || !m_mounts[index].IsConfigured)) { FailRegistration("운반 동물의 탑승 지점이 누락되었습니다."); return; }
+                    if (slot.PlayerId == m_channel.LocalActor)
+                    {
+                        m_camera.Bind(motor.transform, m_input, animal);
+                        if (m_nightMarks != null) { for (int m = 0; m < m_nightMarks.Length; m++) { m_nightMarks[m].Bind(motor.transform, animal); } }
+                    }
                 }
-                m_interactions = new InteractionResolver(m_mounts, m_key, m_door);
+                m_interactions = new InteractionResolver(m_mounts, m_key, m_door, m_signBoards);
                 if (m_hostInput != null) { m_hostInput.SetActors(m_frozenLobby.Slot0.PlayerId, m_frozenLobby.Slot1.PlayerId, m_frozenLobby.Slot2.PlayerId); }
                 m_isRegistered = true;
                 OnLinkChanged();
@@ -185,6 +221,15 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: SceneReady 전에 빌더가 할당해야 하는 필수 참조를 검사한다. [작성자]: 윤승종</summary>
         private bool ValidateSceneReferences()
         {
+            int deviceCount = (m_plates != null ? m_plates.Length : 0) + (m_glassFloors != null ? m_glassFloors.Length : 0) + (m_signBoards != null ? m_signBoards.Length * NightVisionRules.SignBits : 0);
+            if (deviceCount > MaxDevices) { return false; }
+            if (m_plates != null) { for (int i = 0; i < m_plates.Length; i++) { if (m_plates[i] == null || !m_plates[i].IsConfigured) { return false; } } }
+            if (m_glassFloors != null) { for (int i = 0; i < m_glassFloors.Length; i++) { if (m_glassFloors[i] == null || !m_glassFloors[i].IsConfigured) { return false; } } }
+            if (m_trampolines != null) { for (int i = 0; i < m_trampolines.Length; i++) { if (m_trampolines[i] == null || !m_trampolines[i].IsConfigured) { return false; } } }
+            if (m_seesaws != null) { for (int i = 0; i < m_seesaws.Length; i++) { if (m_seesaws[i] == null || !m_seesaws[i].IsConfigured) { return false; } } }
+            if (m_windTunnels != null) { for (int i = 0; i < m_windTunnels.Length; i++) { if (m_windTunnels[i] == null || !m_windTunnels[i].IsConfigured) { return false; } } }
+            if (m_signBoards != null) { for (int i = 0; i < m_signBoards.Length; i++) { if (m_signBoards[i] == null || !m_signBoards[i].IsConfigured) { return false; } } }
+            if (m_nightMarks != null) { for (int i = 0; i < m_nightMarks.Length; i++) { if (m_nightMarks[i] == null || !m_nightMarks[i].IsConfigured) { return false; } } }
             if (m_animalPrefabs == null || m_animalPrefabs.Length != 3 || m_spawnPoints == null || m_spawnPoints.Length != 3 || m_sceneEntities == null || m_sceneEntities.Length > 21 ||
                 m_key == null || !m_key.IsConfigured || m_door == null || !m_door.IsConfigured || m_exit == null || !m_exit.IsConfigured || m_respawn == null || !m_respawn.IsConfigured || m_camera == null || m_input == null) { return false; }
             for (int i = 0; i < 3; i++)
@@ -246,6 +291,8 @@ namespace Semari.Adapters.Level
                 for (int i = 0; i < 3; i++) { if (m_mounts[i] != null) { m_mounts[i].Follow(); } }
                 m_respawn.Process(m_motors, m_mounts);
                 byte exitMask = m_exit.Collect(m_motors);
+                m_deviceMask = TickDevices(Time.fixedDeltaTime);
+                TickMotionDevices(Time.fixedDeltaTime);
                 var state = new LevelSnapshot(m_phase, m_door.IsOpen, m_key.HolderActor, exitMask, m_retry, m_abort);
                 if (LevelRules.IsCleared(state, m_occupiedMask)) { m_phase = LevelPhase.Cleared; SetPlaying(false); }
                 PublishState(false, exitMask);
@@ -263,6 +310,16 @@ namespace Semari.Adapters.Level
                 motor.Apply(input);
                 var state = new LevelSnapshot(m_phase, m_door.IsOpen, m_key.HolderActor, 0, m_retry, m_abort);
                 m_interactions.Resolve(motor, input, state);
+            }
+            // 점프 착지 자동 탑승(사양서 v0.1 7쪽): 입력 적용 뒤, 추종 앞에서 탑승 중이 아닌 탈 수 있는 동물만 검사한다.
+            for (int i = 0; i < 3; i++)
+            {
+                if (m_mounts[i] == null) { continue; }
+                for (int r = 0; r < 3; r++)
+                {
+                    AnimalMotor rider = m_motors[r];
+                    if (rider != null && !rider.IsRiding && rider.Traits.CanRide) { m_mounts[i].TryAutoBoard(rider); }
+                }
             }
             for (int i = 0; i < 3; i++) { if (m_mounts[i] != null) { m_mounts[i].Follow(); } }
             m_hostTick++; m_hasPhysicsStep = true;
@@ -339,7 +396,7 @@ namespace Semari.Adapters.Level
         private void PublishState(bool force, byte exitMask = 0)
         {
             if (!m_channel.IsHost) { return; }
-            var record = new LevelStateRecord(m_phase, m_door != null && m_door.IsOpen, m_key != null ? m_key.HolderActor : 0, exitMask, (ushort)Math.Clamp(m_retry, 0, ushort.MaxValue), m_abort, CarrierOf(0), CarrierOf(1), CarrierOf(2));
+            var record = new LevelStateRecord(m_phase, m_door != null && m_door.IsOpen, m_key != null ? m_key.HolderActor : 0, exitMask, (ushort)Math.Clamp(m_retry, 0, ushort.MaxValue), m_abort, CarrierOf(0), CarrierOf(1), CarrierOf(2), m_deviceMask);
             if (!force && m_hasPublished && m_lastPublished.Equals(record)) { return; }
             m_lastPublished = record; m_hasPublished = true;
             m_bridge.Publish(record); SendState(0); m_nextStateAt = ReadClock() + 1;
@@ -352,6 +409,33 @@ namespace Semari.Adapters.Level
             if (!LevelStateRecord.TryWritePacket(ref writer, 0, m_generation, 0, m_bridge.Record)) { return; }
             if (actor > 0) { m_channel.Send(actor, WireChannel.Ctrl, writer.WrittenSpan); }
             else { m_channel.Broadcast(WireChannel.Ctrl, writer.WrittenSpan); }
+        }
+
+        /// <summary>[기능]: 호스트가 발판·유리를 한 스텝 판정하고 장치 비트(발판 다음 유리 순서)를 만든다. 장치 없는 레벨은 0. [작성자]: 윤승종</summary>
+        private ushort TickDevices(float deltaTime)
+        {
+            int mask = 0, bit = 0;
+            if (m_plates != null) { for (int i = 0; i < m_plates.Length; i++, bit++) { m_plates[i].HostTick(); if (m_plates[i].IsActive) { mask |= 1 << bit; } } }
+            if (m_glassFloors != null) { for (int i = 0; i < m_glassFloors.Length; i++, bit++) { m_glassFloors[i].HostTick(deltaTime); if (m_glassFloors[i].IsBroken) { mask |= 1 << bit; } } }
+            if (m_signBoards != null) { for (int i = 0; i < m_signBoards.Length; i++, bit += NightVisionRules.SignBits) { mask |= (m_signBoards[i].Shape & SignBitMask) << bit; } }
+            return (ushort)mask;
+        }
+
+        /// <summary>[기능]: 호스트가 발판 결과(시소 핀) 뒤에 트램폴린·시소 발사와 선풍기 외부 속도를 다음 입력 적용 전에 지정한다. [작성자]: 윤승종</summary>
+        private void TickMotionDevices(float deltaTime)
+        {
+            if (m_trampolines != null) { for (int i = 0; i < m_trampolines.Length; i++) { m_trampolines[i].HostTick(m_motors, deltaTime); } }
+            if (m_seesaws != null) { for (int i = 0; i < m_seesaws.Length; i++) { m_seesaws[i].HostTick(m_motors); } }
+            if (m_windTunnels != null) { for (int i = 0; i < m_windTunnels.Length; i++) { m_windTunnels[i].HostTick(m_motors); } }
+        }
+
+        /// <summary>[기능]: 클라이언트가 복제된 장치 비트를 발판·유리 표시에 적용한다. [작성자]: 윤승종</summary>
+        private void ApplyDevices(ushort mask)
+        {
+            int bit = 0;
+            if (m_plates != null) { for (int i = 0; i < m_plates.Length; i++, bit++) { m_plates[i].ApplyReplicated((mask & (1 << bit)) != 0); } }
+            if (m_glassFloors != null) { for (int i = 0; i < m_glassFloors.Length; i++, bit++) { m_glassFloors[i].ApplyReplicated((mask & (1 << bit)) != 0); } }
+            if (m_signBoards != null) { for (int i = 0; i < m_signBoards.Length; i++, bit += NightVisionRules.SignBits) { m_signBoards[i].ApplyReplicated((mask >> bit) & SignBitMask); } }
         }
 
         /// <summary>[기능]: 탑승자 슬롯의 carrier 슬롯을 조회한다. [작성자]: 윤승종</summary>
@@ -371,6 +455,7 @@ namespace Semari.Adapters.Level
                 AnimalMotor holder = null;
                 for (int i = 0; i < 3; i++) { if (m_motors[i] != null && m_motors[i].OwnerActor == state.KeyHolderPlayerId) { holder = m_motors[i]; } }
                 m_key.ApplyReplicated(state.KeyHolderPlayerId, holder);
+                ApplyDevices(state.DeviceMask);
                 for (int carrier = 0; carrier < 3; carrier++)
                 {
                     if (m_mounts[carrier] == null) { continue; }

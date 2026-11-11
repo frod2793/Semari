@@ -9,12 +9,13 @@ namespace Semari.Tests.EditMode.P2P
     public sealed class LevelInteractionTests
     {
         [Test]
-        public void InteractionPriorityIsDismountThenBoardThenKeyThenDoor()
+        public void InteractionPriorityIsDoorThenDismountThenPickUpThenDrop()
         {
-            Assert.That(InteractionResolver.Choose(true, true, true, true), Is.EqualTo(LevelInteraction.Dismount));
-            Assert.That(InteractionResolver.Choose(false, true, true, true), Is.EqualTo(LevelInteraction.Board));
-            Assert.That(InteractionResolver.Choose(false, false, true, true), Is.EqualTo(LevelInteraction.PickUpKey));
-            Assert.That(InteractionResolver.Choose(false, false, false, true), Is.EqualTo(LevelInteraction.OpenDoor));
+            Assert.That(InteractionResolver.Choose(true, true, true, true), Is.EqualTo(LevelInteraction.OpenDoor));
+            Assert.That(InteractionResolver.Choose(true, true, false, true), Is.EqualTo(LevelInteraction.Dismount));
+            Assert.That(InteractionResolver.Choose(false, true, false, true), Is.EqualTo(LevelInteraction.PickUpKey));
+            Assert.That(InteractionResolver.Choose(false, false, false, true, true), Is.EqualTo(LevelInteraction.DropKey));
+            Assert.That(InteractionResolver.Choose(false, false, false, false, true), Is.EqualTo(LevelInteraction.SetSign));
             Assert.That(InteractionResolver.Choose(false, false, false, false), Is.EqualTo(LevelInteraction.None));
         }
 
@@ -38,7 +39,7 @@ namespace Semari.Tests.EditMode.P2P
             var hamster = AnimalCatalog.Get(Animal.Hamster);
             var dog = AnimalCatalog.Get(Animal.Dog);
             Assert.That(LevelRules.CanBoard(cat, hamster, false, false), Is.True);
-            Assert.That(LevelRules.CanBoard(dog, hamster, false, false), Is.False);
+            Assert.That(LevelRules.CanBoard(dog, hamster, false, false), Is.True);
             Assert.That(LevelRules.CanBoard(cat, hamster, false, true), Is.False);
             Assert.That(LevelRules.CanPush(cat, BoxSize.Large), Is.False);
             Assert.That(LevelRules.CanPush(dog, BoxSize.Large), Is.True);

@@ -212,7 +212,7 @@ namespace Semari.Tests.EditMode.P2P
             barrier.RecordSceneReady(2, generation, BarrierSceneKind.Level);
             barrier.RecordSceneReady(3, generation, BarrierSceneKind.Level);
             barrier.TryCommitLevelBegin(generation); hub.SetLevelPhase(LevelPhase.Playing);
-            byte[] state = Packet(WireMessageType.LevelState, 7, generation, 2, 13); state[10] = 255;
+            byte[] state = Packet(WireMessageType.LevelState, 7, generation, 2, LevelStateRecord.BodyByteSize); state[10] = 255;
             driver.Message(1, state); hub.Poll();
             Assert.AreEqual(0, received, "잘못된 LevelState phase");
         }

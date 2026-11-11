@@ -48,11 +48,11 @@ namespace Semari.Tests.EditMode
         }
 
         /// <summary>
-        /// [기능]: 강아지가 상대 무게/밀기 3등급이고 좁은 통로·탑승·태우기 플래그가 모두 false인지 검증.
+        /// [기능]: 강아지가 상대 무게/밀기 3등급이고 태우기(CanCarryRider)만 가능한지 검증(사양서 v0.1 7쪽).
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void Get_Dog_ReturnsTier3_AndAllSpecialFlagsFalse()
+        public void Get_Dog_ReturnsTier3_AndCarryRiderTrue()
         {
             bool found = AnimalCatalog.TryGet(Animal.Dog, out AnimalTraits traits);
 
@@ -61,9 +61,23 @@ namespace Semari.Tests.EditMode
             Assert.AreEqual(3, traits.WeightTier);
             Assert.AreEqual(3, traits.PushTier);
             Assert.IsFalse(traits.CanEnterNarrowGap);
-            Assert.IsFalse(traits.CanCarryRider);
+            Assert.IsTrue(traits.CanCarryRider);
             Assert.IsFalse(traits.CanRide);
             Assert.AreEqual(traits, AnimalCatalog.Get(Animal.Dog));
+        }
+
+        /// <summary>
+        /// [기능]: 동물별 퍼즐 질량(MU)과 밀기 상한이 사양서 v0.1 값(6.0/3.0/0.8, 8.0/4.0/1.5)인지 검증.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [TestCase(Animal.Dog, 6.0f, 8.0f)]
+        [TestCase(Animal.Cat, 3.0f, 4.0f)]
+        [TestCase(Animal.Hamster, 0.8f, 1.5f)]
+        public void Get_PuzzleMassAndPushLimit_MatchSpec(Animal animal, float mass, float pushLimit)
+        {
+            AnimalTraits traits = AnimalCatalog.Get(animal);
+            Assert.AreEqual(mass, traits.PuzzleMass, 1e-5f);
+            Assert.AreEqual(pushLimit, traits.PushLimit, 1e-5f);
         }
 
         /// <summary>

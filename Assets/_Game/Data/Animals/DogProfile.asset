@@ -13,9 +13,13 @@ MonoBehaviour:
   m_Name: DogProfile
   m_EditorClassIdentifier: Semari.Adapters::Semari.Adapters.Level.AnimalProfile
   m_animal: 1
-  m_moveSpeed: 3.5
-  m_jumpImpulse: 9
+  m_moveSpeed: 3.6
+  m_groundAcceleration: 15
+  m_groundDeceleration: 20
+  m_airAcceleration: 6
+  m_stepHeight: 0.2
+  m_jumpHeight: 0.52
   m_mass: 3
-  m_capsuleRadius: 0.35
-  m_capsuleHeight: 0.8
-  m_mountOffset: {x: 0, y: 0.8, z: 0}
+  m_capsuleRadius: 0.4
+  m_capsuleHeight: 1.05
+  m_mountOffset: {x: 0, y: 1.05, z: 0}

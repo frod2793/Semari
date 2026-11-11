@@ -35,7 +35,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedGolden =
             {
-                0x01,                   // proto = 1
+                0x02,                   // proto = 2 (WireHeader.CurrentProtocolVersion)
                 24,                     // type = LevelState(24)
                 0x44, 0x33, 0x22, 0x11, // epoch = 0x11223344 (LE)
                 0x02, 0x01,             // gen = 0x0102 (LE)
@@ -69,7 +69,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedHello =
             {
-                0x01, 0x01, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x01, 0x00, // 10B header (proto=1, type=1, epoch, gen=0, seq=1)
+                0x02, 0x01, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x01, 0x00, // 10B header (proto=2, type=1, epoch, gen=0, seq=1)
                 0x02, 0x00, 0x00, 0x00,                                     // actor = 2 (LE)
                 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01,             // token = 0x0102030405060708 (LE)
                 0x31, 0x10, 0x26, 0x20                                      // compat = 0x20261031 (LE)
@@ -91,7 +91,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedWelcome =
             {
-                0x01, 0x02, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x02, 0x00, // 10B header (proto=1, type=2, epoch, gen=0, seq=2)
+                0x02, 0x02, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x02, 0x00, // 10B header (proto=2, type=2, epoch, gen=0, seq=2)
                 0x01,                                                       // slotIndex = 1
                 0x01, 0x00, 0x00, 0x00                                      // hostActor = 1 (LE)
             };
@@ -115,7 +115,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedReject =
             {
-                0x01, 0x03, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x03, 0x00, // 10B header (proto=1, type=3, epoch, gen=0, seq=3)
+                0x02, 0x03, 0xDD, 0xCC, 0xBB, 0xAA, 0x00, 0x00, 0x03, 0x00, // 10B header (proto=2, type=3, epoch, gen=0, seq=3)
                 0x02                                                        // reason = TokenMismatch(2)
             };
             CollectionAssert.AreEqual(expectedReject, rejectBuf);
@@ -143,7 +143,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedSelect =
             {
-                0x01, 10, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, // 10B header
+                0x02, 10, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, // 10B header
                 0x01, 0x02                                                // KindSelect(1), Animal.Cat(2)
             };
             CollectionAssert.AreEqual(expectedSelect, selectPacket);
@@ -165,7 +165,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedReady =
             {
-                0x01, 11, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, // 10B header
+                0x02, 11, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, // 10B header
                 0x02, 0x01                                                // KindReady(2), Ready=1
             };
             CollectionAssert.AreEqual(expectedReady, readyPacket);
@@ -194,7 +194,7 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedSnapshot =
             {
-                0x01, 12, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, // 10B header
+                0x02, 12, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, // 10B header
                 0x03,                                                     // KindSnapshot = 3
                 0x03, 0x00, 0x00, 0x00,                                   // Revision = 3 (LE)
                 0x01,                                                     // Stage = Lobby(1)
@@ -226,7 +226,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(LevelLoadBarrier.TryWriteLevelLoadPacket(ref writer, 0x00000037u, 10, 2, 1, 3));
             byte[] expectedLevelLoad =
             {
-                0x01, 20, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0A, 0x00, // 10B header (gen=2, seq=10)
+                0x02, 20, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0A, 0x00, // 10B header (gen=2, seq=10)
                 0x02, 0x00,                                               // gen = 2
                 0x01, 0x00,                                               // levelId = 1
                 0x03, 0x00                                                // retry = 3
@@ -246,7 +246,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(LevelLoadBarrier.TryWriteSceneStatusPacket(ref writer, true, 0x00000037u, 11, 2, BarrierSceneKind.Level));
             byte[] expectedSceneReady =
             {
-                0x01, 21, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0B, 0x00, // 10B header
+                0x02, 21, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0B, 0x00, // 10B header
                 0x02, 0x00,                                               // gen = 2
                 0x00                                                      // scene = Level(0)
             };
@@ -264,7 +264,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(LevelLoadBarrier.TryWriteSceneStatusPacket(ref writer, false, 0x00000037u, 12, 2, BarrierSceneKind.Lobby));
             byte[] expectedSceneFailed =
             {
-                0x01, 22, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0C, 0x00, // 10B header
+                0x02, 22, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0C, 0x00, // 10B header
                 0x02, 0x00,                                               // gen = 2
                 0x01                                                      // scene = Lobby(1)
             };
@@ -282,7 +282,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(LevelLoadBarrier.TryWriteLevelBeginPacket(ref writer, 0x00000037u, 13, 2, 0x0001E240u));
             byte[] expectedLevelBegin =
             {
-                0x01, 23, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0D, 0x00, // 10B header
+                0x02, 23, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x0D, 0x00, // 10B header
                 0x02, 0x00,                                               // gen = 2
                 0x40, 0xE2, 0x01, 0x00                                    // startTick = 123456 (0x0001E240 LE)
             };
@@ -300,7 +300,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(WireHeader.TryWriteEmptyControlPacket(ref writer, WireMessageType.RequestRestart, 0x00000037u, 2, 20));
             byte[] expectedReqRestart =
             {
-                0x01, 25, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x14, 0x00
+                0x02, 25, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x14, 0x00
             };
             CollectionAssert.AreEqual(expectedReqRestart, reqRestartBuf);
             reader = new WireReader(reqRestartBuf);
@@ -314,7 +314,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(WireHeader.TryWriteEmptyControlPacket(ref writer, WireMessageType.RequestReturnToRoom, 0x00000037u, 2, 21));
             byte[] expectedReqRtr =
             {
-                0x01, 26, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x15, 0x00
+                0x02, 26, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x15, 0x00
             };
             CollectionAssert.AreEqual(expectedReqRtr, reqRtrBuf);
             reader = new WireReader(reqRtrBuf);
@@ -328,7 +328,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(LevelLoadBarrier.TryWriteReturnToRoomPacket(ref writer, 0x00000037u, 3, 14, 7));
             byte[] expectedRtr =
             {
-                0x01, 27, 0x37, 0x00, 0x00, 0x00, 0x03, 0x00, 0x0E, 0x00, // 10B header (gen=3, seq=14)
+                0x02, 27, 0x37, 0x00, 0x00, 0x00, 0x03, 0x00, 0x0E, 0x00, // 10B header (gen=3, seq=14)
                 0x07, 0x00, 0x00, 0x00                                    // newRevision = 7 (LE)
             };
             CollectionAssert.AreEqual(expectedRtr, rtrBuf);
@@ -345,7 +345,7 @@ namespace Semari.Tests.EditMode.P2P
             Assert.IsTrue(WireHeader.TryWriteEmptyControlPacket(ref writer, WireMessageType.ResyncRequest, 0x00000037u, 2, 22));
             byte[] expectedResync =
             {
-                0x01, 31, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x16, 0x00
+                0x02, 31, 0x37, 0x00, 0x00, 0x00, 0x02, 0x00, 0x16, 0x00
             };
             CollectionAssert.AreEqual(expectedResync, resyncBuf);
             reader = new WireReader(resyncBuf);
@@ -355,14 +355,14 @@ namespace Semari.Tests.EditMode.P2P
         }
 
         /// <summary>
-        /// [기능]: LevelState(24) 본문이 정확히 13바이트(공통 헤더 포함 23바이트) 골든 바이트 배열과 일치하고 왕복 복원되는지 검증한다.
+        /// [기능]: LevelState(24) 본문이 정확히 15바이트(공통 헤더 포함 25바이트, deviceMask 포함) 골든 바이트 배열과 일치하고 왕복 복원되는지 검증한다.
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void LevelStateRecord_Type24_GoldenVectorExact13ByteBodyAnd23BytePacket()
+        public void LevelStateRecord_Type24_GoldenVectorExact15ByteBodyAnd25BytePacket()
         {
-            Assert.AreEqual(13, LevelStateRecord.BodyByteSize);
-            Assert.AreEqual(23, LevelStateRecord.PacketByteSize);
+            Assert.AreEqual(15, LevelStateRecord.BodyByteSize);
+            Assert.AreEqual(25, LevelStateRecord.PacketByteSize);
 
             LevelStateRecord record = new LevelStateRecord(
                 LevelPhase.Playing,
@@ -373,25 +373,27 @@ namespace Semari.Tests.EditMode.P2P
                 AbortReason.None,
                 LevelStateRecord.NoRiderSlot,
                 2,
-                LevelStateRecord.NoRiderSlot);
+                LevelStateRecord.NoRiderSlot,
+                0x8005);
 
             byte[] packet = new byte[LevelStateRecord.PacketByteSize];
             WireWriter writer = new WireWriter(packet);
             Assert.IsTrue(LevelStateRecord.TryWritePacket(ref writer, 0x01020304u, 5, 9, in record));
-            Assert.AreEqual(23, writer.Position);
+            Assert.AreEqual(25, writer.Position);
 
             byte[] expectedGolden =
             {
                 // 10B Header
-                0x01, 24, 0x04, 0x03, 0x02, 0x01, 0x05, 0x00, 0x09, 0x00,
-                // 13B Body: phase(1) + door(1) + keyHolder(4) + exitMask(1) + retry(2) + abort(1) + riderOf[3](3)
+                0x02, 24, 0x04, 0x03, 0x02, 0x01, 0x05, 0x00, 0x09, 0x00,
+                // 15B Body: phase(1) + door(1) + keyHolder(4) + exitMask(1) + retry(2) + abort(1) + riderOf[3](3) + deviceMask(2)
                 (byte)LevelPhase.Playing,
                 0x01,
                 0x02, 0x00, 0x00, 0x00,
                 0x05,
                 0x03, 0x00,
                 (byte)AbortReason.None,
-                0xFF, 0x02, 0xFF
+                0xFF, 0x02, 0xFF,
+                0x05, 0x80
             };
             CollectionAssert.AreEqual(expectedGolden, packet);
 
@@ -420,8 +422,8 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedGolden =
             {
-                // 10B Header: proto=1, type=30, epoch=0x10203040, gen=0, seq=7
-                0x01, 30, 0x40, 0x30, 0x20, 0x10, 0x00, 0x00, 0x07, 0x00,
+                // 10B Header: proto=2, type=30, epoch=0x10203040, gen=0, seq=7
+                0x02, 30, 0x40, 0x30, 0x20, 0x10, 0x00, 0x00, 0x07, 0x00,
                 // 10B Body: sentMs=0x000186A0, visible=0, source=1(JS), simTick=0
                 0xA0, 0x86, 0x01, 0x00,
                 0x00,
@@ -461,8 +463,8 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedInputGolden =
             {
-                // 10B Header: proto=1, type=40, epoch=99(0x63), gen=1, seq=4
-                0x01, 40, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00,
+                // 10B Header: proto=2, type=40, epoch=99(0x63), gen=1, seq=4
+                0x02, 40, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00,
                 // inputSeq = 120 (0x00000078 LE)
                 0x78, 0x00, 0x00, 0x00,
                 // f0 (8B): moveX=-127(0x81), moveY=0, yaw=16384(0x00,0x40), held=8, jump=1, interact=0, dismount=0
@@ -514,8 +516,8 @@ namespace Semari.Tests.EditMode.P2P
 
             byte[] expectedSnapshotGolden =
             {
-                // 10B Header: proto=1, type=41, epoch=99(0x63), gen=1, seq=5
-                0x01, 41, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x05, 0x00,
+                // 10B Header: proto=2, type=41, epoch=99(0x63), gen=1, seq=5
+                0x02, 41, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x05, 0x00,
                 // hostTick = 500 (0x000001F4 LE), count = 1
                 0xF4, 0x01, 0x00, 0x00, 0x01,
                 // EntityRecord (29B):

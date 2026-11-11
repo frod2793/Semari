@@ -12,7 +12,7 @@ namespace Semari.Adapters.P2P.Wire
     {
         #region 상수 (Constants)
         public const int ByteSize = 10;
-        public const byte CurrentProtocolVersion = 1;
+        public const byte CurrentProtocolVersion = 2; // 2026-11-11: LevelState 본문 13→15B(deviceMask)
         public const int MaxStateMessageBytes = 1100;
         public const int MaxControlMessageBytes = 16 * 1024;
         #endregion

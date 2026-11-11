@@ -12,6 +12,9 @@ var LibrarySemariRtc = {
         nextHandle: 1,
         peers: {},
 
+        // Semari 와이어 프로토콜 버전. C# WireHeader.CurrentProtocolVersion과 반드시 같아야 한다(2026-11-11: 1 → 2, LevelState 25B).
+        protocolVersion: 2,
+
         // 고정 용량 상수 (설계 §2.4, 계획 §5.3·§5.4)
         maxEvents: 1024,
         maxPayloadBytes: 1048576,      // 1 MiB (1,048,576 B)
@@ -77,13 +80,13 @@ var LibrarySemariRtc = {
             this.failedPeerRing = new Int32Array(this.maxFailedPeerSignals);
         },
 
-        // Semari proto=1 정의된 18개 메시지 타입 및 기대 채널/크기 검증
-        // 반환: false = 일반 바이너리(Semari proto=1 아님, 무변형 통과), true = 유효한 Semari proto=1 패킷(JS가 최종 seq 정규화)
+        // Semari 현재 프로토콜(protocolVersion) 정의 메시지 타입 및 기대 채널/크기 검증
+        // 반환: false = 일반 바이너리(현재 Semari 프로토콜 아님, 무변형 통과), true = 유효한 Semari 패킷(JS가 최종 seq 정규화)
         isValidSemariProtoPacket: function (channelId, srcView, len) {
             if (!srcView || len < 10) {
                 return false;
             }
-            if (srcView[0] !== 1) {
+            if (srcView[0] !== semariRtcState.protocolVersion) {
                 return false;
             }
             var type = srcView[1];
@@ -104,7 +107,7 @@ var LibrarySemariRtc = {
                     case 21: return len === 13; // SceneReady
                     case 22: return len === 13; // SceneLoadFailed
                     case 23: return len === 16; // LevelBegin
-                    case 24: return len === 23; // LevelState
+                    case 24: return len === 25; // LevelState (10 + 15, deviceMask 포함)
                     case 25: return len === 10; // RequestRestart
                     case 26: return len === 10; // RequestReturnToRoom
                     case 27: return len === 14; // ReturnToRoom
@@ -539,11 +542,11 @@ var LibrarySemariRtc = {
         },
 
         // N2 HeartbeatPayload 20바이트 골든 벡터와 100% 동일한 레이아웃을 피어별 사전 할당 버퍼에 기록:
-        // Header (10B LE): proto(u8=1) | type(u8=30) | epoch(u32 LE) | gen(u16 LE=0) | seq(u16 LE)
+        // Header (10B LE): proto(u8=protocolVersion) | type(u8=30) | epoch(u32 LE) | gen(u16 LE=0) | seq(u16 LE)
         // Body   (10B LE): sentMs(u32 LE) | visible(u8: 0/1) | source(u8=1: JavaScript) | simTick(u32 LE=0)
         buildJsHeartbeatPacketInto: function (targetU8, epoch, seq, sentMs, isVisible) {
             var view = new DataView(targetU8.buffer, targetU8.byteOffset, 20);
-            view.setUint8(0, 1);                          // proto = 1
+            view.setUint8(0, semariRtcState.protocolVersion);// proto = WireHeader.CurrentProtocolVersion
             view.setUint8(1, 30);                         // type = WireMessageType.Heartbeat(30)
             view.setUint32(2, epoch >>> 0, true);         // sessionEpoch (u32 LE)
             view.setUint16(6, 0, true);                   // levelGeneration = 0 (세션/하트비트 메시지는 gen=0 고정)
@@ -977,9 +980,9 @@ var LibrarySemariRtc = {
 
     // SemariRtc_Send(peer, ch, ptr, len) -> int (1=성공, 0=실패)
     // - 호출자 HEAPU8[ptr..ptr+len] 원본 메모리는 절대 수정하지 않고 피어별 사전 할당 송신 스크래치(ctrlSendScratch/stateSendScratch)로 복사한다.
-    // - 유효한 Semari proto=1 패킷이면 JS가 피어·채널별 단독 소유 카운터(nextCtrlSeq / nextStateSeq)로
+    // - 유효한 Semari 현재 프로토콜 패킷이면 JS가 피어·채널별 단독 소유 카운터(nextCtrlSeq / nextStateSeq)로
     //   복사본의 오프셋 [8..9] sequence(u16 LE)를 정규화하여 C# 송신과 JS 백그라운드 Heartbeat 간 시퀀스 충돌을 원천 차단한다.
-    // - Semari proto=1 헤더가 없는 일반 바이너리(transport smoke 등)는 바이트 변형 없이 그대로 전송한다.
+    // - Semari 현재 프로토콜 헤더가 없는 일반 바이너리(transport smoke 등)는 바이트 변형 없이 그대로 전송한다.
     // - 첫 유효 C# Hello(type=1) 또는 Welcome(type=2) 송신 시 sessionEpoch(!=0)를 캡처하여 그때부터 JS Heartbeat(gen=0, source=1, simTick=0)를 활성화한다.
     SemariRtc_Send: function (peer, ch, ptr, len) {
         var entry = semariRtcState.peers[peer];

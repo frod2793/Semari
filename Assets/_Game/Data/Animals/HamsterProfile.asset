@@ -13,9 +13,13 @@ MonoBehaviour:
   m_Name: HamsterProfile
   m_EditorClassIdentifier: Semari.Adapters::Semari.Adapters.Level.AnimalProfile
   m_animal: 3
-  m_moveSpeed: 3
-  m_jumpImpulse: 1.2
+  m_moveSpeed: 5.4
+  m_groundAcceleration: 25
+  m_groundDeceleration: 30
+  m_airAcceleration: 10
+  m_stepHeight: 0.12
+  m_jumpHeight: 0.65
   m_mass: 0.5
-  m_capsuleRadius: 0.12
-  m_capsuleHeight: 0.3
-  m_mountOffset: {x: 0, y: 0.3, z: 0}
+  m_capsuleRadius: 0.115
+  m_capsuleHeight: 0.315
+  m_mountOffset: {x: 0, y: 0.315, z: 0}

@@ -28,6 +28,7 @@ namespace Semari.Core.Domain
     /// <summary>
     /// [기능]: 인게임 레벨 공유 상태 스냅샷 DTO. 불변 struct.
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 5쪽 장치 상태 DeviceMask 추가
     /// </summary>
     public readonly struct LevelSnapshot
     {
@@ -42,6 +43,8 @@ namespace Semari.Core.Domain
         public readonly byte ExitMask;
         public readonly int RetryCount;
         public readonly AbortReason AbortReason;
+        /// <summary>레벨 장치 상태 비트(최대 16개, 비트 = 발판 활성 또는 유리 파손). 장치 없는 레벨은 0.</summary>
+        public readonly ushort DeviceMask;
         #endregion
 
         /// <summary>
@@ -54,7 +57,8 @@ namespace Semari.Core.Domain
             int keyHolderPlayerId,
             byte exitMask,
             int retryCount,
-            AbortReason abortReason)
+            AbortReason abortReason,
+            ushort deviceMask = 0)
         {
             Phase = phase;
             IsDoorOpen = isDoorOpen;
@@ -62,6 +66,7 @@ namespace Semari.Core.Domain
             ExitMask = exitMask;
             RetryCount = retryCount;
             AbortReason = abortReason;
+            DeviceMask = deviceMask;
         }
     }
 }

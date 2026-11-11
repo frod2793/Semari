@@ -396,7 +396,7 @@ namespace Semari.Adapters.P2P.Link
                 case WireMessageType.LevelBegin: expected = 16; break;
                 case WireMessageType.SceneReady:
                 case WireMessageType.SceneLoadFailed: expected = 13; break;
-                case WireMessageType.LevelState: expected = 23; break;
+                case WireMessageType.LevelState: expected = LevelStateRecord.PacketByteSize; break;
                 case WireMessageType.ReturnToRoom: expected = 14; break;
                 case WireMessageType.Heartbeat: expected = 20; break;
                 case WireMessageType.Input: expected = 38; break;

@@ -4,16 +4,17 @@ using Semari.Core.Domain;
 namespace Semari.Adapters.P2P.Wire
 {
     /// <summary>
-    /// [기능]: LevelState(24) 제어 메시지의 13바이트 고정 본문 레코드(설계 §4 표 합산 기준).
+    /// [기능]: LevelState(24) 제어 메시지의 15바이트 고정 본문 레코드.
     ///         레이아웃: phase(u8, 1B) | door(u8, 1B) | keyHolder(i32 LE, 4B) | exitMask(u8, 1B) |
-    ///                  retry(u16 LE, 2B) | abort(u8, 1B) | riderOf[3](3×u8, 3B) = 13B (공통 헤더 10B 포함 총 23B).
+    ///                  retry(u16 LE, 2B) | abort(u8, 1B) | riderOf[3](3×u8, 3B) | deviceMask(u16 LE, 2B) = 15B (공통 헤더 10B 포함 총 25B).
     /// [작성자]: 윤승종
+    /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 사양서 v0.1 5쪽 장치 상태 deviceMask 추가(13→15B, 프로토콜 2)
     /// </summary>
     public readonly struct LevelStateRecord : IEquatable<LevelStateRecord>
     {
         #region 상수 (Constants)
-        public const int BodyByteSize = 13;
-        public const int PacketByteSize = WireHeader.ByteSize + BodyByteSize; // 23 bytes
+        public const int BodyByteSize = 15;
+        public const int PacketByteSize = WireHeader.ByteSize + BodyByteSize; // 25 bytes
         public const byte NoRiderSlot = 255;
         public const byte ValidExitMaskBits = 0x07;
         #endregion
@@ -28,11 +29,12 @@ namespace Semari.Adapters.P2P.Wire
         public readonly byte RiderOfSlot0;
         public readonly byte RiderOfSlot1;
         public readonly byte RiderOfSlot2;
+        public readonly ushort DeviceMask;
         #endregion
 
         #region 생성자 및 변환 (Constructors and Conversions)
         /// <summary>
-        /// [기능]: LevelState 13바이트 레코드의 모든 필드를 초기화한다.
+        /// [기능]: LevelState 15바이트 레코드의 모든 필드를 초기화한다.
         /// [작성자]: 윤승종
         /// </summary>
         public LevelStateRecord(
@@ -44,7 +46,8 @@ namespace Semari.Adapters.P2P.Wire
             AbortReason abortReason,
             byte riderOfSlot0 = NoRiderSlot,
             byte riderOfSlot1 = NoRiderSlot,
-            byte riderOfSlot2 = NoRiderSlot)
+            byte riderOfSlot2 = NoRiderSlot,
+            ushort deviceMask = 0)
         {
             Phase = phase;
             IsDoorOpen = isDoorOpen;
@@ -55,6 +58,7 @@ namespace Semari.Adapters.P2P.Wire
             RiderOfSlot0 = riderOfSlot0;
             RiderOfSlot1 = riderOfSlot1;
             RiderOfSlot2 = riderOfSlot2;
+            DeviceMask = deviceMask;
         }
 
         /// <summary>
@@ -80,7 +84,8 @@ namespace Semari.Adapters.P2P.Wire
                 snapshot.AbortReason,
                 riderOfSlot0,
                 riderOfSlot1,
-                riderOfSlot2);
+                riderOfSlot2,
+                snapshot.DeviceMask);
         }
 
         /// <summary>
@@ -95,7 +100,8 @@ namespace Semari.Adapters.P2P.Wire
                 KeyHolderPlayerId,
                 ExitMask,
                 RetryCount,
-                AbortReason);
+                AbortReason,
+                DeviceMask);
         }
 
         /// <summary>
@@ -120,7 +126,7 @@ namespace Semari.Adapters.P2P.Wire
 
         #region 직렬화 및 역직렬화 (Serialization)
         /// <summary>
-        /// [기능]: LevelStateRecord 본문(13B)을 WireWriter에 기록한다.
+        /// [기능]: LevelStateRecord 본문(15B)을 WireWriter에 기록한다.
         /// [작성자]: 윤승종
         /// </summary>
         public bool TryWrite(ref WireWriter writer)
@@ -148,11 +154,12 @@ namespace Semari.Adapters.P2P.Wire
                    writer.TryWriteByte((byte)AbortReason) &&
                    writer.TryWriteByte(RiderOfSlot0) &&
                    writer.TryWriteByte(RiderOfSlot1) &&
-                   writer.TryWriteByte(RiderOfSlot2);
+                   writer.TryWriteByte(RiderOfSlot2) &&
+                   writer.TryWriteUInt16(DeviceMask);
         }
 
         /// <summary>
-        /// [기능]: WireReader에서 LevelStateRecord 본문(13B)을 읽고 각 열거형·마스크 범위를 검증한다.
+        /// [기능]: WireReader에서 LevelStateRecord 본문(15B)을 읽고 각 열거형·마스크 범위를 검증한다.
         /// [작성자]: 윤승종
         /// </summary>
         public static bool TryRead(ref WireReader reader, out LevelStateRecord record)
@@ -171,7 +178,8 @@ namespace Semari.Adapters.P2P.Wire
                 !reader.TryReadByte(out byte abortByte) ||
                 !reader.TryReadByte(out byte rider0) ||
                 !reader.TryReadByte(out byte rider1) ||
-                !reader.TryReadByte(out byte rider2))
+                !reader.TryReadByte(out byte rider2) ||
+                !reader.TryReadUInt16(out ushort deviceMask))
             {
                 return false;
             }
@@ -198,12 +206,13 @@ namespace Semari.Adapters.P2P.Wire
                 abort,
                 rider0,
                 rider1,
-                rider2);
+                rider2,
+                deviceMask);
             return true;
         }
 
         /// <summary>
-        /// [기능]: 공통 헤더(10B)와 LevelStateRecord 본문(13B)을 합쳐 23바이트 전체 패킷을 기록한다.
+        /// [기능]: 공통 헤더(10B)와 LevelStateRecord 본문(15B)을 합쳐 25바이트 전체 패킷을 기록한다.
         /// [작성자]: 윤승종
         /// </summary>
         public static bool TryWritePacket(
@@ -223,7 +232,7 @@ namespace Semari.Adapters.P2P.Wire
         }
 
         /// <summary>
-        /// [기능]: 23바이트 LevelState 전체 패킷에서 헤더와 본문을 읽는다.
+        /// [기능]: 25바이트 LevelState 전체 패킷에서 헤더와 본문을 읽는다.
         /// [작성자]: 윤승종
         /// </summary>
         public static bool TryReadPacket(
@@ -291,7 +300,8 @@ namespace Semari.Adapters.P2P.Wire
                    AbortReason == other.AbortReason &&
                    RiderOfSlot0 == other.RiderOfSlot0 &&
                    RiderOfSlot1 == other.RiderOfSlot1 &&
-                   RiderOfSlot2 == other.RiderOfSlot2;
+                   RiderOfSlot2 == other.RiderOfSlot2 &&
+                   DeviceMask == other.DeviceMask;
         }
 
         /// <summary>
@@ -317,7 +327,7 @@ namespace Semari.Adapters.P2P.Wire
                 RetryCount,
                 (byte)AbortReason,
                 RiderOfSlot0,
-                HashCode.Combine(RiderOfSlot1, RiderOfSlot2));
+                HashCode.Combine(RiderOfSlot1, RiderOfSlot2, DeviceMask));
         }
         #endregion
     }
