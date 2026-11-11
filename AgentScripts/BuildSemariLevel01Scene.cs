@@ -46,6 +46,249 @@ public static class BuildSemariLevel01Scene
             ";preloaded=" + string.Join(",", PlayerSettings.GetPreloadedAssets().Select(o => o == null ? "null" : o.name + ":" + o.GetType().FullName)) + ";settings=" + (VContainerSettings.Instance == null ? "null" : VContainerSettings.Instance.name) + ";activeTarget=" + EditorUserBuildSettings.activeBuildTarget + ";fixedDelta=" + Time.fixedDeltaTime + ";scenes=" + scenes;
     }
 
+    private const string PluginMemoryKey = "Semari.WebGL.WindowsPluginMemory.v1";
+    private static readonly string[] m_WindowsPluginPaths =
+    {
+        "Packages/com.hecomi.uwindowcapture/Plugins/x86_64/uWindowCapture.dll",
+        "Packages/com.hecomi.uwindowcapture/Plugins/x86/uWindowCapture.dll"
+    };
+
+    private static PluginImporter[] m_PreparedPluginImporters;
+
+    [Serializable]
+    private sealed class PluginMemorySnapshot
+    {
+        public string Project;
+        public string[] Paths;
+        public string[] MetaPaths;
+        public string[] MetaHashes;
+        public long[] MetaSizes;
+        public long[] MetaWriteTicks;
+        public string OriginAssembly;
+        public int[] InstanceIds;
+        public string[] Serialized;
+        public bool[] Dirty;
+        public bool[] Excluded;
+        public bool[] Compatible;
+        public int Collisions;
+    }
+
+    /// <summary>[기능]: 정확히 두 Windows DLL만 WebGL에서 일시 제외하고 디스크 불변·실제 충돌 해소를 단언한다. [작성자]: 윤승종</summary>
+    public static string PrepareWebGlWindowsPluginsInMemory()
+    {
+        RequireWebGlPluginIdle();
+        Require(string.IsNullOrEmpty(SessionState.GetString(PluginMemoryKey, "")), "기존 임시 Importer snapshot부터 복원 필요");
+        var importers = m_WindowsPluginPaths.Select(path => AssetImporter.GetAtPath(path) as PluginImporter).ToArray();
+        Require(importers.All(importer => importer != null && importer.GetCompatibleWithAnyPlatform()), "정확 두 Importer의 AnyPlatform 전제 불일치");
+        var snapshot = new PluginMemorySnapshot
+        {
+            Project = Path.GetDirectoryName(Application.dataPath),
+            OriginAssembly = typeof(BuildSemariLevel01Scene).Assembly.FullName,
+            InstanceIds = importers.Select(importer => importer.GetInstanceID()).ToArray(),
+            Paths = m_WindowsPluginPaths.ToArray(),
+            MetaPaths = m_WindowsPluginPaths.Select(path => Path.Combine(
+                UnityEditor.PackageManager.PackageInfo.FindForAssetPath(path).resolvedPath,
+                path.Substring("Packages/com.hecomi.uwindowcapture/".Length)) + ".meta").ToArray(),
+            Serialized = importers.Select(EditorJsonUtility.ToJson).ToArray(),
+            Dirty = importers.Select(EditorUtility.IsDirty).ToArray(),
+            Excluded = importers.Select(importer => importer.GetExcludeFromAnyPlatform(BuildTarget.WebGL)).ToArray(),
+            Compatible = importers.Select(importer => importer.GetCompatibleWithPlatform(BuildTarget.WebGL)).ToArray(),
+            Collisions = WebGlPluginCollisionCount(WebGlPluginExtension(), WebGlPluginDefines())
+        };
+        snapshot.MetaHashes = snapshot.MetaPaths.Select(PluginMetaHash).ToArray();
+        snapshot.MetaSizes = snapshot.MetaPaths.Select(path => new FileInfo(path).Length).ToArray();
+        snapshot.MetaWriteTicks = snapshot.MetaPaths.Select(path => File.GetLastWriteTimeUtc(path).Ticks).ToArray();
+        Require(snapshot.Collisions > 0, "원래 충돌 미재현: 임시 제외를 복구 근거로 사용 금지");
+        Require(snapshot.Dirty.All(dirty => !dirty), "기존 dirty Importer 보존: 설정 변경 중단");
+        m_PreparedPluginImporters = importers;
+        SessionState.SetString(PluginMemoryKey, JsonUtility.ToJson(snapshot));
+        try
+        {
+            foreach (var importer in importers)
+            {
+                importer.SetExcludeFromAnyPlatform(BuildTarget.WebGL, true);
+                EditorUtility.ClearDirty(importer);
+                Require(!EditorUtility.IsDirty(importer), "자기 임시 Importer dirty 해제 실패");
+            }
+            return VerifyWebGlWindowsPluginsInMemory();
+        }
+        catch (Exception failure)
+        {
+            try { RestoreWebGlWindowsPluginsInMemory(); }
+            catch (Exception restoreFailure) { throw new AggregateException("임시 Importer 준비 실패 및 복원 실패: SessionState 보존, 추가 빌드 금지", failure, restoreFailure); }
+            throw;
+        }
+    }
+
+    /// <summary>[기능]: 임시 제외의 실제 Importer 목록·충돌·dirty·원본 메타 해시를 다시 읽어 빌드 전후 증거로 반환한다. [작성자]: 윤승종</summary>
+    public static string VerifyWebGlWindowsPluginsInMemory()
+    {
+        RequireWebGlPluginIdle();
+        var snapshot = ReadPluginMemorySnapshot();
+        VerifyPluginMetaUnchanged(snapshot);
+        var importers = snapshot.Paths.Select(path => AssetImporter.GetAtPath(path) as PluginImporter).ToArray();
+        var origin = AppDomain.CurrentDomain.GetAssemblies().SingleOrDefault(assembly => assembly.FullName == snapshot.OriginAssembly);
+        Require(origin != null, "준비 어셈블리 유실: domain reload로 후보 무효, Restore는 별도 허용");
+        var field = origin.GetType(typeof(BuildSemariLevel01Scene).FullName, true).GetField("m_PreparedPluginImporters",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        var held = field == null ? null : field.GetValue(null) as PluginImporter[];
+        Require(held != null && held.Length == snapshot.InstanceIds.Length && Enumerable.Range(0, held.Length).All(i =>
+            held[i] != null && held[i].GetInstanceID() == snapshot.InstanceIds[i] && importers[i] != null &&
+            importers[i].GetInstanceID() == snapshot.InstanceIds[i]), "준비 Importer 강한 참조/native instance 유실: 후보 무효");
+        Require(importers.All(importer => importer.GetCompatibleWithAnyPlatform() &&
+            importer.GetExcludeFromAnyPlatform(BuildTarget.WebGL) && !EditorUtility.IsDirty(importer)), "임시 WebGL 제외 또는 clean 상태 유실");
+        var all = PluginImporter.GetAllImporters();
+        Require(snapshot.InstanceIds.All(id => all.Any(importer => importer.GetInstanceID() == id)), "전체 Importer 목록에서 원 native instance 유실");
+        var active = PluginImporter.GetImporters(BuildTarget.WebGL);
+        Require(!active.Any(importer => snapshot.Paths.Contains(importer.assetPath)), "실 WebGL Importer 목록에 Windows DLL 잔존");
+        int collisions = WebGlPluginCollisionCount(WebGlPluginExtension(), WebGlPluginDefines());
+        Require(collisions == 0, "실 WebGL 목적지 충돌 잔존");
+        var extension = WebGlPluginExtension();
+        var check = extension.GetType().GetMethod("CheckFileCollisions", System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public, null, new[] { typeof(string), typeof(string[]) }, null);
+        Require(check != null && !(bool)check.Invoke(extension, new object[] { "WebGL", WebGlPluginDefines() }), "실 CheckFileCollisions 실패");
+        return "memoryOnly=true;paths=" + string.Join(",", snapshot.Paths) +
+            ";originAssembly=" + snapshot.OriginAssembly + ";instanceIds=" + string.Join(",", snapshot.InstanceIds) +
+            ";originAssemblyAndNativeInstancesPreserved=true" +
+            ";metaPaths=" + string.Join(",", snapshot.MetaPaths) + ";metaHashes=" + string.Join(",", snapshot.MetaHashes) +
+            ";metaSizes=" + string.Join(",", snapshot.MetaSizes) + ";metaWriteTicks=" + string.Join(",", snapshot.MetaWriteTicks) +
+            ";excludedBefore=" + string.Join(",", snapshot.Excluded) + ";excludedTemporary=True,True" +
+            ";dirtyBefore=" + string.Join(",", snapshot.Dirty) + ";dirtyTemporary=" + string.Join(",", importers.Select(EditorUtility.IsDirty)) +
+            ";collisionBefore=" + snapshot.Collisions + ";collisionAfter=" + collisions + ";exactWindowsImportersRemaining=0;actualCheckFileCollisions=false;metaUnchanged=true";
+    }
+
+    /// <summary>[기능]: SessionState의 원래 공식 Importer 값을 복원하고 전체 직렬화·dirty·meta 불변을 확인한다. [작성자]: 윤승종</summary>
+    public static string RestoreWebGlWindowsPluginsInMemory()
+    {
+        RequireWebGlPluginIdle();
+        var snapshot = ReadPluginMemorySnapshot();
+        var importers = snapshot.Paths.Select(path => AssetImporter.GetAtPath(path) as PluginImporter).ToArray();
+        Require(importers.All(importer => importer != null), "복원할 Importer 누락: SessionState 보존");
+        int[] restoreInstanceIds = importers.Select(importer => importer.GetInstanceID()).ToArray();
+        string[] currentSerialized = importers.Select(EditorJsonUtility.ToJson).ToArray();
+        for (int i = 0; i < importers.Length; i++)
+        {
+            // 실제 두 원본의 Any.settings와 자기 Exclude WebGL 추가만 허용하고 다른 변경은 덮지 않는다.
+            string prefix = "\"first\":\"Any\",\"second\":{\"enabled\":true,\"settings\":[";
+            string settings = i == 0 ? "" : "{\"first\":\"Exclude Editor\",\"second\":\"1\"}";
+            string originalAny = prefix + settings + "]";
+            string original = snapshot.Serialized[i];
+            int anyIndex = original.IndexOf(originalAny, StringComparison.Ordinal);
+            Require(anyIndex >= 0 && anyIndex == original.LastIndexOf(originalAny, StringComparison.Ordinal), "복원 snapshot의 실제 Any.settings 전제 불일치");
+            string ownEntry = prefix + settings + (settings.Length == 0 ? "" : ",") + "{\"first\":\"Exclude WebGL\",\"second\":\"";
+            string excludedFalse = original.Replace(originalAny, ownEntry + "0\"}]");
+            string excludedTrue = original.Replace(originalAny, ownEntry + "1\"}]");
+            Require(currentSerialized[i] == original || currentSerialized[i] == excludedFalse || currentSerialized[i] == excludedTrue,
+                "자기 Exclude WebGL 외 직렬화 변경 감지: 덮어쓰기 금지, snapshot·현재 상태 보존");
+        }
+        for (int i = 0; i < importers.Length; i++)
+        {
+            // false setter는 없던 Exclude WebGL 항목을 남기므로 원래 전체 JSON으로 자기 변경을 복원한다.
+            try
+            {
+                importers[i].SetExcludeFromAnyPlatform(BuildTarget.WebGL, snapshot.Excluded[i]);
+                EditorJsonUtility.FromJsonOverwrite(snapshot.Serialized[i], importers[i]);
+            }
+            finally { if (!snapshot.Dirty[i]) { EditorUtility.ClearDirty(importers[i]); } }
+        }
+        Require(importers.Select(importer => importer.GetInstanceID()).SequenceEqual(restoreInstanceIds), "JSON 복원 중 native Importer 교체 감지");
+        Require(importers.Select(EditorJsonUtility.ToJson).SequenceEqual(snapshot.Serialized), "Importer 전체 직렬화 복원 불일치: 저장 금지, SessionState 보존");
+        VerifyPluginMetaUnchanged(snapshot);
+        for (int i = 0; i < importers.Length; i++)
+        {
+            Require(importers[i].GetCompatibleWithAnyPlatform() && importers[i].GetExcludeFromAnyPlatform(BuildTarget.WebGL) == snapshot.Excluded[i] &&
+                importers[i].GetCompatibleWithPlatform(BuildTarget.WebGL) == snapshot.Compatible[i], "원래 공식 Importer 판정 복원 실패");
+        }
+        Require(importers.Select(EditorUtility.IsDirty).SequenceEqual(snapshot.Dirty), "원래 Importer dirty 복원 실패");
+        int collisions = WebGlPluginCollisionCount(WebGlPluginExtension(), WebGlPluginDefines());
+        Require(collisions == snapshot.Collisions, "원래 충돌 판정 복원 실패");
+        var origin = AppDomain.CurrentDomain.GetAssemblies().SingleOrDefault(assembly => assembly.FullName == snapshot.OriginAssembly);
+        if (origin != null)
+        {
+            var field = origin.GetType(typeof(BuildSemariLevel01Scene).FullName, true).GetField("m_PreparedPluginImporters",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            if (field != null) { field.SetValue(null, null); }
+        }
+        SessionState.EraseString(PluginMemoryKey);
+        return "restored=true;serializedExact=true;dirtyRestored=true;metaUnchanged=true;metaSizeAndMtimeUnchanged=true;collisionRestored=" + collisions +
+            ";originalInstanceIds=" + string.Join(",", snapshot.InstanceIds) + ";restoreInstanceIds=" + string.Join(",", restoreInstanceIds) + ";restoreNativeInstancesPreserved=true";
+    }
+
+    /// <summary>[기능]: 새 임시 어셈블리에서도 같은 프로젝트·정확 두 경로의 원본 snapshot만 복원하도록 확인한다. [작성자]: 윤승종</summary>
+    private static PluginMemorySnapshot ReadPluginMemorySnapshot()
+    {
+        string json = SessionState.GetString(PluginMemoryKey, "");
+        Require(!string.IsNullOrEmpty(json), "복원할 임시 Importer snapshot 없음");
+        var snapshot = JsonUtility.FromJson<PluginMemorySnapshot>(json);
+        Require(snapshot != null && snapshot.Project == Path.GetDirectoryName(Application.dataPath) &&
+            snapshot.Paths.SequenceEqual(m_WindowsPluginPaths), "Importer snapshot 프로젝트·경로 불일치");
+        return snapshot;
+    }
+
+    /// <summary>[기능]: 저장·타깃전환·Play·빌드와 겹치지 않는 WebGL 관측 경계를 확인한다. [작성자]: 윤승종</summary>
+    private static void RequireWebGlPluginIdle()
+    {
+        Require(EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL && !EditorApplication.isPlayingOrWillChangePlaymode &&
+            !EditorApplication.isCompiling && !BuildPipeline.isBuildingPlayer, "WebGL stopped·compile/build idle 필요");
+    }
+
+    /// <summary>[기능]: 실제 저장된 패키지 메타의 바이트 SHA256을 읽고 파일에 쓰지 않는다. [작성자]: 윤승종</summary>
+    private static string PluginMetaHash(string path)
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
+    /// <summary>[기능]: 설치된 PluginsHelper의 WebGL 확장 조회와 기본 충돌 검사기 생성 경로를 그대로 따른다. [작성자]: 윤승종</summary>
+    private static object WebGlPluginExtension()
+    {
+        var assembly = typeof(PluginImporter).Assembly;
+        var type = assembly.GetType("UnityEditor.Modules.ModuleManager", true);
+        var method = type.GetMethod("GetPluginImporterExtension", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Public, null, new[] { typeof(BuildTarget) }, null);
+        Require(method != null, "WebGL 플러그인 확장 API 누락");
+        object extension = method.Invoke(null, new object[] { BuildTarget.WebGL });
+        // UnityEditorInternal.PluginsHelper.CheckFileCollisions의 비 Standalone null 폴백과 같다.
+        if (extension == null)
+        {
+            var fallback = assembly.GetType("UnityEditor.Modules.DefaultPluginImporterExtension", true);
+            extension = Activator.CreateInstance(fallback, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic, null, new object[] { null }, null);
+        }
+        Require(extension != null, "WebGL 기본 충돌 검사기 생성 실패");
+        return extension;
+    }
+
+    /// <summary>[기능]: 준비 전·빌드 직전·복원 후 같은 메타의 바이트·크기·수정 시각 불변을 확인한다. [작성자]: 윤승종</summary>
+    private static void VerifyPluginMetaUnchanged(PluginMemorySnapshot snapshot)
+    {
+        Require(snapshot.MetaPaths.Select(PluginMetaHash).SequenceEqual(snapshot.MetaHashes) &&
+            snapshot.MetaPaths.Select(path => new FileInfo(path).Length).SequenceEqual(snapshot.MetaSizes) &&
+            snapshot.MetaPaths.Select(path => File.GetLastWriteTimeUtc(path).Ticks).SequenceEqual(snapshot.MetaWriteTicks),
+            "원본 meta SHA·size·mtime 변경 감지: 추가 빌드 금지, 원문 보존 후 보고");
+    }
+
+    /// <summary>[기능]: 실제 WebGL Composition 어셈블리의 define 목록을 충돌 검사에 전달한다. [작성자]: 윤승종</summary>
+    private static string[] WebGlPluginDefines()
+    {
+        string[] defines = UnityEditor.Compilation.CompilationPipeline.GetDefinesFromAssemblyName("Semari.Composition");
+        Require(defines != null && defines.Contains("UNITY_WEBGL"), "실 WebGL assembly define 확인 불가");
+        return defines;
+    }
+
+    /// <summary>[기능]: 설치된 Unity의 실제 호환 플러그인 그룹과 충돌 판정식으로 충돌 목적지 수를 읽는다. [작성자]: 윤승종</summary>
+    private static int WebGlPluginCollisionCount(object extension, string[] defines)
+    {
+        var type = typeof(PluginImporter).Assembly.GetType("UnityEditor.Modules.DefaultPluginImporterExtension", true);
+        var method = type.GetMethod("GetCompatiblePlugins", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Require(method != null && type.IsInstanceOfType(extension), "현재 Unity 호환 플러그인 조회 API 불일치");
+        var groups = method.Invoke(extension, new object[] { "WebGL", defines }) as Dictionary<string, List<PluginImporter>>;
+        Require(groups != null, "현재 Unity 호환 플러그인 그룹 타입 불일치");
+        return groups.Values.Count(plugins => plugins.Count > 1 && plugins.Count(importer => !importer.GetIsOverridable()) != 1);
+    }
+
     /// <summary>[기능]: 정식 PluginImporter로 macOS Editor/Standalone만 활성화한다. [작성자]: 윤승종</summary>
     public static string ConfigureNativePlugin()
     {
@@ -67,6 +310,300 @@ public static class BuildSemariLevel01Scene
             ";Windows=" + importer.GetCompatibleWithPlatform(BuildTarget.StandaloneWindows64) + ";Any=" + importer.GetCompatibleWithAnyPlatform();
     }
 
+    #region 사양서 v0.1 단계 1 수치 (Phase 1 Spec Values)
+    // 순서: 강아지 / 고양이 / 햄스터. 근거: Semari-인게임-사양서.pdf v0.1 2~4쪽.
+    private static readonly float[] Phase1Speed = { 3.6f, 4.4f, 5.4f };
+    private static readonly float[] Phase1Accel = { 15f, 19f, 25f };
+    private static readonly float[] Phase1Decel = { 20f, 24f, 30f };
+    private static readonly float[] Phase1Air = { 6f, 8f, 10f };
+    private static readonly float[] Phase1Step = { .20f, .23f, .12f };
+    private static readonly float[] Phase1Jump = { .52f, 1.35f, .65f };
+    private static readonly float[] Phase1Radius = { .40f, .245f, .115f };
+    private static readonly float[] Phase1Height = { 1.05f, .735f, .315f };
+    private static readonly Vector3[] Phase1Mount = { new Vector3(0, 1.05f, 0), new Vector3(0, .735f, -.05f), new Vector3(0, .315f, 0) };
+    private const float Phase1Gravity = AnimalMotion.Gravity;
+    private const float Phase1BoxTop = .85f;
+    private const float Phase1LedgeTop = 1.65f;
+    private static readonly Vector3 Phase1KeyPosition = new Vector3(0, 1.8f, 12.7f);
+    // 햄스터 통로: 폭 0.40(x ±0.20) × 높이 0.50(1.65~2.15), 바깥 외곽은 기존 x ±3.0·z 10.2~14.0 유지.
+    private static readonly (string Name, Vector3 Position, Vector3 Size)[] Phase1Ledge =
+    {
+        ("HighLedge", new Vector3(0, .825f, 11), new Vector3(6, 1.65f, 6)),
+        ("TunnelLeft", new Vector3(-1.6f, 2.65f, 12.1f), new Vector3(2.8f, 2, 3.8f)),
+        ("TunnelRight", new Vector3(1.6f, 2.65f, 12.1f), new Vector3(2.8f, 2, 3.8f)),
+        ("TunnelRoof", new Vector3(0, 2.9f, 12.1f), new Vector3(.4f, 1.5f, 3.8f)),
+        ("TunnelEnd", new Vector3(0, 1.9f, 13.6f), new Vector3(.4f, .5f, .8f)),
+    };
+    #endregion
+
+    /// <summary>[기능]: 사양서 v0.1 단계 1 — 기존 동물 프로필 3개 수치, 프리팹 충돌 캡슐, 전역 중력 18을 Editor 직렬화로 갱신한다. [작성자]: 윤승종</summary>
+    public static string ApplyPhase1Numbers()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        var result = new List<string>();
+        for (int i = 0; i < 3; i++)
+        {
+            var p = AssetDatabase.LoadAssetAtPath<AnimalProfile>(Root + "Data/Animals/" + Names[i] + "Profile.asset");
+            Require(p != null && p.Animal == (Animal)(i + 1), "기존 동물 프로필 " + Names[i]);
+            p.Configure(p.Animal, Phase1Speed[i], Phase1Accel[i], Phase1Decel[i], Phase1Air[i], Phase1Step[i], Phase1Jump[i], p.Mass, Phase1Radius[i], Phase1Height[i], Phase1Mount[i]);
+            Require(p.IsValid, "동물 프로필 유효성 " + Names[i]); EditorUtility.SetDirty(p);
+            result.Add(Names[i] + ":v=" + p.MoveSpeed + ",h=" + p.JumpHeight + ",d=" + (p.CapsuleRadius * 2) + ",H=" + p.CapsuleHeight);
+            string prefabPath = Root + "Prefabs/Animals/Semari_" + Names[i] + ".prefab";
+            var prefab = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                // 표시 모델 스케일은 단계 1 범위 밖이다. 런타임 Initialize가 프로필로 덮어쓰는 충돌 캡슐만 맞춘다.
+                var capsule = prefab.GetComponent<CapsuleCollider>(); Require(capsule != null, "프리팹 캡슐 " + Names[i]);
+                capsule.radius = Phase1Radius[i]; capsule.height = Phase1Height[i]; capsule.center = Vector3.up * (Phase1Height[i] * .5f);
+                PrefabUtility.SaveAsPrefabAsset(prefab, prefabPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(prefab); }
+        }
+        var dynamics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset")[0]);
+        var gravity = dynamics.FindProperty("m_Gravity"); Require(gravity != null, "DynamicsManager m_Gravity");
+        gravity.vector3Value = new Vector3(0, -Phase1Gravity, 0); dynamics.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.SaveAssets();
+        Require(Mathf.Approximately(Physics.gravity.y, -Phase1Gravity), "전역 중력 반영");
+        return "phase1 numbers: " + string.Join(";", result) + ";gravity=" + Physics.gravity.y;
+    }
+
+    private const string DeviceTestScenePath = Root + "Scenes/DeviceTest_Phase5.unity";
+
+    /// <summary>[기능]: 사양서 v0.1 단계 5 — 일반 발판·무거운 발판·유리 바닥 각 1개의 장치 시험 블록아웃 씬을 새로 만든다. 04·05번 레벨 설계서 수령 전 시험용(적용 기본값 Q12). [작성자]: 윤승종</summary>
+    public static string BuildDeviceTestScene()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        Require(!File.Exists(DeviceTestScenePath), "기존 장치 시험 씬 덮어쓰기 금지");
+        for (int i = 0; i < SceneManager.sceneCount; i++) { Require(!SceneManager.GetSceneAt(i).isDirty, "저장되지 않은 열린 씬 보존"); }
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        try
+        {
+            SceneManager.SetActiveScene(scene);
+            Cube("Floor", new Vector3(0, -.25f, 0), new Vector3(20, .5f, 12));
+            var normal = DevicePlate("NormalPlate", new Vector3(-6, 0, 0), PressureRules.NormalPlateThreshold);
+            var heavy = DevicePlate("HeavyPlate", new Vector3(0, 0, 0), PressureRules.HeavyPlateThreshold);
+            Cube("GlassPitFloor", new Vector3(6, -3.25f, 0), new Vector3(3, .5f, 3));
+            var glassGo = Cube("GlassFloor", new Vector3(6, -.05f, 0), new Vector3(2.5f, .1f, 2.5f));
+            var glassSensor = DeviceSensor("GlassFloorSensor", glassGo.transform.position, new Vector3(1.25f, .6f, 1.25f));
+            var glass = glassGo.AddComponent<GlassFloor>(); glass.Configure(glassSensor, new Collider[] { glassGo.GetComponent<Collider>() }, glassGo.GetComponent<MeshRenderer>().gameObject);
+            new GameObject("Directional Light").AddComponent<Light>().type = LightType.Directional;
+            Require(normal.IsConfigured && heavy.IsConfigured && glass.IsConfigured, "장치 3종 설정");
+            Require(EditorSceneManager.SaveScene(scene, DeviceTestScenePath), "장치 시험 씬 저장");
+            return "device test scene: normalPlate=2.5 heavyPlate=5.5 glass=5.5/0.15s path=" + DeviceTestScenePath;
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    /// <summary>[기능]: 발판 상판·센서와 발판이 작동하면 열리는 차단 게이트 한 쌍을 만든다. [작성자]: 윤승종</summary>
+    private static PressurePlate DevicePlate(string name, Vector3 position, float threshold)
+    {
+        var top = Cube(name, position + Vector3.up * .025f, new Vector3(1.5f, .05f, 1.5f));
+        var sensor = DeviceSensor(name + "Sensor", position, new Vector3(.75f, .6f, .75f));
+        var gate = Cube(name + "Gate", position + new Vector3(0, 1, 3), new Vector3(2, 2, .3f));
+        var plate = top.AddComponent<PressurePlate>(); plate.Configure(sensor, threshold, new Collider[] { gate.GetComponent<Collider>() }, gate);
+        return plate;
+    }
+
+    /// <summary>[기능]: 사양서 v0.1 단계 6 — 기존 장치 시험 씬에 트램폴린·시소(핀 발판 포함)·선풍기를 한 번만 추가하고 그 씬만 저장한다. [작성자]: 윤승종</summary>
+    public static string AddPhase6DevicesToTestScene()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        Require(File.Exists(DeviceTestScenePath), "단계 5 장치 시험 씬 필요");
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene open = SceneManager.GetSceneAt(i);
+            Require(!open.isDirty && !(open.path == DeviceTestScenePath && open.isLoaded), "열린 씬 보존");
+        }
+        Scene scene = EditorSceneManager.OpenScene(DeviceTestScenePath, OpenSceneMode.Additive);
+        try
+        {
+            Require(!scene.GetRootGameObjects().Any(r => r.GetComponentInChildren<Trampoline>(true) != null), "단계 6 장치 중복 추가 금지");
+            SceneManager.SetActiveScene(scene);
+            Cube("TrampolinePad", new Vector3(-7, .05f, -4), new Vector3(2, .1f, 2));
+            var trampolineGo = new GameObject("Trampoline"); trampolineGo.transform.position = new Vector3(-7, 0, -4);
+            var trampoline = trampolineGo.AddComponent<Trampoline>(); trampoline.Configure(new Vector3(0, .4f, 0), new Vector3(1, .35f, 1));
+            var pin = DevicePlate("SeesawPin", new Vector3(3.5f, 0, -4), PressureRules.NormalPlateThreshold);
+            Cube("SeesawBeam", new Vector3(0, .25f, -4), new Vector3(4, .15f, .6f));
+            var oppositeSensor = DeviceSensor("SeesawOppositeSensor", new Vector3(1.6f, 0, -4), new Vector3(.5f, .6f, .5f));
+            var seesawGo = new GameObject("Seesaw"); seesawGo.transform.position = new Vector3(0, 0, -4);
+            var seesaw = seesawGo.AddComponent<Seesaw>(); seesaw.Configure(pin, oppositeSensor, new Vector3(-1.6f, .55f, 0), new Vector3(.35f, .35f, .35f));
+            var fanVisual = Cube("FanVisual", new Vector3(4.2f, .5f, -5), new Vector3(.3f, 1, 1));
+            var windGo = new GameObject("WindTunnel"); windGo.transform.SetPositionAndRotation(new Vector3(4.5f, .3f, -5), Quaternion.Euler(0, 90, 0));
+            var wind = windGo.AddComponent<WindTunnel>(); wind.Configure(new Vector3(0, .5f, 2), new Vector3(1, .5f, 2));
+            Require(trampoline.IsConfigured && seesaw.IsConfigured && wind.IsConfigured && fanVisual != null, "단계 6 장치 3종 설정");
+            EditorSceneManager.MarkSceneDirty(scene);
+            Require(EditorSceneManager.SaveScene(scene, DeviceTestScenePath), "장치 시험 씬 저장");
+            return "device test scene phase6: trampoline=0.30s seesaw=pin+seat+5.5MU→2.30m wind=6.20/0.80";
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    /// <summary>[기능]: 사양서 v0.1 단계 7 — 기존 장치 시험 씬에 관찰대·표식 2개(10 m 판독 가능 / 14 m 불가)·안내판을 한 번만 추가하고 그 씬만 저장한다. 윤곽은 기본 머티리얼 렌더러의 enabled 토글만 쓴다. [작성자]: 윤승종</summary>
+    public static string AddPhase7DevicesToTestScene()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        Require(File.Exists(DeviceTestScenePath), "장치 시험 씬 필요");
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene open = SceneManager.GetSceneAt(i);
+            Require(!open.isDirty && !(open.path == DeviceTestScenePath && open.isLoaded), "열린 씬 보존");
+        }
+        Scene scene = EditorSceneManager.OpenScene(DeviceTestScenePath, OpenSceneMode.Additive);
+        try
+        {
+            Require(!scene.GetRootGameObjects().Any(r => r.GetComponentInChildren<NightLookout>(true) != null), "단계 7 장치 중복 추가 금지");
+            SceneManager.SetActiveScene(scene);
+            Cube("LookoutPlatform", new Vector3(-8, .5f, 4.5f), new Vector3(2, 1, 2));
+            var lookoutGo = new GameObject("NightLookout"); lookoutGo.transform.position = new Vector3(-8, 0, 4.5f);
+            var lookout = lookoutGo.AddComponent<NightLookout>(); lookout.Configure(new Vector3(0, 1.4f, 0), new Vector3(1, .4f, 1));
+            NightMark Mark(string name, Vector3 position)
+            {
+                var root = new GameObject(name); root.transform.position = position;
+                var outline = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.DestroyImmediate(outline.GetComponent<Collider>());
+                outline.name = name + "Outline"; outline.transform.SetParent(root.transform, false); outline.transform.localScale = new Vector3(.6f, .6f, .05f);
+                var renderer = outline.GetComponent<MeshRenderer>(); renderer.enabled = false;
+                var mark = root.AddComponent<NightMark>(); mark.Configure(lookout, renderer); return mark;
+            }
+            var near = Mark("NightMarkNear", new Vector3(2, 1, 4.5f));
+            var far = Mark("NightMarkFar", new Vector3(6, 1, 4.5f));
+            var board = Cube("SignBoard", new Vector3(-4, 1, 5.5f), new Vector3(1.2f, 1.2f, .1f));
+            var shapes = new GameObject[NightVisionRules.SignShapeCount];
+            PrimitiveType[] kinds = { PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Cube };
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                shapes[i] = GameObject.CreatePrimitive(kinds[i]); Object.DestroyImmediate(shapes[i].GetComponent<Collider>());
+                shapes[i].name = "SignShape" + (i + 1); shapes[i].transform.position = new Vector3(-4, 1, 5.4f); shapes[i].transform.localScale = Vector3.one * .5f; shapes[i].SetActive(false);
+            }
+            var signPoint = new GameObject("SignInteraction"); signPoint.transform.position = new Vector3(-4, .4f, 4.8f);
+            var sign = board.AddComponent<SignBoard>(); sign.Configure(shapes, signPoint.transform);
+            Require(near.IsConfigured && far.IsConfigured && sign.IsConfigured, "단계 7 장치 설정");
+            EditorSceneManager.MarkSceneDirty(scene);
+            Require(EditorSceneManager.SaveScene(scene, DeviceTestScenePath), "장치 시험 씬 저장");
+            return "device test scene phase7: lookout + marks(10m readable, 14m not) + signBoard(3 shapes)";
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    /// <summary>[기능]: 스케일 없는 오브젝트에 상판 위 측정 영역(높이 1.2 m) 센서를 만든다. OverlapBox 반경은 Transform 스케일을 받지 않는다. [작성자]: 윤승종</summary>
+    private static LoadSensor DeviceSensor(string name, Vector3 position, Vector3 halfExtents)
+    {
+        var go = new GameObject(name); go.transform.position = position;
+        var sensor = go.AddComponent<LoadSensor>(); sensor.Configure(new Vector3(0, halfExtents.y, 0), halfExtents);
+        return sensor;
+    }
+
+    /// <summary>[기능]: 장치 시험 씬에서 실제 프리팹을 올려 발판 임계값·유리 파손을 기본 물리로 확인한다. 요청 시에만 실행하는 검증 진입점이다. [작성자]: 윤승종</summary>
+    public static string DeviceSmoke()
+    {
+        Require(!EditorApplication.isPlaying && SceneManager.sceneCount == 1 && SceneManager.GetActiveScene().path == DeviceTestScenePath && !SceneManager.GetActiveScene().isDirty, "저장된 장치 시험 씬 단독 필요");
+        var scene = SceneManager.GetActiveScene();
+        var plates = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<PressurePlate>(true)).OrderBy(p => p.transform.position.x).ToArray();
+        var glass = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<GlassFloor>(true)).Single();
+        var original = Physics.simulationMode; var created = new List<GameObject>();
+        try
+        {
+            Physics.simulationMode = SimulationMode.Script;
+            foreach (var p in plates) { Internal(p, "SetAuthority", true); }
+            Internal(glass, "SetAuthority", true);
+            var motors = new AnimalMotor[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var go = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Root + "Prefabs/Animals/Semari_" + Names[i] + ".prefab")); created.Add(go);
+                var m = go.GetComponent<AnimalMotor>(); motors[i] = m; Require(m.Entity.Initialize((ushort)(100 + i), true) && m.Initialize(i + 1, i, (Animal)(i + 1)), "실제 prefab 초기화"); Internal(m, "SetPlaying", true); m.Entity.SetSimulation(true);
+                m.Entity.Body.position = new Vector3(-9 + i * 1.5f, .05f, -4);
+            }
+            void Settle() { Physics.SyncTransforms(); for (int s = 0; s < 15; s++) { for (int i = 0; i < 3; i++) { motors[i].Apply(ProcessedInputStep.Zero); } Physics.Simulate(.02f); foreach (var p in plates) { Internal(p, "HostTick"); } } }
+            motors[1].Entity.Body.position = plates[0].transform.position + Vector3.up * .1f; Settle();
+            bool catNormal = plates[0].IsActive;
+            motors[1].Entity.Body.position = plates[1].transform.position + Vector3.up * .1f; Settle();
+            bool catHeavy = plates[1].IsActive;
+            motors[0].Entity.Body.position = plates[1].transform.position + new Vector3(.3f, .1f, 0); motors[1].Entity.Body.position = new Vector3(-9, .05f, 4); Settle();
+            bool dogHeavy = plates[1].IsActive;
+            Require(catNormal && !catHeavy && dogHeavy, "발판 임계값 normal(cat)=" + catNormal + " heavy(cat)=" + catHeavy + " heavy(dog)=" + dogHeavy);
+            motors[0].Entity.Body.position = glass.transform.position + Vector3.up * .1f; Physics.SyncTransforms();
+            for (int s = 0; s < 30 && !glass.IsBroken; s++) { for (int i = 0; i < 3; i++) { motors[i].Apply(ProcessedInputStep.Zero); } Physics.Simulate(.02f); Internal(glass, "HostTick", .02f); }
+            Require(glass.IsBroken, "강아지 6.0 MU 유리 파손");
+            return "device smoke: normal(cat)=1 heavy(cat)=0 heavy(dog)=1 glass(dog)=broken";
+        }
+        finally { foreach (var go in created) { if (go != null) { Object.DestroyImmediate(go); } } Physics.simulationMode = original; }
+    }
+
+    /// <summary>[기능]: 사양서 v0.1 단계 4 — 기존 Level01 열쇠에 kinematic Rigidbody + NetEntity(id 2)를 달고 LevelNetSync 씬 엔티티 배열에 추가한다. [작성자]: 윤승종</summary>
+    public static string PatchLevel01Phase4KeyEntity()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene open = SceneManager.GetSceneAt(i);
+            Require(!open.isDirty && !(open.path == ScenePath && open.isLoaded), "열린 씬 보존");
+        }
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+        try
+        {
+            var key = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<KeyItem>(true)).Single();
+            var sync = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<LevelNetSync>(true)).Single();
+            var body = key.GetComponent<Rigidbody>(); if (body == null) { body = key.gameObject.AddComponent<Rigidbody>(); }
+            body.isKinematic = true;
+            var entity = key.GetComponent<NetEntity>(); if (entity == null) { entity = key.gameObject.AddComponent<NetEntity>(); }
+            entity.Configure(2, body);
+            var fields = new SerializedObject(sync); var list = fields.FindProperty("m_sceneEntities");
+            bool listed = false;
+            for (int i = 0; i < list.arraySize; i++) { if (list.GetArrayElementAtIndex(i).objectReferenceValue == entity) { listed = true; } }
+            if (!listed) { list.arraySize++; list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = entity; fields.ApplyModifiedPropertiesWithoutUndo(); }
+            Require(list.arraySize == 2, "씬 엔티티 2개(상자·열쇠)");
+            EditorSceneManager.MarkSceneDirty(scene);
+            Require(EditorSceneManager.SaveScene(scene, ScenePath), "Level01 저장");
+            return "Level01 phase4: keyEntity id=2 kinematic sceneEntities=" + list.arraySize;
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    /// <summary>[기능]: 사양서 v0.1 단계 2 — 운반 동물(강아지·고양이) 프리팹에 RiderMount가 없으면 추가하고 운반자를 연결한다. [작성자]: 윤승종</summary>
+    public static string ApplyPhase2CarrierMounts()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        var result = new List<string>();
+        for (int i = 0; i < 2; i++)
+        {
+            string prefabPath = Root + "Prefabs/Animals/Semari_" + Names[i] + ".prefab";
+            var prefab = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                var motor = prefab.GetComponent<AnimalMotor>(); Require(motor != null && motor.Animal == (Animal)(i + 1), "운반 동물 프리팹 " + Names[i]);
+                var mount = prefab.GetComponent<RiderMount>(); bool added = mount == null;
+                if (added) { mount = prefab.AddComponent<RiderMount>(); }
+                mount.Configure(motor); Require(mount.IsConfigured, "RiderMount 연결 " + Names[i]);
+                PrefabUtility.SaveAsPrefabAsset(prefab, prefabPath);
+                result.Add(Names[i] + (added ? ":added" : ":kept"));
+            }
+            finally { PrefabUtility.UnloadPrefabContents(prefab); }
+        }
+        return "phase2 mounts: " + string.Join(";", result);
+    }
+
+    /// <summary>[기능]: 사양서 v0.1 단계 1 — 기존 Level01의 상자(+0.85)·턱(+1.65)·햄스터 통로(0.40×0.50)·열쇠 위치만 고치고 해당 씬만 저장한다. [작성자]: 윤승종</summary>
+    public static string PatchLevel01Phase1Geometry()
+    {
+        Require(!EditorApplication.isPlaying, "PlayMode 아님 필요");
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene open = SceneManager.GetSceneAt(i);
+            Require(!open.isDirty && !(open.path == ScenePath && open.isLoaded), "열린 씬 보존");
+        }
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+        try
+        {
+            var all = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToList();
+            Transform Find(string name) { var found = all.Where(t => t.name == name).ToList(); Require(found.Count == 1, "Level01 고유 오브젝트 " + name); return found[0]; }
+            foreach (var shape in Phase1Ledge) { var t = Find(shape.Name); t.position = shape.Position; t.localScale = shape.Size; }
+            var box = Find("LargeBox"); box.position = new Vector3(box.position.x, Phase1BoxTop * .5f, box.position.z); box.localScale = new Vector3(box.localScale.x, Phase1BoxTop, box.localScale.z);
+            Find("Key").position = Phase1KeyPosition;
+            Require(EditorSceneManager.SaveScene(scene, ScenePath), "Level01 저장");
+            return "Level01 phase1: box=" + Phase1BoxTop + " ledge=" + Phase1LedgeTop + " passage=0.40x0.50 key=" + Phase1KeyPosition;
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
     /// <summary>[기능]: 신규 프로필 3·프리팹 3·씬 1만 생성하고 BuildSettings 끝에 추가한다. [작성자]: 윤승종</summary>
     public static string Run(bool resumeGenerated = false)
     {
@@ -79,7 +616,7 @@ public static class BuildSemariLevel01Scene
         }
         Folder(Root.TrimEnd('/')); Folder(Root + "Data"); Folder(Root + "Data/Animals"); Folder(Root + "Prefabs/Animals");
         var profiles = new AnimalProfile[3]; var prefabs = new AnimalMotor[3];
-        float[] speed = { 3.5f, 3.5f, 3f }, jump = { 9f, 8.4f, 1.2f }, mass = { 3f, 1.5f, .5f }, radius = { .35f, .22f, .12f }, height = { .8f, .6f, .3f };
+        float[] speed = Phase1Speed, mass = { 3f, 1.5f, .5f }, radius = Phase1Radius, height = Phase1Height;
         for (int i = 0; i < 3; i++)
         {
             if (resumeGenerated)
@@ -89,7 +626,7 @@ public static class BuildSemariLevel01Scene
                 Require(profiles[i] != null && profiles[i].IsValid && prefabs[i].Animal == (Animal)(i + 1), "이번 작업의 부분 생성 자산 검증"); continue;
             }
             var p = ScriptableObject.CreateInstance<AnimalProfile>();
-            p.Configure((Animal)(i + 1), speed[i], jump[i], mass[i], radius[i], height[i], i == 1 ? new Vector3(0, .55f, -.05f) : Vector3.up * height[i]);
+            p.Configure((Animal)(i + 1), speed[i], Phase1Accel[i], Phase1Decel[i], Phase1Air[i], Phase1Step[i], Phase1Jump[i], mass[i], radius[i], height[i], Phase1Mount[i]);
             Require(p.IsValid, "동물 프로필 유효성");
             AssetDatabase.CreateAsset(p, Root + "Data/Animals/" + Names[i] + "Profile.asset"); profiles[i] = p;
             var go = new GameObject("Semari_" + Names[i]);
@@ -103,7 +640,7 @@ public static class BuildSemariLevel01Scene
                 GameObject pouch = null;
                 if (i == 2) { pouch = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.DestroyImmediate(pouch.GetComponent<Collider>()); pouch.name = "KeyPouch"; pouch.transform.SetParent(go.transform, false); pouch.transform.localPosition = new Vector3(.13f, .17f, .08f); pouch.transform.localScale = Vector3.one * .12f; pouch.SetActive(false); }
                 var motor = go.AddComponent<AnimalMotor>(); motor.Configure(p, entity, capsule, pouch);
-                if (i == 1) { go.AddComponent<RiderMount>().Configure(motor); }
+                if (i != 2) { go.AddComponent<RiderMount>().Configure(motor); }
                 prefabs[i] = PrefabUtility.SaveAsPrefabAsset(go, Root + "Prefabs/Animals/Semari_" + Names[i] + ".prefab").GetComponent<AnimalMotor>();
             }
             finally { Object.DestroyImmediate(go); }
@@ -122,18 +659,15 @@ public static class BuildSemariLevel01Scene
             Cube("FrontRim", new Vector3(0, .25f, 14.15f), new Vector3(12, .5f, .3f));
             Cube("RightRimBack", new Vector3(6.15f, .25f, -2), new Vector3(.3f, .5f, 4));
             Cube("RightRimFront", new Vector3(6.15f, .25f, 8), new Vector3(.3f, .5f, 12));
-            Cube("HighLedge", new Vector3(0, 1.325f, 11), new Vector3(6, 2.65f, 6));
-            Cube("TunnelLeft", new Vector3(-1.625f, 3.65f, 12.1f), new Vector3(2.75f, 2, 3.8f));
-            Cube("TunnelRight", new Vector3(1.625f, 3.65f, 12.1f), new Vector3(2.75f, 2, 3.8f));
-            Cube("TunnelRoof", new Vector3(0, 3.86f, 12.1f), new Vector3(.5f, 1.58f, 3.8f));
-            Cube("TunnelEnd", new Vector3(0, 2.86f, 13.6f), new Vector3(.5f, .42f, .8f));
+            foreach (var shape in Phase1Ledge) { Cube(shape.Name, shape.Position, shape.Size); }
             var marker = Cube("BoxTarget", new Vector3(0, .005f, 7.25f), new Vector3(1.6f, .01f, 1.6f)); Object.DestroyImmediate(marker.GetComponent<Collider>());
-            var box = Cube("LargeBox", new Vector3(-3, .65f, 2), new Vector3(1.4f, 1.3f, 1.4f));
+            var box = Cube("LargeBox", new Vector3(-3, Phase1BoxTop * .5f, 2), new Vector3(1.4f, Phase1BoxTop, 1.4f));
             var boxBody = box.AddComponent<Rigidbody>(); boxBody.constraints = RigidbodyConstraints.FreezeRotation;
             var boxEntity = box.AddComponent<NetEntity>(); boxEntity.Configure(1, boxBody); box.AddComponent<PushableBox>().Configure(BoxSize.Large, boxEntity);
-            var keyGo = new GameObject("Key"); keyGo.transform.position = new Vector3(0, 2.8f, 12.7f);
+            var keyGo = new GameObject("Key"); keyGo.transform.position = Phase1KeyPosition;
             var keyVisual = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.DestroyImmediate(keyVisual.GetComponent<Collider>()); keyVisual.transform.SetParent(keyGo.transform, false); keyVisual.transform.localScale = Vector3.one * .1f;
             var key = keyGo.AddComponent<KeyItem>(); key.Configure(keyVisual, keyGo.transform);
+            var keyBody = keyGo.AddComponent<Rigidbody>(); keyBody.isKinematic = true; var keyEntity = keyGo.AddComponent<NetEntity>(); keyEntity.Configure(2, keyBody);
             var doorGo = Cube("DoorBlocker", new Vector3(6.15f, 1.2f, 1), new Vector3(.3f, 2.4f, 2));
             var doorPoint = new GameObject("DoorInteraction"); doorPoint.transform.position = new Vector3(5.4f, .4f, 1);
             var door = doorGo.AddComponent<KeyDoor>(); door.Configure(new Collider[] { doorGo.GetComponent<BoxCollider>() }, doorGo.GetComponent<MeshRenderer>().gameObject, doorPoint.transform);
@@ -144,7 +678,7 @@ public static class BuildSemariLevel01Scene
             var spawns = new Transform[3]; for (int i = 0; i < 3; i++) { spawns[i] = new GameObject("Spawn" + i).transform; spawns[i].position = new Vector3((i - 1) * 1.5f, .05f, -2); }
             var cameraGo = new GameObject("Main Camera"); cameraGo.tag = "MainCamera"; cameraGo.AddComponent<Camera>(); var follow = cameraGo.AddComponent<LocalFollowCamera>(); cameraGo.transform.position = new Vector3(0, 7, -8); cameraGo.transform.rotation = Quaternion.Euler(30, 0, 0);
             var input = new GameObject("SemariInputCollector").AddComponent<SemariInputCollector>();
-            var sync = new GameObject("LevelNetSync").AddComponent<LevelNetSync>(); sync.Configure(prefabs, spawns, new[] { boxEntity }, key, door, exit, respawn, follow, input);
+            var sync = new GameObject("LevelNetSync").AddComponent<LevelNetSync>(); sync.Configure(prefabs, spawns, new[] { boxEntity, keyEntity }, key, door, exit, respawn, follow, input);
             new GameObject("SemariLevelLifetimeScope").AddComponent<SemariLevelLifetimeScope>();
             var light = new GameObject("Directional Light").AddComponent<Light>(); light.type = LightType.Directional; light.transform.rotation = Quaternion.Euler(50, -30, 0);
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule)); Hud();
@@ -250,6 +784,12 @@ public static class BuildSemariLevel01Scene
     public static string PhysicsSmoke()
     {
         Require(!EditorApplication.isPlaying && SceneManager.sceneCount == 1 && SceneManager.GetActiveScene().path == ScenePath && !SceneManager.GetActiveScene().isDirty, "저장된 대상 씬 단독 상태 필요");
+        return PhysicsSmokeCore();
+    }
+
+    /// <summary>[기능]: 현재 테스트 씬에서 기존 실물리 판정과 생성물 정리만 수행한다. [작성자]: 윤승종</summary>
+    private static string PhysicsSmokeCore()
+    {
         Require(Physics.defaultPhysicsScene.IsValid(), "기본 PhysicsScene 필요");
         var originalMode = Physics.simulationMode; var created = new List<GameObject>(); var results = new List<string>(); Vector3 origin = new Vector3(10000, 0, 10000);
         try
@@ -269,22 +809,31 @@ public static class BuildSemariLevel01Scene
                 var m = motors[i]; float start = m.Entity.Body.position.y; m.Apply(new ProcessedInputStep(1, 0, 0, 0, 0, true, false, false));
                 for (int step = 0; step < 65; step++) { Physics.Simulate(.02f); heights[i] = Mathf.Max(heights[i], m.Entity.Body.position.y - start); }
             }
-            Require(heights[0] < 1.3f && heights[1] > 1.35f && heights[2] < 1.3f, "점프 역할 검산"); results.Add("jump=" + string.Join("/", heights.Select(h => h.ToString("F3"))));
+            Require(heights[0] < Phase1BoxTop && heights[1] > Phase1BoxTop && heights[1] < Phase1LedgeTop && heights[2] < Phase1BoxTop, "점프 역할 검산"); results.Add("jump=" + string.Join("/", heights.Select(h => h.ToString("F3"))));
             var cat = motors[1]; var ham = motors[2]; ham.Entity.Body.position = cat.Entity.Body.position + Vector3.right * .6f; Physics.SyncTransforms(); var mount = cat.GetComponent<RiderMount>(); Require(mount.TryBoard(ham), "Cat Hamster 실제 탑승"); mount.Follow(); Require(!ham.GetComponent<CapsuleCollider>().enabled && ham.Entity.Body.isKinematic, "탑승 물리 정지"); Require(mount.TryDismount(ham), "기본 Physics.Raycast/Overlap 안전 하차"); results.Add("board/dismount=1");
-            var boxGo = Cube("SmokeBox", origin + new Vector3(0, .65f, 1), new Vector3(1.4f, 1.3f, 1.4f)); created.Add(boxGo); var boxBody = boxGo.AddComponent<Rigidbody>(); var entity = boxGo.AddComponent<NetEntity>(); entity.Configure(1, boxBody); entity.Initialize(1, true); entity.SetSimulation(true); var box = boxGo.AddComponent<PushableBox>(); box.Configure(BoxSize.Large, entity); box.BeginStep();
+            var boxGo = Cube("SmokeBox", origin + new Vector3(0, Phase1BoxTop * .5f, 1), new Vector3(1.4f, Phase1BoxTop, 1.4f)); created.Add(boxGo); var boxBody = boxGo.AddComponent<Rigidbody>(); var entity = boxGo.AddComponent<NetEntity>(); entity.Configure(1, boxBody); entity.Initialize(1, true); entity.SetSimulation(true); var box = boxGo.AddComponent<PushableBox>(); box.Configure(BoxSize.Large, entity); box.BeginStep();
             var dog = motors[0]; dog.Entity.Body.position = origin + new Vector3(0, .03f, -.08f); cat.Entity.Body.position = origin + new Vector3(0, .03f, -.08f); Physics.SyncTransforms(); Vector3 contact = boxGo.GetComponent<Collider>().ClosestPoint(origin + Vector3.up * .4f);
             Require(!box.TryPush(cat, Vector3.forward, 3.5f, contact), "Cat 대형 상자 거절"); cat.Entity.Body.position = origin + Vector3.right * 8; Physics.SyncTransforms(); Require(box.TryPush(dog, Vector3.forward, 3.5f, contact), "Dog 대형 상자 허용"); float boxZ = boxBody.position.z; Physics.Simulate(.02f); Require(boxBody.position.z > boxZ, "실물리 상자 이동"); results.Add("largeBox=DogOnly moved");
             var keyGo = new GameObject("SmokeKey"); created.Add(keyGo); keyGo.transform.position = ham.Entity.Body.position; var visual = new GameObject("Visual"); visual.transform.SetParent(keyGo.transform); var key = keyGo.AddComponent<KeyItem>(); key.Configure(visual, keyGo.transform); Internal(key, "SetAuthority", true); Require(key.TryPickUp(ham) && key.HolderActor == 3, "실제 열쇠 획득");
             var doorGo = Cube("SmokeDoor", ham.Entity.Body.position + Vector3.forward * .5f, Vector3.one); created.Add(doorGo); var door = doorGo.AddComponent<KeyDoor>(); door.Configure(new Collider[] { doorGo.GetComponent<Collider>() }, doorGo, doorGo.transform); Internal(door, "SetAuthority", true); var state = new LevelSnapshot(LevelPhase.Playing, false, 3, 0, 0, AbortReason.None); Require(door.TryOpen(ham, key, in state) && key.HolderActor == -1, "실제 문 열기·소모"); results.Add("key/door=1");
             var exitGo = new GameObject("SmokeExit"); created.Add(exitGo); exitGo.transform.position = origin + new Vector3(20, 1, 0); var volume = exitGo.AddComponent<BoxCollider>(); volume.size = new Vector3(4, 3, 4); volume.isTrigger = true; var exit = exitGo.AddComponent<ExitZone>(); exit.Configure(volume);
             for (int i = 0; i < 3; i++) { motors[i].Entity.Body.position = origin + new Vector3(19 + i * .7f, .1f, 0); } Physics.SyncTransforms(); Require(exit.Collect(motors) == 7, "실제 출구 3인 mask"); results.Add("exitMask=7");
+            var respawnGo = new GameObject("SmokeRespawn"); created.Add(respawnGo);
+            respawnGo.transform.position = origin + new Vector3(40, -5, 0);
+            var respawnCollider = respawnGo.AddComponent<BoxCollider>(); respawnCollider.size = new Vector3(10, 2, 10); respawnCollider.isTrigger = true;
+            var respawn = respawnGo.AddComponent<RespawnVolume>(); respawn.Configure(respawnCollider);
+            // Initialize가 Rigidbody 위치를 스폰으로 캡처하므로 이 독립 fixture의 스폰을 먼저 명시한다.
+            dog.Entity.Body.position = origin; Physics.SyncTransforms();
+            Require(dog.Initialize(1, 0, Animal.Dog), "리스폰 fixture 스폰 초기화");
+            dog.Entity.Body.position = respawnGo.transform.position; Physics.SyncTransforms();
+            respawn.Process(motors, new[] { cat.GetComponent<RiderMount>() });
+            Require(Vector3.Distance(dog.Entity.Body.position, origin) < 0.5f, "실제 낙하 리스폰 actual=" + dog.Entity.Body.position + ";expected=" + origin); results.Add("respawn=1");
             return "defaultPhysicsScene product APIs: " + string.Join(";", results);
         }
         finally
         {
             for (int i = created.Count - 1; i >= 0; i--) { if (created[i] != null) { Object.DestroyImmediate(created[i]); } }
             Physics.simulationMode = originalMode;
-            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         }
     }
 
@@ -302,16 +851,26 @@ public static class BuildSemariLevel01Scene
         var bridge = resolver.Resolve<LevelStateBridge>(); Require(ReferenceEquals(bridge, resolver.Resolve<ILevelStatePort>()), "동일 Scoped Bridge");
         resolver.Resolve<LevelSessionUseCase>(); resolver.Resolve<LevelHudViewModel>();
         var sync = resolver.Resolve<LevelNetSync>(); resolver.Resolve<SemariInputCollector>(); var view = resolver.Resolve<LevelHudView>();
-        var fields = new SerializedObject(sync); Require(fields.FindProperty("m_animalPrefabs").arraySize == 3 && fields.FindProperty("m_spawnPoints").arraySize == 3 && fields.FindProperty("m_sceneEntities").arraySize == 1, "동물/스폰/엔티티 참조 수");
+        var fields = new SerializedObject(sync); Require(fields.FindProperty("m_animalPrefabs").arraySize == 3 && fields.FindProperty("m_spawnPoints").arraySize == 3 && fields.FindProperty("m_sceneEntities").arraySize == 2, "동물/스폰/엔티티 참조 수");
         foreach (string field in new[] { "m_key", "m_door", "m_exit", "m_respawn", "m_camera", "m_input" }) { Require(fields.FindProperty(field).objectReferenceValue != null, "필수 참조 " + field); }
         var ui = new SerializedObject(view); foreach (var field in typeof(LevelHudView).GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
-        { if (Attribute.IsDefined(field, typeof(SerializeField))) { Require(ui.FindProperty(field.Name).objectReferenceValue != null, "HUD 필수 참조 " + field.Name); } }
+        {
+            if (!Attribute.IsDefined(field, typeof(SerializeField))) { continue; }
+            var property = ui.FindProperty(field.Name);
+            Require(property != null, "HUD 직렬화 필드 " + field.Name);
+            if (property.isArray)
+            {
+                Require(property.arraySize > 0, "HUD 배열 참조 " + field.Name);
+                for (int i = 0; i < property.arraySize; i++) { Require(property.GetArrayElementAtIndex(i).objectReferenceValue != null, "HUD 배열 원소 " + field.Name + "[" + i + "]"); }
+            }
+            else { Require(property.objectReferenceValue != null, "HUD 필수 참조 " + field.Name); }
+        }
         Require(TMP_Settings.defaultFontAsset.HasCharacters("상자 → 고양이 → 햄스터 → 열쇠 → 출구"), "한글 목표 힌트 글리프");
         Require(Object.FindFirstObjectByType<ExitZone>().GetComponent<BoxCollider>().isTrigger && Object.FindFirstObjectByType<RespawnVolume>().GetComponent<BoxCollider>().isTrigger, "trigger 설정");
-        Require(EditorBuildSettings.scenes.Length == 6 && EditorBuildSettings.scenes[5].path == ScenePath, "BuildSettings append");
+        Require(Array.Exists(EditorBuildSettings.scenes, entry => entry.enabled && entry.path == ScenePath), "활성 BuildSettings Level01 경로");
         scope.DisposeCore(); Require(bridge.IsDisposed, "Scoped Bridge Dispose");
-        if (scope.Parent != null) { scope.Parent.DisposeCore(); Object.DestroyImmediate(scope.Parent.gameObject); }
-        return "DI Root sameHub/3Ports=1 Scoped6=1 refs=3/3/1+6 HUD=14 triggers=2 glyphs=1 disposedBridge=1 buildAppend=1";
+        // Scoped Dispose는 모든 관측 이후의 후처리이며 Root는 PlayMode 종료가 정리한다.
+        return "DI Root sameHub/3Ports=1 Scoped6=1 refs=3/3/1+6 HUD=arraysChecked triggers=2 glyphs=1 disposedBridge=1 rootPreserved=1 enabledLevelPath=1";
     }
 
     /// <summary>[기능]: 대상 씬만 열린 깨끗한 전용 Editor에서 승인된 PlayMode 검증을 시작한다. [작성자]: 윤승종</summary>
@@ -376,6 +935,13 @@ public static class BuildSemariLevel01Scene
     public static string PuzzleGeometrySmoke()
     {
         Require(!EditorApplication.isPlaying && SceneManager.sceneCount == 1 && SceneManager.GetActiveScene().path == ScenePath && !SceneManager.GetActiveScene().isDirty, "저장된 자기 씬 단독 필요");
+        return PuzzleGeometrySmokeCore(SceneManager.GetActiveScene());
+    }
+
+    /// <summary>[기능]: 지정된 테스트 Level 씬 안에서 기존 퍼즐 판정만 수행한다. [작성자]: 윤승종</summary>
+    private static string PuzzleGeometrySmokeCore(Scene level)
+    {
+        Require(level.IsValid() && level.isLoaded && level.path == ScenePath, "테스트 Level 씬 필요");
         var original = Physics.simulationMode; var objects = new List<GameObject>();
         try
         {
@@ -383,28 +949,28 @@ public static class BuildSemariLevel01Scene
             var catGo = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Root + "Prefabs/Animals/Semari_Cat.prefab")); objects.Add(catGo);
             var hamGo = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Root + "Prefabs/Animals/Semari_Hamster.prefab")); objects.Add(hamGo);
             var cat = catGo.GetComponent<AnimalMotor>(); var ham = hamGo.GetComponent<AnimalMotor>();
-            catGo.transform.position = new Vector3(0, 1.33f, 7.6f); hamGo.transform.position = new Vector3(.5f, 1.33f, 7.6f);
+            catGo.transform.position = new Vector3(0, Phase1BoxTop + .03f, 7.6f); hamGo.transform.position = new Vector3(.5f, Phase1BoxTop + .03f, 7.6f);
             Require(cat.Entity.Initialize(101, true) && cat.Initialize(2, 1, Animal.Cat) && ham.Entity.Initialize(102, true) && ham.Initialize(3, 2, Animal.Hamster), "실제 프리팹 초기화");
             Internal(cat, "SetPlaying", true); Internal(ham, "SetPlaying", true); cat.Entity.SetSimulation(true); ham.Entity.SetSimulation(true);
-            var box = GameObject.Find("LargeBox").GetComponent<NetEntity>(); box.Initialize(1, true); box.Body.position = new Vector3(0, .65f, 7.25f);
+            var box = level.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<NetEntity>(true)).Single(entity => entity.name == "LargeBox"); box.Initialize(1, true); box.Body.position = new Vector3(0, Phase1BoxTop * .5f, 7.25f);
             Physics.SyncTransforms(); for (int i = 0; i < 10; i++) { Physics.Simulate(.02f); }
             var mount = cat.GetComponent<RiderMount>(); Require(mount.TryBoard(ham), "상자 위 실제 탑승");
             float peak = cat.Entity.Body.position.y;
             for (int i = 0; i < 100; i++)
             {
-                float move = (i > 0 && cat.Entity.Body.position.y > 2.68f && cat.Entity.Body.position.z < 8.8f) ? 1 : 0;
+                float move = (i > 0 && cat.Entity.Body.position.y > Phase1LedgeTop + .03f && cat.Entity.Body.position.z < 8.8f) ? 1 : 0;
                 cat.Apply(new ProcessedInputStep((uint)(i + 1), 0, move, 0, 0, i == 0, false, false)); Physics.Simulate(.02f); mount.Follow(); peak = Mathf.Max(peak, cat.Entity.Body.position.y);
             }
-            Require(cat.Entity.Body.position.y > 2.6f && cat.Entity.Body.position.z > 8.5f, "실제 상자→2.65m 턱 탑승 점프 실패 peak=" + peak + " position=" + cat.Entity.Body.position);
-            Require(mount.TryDismount(ham) && ham.Entity.Body.position.y > 2.6f, "턱 위 안전 하차");
-            cat.Entity.Body.position = new Vector3(0, 2.68f, 9.8f); ham.Entity.Body.position = new Vector3(0, 2.68f, 10.4f); Physics.SyncTransforms();
+            Require(cat.Entity.Body.position.y > Phase1LedgeTop - .05f && cat.Entity.Body.position.z > 8.5f, "실제 상자→턱 탑승 점프 실패 peak=" + peak + " position=" + cat.Entity.Body.position);
+            Require(mount.TryDismount(ham) && ham.Entity.Body.position.y > Phase1LedgeTop - .05f, "턱 위 안전 하차");
+            cat.Entity.Body.position = new Vector3(0, Phase1LedgeTop + .03f, 9.8f); ham.Entity.Body.position = new Vector3(0, Phase1LedgeTop + .03f, 10.4f); Physics.SyncTransforms();
             for (int i = 0; i < 45; i++)
             { cat.Apply(new ProcessedInputStep((uint)(200+i), 0, 1, 0, 0, false, false, false)); ham.Apply(new ProcessedInputStep((uint)(200+i), 0, 1, 0, 0, false, false, false)); Physics.Simulate(.02f); }
             Require(cat.Entity.Body.position.z < 10.2f && ham.Entity.Body.position.z > 12.1f, "실제 좁은 통로 역할 차단");
-            var key = Object.FindFirstObjectByType<KeyItem>(); Internal(key, "SetAuthority", true); Require(!key.TryPickUp(cat) && key.TryPickUp(ham), "깊은 열쇠의 외부 Cat 차단/Hamster 도달");
-            return "actual Level01 geometry: mounted Cat box1.30→ledge2.65 peak=" + peak.ToString("F3") + ";dismountOnLedge=1;catZ=" + cat.Entity.Body.position.z.ToString("F3") + ";hamZ=" + ham.Entity.Body.position.z.ToString("F3") + ";deepKey=Hamster";
+            var key = level.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<KeyItem>(true)).Single(); Internal(key, "SetAuthority", true); Require(!key.TryPickUp(cat) && key.TryPickUp(ham), "깊은 열쇠의 외부 Cat 차단/Hamster 도달");
+            return "actual Level01 geometry: mounted Cat box" + Phase1BoxTop.ToString("F2") + "→ledge" + Phase1LedgeTop.ToString("F2") + " peak=" + peak.ToString("F3") + ";dismountOnLedge=1;catZ=" + cat.Entity.Body.position.z.ToString("F3") + ";hamZ=" + ham.Entity.Body.position.z.ToString("F3") + ";deepKey=Hamster";
         }
-        finally { foreach (var go in objects) { if (go != null) { Object.DestroyImmediate(go); } } Physics.simulationMode = original; EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single); }
+        finally { foreach (var go in objects) { if (go != null) { Object.DestroyImmediate(go); } } Physics.simulationMode = original; }
     }
     /// <summary>[기능]: 로비 원본을 preview로만 읽어 2줄 슬롯 텍스트의 실제 폰트 높이를 검사한다. 저장하지 않는다. [작성자]: 윤승종</summary>
     public static string InspectLobbyLayout()
@@ -425,6 +991,13 @@ public static class BuildSemariLevel01Scene
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
+    /// <summary>[기능]: 이번에 컴파일한 검사 Core의 어셈블리를 후속 보존 래퍼에 명시한다. [작성자]: 윤승종</summary>
+    public static string RegisterSmokeCores()
+    {
+        SessionState.SetString("SemariWebLocalSmoke20261109.CoreAssembly", typeof(BuildSemariLevel01Scene).Assembly.FullName);
+        return "보존 검사 Core 등록: " + typeof(BuildSemariLevel01Scene).Assembly.FullName;
+    }
+
     /// <summary>[기능]: 실패를 성공으로 숨기지 않는다. [작성자]: 윤승종</summary>
     private static void Require(bool condition, string reason) { if (!condition) { throw new InvalidOperationException("[BuildSemariLevel01Scene] " + reason); } }
     /// <summary>[기능]: 레벨 HUD 패치 대상을 저장 없이 확인한다. [작성자]: 윤승종</summary>
