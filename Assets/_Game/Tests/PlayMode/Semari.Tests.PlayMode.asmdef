@@ -1,0 +1,25 @@
+{
+  "name": "Semari.Tests.PlayMode",
+  "rootNamespace": "Semari.Tests.PlayMode",
+  "references": [
+    "Semari.Core",
+    "Semari.Adapters",
+    "Semari.Presentation",
+    "UniTask",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

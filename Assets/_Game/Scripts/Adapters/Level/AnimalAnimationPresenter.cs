@@ -52,7 +52,8 @@ namespace Semari.Adapters.Level
             m_wasRiding = false;
         }
 
-        /// <summary>[기능]: 네트워크 Update의 보간 뒤 실제 위치 변화와 발밑 접촉을 Animator에 전달한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 네트워크 Update의 보간 뒤 실제 위치 변화와 발밑 접촉을 Animator에 전달한다. [작성자]: 윤승종
+        /// [수정 날짜]: 2026-11-13 [마지막 수정 작성자]: 윤승종 [수정 내용]: 호스트 Interpolate 시 물리 위치 대신 보간 Transform 위치로 속도 관측 — 고프레임 Speed 과소 수정</summary>
         private void LateUpdate()
         {
             if (!TryResolveReferences())
@@ -60,7 +61,7 @@ namespace Semari.Adapters.Level
                 return;
             }
 
-            Vector3 position = m_body.position;
+            Vector3 position = m_body.transform.position;
             bool isPlaying = m_motor.IsPlaying;
             bool isRiding = m_motor.IsRiding;
             m_animator.speed = isPlaying ? 1 : 0;
