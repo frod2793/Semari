@@ -65,7 +65,7 @@ public static class BuildSemariLevel01Scene
         public long[] MetaSizes;
         public long[] MetaWriteTicks;
         public string OriginAssembly;
-        public int[] InstanceIds;
+        public ulong[] InstanceIds;
         public string[] Serialized;
         public bool[] Dirty;
         public bool[] Excluded;
@@ -84,7 +84,7 @@ public static class BuildSemariLevel01Scene
         {
             Project = Path.GetDirectoryName(Application.dataPath),
             OriginAssembly = typeof(BuildSemariLevel01Scene).Assembly.FullName,
-            InstanceIds = importers.Select(importer => importer.GetInstanceID()).ToArray(),
+            InstanceIds = importers.Select(importer => importer.GetEntityId().GetRawData()).ToArray(),
             Paths = m_WindowsPluginPaths.ToArray(),
             MetaPaths = m_WindowsPluginPaths.Select(path => Path.Combine(
                 UnityEditor.PackageManager.PackageInfo.FindForAssetPath(path).resolvedPath,
@@ -133,12 +133,12 @@ public static class BuildSemariLevel01Scene
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
         var held = field == null ? null : field.GetValue(null) as PluginImporter[];
         Require(held != null && held.Length == snapshot.InstanceIds.Length && Enumerable.Range(0, held.Length).All(i =>
-            held[i] != null && held[i].GetInstanceID() == snapshot.InstanceIds[i] && importers[i] != null &&
-            importers[i].GetInstanceID() == snapshot.InstanceIds[i]), "준비 Importer 강한 참조/native instance 유실: 후보 무효");
+            held[i] != null && held[i].GetEntityId().GetRawData() == snapshot.InstanceIds[i] && importers[i] != null &&
+            importers[i].GetEntityId().GetRawData() == snapshot.InstanceIds[i]), "준비 Importer 강한 참조/native instance 유실: 후보 무효");
         Require(importers.All(importer => importer.GetCompatibleWithAnyPlatform() &&
             importer.GetExcludeFromAnyPlatform(BuildTarget.WebGL) && !EditorUtility.IsDirty(importer)), "임시 WebGL 제외 또는 clean 상태 유실");
         var all = PluginImporter.GetAllImporters();
-        Require(snapshot.InstanceIds.All(id => all.Any(importer => importer.GetInstanceID() == id)), "전체 Importer 목록에서 원 native instance 유실");
+        Require(snapshot.InstanceIds.All(id => all.Any(importer => importer.GetEntityId().GetRawData() == id)), "전체 Importer 목록에서 원 native instance 유실");
         var active = PluginImporter.GetImporters(BuildTarget.WebGL);
         Require(!active.Any(importer => snapshot.Paths.Contains(importer.assetPath)), "실 WebGL Importer 목록에 Windows DLL 잔존");
         int collisions = WebGlPluginCollisionCount(WebGlPluginExtension(), WebGlPluginDefines());
@@ -164,7 +164,7 @@ public static class BuildSemariLevel01Scene
         var snapshot = ReadPluginMemorySnapshot();
         var importers = snapshot.Paths.Select(path => AssetImporter.GetAtPath(path) as PluginImporter).ToArray();
         Require(importers.All(importer => importer != null), "복원할 Importer 누락: SessionState 보존");
-        int[] restoreInstanceIds = importers.Select(importer => importer.GetInstanceID()).ToArray();
+        ulong[] restoreInstanceIds = importers.Select(importer => importer.GetEntityId().GetRawData()).ToArray();
         string[] currentSerialized = importers.Select(EditorJsonUtility.ToJson).ToArray();
         for (int i = 0; i < importers.Length; i++)
         {
@@ -191,7 +191,7 @@ public static class BuildSemariLevel01Scene
             }
             finally { if (!snapshot.Dirty[i]) { EditorUtility.ClearDirty(importers[i]); } }
         }
-        Require(importers.Select(importer => importer.GetInstanceID()).SequenceEqual(restoreInstanceIds), "JSON 복원 중 native Importer 교체 감지");
+        Require(importers.Select(importer => importer.GetEntityId().GetRawData()).SequenceEqual(restoreInstanceIds), "JSON 복원 중 native Importer 교체 감지");
         Require(importers.Select(EditorJsonUtility.ToJson).SequenceEqual(snapshot.Serialized), "Importer 전체 직렬화 복원 불일치: 저장 금지, SessionState 보존");
         VerifyPluginMetaUnchanged(snapshot);
         for (int i = 0; i < importers.Length; i++)

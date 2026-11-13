@@ -15,16 +15,26 @@ namespace Semari.Editor
         /// <summary>다른 플랫폼과 일반 렌더링 셰이더는 보존합니다.</summary>
         public void OnProcessShader(Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
         {
-            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            StripUnsupportedVariants(EditorUserBuildSettings.activeBuildTarget, shader.name, data);
+        }
+
+        /// <summary>WebGPU와 다른 API를 보존하고 WebGL2의 비지원 변형만 제외합니다.</summary>
+        private static void StripUnsupportedVariants(BuildTarget target, string shaderName, IList<ShaderCompilerData> data)
+        {
+            if (target != BuildTarget.WebGL)
                 return;
 
-            switch (shader.name)
+            switch (shaderName)
             {
                 case "Hidden/CoreSRP/CoreCopy":
                 case "Hidden/VoxelizeShader":
                 case "Hidden/Universal Render Pipeline/StencilDitherMaskSeed":
                 case "Hidden/Universal/HDRDebugView":
-                    data.Clear();
+                    for (int i = data.Count - 1; i >= 0; i--)
+                    {
+                        if (data[i].shaderCompilerPlatform == ShaderCompilerPlatform.GLES3x)
+                            data.RemoveAt(i);
+                    }
                     break;
             }
         }

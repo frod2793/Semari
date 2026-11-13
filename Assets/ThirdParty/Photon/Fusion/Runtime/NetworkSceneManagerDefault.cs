@@ -824,7 +824,11 @@ namespace Fusion {
     protected sealed class MultiPeerSceneRoot : MonoBehaviour {
       public SceneRef SceneRef;
       public string   ScenePath;
+#if UNITY_6000_6_OR_NEWER
+      public UnityEngine.SceneManagement.SceneHandle SceneHandle;
+#else
       public int      SceneHandle;
+#endif
       public Scene    Scene;
     }
 

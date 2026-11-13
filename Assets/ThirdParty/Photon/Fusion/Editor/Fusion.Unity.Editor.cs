@@ -2182,7 +2182,11 @@ namespace Fusion.Editor {
       }
       
       (AssetGuid, _) = AssetDatabaseUtils.GetGUIDAndLocalFileIdentifierOrThrow(obj);
+      #if UNITY_6000_6_OR_NEWER
+      InstanceID = obj.GetEntityId();
+#else
       InstanceID = obj.GetInstanceID();
+#endif
       AssetName = obj.name;
       IsMainAsset = AssetDatabase.IsMainAsset(obj);
     } 
@@ -7523,7 +7527,11 @@ namespace Fusion.Editor {
               hashCode = HashCodeUtilities.CombineHashCodes(hashCode, p.colorValue.GetHashCode());
               break;
             case SerializedPropertyType.ObjectReference:
+              #if UNITY_6000_6_OR_NEWER
+              hashCode = HashCodeUtilities.CombineHashCodes(hashCode, p.objectReferenceEntityIdValue.GetHashCode());
+#else
               hashCode = HashCodeUtilities.CombineHashCodes(hashCode, p.objectReferenceInstanceIDValue);
+#endif
               break;
             case SerializedPropertyType.LayerMask:
               hashCode = HashCodeUtilities.CombineHashCodes(hashCode, p.intValue);
@@ -9928,7 +9936,11 @@ namespace Fusion.Editor {
           return CheckCondition(doIf, compareProperty.longValue);
 
         case SerializedPropertyType.ObjectReference:
+          #if UNITY_6000_6_OR_NEWER
+          return CheckCondition(doIf, unchecked((long)compareProperty.objectReferenceEntityIdValue.GetRawData()));
+#else
           return CheckCondition(doIf, compareProperty.objectReferenceInstanceIDValue);
+#endif
 
         case SerializedPropertyType.Float:
           return CheckCondition(doIf, compareProperty.doubleValue);
@@ -12147,6 +12159,7 @@ namespace Fusion.Editor {
 
 
 #region Assets/Photon/Fusion/Editor/FusionHierarchyWindowOverlay.cs
+#if !UNITY_6000_6_OR_NEWER
 
 ﻿namespace Fusion.Editor {
   using System;
@@ -12266,6 +12279,7 @@ namespace Fusion.Editor {
 }
 
 
+#endif
 #endregion
 
 

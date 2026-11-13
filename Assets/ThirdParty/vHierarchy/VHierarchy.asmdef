@@ -10,7 +10,7 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": true,
-    "defineConstraints": [],
+    "defineConstraints": ["!UNITY_6000_6_OR_NEWER"],
     "versionDefines": [],
     "noEngineReferences": false
 }
