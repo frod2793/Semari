@@ -334,3 +334,28 @@ Downloads 원본은 수정하지 않았다. `shasum -a 256` 앞 16자리.
 - 역할 분리: 구현은 사용자 승인 뒤 구현 서브 에이전트에게 4절 Task를 전달 패킷으로 넘긴다. 각 파견 전 모델·백엔드 배정은 사용자에게 질문한다(전역 CLAUDE.md).
 - 병렬 우선: 5절 묶음 A는 즉시 3개 병렬, Editor 의존 Task만 프로세스 예산 근거로 순차.
 - 미실행 검증은 전부 `not_run`, 통과로 해석하지 않는다.
+
+## 개선: 루트 XZ Bake 수정
+
+- 원인: 9개 클립의 `lockRootPositionXZ=true`가 원본 전진을 자세에 남겨 `applyRootMotion=false`인 프리팹에서 전진 후 루프 순간 복귀를 만들었다. 설정·Validate와 importer 계약 테스트를 클립별 기대값으로 변경했다.
+- 결정: 수정 전 Hips 수평 이동 최대값이 `0.02m`를 넘으며 해제 후 이동량이 감소한 6종만 XZ Bake를 해제하고, Idle·Jumping·Kick은 유지한다. Kick은 해제 시 0.020340m → 0.034117m로 악화되어 코디네이터 리뷰에 따라 `true`로 복원했다. `lockRootRotation`·`keepOriginalPositionY`는 유지했다. `UpdateRootXZBake`는 completed.json과 무관하게 기존 FBX importer만 SaveAndReimport하며 FBX 본체·프리팹·Controller는 수정하지 않는다.
+- 측정: GW_Devpirot normal_checkout, Unity 6000.3.26f1, PID 67239 / port 7801. `MeasureRootXZ`가 프리팹을 격리 로드하고 Model Animator에 Manual PlayableGraph로 각 클립의 `t=length*i/8 (i=0..8)`를 평가했다. 시작 Hips 월드 위치 대비 XZ 거리의 최댓값이며 단위는 m이다.
+
+| 클립 | 수정 전 | 수정 후 | lockRootPositionXZ |
+|---|---:|---:|---|
+| Idle | 0.006848 | 0.006848 | true |
+| Walking | 0.083414 | 0.007500 | false |
+| Running | 0.167038 | 0.002760 | false |
+| Jumping | 0.009699 | 0.009699 | true |
+| Running Jump | 0.259886 | 0.019406 | false |
+| Crawling | 0.052725 | 0.007117 | false |
+| Punching | 0.020933 | 0.017924 | false |
+| Kick | 0.020340 | 0.020340 | true |
+| Throw | 0.097940 | 0.016634 | false |
+
+- 증거: `/tmp/hamster-rootxz-measure-before.json`, `/tmp/hamster-rootxz-measure-after.json`, `/tmp/hamster-rootxz-apply.json`. Walking 0.083414m → 0.007500m; 새 PlayableGraph 회귀 테스트는 같은 9점의 최대 수평 이동 `<0.02m`를 단언한다. Kick 복원 후 재측정은 0.020340m이며 모든 동작이 2cm 미만이라고 주장하지 않는다. `/tmp/hamster-kick-apply.json`·`/tmp/hamster-kick-measure.json`에 재적용·측정 증거를 보관했고 Kick.fbx.meta의 `git diff c05fb1df`는 비어 있다.
+- 검증 결과: `script recompile_status` completed / failed=false / errors=[] / compilationFailed=false, Console groundTruth compilationFailed=false / consoleErrors=0. 지정 `HamsterAnimationContractTests`는 **18/18 Passed, Failed=0, Skipped=0, Inconclusive=0** (Kick 복원 후 재실행 4.39초), `/tmp/hamster-kick-tests.json`에 최종 결과를 보관했다. 테스트 전후 코드·자산 입력 4,881개 SHA-256 변경 0건이며, `git diff --check` 오류 0건이다.
+- 보존: 착수 시 5,056개 tracked 파일 SHA-256 기준과 대조하여 허용 파일 9개만 변경됨을 확인했다. 모든 FBX 본체·프리팹·Controller·Packages·ProjectSettings 보호 대상 412개 변경 0건이며 Semari_Dog/Cat/Hamster.prefab, Semari_Animal.controller, Semari_Hamster.overrideController, Level01.unity도 바이트 동일하다. 기존 `.DS_Store` 2개와 recovered 문서는 보존했다.
+- 실제 명령: `unity command --project-path /Users/woodenshield/Desktop/UNITY/Projects/Personal/GW_Devpirot --timeout 300 test run --mode EditMode --filter Semari.Tests.EditMode.HamsterAnimationContractTests --filter-type testName`. Editor 명령은 설치된 Pipeline 이름인 `editor status`, `editor set_auto_tick --enabled true`, `script run`, `script recompile`을 사용했다. 옛 이름 거부 후 등록된 이름으로 해결했으며 Packages 보호 때문에 Pipeline 업그레이드는 수행하지 않았다.
+- 하네스 준수: `.agents/AGENTS.md` 직접 재독, 승인된 구현 worker 단독 수행, GW_Devpirot CLI·Pipeline만 사용, Rabbit_Rush·MCP 미사용, 정확 allowlist 유지. Inspector 연결·직렬화 필드·이벤트 구독 변경 없음.
+- `not_run`: 전체 EditMode·PlayMode·Player Build·하네스 린트·실제 게임 시각 검증·별도 수정 전 NUnit RED 실행. 수정 전 PlayableGraph 측정으로 증상을 재현했으며 최종 지정 테스트만 실행했다. 커밋·푸시 없음.

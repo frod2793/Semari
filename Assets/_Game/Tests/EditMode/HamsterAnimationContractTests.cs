@@ -6,6 +6,8 @@ using Semari.Adapters.Level;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 namespace Semari.Tests.EditMode
 {
@@ -32,16 +34,16 @@ namespace Semari.Tests.EditMode
         /// [기능]: 아홉 FBX의 Humanoid·복사 Avatar·클립 이름·루프와 애니메이션 전용 import 설정을 검사한다.
         /// [작성자]: 윤승종
         /// </summary>
-        [TestCase("Idle", "Idle_Hamster", true)]
-        [TestCase("Walking", "Walking_Hamster", true)]
-        [TestCase("Running", "Running_Hamster", true)]
-        [TestCase("Jumping", "Jumping_Hamster", false)]
-        [TestCase("Running Jump", "RunningJump_Hamster", false)]
-        [TestCase("Crawling", "Crawling_Hamster", true)]
-        [TestCase("Punching", "Punching_Hamster", false)]
-        [TestCase("Kick", "Kick_Hamster", false)]
-        [TestCase("Throw", "Throw_Hamster", false)]
-        public void HamsterFbx_ImporterMatchesContract(string motion, string clipName, bool isLooping)
+        [TestCase("Idle", "Idle_Hamster", true, true)]
+        [TestCase("Walking", "Walking_Hamster", true, false)]
+        [TestCase("Running", "Running_Hamster", true, false)]
+        [TestCase("Jumping", "Jumping_Hamster", false, true)]
+        [TestCase("Running Jump", "RunningJump_Hamster", false, false)]
+        [TestCase("Crawling", "Crawling_Hamster", true, false)]
+        [TestCase("Punching", "Punching_Hamster", false, false)]
+        [TestCase("Kick", "Kick_Hamster", false, true)]
+        [TestCase("Throw", "Throw_Hamster", false, false)]
+        public void HamsterFbx_ImporterMatchesContract(string motion, string clipName, bool isLooping, bool lockRootPositionXZ)
         {
             string path = HamsterRoot + "Cha_Hamster@" + motion + ".fbx";
             var importer = AssetImporter.GetAtPath(path) as ModelImporter;
@@ -59,10 +61,52 @@ namespace Semari.Tests.EditMode
             Assert.AreEqual(clipName, clips[0].name, path);
             Assert.AreEqual(isLooping, clips[0].loopTime, path);
             Assert.IsTrue(clips[0].lockRootRotation, path);
-            Assert.IsTrue(clips[0].lockRootPositionXZ, path);
+            Assert.AreEqual(lockRootPositionXZ, clips[0].lockRootPositionXZ, path);
             Assert.IsTrue(clips[0].keepOriginalPositionY, path);
             AnimationClip clip = LoadHamsterClip(motion, clipName);
             Assert.AreEqual(isLooping, clip.isLooping, path + " import된 클립 루프");
+        }
+
+        /// <summary>
+        /// [기능]: Root Motion을 적용하지 않는 햄스터 보행의 9점 Hips 수평 이동이 2cm 미만인지 검사한다.
+        /// [작성자]: 윤승종
+        /// </summary>
+        [Test]
+        public void HamsterWalking_HipsHorizontalTravelStaysBelowTwoCentimetres()
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents("Assets/_Game/Prefabs/Animals/Semari_Hamster.prefab");
+            PlayableGraph graph = PlayableGraph.Create("HamsterWalkingContract");
+            try
+            {
+                Animator animator = root.transform.Find("HamsterVisual/Model").GetComponent<Animator>();
+                Assert.IsFalse(animator.applyRootMotion);
+                AnimationClip clip = LoadHamsterClip("Walking", "Walking_Hamster");
+                graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                var playable = AnimationClipPlayable.Create(graph, clip);
+                AnimationPlayableOutput.Create(graph, "Hamster", animator).SetSourcePlayable(playable);
+                graph.Play();
+                Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                Assert.IsNotNull(hips);
+                Vector3 start = Vector3.zero;
+                float maximum = 0f;
+                for (int sample = 0; sample < 9; sample++)
+                {
+                    playable.SetTime(clip.length * sample / 8.0);
+                    graph.Evaluate(0f);
+                    if (sample == 0)
+                    {
+                        start = hips.position;
+                    }
+                    Vector3 offset = hips.position - start;
+                    maximum = Mathf.Max(maximum, new Vector2(offset.x, offset.z).magnitude);
+                }
+                Assert.Less(maximum, 0.02f, "보행 중 Hips 전진 후 순간 복귀: " + maximum + "m");
+            }
+            finally
+            {
+                graph.Destroy();
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         /// <summary>

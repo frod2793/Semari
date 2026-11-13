@@ -7,6 +7,8 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 
 /// <summary>[기능]: 햄스터 전용 모션을 승인된 경로에 가져오고 보존 계약을 검사한다. [작성자]: 윤승종</summary>
 public static class ApplySemariHamsterAnimations
@@ -82,7 +84,7 @@ public static class ApplySemariHamsterAnimations
             clips[0].name = ClipName(i);
             clips[0].loopTime = IsLoop(i);
             clips[0].lockRootRotation = true;
-            clips[0].lockRootPositionXZ = true;
+            clips[0].lockRootPositionXZ = IsRootXZBaked(i);
             clips[0].keepOriginalPositionY = true;
             importer.clipAnimations = clips;
             importer.SaveAndReimport();
@@ -111,6 +113,67 @@ public static class ApplySemariHamsterAnimations
         return result;
     }
 
+    /// <summary>[기능]: 기존 FBX의 XZ Bake 설정만 갱신하며 프리팹과 Controller는 보존한다. [작성자]: 윤승종</summary>
+    public static string UpdateRootXZBake()
+    {
+        CheckEditor();
+        CheckOriginals();
+        CheckPreserved(true);
+        for (int i = 0; i < m_actions.Length; i++)
+        {
+            string path = ClipPath(i);
+            Require(Hash(path) == m_hashes[i], "FBX 원본 해시 불일치: " + path);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(path);
+            var clips = importer.clipAnimations;
+            Require(clips.Length == 1 && clips[0].name == ClipName(i), "기존 클립 계약 불일치: " + path);
+            if (clips[0].lockRootPositionXZ == IsRootXZBaked(i)) continue;
+            clips[0].lockRootPositionXZ = IsRootXZBaked(i);
+            importer.clipAnimations = clips;
+            importer.SaveAndReimport();
+        }
+        return Validate();
+    }
+
+    /// <summary>[기능]: 프리팹 Model Animator의 각 클립을 9점 샘플링해 Hips 수평 이동량을 반환한다. [작성자]: 윤승종</summary>
+    public static string MeasureRootXZ()
+    {
+        CheckEditor();
+        var measurements = new List<object>();
+        for (int i = 0; i < m_actions.Length; i++)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(m_prefab);
+            PlayableGraph graph = PlayableGraph.Create("HamsterRootXZ");
+            try
+            {
+                Animator animator = root.transform.Find("HamsterVisual/Model").GetComponent<Animator>();
+                Require(!animator.applyRootMotion, "프리팹 Root Motion 계약 불일치");
+                AnimationClip clip = LoadClip(i);
+                graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                var playable = AnimationClipPlayable.Create(graph, clip);
+                AnimationPlayableOutput.Create(graph, "Hamster", animator).SetSourcePlayable(playable);
+                graph.Play();
+                Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                var samples = new List<Vector3>();
+                for (int sample = 0; sample < 9; sample++)
+                {
+                    playable.SetTime(clip.length * sample / 8.0);
+                    graph.Evaluate(0f);
+                    samples.Add(hips.position);
+                }
+                Vector3 start = samples[0];
+                float maximum = samples.Max(position => new Vector2(position.x - start.x, position.z - start.z).magnitude);
+                measurements.Add(new { motion = m_actions[i], length = clip.length, maximumHorizontalMetres = maximum,
+                    lockRootPositionXZ = ((ModelImporter)AssetImporter.GetAtPath(ClipPath(i))).clipAnimations[0].lockRootPositionXZ });
+            }
+            finally
+            {
+                graph.Destroy();
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+        return JsonConvert.SerializeObject(measurements, Formatting.Indented);
+    }
+
     /// <summary>[기능]: 원본·import·정확한 override 세 쌍·프리팹 단일 필드·보호 바이트를 검사한다. [작성자]: 윤승종</summary>
     public static string Validate()
     {
@@ -127,7 +190,7 @@ public static class ApplySemariHamsterAnimations
             Require(importer != null && importer.animationType == ModelImporterAnimationType.Human && importer.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && importer.sourceAvatar == avatar, "Avatar import 계약 불일치: " + path);
             Require(importer.materialImportMode == ModelImporterMaterialImportMode.None && !importer.importCameras && !importer.importLights && importer.importAnimation, "애니메이션 전용 import 불일치: " + path);
             var definitions = importer.clipAnimations;
-            Require(definitions.Length == 1 && definitions[0].name == ClipName(i) && definitions[0].loopTime == IsLoop(i) && definitions[0].lockRootRotation && definitions[0].lockRootPositionXZ && definitions[0].keepOriginalPositionY, "클립 설정 불일치: " + path);
+            Require(definitions.Length == 1 && definitions[0].name == ClipName(i) && definitions[0].loopTime == IsLoop(i) && definitions[0].lockRootRotation && definitions[0].lockRootPositionXZ == IsRootXZBaked(i) && definitions[0].keepOriginalPositionY, "클립 설정 불일치: " + path);
             AnimationClip clip = LoadClip(i);
             Require(clip.humanMotion && clip.length > 0f && clip.isLooping == IsLoop(i), "실제 클립 불일치: " + path);
             clips.Add(new { path, sha256 = Hash(path), name = clip.name, length = clip.length, loop = clip.isLooping });
@@ -172,6 +235,8 @@ public static class ApplySemariHamsterAnimations
     private static string ClipName(int i) { return m_actions[i].Replace(" ", "") + "_Hamster"; }
     /// <summary>[기능]: 반복 동작 네 종류를 구분한다. [작성자]: 윤승종</summary>
     private static bool IsLoop(int i) { return i == 0 || i == 1 || i == 2 || i == 5; }
+    /// <summary>[기능]: 9점 측정 전후 이동량 비교에 따라 대기·제자리 점프·킥은 자세에 굽는다. [작성자]: 윤승종</summary>
+    private static bool IsRootXZBaked(int i) { return i == 0 || i == 3 || i == 7; }
     /// <summary>[기능]: 정본 모델의 유효한 Humanoid Avatar를 반환한다. [작성자]: 윤승종</summary>
     private static Avatar ModelAvatar()
     {
