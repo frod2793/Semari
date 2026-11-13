@@ -4,6 +4,7 @@ using System.Reflection;
 using System.IO;
 using UnityEngine;
 using Semari.Core.Ports;
+using Semari.Core.Domain;
 using Semari.Adapters.Network.Photon;
 using Semari.Adapters.P2P.Link;
 using Semari.Adapters.P2P.Protocol;
@@ -12,6 +13,24 @@ namespace Semari.Tests.EditMode.P2P
 {
     public sealed class PhotonRoomConfigTests
     {
+        /// <summary>[기능]: 씬 복귀 후 새 UI 구독자에게 로스터와 방 코드·인원·호스트 상태를 함께 재발행한다. [작성자]: 윤승종</summary>
+        [Test]
+        public void RepublishedRoster_IncludesRoomStateForNewLobbySubscriber()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            using var hub = new P2PLinkHub(new FakeRtcDriver(), () => 0);
+            using var adapter = new PhotonP2PSessionAdapter(hub);
+            void Set(string name, object value) => typeof(PhotonP2PSessionAdapter).GetField(name, flags).SetValue(adapter, value);
+            Set("m_isActive", true); Set("m_localActor", 1); Set("m_hostActor", 1); Set("m_roomCode", "ABC123");
+            var roster = (LobbyRoster)typeof(PhotonP2PSessionAdapter).GetField("m_roster", flags).GetValue(adapter);
+            roster.Reset(1); roster.SyncPlayers(new[] { 1, 2, 3 }, 3);
+            RoomState room = default;
+            adapter.RoomChanged += state => room = state;
+            typeof(PhotonP2PSessionAdapter).GetMethod("PublishRoster", flags).Invoke(adapter, null);
+            Assert.AreEqual("ABC123", room.RoomCode);
+            Assert.AreEqual(3, room.PlayerCount); Assert.AreEqual(3, room.MaxPlayers); Assert.IsTrue(room.IsHost);
+        }
+
         [Test]
         public void BundledResource_ContainsValidRealtimeConfiguration()
         {

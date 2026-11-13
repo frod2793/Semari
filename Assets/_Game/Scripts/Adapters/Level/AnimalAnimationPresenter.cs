@@ -62,7 +62,7 @@ namespace Semari.Adapters.Level
             }
 
             Vector3 position = m_body.transform.position;
-            bool isPlaying = m_motor.IsPlaying;
+            bool isPlaying = m_motor.IsPresentationPlaying;
             bool isRiding = m_motor.IsRiding;
             m_animator.speed = isPlaying ? 1 : 0;
             m_animator.SetBool(m_ridingHash, isRiding);

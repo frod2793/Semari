@@ -71,7 +71,7 @@ namespace Semari.Adapters.Level
         private bool m_hasPublished;
         private bool m_hasPhysicsStep;
         private bool m_isHostPaused;
-        private bool m_isFocused = true;
+        private bool m_isApplicationPaused;
         private double m_snapshotElapsed;
         private double m_nextStateAt;
         #endregion
@@ -118,7 +118,7 @@ namespace Semari.Adapters.Level
         }
 
         /// <summary>[기능]: Awake와 DI 주입 순서에 의존하지 않고 한 번 바인딩한다. [작성자]: 윤승종</summary>
-        private void Awake() { m_isAwake = true; m_isFocused = Application.isFocused; BindIfReady(); }
+        private void Awake() { m_isAwake = true; BindIfReady(); }
 
         /// <summary>[기능]: 구독을 묶고 씬 생성 전에 수신된 LevelLoad는 CurrentLevelLoad로 이어받는다. [작성자]: 윤승종</summary>
         private void BindIfReady()
@@ -286,7 +286,7 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: 호스트 틱은 이전 Unity 물리 결과 집계 후 다음 입력을 적용하며 클라이언트 물리는 실행하지 않는다. [작성자]: 윤승종</summary>
         private void FixedUpdate()
         {
-            if (!m_isBound || !m_isRegistered || !m_channel.IsHost || m_phase != LevelPhase.Playing || m_isHostPaused || !m_isFocused) { return; }
+            if (!m_isBound || !m_isRegistered || !m_channel.IsHost || m_phase != LevelPhase.Playing || m_isHostPaused || m_isApplicationPaused) { return; }
             if (m_hasPhysicsStep)
             {
                 for (int i = 0; i < 3; i++) { if (m_mounts[i] != null) { m_mounts[i].Follow(); } }
@@ -470,12 +470,13 @@ namespace Semari.Adapters.Level
             SetPlaying(m_phase == LevelPhase.Playing);
         }
 
-        /// <summary>[기능]: 레벨 단계·호스트 일시정지에 따라 엔티티 물리와 입력 수락을 전환한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 레벨 단계·실제 앱 중단·호스트 링크 정지로 표현과 시뮬레이션을 전환한다. [작성자]: 윤승종</summary>
         private void SetPlaying(bool isPlaying)
         {
-            bool canSimulate = isPlaying && !m_isHostPaused && m_isFocused && m_isRegistered;
+            bool canPresent = isPlaying && !m_isHostPaused && !m_isApplicationPaused && m_isRegistered;
+            bool canSimulate = canPresent;
             for (int i = 0; i < m_entityCount; i++) { if (m_entities[i] != null) { m_entities[i].SetSimulation(canSimulate); } }
-            for (int i = 0; i < 3; i++) { if (m_motors[i] != null) { m_motors[i].SetPlaying(canSimulate); } }
+            for (int i = 0; i < 3; i++) { if (m_motors[i] != null) { m_motors[i].SetPlaying(canSimulate); m_motors[i].SetPresentationPlaying(canPresent); } }
             if (m_hostInput != null) { m_hostInput.SetPhase(canSimulate ? LevelPhase.Playing : LevelPhase.Loading); }
         }
 
@@ -499,10 +500,16 @@ namespace Semari.Adapters.Level
             }
         }
 
-        /// <summary>[기능]: 탭 비활성 시 호스트 물리를 정지하고 복귀 시 클라이언트 보간 이력을 제거한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 창 포커스는 로컬 입력기에 맡기고 복귀 시 보간 이력만 비운다. [작성자]: 윤승종</summary>
         private void OnApplicationFocus(bool hasFocus)
         {
-            m_isFocused = hasFocus;
+            if (hasFocus && m_isBound) { ClearInterpolation(); }
+        }
+
+        /// <summary>[기능]: 모바일 등 실제 앱 백그라운드 중단은 시뮬레이션과 표현을 정지한다. [작성자]: 윤승종</summary>
+        private void OnApplicationPause(bool isPaused)
+        {
+            m_isApplicationPaused = isPaused;
             if (m_isBound) { SetPlaying(m_phase == LevelPhase.Playing); ClearInterpolation(); }
         }
 

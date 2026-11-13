@@ -234,10 +234,24 @@ namespace Semari.Adapters.Input
             }
         }
 
-        /// <summary>[기능]: 비활성 탭 복귀 시 입력 reset 없이 현재 레벨의 상태 재동기화만 요청한다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 포커스 상실은 중립 입력을 송신하고 복귀는 카운터 reset 없이 원격 상태 재동기화를 요청한다. [작성자]: 윤승종</summary>
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus || !m_isBound || !m_isPlaying || m_channel.IsHost) { return; }
+            if (!hasFocus)
+            {
+                ReleaseCursor();
+                m_stream.ObserveButtons(0);
+                if (m_isBound && m_isPlaying)
+                {
+                    int generation = m_flow.CurrentLevelLoad.Generation;
+                    if (generation > 0 && generation <= ushort.MaxValue && m_stream.TryWrite(m_packet, (ushort)generation, 0, 0, m_yaw))
+                    {
+                        m_channel.Send(m_hostActor, WireChannel.State, m_packet);
+                    }
+                }
+                return;
+            }
+            if (!m_isBound || !m_isPlaying || m_channel.IsHost) { return; }
             int gen = m_flow.CurrentLevelLoad.Generation;
             if (gen <= 0 || gen > ushort.MaxValue) { return; }
             var writer = new WireWriter(m_packet, 0, WireHeader.ByteSize);

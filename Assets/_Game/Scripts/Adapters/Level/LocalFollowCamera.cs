@@ -72,10 +72,12 @@ namespace Semari.Adapters.Level
             if (m_camera != null) { m_camera.fieldOfView = CameraRig.VerticalFov(Mode == CameraMode.FirstPerson); }
         }
 
-        /// <summary>[기능]: 기준점에서 카메라 쪽으로 동물별 반지름 구를 쏴 동물(자신·다른 동물·운반자)을 제외한 가장 가까운 벽·상자 거리를 구한다. 없으면 -1. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 발밑 여유부터 눈높이까지 캡슐을 카메라 쪽으로 쏴 낮은 경계벽까지 검사하고 동물(자신·다른 동물·운반자)을 제외한 가장 가까운 벽·상자 거리를 구한다. 없으면 -1. [작성자]: 윤승종</summary>
         private float FindWallDistance(Vector3 pivot, Vector3 backward, float distance)
         {
-            int count = Physics.SphereCastNonAlloc(pivot, CameraRig.CollisionRadius(m_animal), backward, m_wallHits, distance, ~0, QueryTriggerInteraction.Ignore);
+            float radius = CameraRig.CollisionRadius(m_animal);
+            Vector3 lower = m_target.position + Vector3.up * (radius + CameraRig.NearClip);
+            int count = Physics.CapsuleCastNonAlloc(lower, pivot, radius, backward, m_wallHits, distance, ~0, QueryTriggerInteraction.Ignore);
             float nearest = -1;
             for (int i = 0; i < count; i++)
             {

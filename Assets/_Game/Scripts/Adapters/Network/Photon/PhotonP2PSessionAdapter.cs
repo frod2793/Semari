@@ -901,6 +901,7 @@ namespace Semari.Adapters.Network.Photon
             byte[] packet = LobbyUiWireCodec.EncodeSnapshot(m_epoch, Current);
             m_hub.Broadcast(WireChannel.Ctrl, packet);
             LobbyChanged?.Invoke(Current);
+            PublishRoom();
         }
 
         /// <summary>[기능]: 레벨 로드/이탈 실패를 공통 LevelState 바이트로 알린다. [작성자]: 윤승종</summary>

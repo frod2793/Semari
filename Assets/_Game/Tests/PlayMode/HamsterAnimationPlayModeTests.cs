@@ -4,6 +4,7 @@ using System.Reflection;
 using NUnit.Framework;
 using Semari.Adapters.Level;
 using Semari.Adapters.P2P.Protocol;
+using Semari.Adapters.P2P.Wire;
 using Semari.Core.Domain;
 using UnityEditor;
 using UnityEngine;
@@ -136,6 +137,82 @@ namespace Semari.Tests.PlayMode
             }
             Debug.Log($"[AnimalPlayMode] animal={animalName} jumpClip={expectedJump} entered={sawJumping}");
             Assert.IsTrue(sawJumping, "점프 입력 후 " + expectedJump + " 미진입");
+        }
+
+        /// <summary>[기능]: 비포커스 클라이언트는 물리·입력 없이 보간된 원격 보행·점프를 계속 표시한다. [작성자]: 윤승종</summary>
+        [UnityTest]
+        public IEnumerator UnfocusedReplica_AnimatesWhileSimulationRemainsStopped([ValueSource(nameof(Animals))] string animalName)
+        {
+            m_scene = SceneManager.CreateScene("UnfocusedReplicaAnimationTest");
+            var floor = new GameObject("TestFloor", typeof(BoxCollider));
+            SceneManager.MoveGameObjectToScene(floor, m_scene);
+            floor.transform.position = new Vector3(0, -0.5f, 0);
+            floor.GetComponent<BoxCollider>().size = new Vector3(100, 1, 100);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Animals/Semari_" + animalName + ".prefab");
+            GameObject replica = Object.Instantiate(prefab, Vector3.up * 0.01f, Quaternion.identity);
+            SceneManager.MoveGameObjectToScene(replica, m_scene);
+            var motor = replica.GetComponent<AnimalMotor>();
+            Animal animal = (Animal)System.Enum.Parse(typeof(Animal), animalName);
+            Assert.IsTrue(motor.Initialize(1, (int)animal - 1, animal));
+            Assert.IsTrue(motor.Entity.Initialize(102, false));
+            var syncObject = new GameObject("UnfocusedLevelNetSync");
+            SceneManager.MoveGameObjectToScene(syncObject, m_scene);
+            var sync = syncObject.AddComponent<LevelNetSync>();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(LevelNetSync).GetMethod("OnApplicationFocus", flags).Invoke(sync, new object[] { false });
+            typeof(LevelNetSync).GetField("m_isRegistered", flags).SetValue(sync, true);
+            typeof(LevelNetSync).GetField("m_entityCount", flags).SetValue(sync, 1);
+            ((NetEntity[])typeof(LevelNetSync).GetField("m_entities", flags).GetValue(sync))[0] = motor.Entity;
+            ((AnimalMotor[])typeof(LevelNetSync).GetField("m_motors", flags).GetValue(sync))[0] = motor;
+            MethodInfo setPlaying = typeof(LevelNetSync).GetMethod("SetPlaying", flags);
+            setPlaying.Invoke(sync, new object[] { true });
+            Animator animator = replica.transform.Find(animalName + "Visual/Model").GetComponent<Animator>();
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(motor.IsPlaying, "포커스와 무관한 레벨 재생 단계");
+            Assert.IsFalse(motor.CanAct);
+            Assert.IsFalse(motor.Entity.CanSimulate);
+            Assert.AreEqual(1f, animator.speed, "비포커스 원격 표현은 정지하면 안 됨");
+
+            string walking = animal == Animal.Hamster ? "Walking_Hamster" : "Walking";
+            string jumping = animal == Animal.Hamster ? "Jumping_Hamster" : "JumpStart";
+            float speed = ((AnimalProfile)typeof(AnimalMotor).GetField("m_profile", flags).GetValue(motor)).MoveSpeed;
+            float started = Time.time;
+            int walkingFrames = 0;
+            while (Time.time - started < 1.5f)
+            {
+                float z = (Time.time - started) * speed;
+                EntityRecord record = EntityRecord.CreateFromFloats(102, 0, 0, 0.01f, z, 0, 0, 0, 1, 0, 0, speed);
+                motor.Entity.Receive(record, Time.realtimeSinceStartupAsDouble);
+                motor.Entity.Render(Time.realtimeSinceStartupAsDouble);
+                yield return null;
+                if (CurrentClip(animator) == walking) { walkingFrames++; }
+            }
+            Assert.Greater(walkingFrames, 9, "보간 복제본의 Walking 실제 재생 표본 부족");
+            Assert.Greater(animator.GetFloat("Speed"), 0.5f);
+            float takeoff = Time.time;
+            float endZ = replica.transform.position.z;
+            bool sawJumping = false;
+            while (Time.time - takeoff < 1.2f)
+            {
+                float progress = Mathf.Clamp01((Time.time - takeoff) / 0.7f);
+                float y = 0.01f + Mathf.Sin(progress * Mathf.PI);
+                EntityRecord record = EntityRecord.CreateFromFloats(102, 0, 0, y, endZ, 0, 0, 0, 1, 0, 0, 0);
+                motor.Entity.Receive(record, Time.realtimeSinceStartupAsDouble);
+                motor.Entity.Render(Time.realtimeSinceStartupAsDouble);
+                yield return null;
+                sawJumping |= CurrentClip(animator) == jumping;
+            }
+            Assert.IsTrue(sawJumping, "원격 점프 스냅샷의 점프 클립 미진입");
+            Assert.IsTrue(animator.GetBool("Grounded"), "착지 스냅샷 뒤 접지 복귀");
+            Assert.IsFalse(motor.CanAct);
+            Assert.IsFalse(motor.Entity.CanSimulate);
+            typeof(LevelNetSync).GetField("m_isHostPaused", flags).SetValue(sync, true);
+            setPlaying.Invoke(sync, new object[] { true });
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0f, animator.speed, "호스트 일시정지는 표현도 정지");
         }
 
         /// <summary>[기능]: 현재 레이어의 실제 재생 클립 이름을 읽는다. [작성자]: 윤승종</summary>

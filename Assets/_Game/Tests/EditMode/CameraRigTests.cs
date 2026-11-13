@@ -1,4 +1,7 @@
 using NUnit.Framework;
+using System.Reflection;
+using Semari.Adapters.Level;
+using UnityEngine;
 using Semari.Core.Domain;
 
 namespace Semari.Tests.EditMode
@@ -9,6 +12,38 @@ namespace Semari.Tests.EditMode
     /// </summary>
     public sealed class CameraRigTests
     {
+        /// <summary>[기능]: 눈높이보다 낮은 실제 Level01 경계벽도 카메라를 안쪽으로 당기며 바닥은 무시한다. [작성자]: 윤승종</summary>
+        [Test]
+        public void LowRimOcclusion_ShrinksThirdPersonDistanceWithoutTreatingFloorAsWall()
+        {
+            var target = new GameObject("CameraTarget");
+            var cameraObject = new GameObject("TestCamera", typeof(Camera), typeof(LocalFollowCamera));
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var rim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                floor.transform.position = new Vector3(100, -0.25f, 100);
+                floor.transform.localScale = new Vector3(12, 0.5f, 18);
+                target.transform.position = new Vector3(100, 0, 100);
+                rim.transform.position = new Vector3(100, 0.25f, 98.5f);
+                rim.transform.localScale = new Vector3(12, 0.5f, 0.3f);
+                var follow = cameraObject.GetComponent<LocalFollowCamera>();
+                follow.Bind(target.transform, null, Animal.Dog);
+                follow.SetMode(Semari.Core.Ports.CameraMode.ThirdPerson);
+                Physics.SyncTransforms();
+                var late = typeof(LocalFollowCamera).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+                late.Invoke(follow, null);
+                Assert.Greater(cameraObject.transform.position.z, 98.65f, "뒤 경계벽 앞에서 카메라 거리를 축소해야 함");
+                rim.SetActive(false); Physics.SyncTransforms(); late.Invoke(follow, null);
+                Assert.AreEqual(100 - CameraRig.ThirdPersonDistance(Animal.Dog), cameraObject.transform.position.z, 0.001f, "평평한 바닥은 자유 거리를 제한하지 않음");
+            }
+            finally
+            {
+                Object.DestroyImmediate(cameraObject); Object.DestroyImmediate(target);
+                Object.DestroyImmediate(rim); Object.DestroyImmediate(floor);
+            }
+        }
+
         /// <summary>
         /// [기능]: 동물 3종의 1인칭 눈높이와 3인칭 거리가 사양 표와 같은지 검증.
         /// [작성자]: 윤승종

@@ -34,13 +34,16 @@ namespace Semari.Adapters.Level
         internal bool IsGrounded => m_isGrounded;
         /// <summary>[기능]: 햄스터를 태운 운반자인지 여부. RiderMount가 갱신한다. [작성자]: 윤승종</summary>
         internal bool IsCarrying => m_isCarrying;
-        /// <summary>[기능]: 권위와 무관하게 현재 플레이 표현 가능 단계를 읽는다. [작성자]: 윤승종</summary>
+        /// <summary>[기능]: 현재 입력·물리 적용 가능 단계를 읽는다. [작성자]: 윤승종</summary>
         public bool IsPlaying => m_isPlaying;
+        /// <summary>[기능]: 창 포커스와 독립적인 애니메이션 재생 가능 단계를 읽는다. [작성자]: 윤승종</summary>
+        public bool IsPresentationPlaying => m_isPresentationPlaying;
         public bool CanAct => m_entity != null && m_entity.IsHost && m_isPlaying;
         public float Radius => m_profile.CapsuleRadius;
         public float Height => m_profile.CapsuleHeight;
         public Vector3 MountOffset => m_profile.MountOffset;
         private bool m_isPlaying;
+        private bool m_isPresentationPlaying;
 
         /// <summary>[기능]: N6 빌더가 프로필·물리·볼주머니 표시를 지정한다. [작성자]: 윤승종</summary>
         public void Configure(AnimalProfile profile, NetEntity entity, CapsuleCollider capsule, GameObject pouchVisual = null)
@@ -64,7 +67,10 @@ namespace Semari.Adapters.Level
         }
 
         /// <summary>[기능]: 동물의 레벨 플레이 단계를 지정한다. [작성자]: 윤승종</summary>
-        internal void SetPlaying(bool isPlaying) { m_isPlaying = isPlaying; if (!isPlaying) { m_isJumpRising = false; m_jumpTimers.Reset(); } }
+        internal void SetPlaying(bool isPlaying) { m_isPlaying = isPlaying; m_isPresentationPlaying = isPlaying; if (!isPlaying) { m_isJumpRising = false; m_jumpTimers.Reset(); } }
+
+        /// <summary>[기능]: 창 포커스와 독립적으로 네트워크 동물 표현 단계를 지정한다. [작성자]: 윤승종</summary>
+        internal void SetPresentationPlaying(bool isPlaying) { m_isPresentationPlaying = isPlaying; }
 
         /// <summary>[기능]: 클램프 입력으로 수평 가감속·점프·턱 오르기·상자 밀기를 한 fixed step 적용한다. [작성자]: 윤승종
         /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 즉시 속도 대입을 AnimalMotion 축별 가감속으로, 임펄스 점프를 최고점 보정 속도 대입과 버퍼·유예로 교체. 운반 중 LevelRules.Loaded* 보정 적용. 장치 외부 속도(바람) 합산. 1인칭(FaceLook)이면 정지 중에도 몸이 시선 yaw를 따름</summary>
