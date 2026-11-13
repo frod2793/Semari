@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - 사용자가 명시적으로 요청하지 않은 검증(테스트, 빌드, 린트)은 실행하지 않고 `not_run`으로 기록한다. `not_run`을 통과로 해석하지 않는다.
 - 구현 전 전체 계획에 대한 사용자 승인을 받는다.
-- 확정 프로필은 `.agents/config/project-profile.conf` (`confirmation_status=confirmed`). 이 값이 활성 규칙을 결정한다: `architecture=mvvm`, `dependency_injection=vcontainer`, `async_backend=mixed`, `tween_backend=dotween`, `render_pipeline=urp`, `target_platform=android`, `response_language=ko`.
+- 확정 프로필은 `.agents/config/project-profile.conf` (`confirmation_status=confirmed`). 이 값이 활성 규칙을 결정한다: `architecture=mvvm`, `dependency_injection=vcontainer`, `async_backend=mixed`, `tween_backend=dotween`, `render_pipeline=urp`, `response_language=ko`. 대상 플랫폼은 WebGL(주 대상)과 Standalone이며 **Android는 대상이 아니다**(2026-11-13 사용자 정정).
 
 `.agents/`는 **git에 추적되지 않습니다**. 워크트리마다 별도 사본이므로 한쪽 프로필을 고쳐도 다른 쪽은 따라오지 않습니다.
 
