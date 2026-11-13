@@ -10,6 +10,9 @@
 |---|---|---|---|---|---|
 | [`Semari_261029.pdf`](Semari_261029.pdf) | `Semari_261029.pdf` | `26329749adc4430a6f633fb941edf206d5c0162ea6acab8e69bc0f4c9dd1ab51` | 2801497 | 11 | [`2026-10-30-semari-game-design.md`](../../superpowers/specs/2026-10-30-semari-game-design.md) (요구 ID `G-xx`) |
 | [`Semari-character-abilities-and-devices-1027.pdf`](Semari-character-abilities-and-devices-1027.pdf) | `Semari - 캐릭터 능력 및 인게임 장치_1027.pdf` (파일시스템상 NFD 정규화 이름) | `ef5a245d59558817ede6588c0458f1fa14c6ebc7219b7791d2487a0af10f670f` | 1111552 | 15 | [`2026-10-30-semari-character-abilities-devices.md`](../../superpowers/specs/2026-10-30-semari-character-abilities-devices.md) (요구 ID `A-xx`) |
+| [`Semari-인게임-사양서.pdf`](Semari-인게임-사양서.pdf) | `Semari-인게임-사양서.pdf` | `06745526619e8bd590bb7b1ea185c719fd096090a5f68f96c7542171d7016736` | 2302636 | 8 | [`2026-11-11-semari-ingame-spec-gap.md`](../../superpowers/plans/2026-11-11-semari-ingame-spec-gap.md) |
+| [`Semari_UI_261105.pdf`](Semari_UI_261105.pdf) | `Semari_UI_261105.pdf` | `de2c1a03ae5deb07ae3e21fc09a6186406370da960798b3cd97330df32a1b983` | 25551991 | 5 | [`2026-11-07-semari-ui-261105.md`](../../superpowers/plans/2026-11-07-semari-ui-261105.md) |
+| [`Semari-3D-오브젝트-및-맵-리소스.pdf`](Semari-3D-오브젝트-및-맵-리소스.pdf) | `Semari-3D-오브젝트-및-맵-리소스.pdf` | `7111cf106bf0b56949c6f80d9a50355ba0e6cb016c5233613c39d3674a4e3840` | 1753300 | 7 | [`2026-11-13-semari-teample-resource-spec-alignment.md` 2.6절](../../superpowers/plans/2026-11-13-semari-teample-resource-spec-alignment.md#26-semari-3d-오브젝트-및-맵-리소스pdf--부분) |
 
 - 두 번째 파일은 한글·공백이 섞인 원래 이름 대신 ASCII 별칭으로 저장했다(한글 경로 worktree·빌드 도구 문제 회피). 내용은 원본과 동일하며 해시로 확인한다.
 - 대조 방법: `shasum -a 256 <파일>` 및 `pdfinfo <파일>`의 `Pages`. 2026-10-30 복사 직후 두 파일 모두 원본과 SHA-256·크기·페이지 수가 일치함을 확인했다.

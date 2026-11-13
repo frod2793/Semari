@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Semari_Hamster
+  m_Controller: {fileID: 9100000, guid: 21c94cf03176e4c41b8c9d824d85ec8f, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: f1ae10d8f26f9ba49bebbbd5829bb863, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 0acda0adf70394342b0686da52cac88d, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 2dad5f7193c9fdb45a8f9002203e0dd9, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: fc17c177321044133ae3a174d2bdcf9e, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 4d52dd7ab09056140a589cb15c105dd1, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: 7400000, guid: 59f86a741ced53a47b257a7a2653c5dc, type: 2}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 90bbc3064126e460699ebf4842813854, type: 3}
+  - m_OriginalClip: {fileID: 7400000, guid: 65b6b730996774b41ae568fef99b1bc1, type: 2}
+    m_OverrideClip: {fileID: 0}
