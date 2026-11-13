@@ -51,6 +51,23 @@ namespace Semari.Presentation.Lobby
         [SerializeField] private Button m_firstPersonButton;
         [SerializeField] private Button m_thirdPersonButton;
         [SerializeField] private GameObject m_selectionPanel;
+        [SerializeField] private TMP_Text m_roomCodeLabel;
+        [SerializeField] private Image[] m_cardArtwork;
+        [SerializeField] private Sprite[] m_animalArtwork;
+        [SerializeField] private Sprite[] m_profileSprites;
+        [SerializeField] private Sprite[] m_selfSprites;
+        [SerializeField] private Image m_readyCaption;
+        [SerializeField] private Sprite m_readySprite;
+        [SerializeField] private Sprite m_readyDoneSprite;
+        [SerializeField] private Sprite m_readyCaptionSprite;
+        [SerializeField] private Sprite m_readyDoneCaptionSprite;
+        [SerializeField] private Image m_swapSurface;
+        [SerializeField] private Sprite m_swapReceivedSprite;
+        [SerializeField] private Sprite m_swapWaitingSprite;
+        [SerializeField] private Image m_swapIndicator;
+        [SerializeField] private Sprite m_swapReceivedIndicator;
+        [SerializeField] private Sprite m_swapWaitingIndicator;
+        [SerializeField] private GameObject m_swapIndicatorBackground;
         #endregion
 
         #region 내부 필드 (Private Fields)
@@ -96,6 +113,15 @@ namespace Semari.Presentation.Lobby
         private void OnDisable()
         {
             Unbind();
+        }
+
+        /// <summary>[기능]: 교환 응답 대기를 남은 시간과 구분되는 회전 표시로 표현한다. [작성자]: 윤승종</summary>
+        private void Update()
+        {
+            if (m_swapIndicator != null && m_swapIndicator.gameObject.activeInHierarchy)
+            {
+                m_swapIndicator.rectTransform.Rotate(0f, 0f, -180f * Time.unscaledDeltaTime);
+            }
         }
         #endregion
 
@@ -512,6 +538,16 @@ namespace Semari.Presentation.Lobby
                 m_swapText.text = text;
             }
 
+            if (m_swapSurface != null)
+            {
+                m_swapSurface.sprite = receiving ? m_swapReceivedSprite : m_swapWaitingSprite;
+                m_swapSurface.rectTransform.sizeDelta = new Vector2(1003f, receiving ? 348f : 227f);
+                m_swapText.rectTransform.anchoredPosition = new Vector2(-40f, receiving ? 60f : 0f);
+                m_swapIndicator.sprite = receiving ? m_swapReceivedIndicator : m_swapWaitingIndicator;
+                m_swapIndicator.rectTransform.anchoredPosition = new Vector2(416f, receiving ? 115f : 0f);
+                m_swapIndicatorBackground.SetActive(receiving);
+            }
+
             if (m_swapAcceptButton != null)
             {
                 m_swapAcceptButton.gameObject.SetActive(receiving);
@@ -566,6 +602,10 @@ namespace Semari.Presentation.Lobby
             {
                 m_inviteText.text = text;
             }
+            if (m_roomCodeLabel != null)
+            {
+                m_roomCodeLabel.text = "방 코드 | " + m_viewModel.RoomCode;
+            }
         }
         /// <summary>[기능]: 로비 화면 동작을 처리한다. [작성자]: 윤승종</summary>
         private void HandleSelectionVisible(bool visible)
@@ -603,7 +643,7 @@ namespace Semari.Presentation.Lobby
             text.fontSize = 26f;
             text.alignment = TextAlignmentOptions.Center;
             text.raycastTarget = false;
-            text.color = Color.white;
+            text.color = m_readyCaption != null ? new Color(.31f, .28f, .28f) : Color.white;
             return text;
         }
 
@@ -672,9 +712,32 @@ namespace Semari.Presentation.Lobby
                     LobbySlot slot = m_viewModel.Snapshot.GetSlot(index);
                     m_slotTexts[index].text = !slot.IsOccupied ? "빈 자리" : slot.Animal == Animal.Dog ? "강아지" :
                         slot.Animal == Animal.Cat ? "고양이" : slot.Animal == Animal.Hamster ? "햄스터" : "미선택";
-                    m_cardNicknames[index].text = slot.IsOccupied ? slot.Nickname : string.Empty;
+                    string nickname = slot.IsOccupied ? slot.Nickname : string.Empty;
+                    bool nicknameChanged = m_cardNicknames[index].text != nickname;
+                    m_cardNicknames[index].text = nickname;
                     m_cardReadyLabels[index].gameObject.SetActive(slot.IsOccupied && slot.IsReady);
                     m_cardSelfLabels[index].gameObject.SetActive(slot.IsOccupied && slot.PlayerId == m_viewModel.LocalPlayerId);
+                    if (m_cardArtwork != null && index < m_cardArtwork.Length && m_cardArtwork[index] != null)
+                    {
+                        int animal = slot.IsOccupied ? (int)slot.Animal - 1 : index;
+                        animal = Mathf.Clamp(animal, 0, 2);
+                        m_cardArtwork[index].sprite = m_animalArtwork[animal];
+                        m_cardArtwork[index].gameObject.SetActive(slot.IsOccupied);
+                        m_slotTexts[index].rectTransform.anchoredPosition = slot.IsOccupied ? new Vector2(65f, -110f) : Vector2.zero;
+                        m_slotTexts[index].rectTransform.sizeDelta = new Vector2(slot.IsOccupied ? 140f : 250f, 60f);
+                        m_slotTexts[index].transform.parent.GetComponent<Image>().sprite = m_profileSprites[animal];
+                        m_cardSelfLabels[index].GetComponentInChildren<Image>(true).sprite = m_selfSprites[animal];
+                        bool self = slot.IsOccupied && slot.PlayerId == m_viewModel.LocalPlayerId;
+                        m_cardNicknames[index].gameObject.SetActive(!self);
+                        if (self && m_nicknameInput != null)
+                        {
+                            m_nicknameInput.transform.SetParent(m_cardNicknames[index].transform.parent, false);
+                            RectTransform inputRect = (RectTransform)m_nicknameInput.transform;
+                            inputRect.anchoredPosition = new Vector2(-24f, 0f);
+                            inputRect.sizeDelta = new Vector2(210f, 55f);
+                            if (!m_nicknameInput.isFocused && nicknameChanged) m_nicknameInput.SetTextWithoutNotify(slot.Nickname);
+                        }
+                    }
                     if (slot.IsOccupied && slot.PlayerId == m_viewModel.LocalPlayerId && m_nicknameButton != null)
                     {
                         RectTransform editRect = (RectTransform)m_nicknameButton.transform;
@@ -718,6 +781,13 @@ namespace Semari.Presentation.Lobby
             if (m_readyLabel != null)
             {
                 m_readyLabel.text = m_viewModel.IsUiMode && label == "준비" ? "준비 완료!" : label;
+            }
+            if (m_readyCaption != null)
+            {
+                int local = m_viewModel.Snapshot.FindSlot(m_viewModel.LocalPlayerId);
+                bool ready = local >= 0 && m_viewModel.Snapshot.GetSlot(local).IsReady;
+                m_readyButton.image.sprite = ready ? m_readyDoneSprite : m_readySprite;
+                m_readyCaption.sprite = ready ? m_readyDoneCaptionSprite : m_readyCaptionSprite;
             }
         }
 

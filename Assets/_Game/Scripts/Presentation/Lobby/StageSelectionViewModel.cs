@@ -14,6 +14,8 @@ namespace Semari.Presentation.Lobby
         public event Action Changed;
         public StageCatalog Catalog => m_catalog;
         public LobbySnapshot Snapshot => m_lobby.Current;
+        /// <summary>[기능]: 확정 스냅샷의 로컬 투표를 표시할 식별자를 읽는다. [작성자]: 윤승종</summary>
+        public int LocalPlayerId => m_lobby.LocalPlayerId;
 
         public StageSelectionViewModel(ILobbyPort lobby, ILobbyUiPort ui, ILocalUiStatePort local)
         {

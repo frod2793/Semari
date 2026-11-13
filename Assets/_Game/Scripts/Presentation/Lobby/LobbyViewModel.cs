@@ -42,6 +42,8 @@ namespace Semari.Presentation.Lobby
         public LobbySnapshot Snapshot => m_lobbyPort.Current;
         /// <summary>[기능]: 로컬 플레이어 식별자를 읽는다. [작성자]: 윤승종</summary>
         public int LocalPlayerId => m_lobbyPort.LocalPlayerId;
+        /// <summary>[기능]: 방 코드 표시가 초대 URL 형식에 의존하지 않게 한다. [작성자]: 윤승종</summary>
+        public string RoomCode => m_lastRoom.RoomCode ?? string.Empty;
         /// <summary>[기능]: 뷰가 비동기 작업 완료 후 폐기 여부를 확인한다. [작성자]: 윤승종</summary>
         public bool IsDisposed => m_isDisposed;
         public bool IsOffline => m_coordinator.Phase == SessionPhase.Offline;
