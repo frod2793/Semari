@@ -81,3 +81,22 @@ F:Downloads/Semari_영상_20261114_unity66/README.txt,측정CSV/JSON,패키지CS
 자동변경:png.meta150개+기타자산6개+ProjectSettings자동/혼합7개,되돌리지않음. 의도ProjectSettings.assetWeb API블록과자동변환혼합에주의. 기존DS2/recovered문서보존. 전체정확목록은출력폴더의의도_변경_파일.txt/자동_변경_파일.txt/git_status.txt.
 not_run:미지원MaximumSizeReduction±LTO,STP/Drawer토글비교,타기기/타브라우저/Android/Windows/인터넷,6.3정밀로딩/FPS,GPU시간/전력,음성/Fusion샘플/전체퍼즐,외부CI. CodeOptimization은로컬EditorUserBuildSettings이므로Git외머신에자동전파되지않으며README API레시피로재현한다.
 하네스:CLI/Pipeline·공식batch/API직렬화만,정확물리root,수동YAML/MCP/서브워커/커밋/푸시없음. 원문A~F지원범위와실제diff·검증을구분해완료했으며보호대상조작없음.
+
+## LTO 고정 (승인 Task, dev aa40bc87)
+
+목표: 어느 PC의 GUI/CLI/BuildPipeline 경로에서도 Release WebGL에 지난 측정의 정확한 DiskSizeLTO 적용, Development는BuildTimes 유지,다른플랫폼설정불변. 커밋/푸시·Rabbit 조작금지,기존DS2/recovered보존.
+
+선택: (c)의 공통 빌드 준비 콜백을 Assets/_Game/Editor/WebGlBuildOptimization.cs에 Git추적한다. BuildPlayerProcessor.PrepareForBuild는 GUI/메뉴/명령행Player빌드모두에자동호출되는정식진입점이므로특정외부빌더선택이나로컬Library값에의존하지않는다. WebGL Release→DiskSizeLTO,Development→BuildTimes,Standalone/Android등→즉시return. WebGL 모듈이없는Standalone Editor도컴파일할수있도록WebGL전용설정타입은WebGL빌드콜백에서만정식assembly-qualified이름으로해결한다.
+
+대안: (a)BuildProfile은지정한profile을선택해야적용되므로기존GUI/임의BuildPipeline호출전체를고정하지못하고추가씬/Playeroverride복제를유발한다. (b)UserBuildSettings.codeOptimization은Library/로컬Editor설정이며Git추적PlayerSettings의값이아니므로전파되지않는다. 기존AgentScripts는일반Unity GUI빌드에서자동실행되지않으므로특정빌더에만setter를넣지않는다.
+
+공식근거: [Unity6.6 build callbacks](https://docs.unity.com/en-us/engine/6000.6/manual/building-and-publishing/build-customize-build-pipeline/build-callbacks),[DiskSizeLTO API](https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/building-distribution/web-optimization-mobile).
+
+검증계획: 실제callback에Release/Development/다른target옵션을전달하는scratchassert로정책과옵션불변확인;로컬최적화값BuildTimes로고의변경후현재씬목록/기존임시PluginImporter복원패턴을유지하여Release WebGL1회빌드;Bee실제optimizeForSize/useLinkTimeOptimization과해제wasm약45.9MB확인. 출력/tmp/semari-lto-fixed/,자동변경은목록만보고. 이번요청밖전체EditMode/PlayMode/3인재실행은not_run.
+
+LTO 고정 실행 기록: 신규 callback 존재 전 scratch fixture는 missing callback으로RED,구현후컴파일0오류 및실제PrepareForBuild 호출4사례(Web Release/Development/Standalone/Android)PASS. Development 옵션의Development|AllowDebugging 비트불변을확인했다. Library/EditorUserBuildSettings.asset은.gitignore9행으로제외되어있으며PlayerSettings.asset에CodeOptimization값은없다. 별도BuildProfile은추가하지않고Git관리경로의Editor콜백1개만추가했다.
+검증빌더는LTO를설정하지않고BuildTimes로고의변경한후BuildPipeline.BuildPlayer를호출한다. 실제Bee입력 Player69d298c9:Development=false,ConfigurationName=ReleaseSize,optimizeForSize=true,useLinkTimeOptimization=true 확인;최종wasm와BuildReport는빌드완료후추가.
+
+LTO 고정 최종결과: 로컬BuildTimes→자동콜백DiskSizeLTO 상태에서Release WebGL1회빌드Succeeded/0error/186warning/9분32.546초. 실제입력ReleaseSize/size=true/LTO=true,해제wasm45,905,177B(이전LTO대비0B차이),Brotli9,700,800B. Release이후로컬LTO가남은상태에서도Development실제콜백호출→BuildTimes,Development|AllowDebugging 및Editor개발flag불변을추가assert했다(정책검증총5사례). 최종로컬값은LTO로복원했다. 임시Windows PluginImporter2개는serialized/dirty/meta SHA·크기·mtime 정확복원했다.
+변경파일: Assets/_Game/Editor/WebGlBuildOptimization.cs 및Unity생성meta,본계획문서3개. 새BuildProfile/PlayerSettings변경없음. 자동변경png.meta150개는보존하고/tmp/semari-lto-fixed/automatic-files.json에정확목록기록했다. 증거/실행용scratch/wasm결과는/tmp/semari-lto-fixed/.
+not_run: 실제다른PC·GUI클릭·Development Player빌드·전체EditMode/PlayMode·3인회귀·외부CI. 정식공통콜백의호출범위는공식문서와현재BuildPipeline실행으로판정하며미실행경로를실행PASS로표시하지않음. 하네스직접재독,exactroot/6.6identity,CLI/Pipeline/API직렬화,커밋/푸시/MCP/수동YAML/서브워커/Rabbit조작없음.
