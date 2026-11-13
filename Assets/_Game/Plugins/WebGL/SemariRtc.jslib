@@ -52,13 +52,14 @@ var LibrarySemariRtc = {
         visibilityHandler: null,
         isVisible: true,
 
-        utf8Encoder: (typeof TextEncoder !== "undefined") ? new TextEncoder() : null,
+        utf8Encoder: null,
 
         ensureInitialized: function () {
             if (this.initialized) {
                 return;
             }
             this.initialized = true;
+            this.utf8Encoder = (typeof TextEncoder === "function") ? new TextEncoder() : null;
             this.payloadRing = new Uint8Array(this.maxPayloadBytes);
             this.eventSlots = new Array(this.maxEvents);
             for (var i = 0; i < this.maxEvents; i++) {
@@ -103,6 +104,12 @@ var LibrarySemariRtc = {
                     case 10: return len === 12; // LobbySelect
                     case 11: return len === 12; // LobbyReady
                     case 12: return len === 38; // LobbySnapshot
+                    case 13: return len === 79; // Nickname
+                    case 14: return len === 22; // SwapRequest
+                    case 15: return len === 15; // SwapReply
+                    case 16: return len === 16; // StageVote
+                    case 17: return len === 262; // UiSnapshot
+                    case 18: return len === 16; // LoadingReadyStatus
                     case 20: return len === 16; // LevelLoad
                     case 21: return len === 13; // SceneReady
                     case 22: return len === 13; // SceneLoadFailed
@@ -113,6 +120,8 @@ var LibrarySemariRtc = {
                     case 27: return len === 14; // ReturnToRoom
                     case 30: return len === 20; // Heartbeat
                     case 31: return len === 10; // ResyncRequest
+                    case 42: return len === 15; // EmojiRequest
+                    case 43: return len === 19; // EmojiEvent
                     default: return false;
                 }
             } else if (channelId === 1) {
