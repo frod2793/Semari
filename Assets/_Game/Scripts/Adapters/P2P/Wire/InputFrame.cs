@@ -15,7 +15,10 @@ namespace Semari.Adapters.P2P.Wire
         Dismount = 1 << 2,
         Push = 1 << 3,
         /// <summary>1인칭: 호스트가 몸을 시선 yaw로 돌린다(Core LookRules.FaceLookBit와 같은 값, 바이트 배치 불변·프로토콜 2 유지).</summary>
-        FaceLook = 1 << 4
+        FaceLook = 1 << 4,
+        Kick = 1 << 5,
+        Punch = 1 << 6,
+        Crawl = 1 << 7
     }
 
     /// <summary>

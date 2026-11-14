@@ -28,6 +28,8 @@ namespace Semari.Tests.EditMode
 
         #endregion
 
+        private static AnimationClip ActionClip(string animal, string motion) => AssetDatabase.LoadAllAssetsAtPath("Assets/_Game/Art_2D/Animations/Player/Sources/" + animal + "/Cha_" + animal + "@" + motion + ".fbx").OfType<AnimationClip>().Single(c => !c.name.StartsWith("__preview"));
+
         #region 계약 테스트
 
         /// <summary>
@@ -114,7 +116,7 @@ namespace Semari.Tests.EditMode
         /// [작성자]: 윤승종
         /// </summary>
         [Test]
-        public void HamsterOverride_ReplacesExactlyThreeCommonClips()
+        public void HamsterOverride_ReplacesLocomotionAndActionClips()
         {
             AnimatorController common = LoadCommonController();
             var controller = LoadAsset<AnimatorOverrideController>(ControllerRoot + "Semari_Hamster.overrideController");
@@ -125,12 +127,15 @@ namespace Semari.Tests.EditMode
                 { LoadAsset<AnimationClip>(SourceRoot + "Anim/Walking.anim"), LoadHamsterClip("Walking", "Walking_Hamster") },
                 { LoadAsset<AnimationClip>(TunedRoot + "JumpStart.anim"), LoadHamsterClip("Jumping", "Jumping_Hamster") },
                 { LoadAsset<AnimationClip>(TunedRoot + "Falling.anim"), null },
-                { LoadAsset<AnimationClip>(TunedRoot + "Land.anim"), null }
+                { LoadAsset<AnimationClip>(TunedRoot + "Land.anim"), null },
+                { ActionClip("Dog", "Kick"), LoadHamsterClip("Kick", "Kick_Hamster") },
+                { ActionClip("Dog", "Punch"), LoadHamsterClip("Punching", "Punching_Hamster") },
+                { ActionClip("Dog", "Crawling"), LoadHamsterClip("Crawling", "Crawling_Hamster") }
             };
             var overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>();
             controller.GetOverrides(overrides);
             CollectionAssert.AreEquivalent(expected.Keys, overrides.Select(pair => pair.Key));
-            Assert.AreEqual(3, overrides.Count(pair => pair.Value != null));
+            Assert.AreEqual(6, overrides.Count(pair => pair.Value != null));
             foreach (var pair in overrides)
             {
                 Assert.AreEqual(expected[pair.Key], pair.Value, pair.Key.name);
@@ -170,7 +175,7 @@ namespace Semari.Tests.EditMode
 
             CollectionAssert.AreEquivalent(new[]
             {
-                "Speed:Float", "VerticalSpeed:Float", "Grounded:Bool", "IsRiding:Bool"
+                "Speed:Float", "VerticalSpeed:Float", "Grounded:Bool", "IsRiding:Bool", "Crawl:Bool"
             }, common.parameters.Select(parameter => parameter.name + ":" + parameter.type));
         }
 

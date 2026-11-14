@@ -1,4 +1,5 @@
 using Semari.Adapters.P2P.Wire;
+using Semari.Core.Domain;
 using UnityEngine;
 
 namespace Semari.Adapters.Level
@@ -16,6 +17,8 @@ namespace Semari.Adapters.Level
         private bool m_isPhysicsLocked;
         private Vector3 m_savedVelocity;
         private Vector3 m_savedAngularVelocity;
+        public byte PresentationFlags { get; private set; }
+        public void SetPresentationFlags(byte flags) { if (m_isHost) { PresentationFlags = (byte)(flags & AnimalActionRules.SnapshotMask); } }
         public ushort EntityId => m_entityId;
         public Rigidbody Body => m_body;
         public bool IsHost => m_isHost;
@@ -37,6 +40,7 @@ namespace Semari.Adapters.Level
             if (id == 0 || m_body == null) { return false; }
             m_entityId = id;
             m_isHost = isHost;
+            PresentationFlags = 0;
             m_isSimulating = false;
             m_body.isKinematic = true;
             m_body.interpolation = isHost ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
@@ -67,7 +71,7 @@ namespace Semari.Adapters.Level
             Vector3 position = m_body.position;
             Quaternion rotation = m_body.rotation;
             Vector3 velocity = m_body.isKinematic ? Vector3.zero : m_body.linearVelocity;
-            return EntityRecord.CreateFromFloats(m_entityId, m_isTeleportPending ? (byte)EntityRecordFlags.Teleport : (byte)0,
+            return EntityRecord.CreateFromFloats(m_entityId, (byte)(PresentationFlags | (m_isTeleportPending ? (byte)EntityRecordFlags.Teleport : (byte)0)),
                 position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w,
                 velocity.x, velocity.y, velocity.z);
         }
@@ -79,6 +83,7 @@ namespace Semari.Adapters.Level
         public void Receive(in EntityRecord record, double receivedAt)
         {
             if (m_isHost || record.EntityId != m_entityId) { return; }
+            PresentationFlags = (byte)(record.Flags & AnimalActionRules.SnapshotMask);
             m_interpolator.Push(record, receivedAt);
             if ((record.Flags & (byte)EntityRecordFlags.Teleport) != 0) { ApplyPose(record); }
         }

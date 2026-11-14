@@ -20,6 +20,10 @@ namespace Semari.Adapters.Level
         private static readonly int m_idleStateHash = Animator.StringToHash("Base Layer.Idle");
         private static readonly int m_fallingStateHash = Animator.StringToHash("Base Layer.Falling");
         private readonly RaycastHit[] m_groundHits = new RaycastHit[16];
+        private static readonly int m_crawlHash = Animator.StringToHash("Crawl");
+        private static readonly int m_kickStateHash = Animator.StringToHash("Base Layer.Kick");
+        private static readonly int m_punchStateHash = Animator.StringToHash("Base Layer.Punch");
+        private byte m_actionFlags;
         private Rigidbody m_body;
         private Vector3 m_lastPosition;
         private float m_verticalSpeed;
@@ -73,6 +77,7 @@ namespace Semari.Adapters.Level
                 m_wasPlaying = false;
                 m_wasRiding = isRiding;
                 SetMotion(0, 0, 0);
+                ApplyAction(0, true);
                 return;
             }
 
@@ -82,10 +87,12 @@ namespace Semari.Adapters.Level
             if (!m_hasObservation || !m_wasPlaying || m_wasRiding != isRiding || deltaTime <= 0 || deltaTime > 0.2f || delta.sqrMagnitude > teleportDistance * teleportDistance)
             {
                 ResetObservation(position, isRiding);
+                ApplyAction(isRiding ? (byte)0 : m_motor.Entity.PresentationFlags, true);
                 return;
             }
 
             m_lastPosition = position;
+            ApplyAction(isRiding ? (byte)0 : m_motor.Entity.PresentationFlags, false);
             if (isRiding)
             {
                 SetMotion(0, 0, 0);
@@ -99,6 +106,20 @@ namespace Semari.Adapters.Level
             m_verticalSpeed = Mathf.Lerp(m_verticalSpeed, delta.y / deltaTime, 1 - Mathf.Exp(-deltaTime / 0.06f));
             StabilizeGrounded(ReadGrounded(position), deltaTime);
             SetMotion(m_stillTime >= 0.08f ? 0 : speed, m_verticalSpeed, m_stillTime >= 0.08f ? 0 : deltaTime);
+        }
+
+        // 스냅숏은 이벤트 순번을 포함해 같은 발차기의 반복 수신으로 재시작하지 않는다.
+        private void ApplyAction(byte flags, bool force)
+        {
+            if (!force && flags == m_actionFlags) { return; }
+            AnimalActionKind previous = AnimalActionRules.Kind(m_actionFlags);
+            AnimalActionKind kind = AnimalActionRules.Kind(flags);
+            m_actionFlags = flags;
+            m_animator.SetBool(m_crawlHash, kind == AnimalActionKind.Crawl);
+            if (kind == AnimalActionKind.Kick || kind == AnimalActionKind.Punch)
+            { m_animator.Play(kind == AnimalActionKind.Kick ? m_kickStateHash : m_punchStateHash, 0, 0); }
+            else if (previous == AnimalActionKind.Kick || previous == AnimalActionKind.Punch)
+            { m_animator.Play(m_grounded ? m_idleStateHash : m_fallingStateHash, 0, 0); }
         }
 
         /// <summary>[기능]: 직렬화 또는 초기화가 아직 끝나지 않은 참조를 안전하게 확인한다. [작성자]: 윤승종</summary>

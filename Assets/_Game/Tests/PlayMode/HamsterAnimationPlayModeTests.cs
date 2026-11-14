@@ -31,6 +31,58 @@ namespace Semari.Tests.PlayMode
         }
         #endregion
 
+        private static EntityRecord RoundTrip(EntityRecord source)
+        {
+            var buffer = new byte[EntityRecord.ByteSize]; var writer = new WireWriter(buffer,0,buffer.Length);
+            Assert.IsTrue(source.TryWrite(ref writer));
+            var reader = new WireReader(buffer); Assert.IsTrue(EntityRecord.TryRead(ref reader,out var record));
+            return record;
+        }
+
+        [UnityTest]
+        public IEnumerator ActionSnapshot_ReplaysOnceOnRemoteAnimal([ValueSource(nameof(Animals))] string animalName)
+        {
+            m_scene = SceneManager.CreateScene("ActionSnapshotTest");
+            var floor = new GameObject("Floor", typeof(BoxCollider));
+            floor.transform.position = new Vector3(0, -.5f, 0);
+            floor.GetComponent<BoxCollider>().size = new Vector3(100, 1, 100);
+            SceneManager.MoveGameObjectToScene(floor, m_scene);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Animals/Semari_" + animalName + ".prefab");
+            var host = Object.Instantiate(prefab, new Vector3(5,.01f,0), Quaternion.identity);
+            var remote = Object.Instantiate(prefab, new Vector3(0,.01f,0), Quaternion.identity);
+            SceneManager.MoveGameObjectToScene(host, m_scene); SceneManager.MoveGameObjectToScene(remote, m_scene);
+            Animal animal = (Animal)System.Enum.Parse(typeof(Animal), animalName);
+            var motor = host.GetComponent<AnimalMotor>(); var replica = remote.GetComponent<AnimalMotor>();
+            Assert.IsTrue(motor.Initialize(1, (int)animal-1, animal)); Assert.IsTrue(replica.Initialize(1, (int)animal-1, animal));
+            motor.Entity.Initialize(101,true); replica.Entity.Initialize(101,false); motor.Entity.SetSimulation(true);
+            typeof(AnimalMotor).GetMethod("SetPlaying",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(motor,new object[]{true});
+            typeof(AnimalMotor).GetMethod("SetPresentationPlaying",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(replica,new object[]{true});
+            var animator = remote.GetComponentInChildren<Animator>();
+            yield return null; yield return null;
+            foreach (var action in new[]{AnimalActionKind.Kick, AnimalActionKind.Punch, AnimalActionKind.Crawl})
+            {
+                motor.Apply(new ProcessedInputStep(1,0,0,0,0,false,false,false));
+                byte held = action == AnimalActionKind.Kick ? (byte)32 : action == AnimalActionKind.Punch ? (byte)64 : (byte)128;
+                motor.Apply(new ProcessedInputStep(2,0,0,0,held,false,false,false));
+                Assert.AreEqual(action, AnimalActionRules.Kind(motor.Entity.PresentationFlags));
+                EntityRecord record = RoundTrip(motor.Entity.Capture());
+                replica.Entity.Receive(record,Time.realtimeSinceStartupAsDouble);
+                float deadline = Time.realtimeSinceStartup + .5f;
+                while (!animator.GetCurrentAnimatorStateInfo(0).IsName(action.ToString()) && Time.realtimeSinceStartup < deadline) { yield return null; }
+                Debug.Log($"[ActionSnapshot] animal={animalName} action={action} state={animator.GetCurrentAnimatorStateInfo(0).shortNameHash} crawl={animator.GetBool("Crawl")}");
+                Assert.IsTrue(animator.GetCurrentAnimatorStateInfo(0).IsName(action.ToString()), animalName+" "+action);
+                float before = animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
+                replica.Entity.Receive(record,Time.realtimeSinceStartupAsDouble);
+                yield return null; yield return null;
+                Assert.Greater(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, before,"Duplicate snapshot must not restart");
+                // E 우선 취소로 다음 원샷까지 기다리지 않고 실제 호스트 종료 경로를 검사한다.
+                motor.Apply(new ProcessedInputStep(3,0,0,0,0,false,true,false));
+                Assert.AreEqual(AnimalActionKind.None,AnimalActionRules.Kind(motor.Entity.PresentationFlags));
+                replica.Entity.Receive(motor.Entity.Capture(),Time.realtimeSinceStartupAsDouble);
+                yield return null; yield return null;
+            }
+        }
+
         #region 런타임 계약
         /// <summary>[기능]: 세 동물의 정지 1초·입력 전진 2초·점프 1회의 클립과 Hips 로컬 수평 연속성을 검사한다. [작성자]: 윤승종</summary>
         [UnityTest]

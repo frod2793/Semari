@@ -399,6 +399,7 @@ namespace Semari.Adapters.P2P.Link
                 case WireMessageType.LevelState: expected = LevelStateRecord.PacketByteSize; break;
                 case WireMessageType.ReturnToRoom: expected = 14; break;
                 case WireMessageType.Heartbeat: expected = 20; break;
+                // Action held bits 5..7 / snapshot flags 3..7 reuse u8 fields; JS bridge keeps identical lengths.
                 case WireMessageType.Input: expected = 38; break;
                 case WireMessageType.Snapshot:
                     return bytes.Length >= 15 && bytes[14] <= 24 && bytes.Length == 15 + bytes[14] * 29;

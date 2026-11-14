@@ -29,6 +29,8 @@ namespace Semari.Adapters.Level
         private Vector3 m_externalVelocity;
         private Vector3 m_appliedExternalVelocity;
         private AnimalMotion.JumpTimers m_jumpTimers;
+        private AnimalActionState m_action;
+        private float m_kickSeconds = 1, m_punchSeconds = 1;
         public int OwnerActor { get; private set; }
         public int Slot { get; private set; } = -1;
         public Animal Animal => m_profile != null ? m_profile.Animal : Animal.None;
@@ -67,12 +69,21 @@ namespace Semari.Adapters.Level
             m_capsule.direction = 1;
             m_capsule.center = Vector3.up * (m_profile.CapsuleHeight * 0.5f);
             m_spawnPosition = m_entity.Body.position; m_spawnRotation = m_entity.Body.rotation;
+            Animator animator = GetComponentInChildren<Animator>();
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
+                {
+                    if (clip.name.StartsWith("Kick")) { m_kickSeconds = clip.length; }
+                    if (clip.name.StartsWith("Punch")) { m_punchSeconds = clip.length; }
+                }
+            }
             SetPouchVisible(false);
             return true;
         }
 
         /// <summary>[기능]: 동물의 레벨 플레이 단계를 지정한다. [작성자]: 윤승종</summary>
-        internal void SetPlaying(bool isPlaying) { m_isPlaying = isPlaying; m_isPresentationPlaying = isPlaying; if (!isPlaying) { m_isJumpRising = false; m_jumpTimers.Reset(); } }
+        internal void SetPlaying(bool isPlaying) { m_isPlaying = isPlaying; m_isPresentationPlaying = isPlaying; if (!isPlaying) { CancelAction(); m_isJumpRising = false; m_jumpTimers.Reset(); } }
 
         /// <summary>[기능]: 창 포커스와 독립적으로 네트워크 동물 표현 단계를 지정한다. [작성자]: 윤승종</summary>
         internal void SetPresentationPlaying(bool isPlaying) { m_isPresentationPlaying = isPlaying; }
@@ -81,7 +92,7 @@ namespace Semari.Adapters.Level
         /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 즉시 속도 대입을 AnimalMotion 축별 가감속으로, 임펄스 점프를 최고점 보정 속도 대입과 버퍼·유예로 교체. 운반 중 LevelRules.Loaded* 보정 적용. 장치 외부 속도(바람) 합산. 1인칭(FaceLook)이면 정지 중에도 몸이 시선 yaw를 따름</summary>
         public void Apply(in ProcessedInputStep input)
         {
-            if (!CanAct || m_isRiding || !m_entity.CanSimulate) { m_isGrounded = false; m_jumpTimers.Reset(); m_externalVelocity = m_appliedExternalVelocity = Vector3.zero; return; }
+            if (!CanAct || m_isRiding || !m_entity.CanSimulate) { m_action.Tick(input.HeldFlags, false, Time.fixedTimeAsDouble, m_kickSeconds, m_punchSeconds); CancelAction(); m_isGrounded = false; m_jumpTimers.Reset(); m_externalVelocity = m_appliedExternalVelocity = Vector3.zero; return; }
             float deltaTime = Time.fixedDeltaTime;
             Vector2 move = Vector2.ClampMagnitude(new Vector2(input.MoveX, input.MoveY), 1);
             Vector3 direction = Quaternion.Euler(0, input.YawDegrees, 0) * new Vector3(move.x, 0, move.y);
@@ -109,7 +120,12 @@ namespace Semari.Adapters.Level
                 m_entity.Body.MoveRotation(Quaternion.Euler(0, bodyYaw, 0));
             }
             if ((input.HeldFlags & (byte)InputHeldFlags.Push) != 0 && hasMove) { PushNearby(direction); }
+            m_action.Tick(input.HeldFlags, AnimalActionRules.CanStart(IsPlaying, isGrounded, IsRiding, m_isJumpRising || input.JumpPressed, input.InteractPressed),
+                Time.fixedTimeAsDouble, m_kickSeconds, m_punchSeconds);
+            m_entity.SetPresentationFlags(m_action.Flags);
         }
+
+        private void CancelAction() { m_action.Cancel(); if (m_entity != null) { m_entity.SetPresentationFlags(m_action.Flags); } }
 
         /// <summary>[기능]: 앞쪽 낮은 턱이 프로필 턱 높이 이하이고 위가 비어 있으면 몸체를 턱 위로 올린다. [작성자]: 윤승종</summary>
         private void TryStepUp(Vector3 direction)
@@ -160,6 +176,7 @@ namespace Semari.Adapters.Level
         {
             if (!CanAct || m_isRiding || !m_entity.CanSimulate || apexHeight <= 0) { return; }
             Vector3 velocity = m_entity.Body.linearVelocity;
+            CancelAction();
             velocity.y = AnimalMotion.JumpVelocity(-Physics.gravity.y, apexHeight, Time.fixedDeltaTime);
             m_entity.Body.linearVelocity = velocity;
             m_isJumpRising = true; m_isGrounded = false; m_jumpTimers.Reset();
@@ -174,6 +191,7 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: 탑승 중 콜라이더와 동적 물리를 정지한다. [작성자]: 윤승종</summary>
         internal void SetRiding(bool isRiding)
         {
+            if (isRiding) { CancelAction(); }
             m_isRiding = isRiding; m_isJumpRising = false; m_jumpTimers.Reset();
             if (m_capsule != null) { m_capsule.enabled = !isRiding; }
             m_entity.SetMounted(isRiding);
@@ -188,7 +206,7 @@ namespace Semari.Adapters.Level
         /// <summary>[기능]: 호스트가 스폰 지점으로 즉시 복귀한다. [작성자]: 윤승종</summary>
         public void Respawn()
         {
-            if (CanAct) { m_entity.Teleport(m_spawnPosition, m_spawnRotation); m_isJumpRising = false; m_jumpTimers.Reset(); }
+            if (CanAct) { CancelAction(); m_entity.Teleport(m_spawnPosition, m_spawnRotation); m_isJumpRising = false; m_jumpTimers.Reset(); }
         }
     }
 }

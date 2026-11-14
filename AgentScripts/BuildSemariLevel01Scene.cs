@@ -60,7 +60,7 @@ public static class BuildSemariLevel01Scene
             Require(source != null, "HUD 기준 텍스트 필요");
             TMP_Text prompt = Object.Instantiate(source, hud.transform); prompt.name = "InteractionPrompt";
             var rect = prompt.rectTransform; rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0); rect.pivot = new Vector2(.5f, 0);
-            rect.anchoredPosition = new Vector2(0, 190); rect.sizeDelta = new Vector2(1500, 80);
+            rect.anchoredPosition = new Vector2(0, 206); rect.sizeDelta = new Vector2(1500, 112);
             prompt.fontSize = 24; prompt.enableAutoSizing = false; prompt.alignment = TextAlignmentOptions.Center;
             prompt.color = Color.white; prompt.raycastTarget = false; prompt.text = "상호작용 대상 없음\nSpace 점프 / 햄스터: 등으로 점프해 탑승   V 시점 전환";
             hud.ConfigureInteractionPrompt(prompt); EditorUtility.SetDirty(hud);
@@ -81,7 +81,7 @@ public static class BuildSemariLevel01Scene
             var prompt = new SerializedObject(hud).FindProperty("m_interactionText").objectReferenceValue as TMP_Text;
             prompt.transform.SetParent(hud.transform, false);
             var rect = prompt.rectTransform; rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0); rect.pivot = new Vector2(.5f, 0);
-            rect.anchoredPosition = new Vector2(0, 190); rect.sizeDelta = new Vector2(1500, 80); prompt.fontSize = 24;
+            rect.anchoredPosition = new Vector2(0, 206); rect.sizeDelta = new Vector2(1500, 112); prompt.fontSize = 24;
             if (prompt.GetComponent<Shadow>() == null) { var shadow = prompt.gameObject.AddComponent<Shadow>(); shadow.effectColor = Color.black; shadow.effectDistance = new Vector2(2, -2); }
             EditorSceneManager.MarkSceneDirty(scene); Require(EditorSceneManager.SaveScene(scene), "HUD 저장 실패");
             return "HUD prompt positioned above shortcuts";

@@ -36,6 +36,7 @@ namespace Semari.Adapters.P2P.Wire
 
         #region 필드 (Fields)
         public readonly ushort EntityId;
+        // Bits 3..4: AnimalActionKind, bits 5..7: action sequence mod 8. Record remains 29B.
         public readonly byte Flags;
         public readonly float PosX;
         public readonly float PosY;

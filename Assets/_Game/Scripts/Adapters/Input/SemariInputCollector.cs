@@ -18,6 +18,7 @@ namespace Semari.Adapters.Input
         private readonly InputFrame[] m_recent = new InputFrame[3];
         private uint m_nextSequence = 1;
         private byte m_held;
+        private byte m_actionPressed;
         private byte m_jump;
         private byte m_interact;
         private byte m_dismount;
@@ -33,6 +34,7 @@ namespace Semari.Adapters.Input
                 if ((edges & (byte)InputHeldFlags.Dismount) != 0) { m_dismount++; }
             }
             m_held = held;
+            m_actionPressed |= (byte)(edges & (AnimalActionRules.KickBit | AnimalActionRules.PunchBit));
         }
 
         /// <summary>[기능]: 30Hz 샘플을 최근 3개로 직렬화하며 epoch/seq는 Hub에 맡긴다. [작성자]: 윤승종</summary>
@@ -41,10 +43,10 @@ namespace Semari.Adapters.Input
             if (packet == null || packet.Length < InputFrame.PacketTotalByteSize || generation == 0 || m_nextSequence == 0) { return false; }
             m_recent[0] = m_recent[1];
             m_recent[1] = m_recent[2];
-            m_recent[2] = new InputFrame(InputFrame.QuantizeAxis(moveX), InputFrame.QuantizeAxis(moveY), InputFrame.QuantizeYaw(yaw), m_held, m_jump, m_interact, m_dismount);
+            m_recent[2] = new InputFrame(InputFrame.QuantizeAxis(moveX), InputFrame.QuantizeAxis(moveY), InputFrame.QuantizeYaw(yaw), (byte)(m_held | m_actionPressed), m_jump, m_interact, m_dismount);
             var writer = new WireWriter(packet, 0, InputFrame.PacketTotalByteSize);
             bool success = InputFrame.TryWritePacket(ref writer, 0, generation, 0, m_nextSequence, m_recent[0], m_recent[1], m_recent[2]);
-            if (success) { m_nextSequence++; }
+            if (success) { m_nextSequence++; m_actionPressed = 0; }
             return success;
         }
 
@@ -52,7 +54,7 @@ namespace Semari.Adapters.Input
         public void Reset()
         {
             m_nextSequence = 1;
-            m_held = m_jump = m_interact = m_dismount = 0;
+            m_held = m_jump = m_interact = m_dismount = m_actionPressed = 0;
             Array.Clear(m_recent, 0, m_recent.Length);
         }
     }
@@ -74,6 +76,9 @@ namespace Semari.Adapters.Input
         private InputAction m_look;
         private InputAction m_jump;
         private InputAction m_interact;
+        private InputAction m_kick;
+        private InputAction m_crawl;
+        private bool m_wasLockedForActions;
         private bool m_isPlaying;
         private bool m_isBound;
         private bool m_isSuspended;
@@ -116,6 +121,8 @@ namespace Semari.Adapters.Input
             m_look = new InputAction("시점", InputActionType.Value, "<Mouse>/delta");
             m_jump = new InputAction("점프", InputActionType.Button, "<Keyboard>/space");
             m_interact = new InputAction("상호작용", InputActionType.Button, "<Keyboard>/e");
+            m_kick = new InputAction("발차기", InputActionType.Button, "<Keyboard>/f");
+            m_crawl = new InputAction("기어가기", InputActionType.Button, "<Keyboard>/c");
         }
 
         /// <summary>[기능]: 입력 action을 활성화한다. [작성자]: 윤승종</summary>
@@ -172,7 +179,7 @@ namespace Semari.Adapters.Input
         private void ReleaseCursor()
         {
             if (!m_isCaptured && Cursor.lockState != CursorLockMode.Locked) { return; }
-            m_isCaptured = false; m_hasObservedLock = false;
+            m_isCaptured = false; m_hasObservedLock = false; m_wasLockedForActions = false;
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         }
 
@@ -180,14 +187,16 @@ namespace Semari.Adapters.Input
         private void SetActionsEnabled(bool isEnabled)
         {
             if (m_move == null) { return; }
-            if (isEnabled) { m_move.Enable(); m_look.Enable(); m_jump.Enable(); m_interact.Enable(); }
-            else { m_move.Disable(); m_look.Disable(); m_jump.Disable(); m_interact.Disable(); }
+            if (isEnabled) { m_move.Enable(); m_look.Enable(); m_jump.Enable(); m_interact.Enable(); m_kick.Enable(); m_crawl.Enable(); }
+            else { m_move.Disable(); m_look.Disable(); m_jump.Disable(); m_interact.Disable(); m_kick.Disable(); m_crawl.Disable(); }
         }
 
         /// <summary>[기능]: 입력 에지를 매 프레임 누적하고 샘플은 30Hz로 호스트에게 송신한다. [작성자]: 윤승종</summary>
         private void Update()
         {
             ApplyCursor();
+            bool wasLocked = m_wasLockedForActions;
+            m_wasLockedForActions = Cursor.lockState == CursorLockMode.Locked;
             if (!m_isBound || !m_isPlaying || m_isSuspended || !Application.isFocused) { return; }
             if (Cursor.lockState == CursorLockMode.Locked)
             {
@@ -198,6 +207,11 @@ namespace Semari.Adapters.Input
             byte held = 0, pressed = 0;
             ReadButton(m_jump, InputHeldFlags.Jump, ref held, ref pressed);
             ReadButton(m_interact, InputHeldFlags.Interact, ref held, ref pressed);
+            ReadButton(m_kick, InputHeldFlags.Kick, ref held, ref pressed);
+            if (m_crawl.IsPressed()) { held |= (byte)InputHeldFlags.Crawl; }
+            bool overUi = UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+            if (AnimalActionRules.CanPunch(wasLocked, m_wasLockedForActions, Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame, overUi))
+            { pressed |= (byte)InputHeldFlags.Punch; }
             Vector2 move = Vector2.ClampMagnitude(m_move.ReadValue<Vector2>(), 1);
             if (move.sqrMagnitude > 0) { held |= (byte)InputHeldFlags.Push; }
             if (m_isFirstPerson) { held |= (byte)InputHeldFlags.FaceLook; }
@@ -295,7 +309,7 @@ namespace Semari.Adapters.Input
                 m_channel.PeerReady -= OnPeerReady;
                 m_flow.LinkStatusChanged -= OnLinkChanged;
             }
-            m_move?.Dispose(); m_look?.Dispose(); m_jump?.Dispose(); m_interact?.Dispose();
+            m_move?.Dispose(); m_look?.Dispose(); m_jump?.Dispose(); m_interact?.Dispose(); m_kick?.Dispose(); m_crawl?.Dispose();
         }
     }
 }

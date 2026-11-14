@@ -552,7 +552,7 @@ async function runTests() {
     assert.strictEqual(sentHello[9], 0x00);
 
     // C# 제어 메시지(RequestRestart=25, 10B) 6개 추가 송신 -> JS seq 1..6 할당
-    const csharpEmptyCtrl = new Uint8Array([0x01, 25, 0x40, 0x30, 0x20, 0x10, 0x02, 0x00, 0xff, 0xff]);
+    const csharpEmptyCtrl = new Uint8Array([0x02, 25, 0x40, 0x30, 0x20, 0x10, 0x02, 0x00, 0xff, 0xff]);
     const writtenCtrl = env.writeBytesToHeap(scratchPtr + 64, csharpEmptyCtrl);
     for (let s = 1; s <= 6; s++) {
         assert.strictEqual(lib.SemariRtc_Send(peerId, 0, writtenCtrl.ptr, writtenCtrl.len), 1);
@@ -650,6 +650,7 @@ async function runTests() {
     const validStatePkt = new Uint8Array(38);
     validStatePkt[0] = 2; // proto = 2
     validStatePkt[1] = 40;
+    validStatePkt[18] = validStatePkt[26] = validStatePkt[34] = 224; // F/Punch/Crawl held fields, unchanged 38B
     while (state.slotCount < 1024) {
         stateDc.triggerMessage(validStatePkt);
     }

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Semari_Cat
+  m_Controller: {fileID: 9100000, guid: 21c94cf03176e4c41b8c9d824d85ec8f, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: f1ae10d8f26f9ba49bebbbd5829bb863, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: 7400000, guid: 2dad5f7193c9fdb45a8f9002203e0dd9, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: 7400000, guid: 4d52dd7ab09056140a589cb15c105dd1, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: 7400000, guid: 65b6b730996774b41ae568fef99b1bc1, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: 7400000, guid: 59f86a741ced53a47b257a7a2653c5dc, type: 2}
+    m_OverrideClip: {fileID: 0}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: 08623cf017a8b4575b80ca23d14b28e2, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: a0e8306d9d3ce47c1b02ab117ef0f2ea, type: 3}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: b77a7ec6e387343b9a447a562c1f358b, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 4d18bc02ab9aa4031aee286110453839, type: 3}
+  - m_OriginalClip: {fileID: -203655887218126122, guid: e417486f2fde942ae974fb70928c0005, type: 3}
+    m_OverrideClip: {fileID: -203655887218126122, guid: 51ddbeb201a214f53892eee35561b8c0, type: 3}

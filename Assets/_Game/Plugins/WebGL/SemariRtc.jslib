@@ -126,6 +126,7 @@ var LibrarySemariRtc = {
                 }
             } else if (channelId === 1) {
                 if (type === 40) {
+                    // Action held bits 5..7 and snapshot flags 3..7 reuse existing u8 fields (C# ValidateShape).
                     return len === 38; // Input (10 + 4 + 24)
                 }
                 if (type === 41) {
