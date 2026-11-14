@@ -14,6 +14,7 @@ namespace Semari.Adapters.Level
     /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 운반 동물(강아지·고양이) 탑승 지점 검사, 호스트 틱의 점프 착지 자동 탑승 호출. 무게 발판·유리 바닥 장치 비트(DeviceMask) 판정·복제, 트램폴린·시소·선풍기 호스트 틱, 안내판 2비트 복제·야간 표식 로컬 바인딩</summary>
     public sealed class LevelNetSync : MonoBehaviour
     {
+        public event Action<LevelInteraction, Animal> InteractionChanged;
         #region 씬 참조
         [SerializeField] private AnimalMotor[] m_animalPrefabs;
         [SerializeField] private Transform[] m_spawnPoints;
@@ -283,6 +284,21 @@ namespace Semari.Adapters.Level
             }
         }
 
+        /// <summary>[기능]: 로컬 actor가 현재 E로 수행할 동작을 복제된 월드에서 조회한다. [작성자]: 윤승종</summary>
+        public LevelInteraction LocalInteraction(out Animal animal)
+        {
+            animal = Animal.None;
+            if (!m_isRegistered || m_interactions == null || m_phase != LevelPhase.Playing || m_isHostPaused) { return LevelInteraction.None; }
+            for (int i = 0; i < m_motors.Length; i++)
+            {
+                AnimalMotor motor = m_motors[i];
+                if (motor == null || motor.OwnerActor != m_channel.LocalActor) { continue; }
+                animal = motor.Animal;
+                return m_interactions.Preview(motor, new LevelSnapshot(m_phase, m_door.IsOpen, m_key.HolderActor, 0, m_retry, m_abort));
+            }
+            return LevelInteraction.None;
+        }
+
         /// <summary>[기능]: 호스트 틱은 이전 Unity 물리 결과 집계 후 다음 입력을 적용하며 클라이언트 물리는 실행하지 않는다. [작성자]: 윤승종</summary>
         private void FixedUpdate()
         {
@@ -330,6 +346,8 @@ namespace Semari.Adapters.Level
         private void Update()
         {
             if (!m_isBound || !m_isRegistered) { return; }
+            LevelInteraction interaction = LocalInteraction(out Animal localAnimal);
+            InteractionChanged?.Invoke(interaction, localAnimal);
             if (m_channel.IsHost)
             {
                 if (ReadClock() >= m_nextStateAt) { PublishState(true, m_bridge.Record.ExitMask); }

@@ -9,6 +9,10 @@ namespace Semari.Adapters.Level
         [SerializeField] private Collider[] m_blockers;
         [SerializeField] private GameObject m_closedVisual;
         [SerializeField] private Transform m_interactionPoint;
+        [SerializeField] private Renderer[] m_stateRenderers;
+        [SerializeField] private Transform m_leafPivot;
+        [SerializeField] private Transform m_lockBar;
+        private MaterialPropertyBlock m_colorBlock;
         private bool m_isHost;
         public bool IsOpen { get; private set; }
         public Vector3 Position => m_interactionPoint != null ? m_interactionPoint.position : transform.position;
@@ -18,6 +22,13 @@ namespace Semari.Adapters.Level
         public void Configure(Collider[] blockers, GameObject closedVisual, Transform interactionPoint)
         {
             m_blockers = blockers; m_closedVisual = closedVisual; m_interactionPoint = interactionPoint;
+        }
+
+        /// <summary>[기능]: 문짝·잠금부·출구 표시를 같은 복제 상태로 표현하도록 빌더가 지정한다. [작성자]: 윤승종</summary>
+        public void ConfigureAppearance(Renderer[] renderers, Transform leafPivot, Transform lockBar)
+        {
+            m_stateRenderers = renderers; m_leafPivot = leafPivot; m_lockBar = lockBar;
+            SetOpen(IsOpen);
         }
 
         /// <summary>[기능]: 문을 차단하는 필수 collider 누락을 검출한다. [작성자]: 윤승종</summary>
@@ -46,7 +57,25 @@ namespace Semari.Adapters.Level
         {
             IsOpen = isOpen;
             if (m_blockers != null) { for (int i = 0; i < m_blockers.Length; i++) { if (m_blockers[i] != null) { m_blockers[i].enabled = !isOpen; } } }
-            if (m_closedVisual != null) { m_closedVisual.SetActive(!isOpen); }
+            if (m_leafPivot == null)
+            {
+                if (m_closedVisual != null) { m_closedVisual.SetActive(!isOpen); }
+                return;
+            }
+            // 주황/파랑과 함께 문짝 위치·걸쇠 방향도 바꿔 색만으로 상태를 구별하지 않는다.
+            m_leafPivot.localRotation = Quaternion.Euler(0, isOpen ? -90 : 0, 0);
+            if (m_lockBar != null) { m_lockBar.localRotation = Quaternion.Euler(isOpen ? 90 : 0, 0, 0); }
+            if (m_colorBlock == null) { m_colorBlock = new MaterialPropertyBlock(); }
+            Color color = isOpen ? new Color(0.08f, 0.52f, 0.95f) : new Color(0.95f, 0.43f, 0.06f);
+            if (m_stateRenderers == null) { return; }
+            for (int i = 0; i < m_stateRenderers.Length; i++)
+            {
+                Renderer target = m_stateRenderers[i];
+                if (target == null) { continue; }
+                target.GetPropertyBlock(m_colorBlock);
+                m_colorBlock.SetColor("_BaseColor", color); m_colorBlock.SetColor("_Color", color);
+                target.SetPropertyBlock(m_colorBlock);
+            }
         }
     }
 }

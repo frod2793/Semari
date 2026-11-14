@@ -16,6 +16,23 @@ namespace Semari.Tests.EditMode
     /// </summary>
     public sealed class LevelHudViewModelTests
     {
+        [TestCase(LevelInteraction.OpenDoor, Animal.Dog, "E 문 열기")]
+        [TestCase(LevelInteraction.Dismount, Animal.Hamster, "E 내리기")]
+        [TestCase(LevelInteraction.PickUpKey, Animal.Hamster, "E 열쇠 볼에 넣기")]
+        [TestCase(LevelInteraction.DropKey, Animal.Cat, "E 열쇠 놓기")]
+        [TestCase(LevelInteraction.SetSign, Animal.Cat, "E 표지판 바꾸기")]
+        public void InteractionPrompt_ShowsChosenActionAndUpdatesOnlyOnChange(LevelInteraction action, Animal animal, string expected)
+        {
+            using (var f = new Fixture())
+            {
+                string prompt = null; int calls = 0;
+                f.Vm.InteractionTextChanged += text => { prompt = text; calls++; };
+                f.Vm.SetInteraction(action, animal); f.Vm.SetInteraction(action, animal);
+                StringAssert.StartsWith(expected, prompt); StringAssert.Contains("Space", prompt); StringAssert.Contains("V", prompt);
+                Assert.AreEqual(1, calls);
+            }
+        }
+
         [Test]
         public void ClearedStageIsLocalAndEmojiRemainsReusable()
         {

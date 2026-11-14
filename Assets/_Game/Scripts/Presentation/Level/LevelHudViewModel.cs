@@ -48,6 +48,21 @@ namespace Semari.Presentation.Level
         public event Action<string> ConnectionOverlayTextChanged;
         public event Action ReturnToLobbyRequested;
         public event Action<CameraMode> CameraModeChanged;
+        public event Action<string> InteractionTextChanged;
+        private LevelInteraction m_lastInteraction = (LevelInteraction)(-1);
+        private Animal m_lastPromptAnimal = Animal.None;
+
+        /// <summary>[기능]: 호스트와 같은 정책의 로컬 후보를 사용자 안내로 바꾼다. [작성자]: 윤승종</summary>
+        public void SetInteraction(LevelInteraction action, Animal animal)
+        {
+            if (m_isDisposed || (action == m_lastInteraction && animal == m_lastPromptAnimal)) { return; }
+            m_lastInteraction = action; m_lastPromptAnimal = animal;
+            string prompt = action == LevelInteraction.OpenDoor ? "E 문 열기" : action == LevelInteraction.Dismount ? "E 내리기" :
+                action == LevelInteraction.PickUpKey ? (animal == Animal.Hamster ? "E 열쇠 볼에 넣기" : "E 열쇠 줍기") :
+                action == LevelInteraction.DropKey ? "E 열쇠 놓기" : action == LevelInteraction.SetSign ? "E 표지판 바꾸기" : "상호작용 대상 없음";
+            InteractionTextChanged?.Invoke(prompt + "\nSpace 점프 / 햄스터: 등으로 점프해 탑승   V 시점 전환");
+        }
+
         /// <summary>시점 커서 잠금 요청(true = 잠금, false = 해제). 같은 값도 매번 발행한다.</summary>
         public event Action<bool> LookCaptureRequested;
         public event Action<string> EmojiTextChanged;

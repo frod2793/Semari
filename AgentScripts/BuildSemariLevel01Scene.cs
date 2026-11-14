@@ -31,6 +31,140 @@ using Debug = UnityEngine.Debug;
 /// <summary>[기능]: 승인된 Level01 자산만 생성·검증하고 무관한 열린 씬/자산을 보존한다. [작성자]: 윤승종</summary>
 public static class BuildSemariLevel01Scene
 {
+    /// <summary>[기능]: 기존 Level01의 출구와 HUD만 패치하며 무관한 열린 씬을 보존한다. [작성자]: 윤승종</summary>
+    public static string PatchExitInteraction()
+    {
+        Require(!EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling, "편집 준비 필요");
+        Scene original = SceneManager.GetActiveScene();
+        Scene scene = SceneManager.GetSceneByPath(ScenePath);
+        bool opened = !scene.IsValid() || !scene.isLoaded;
+        if (opened) { scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive); }
+        Require(!scene.isDirty, "기존 Level01 미저장 상태 보존");
+        try
+        {
+            SceneManager.SetActiveScene(scene);
+            var door = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<KeyDoor>(true)).Single();
+            Require(!scene.GetRootGameObjects().Any(root => root.name == "ExitDoorPivot"), "출구 패치 이미 적용됨");
+            var pivot = new GameObject("ExitDoorPivot"); pivot.transform.position = door.transform.position + new Vector3(0, -1.2f, -1);
+            var leaf = Cube("ExitDoorLeaf", door.transform.position, new Vector3(.3f, 2.4f, 2));
+            Object.DestroyImmediate(leaf.GetComponent<Collider>()); leaf.transform.SetParent(pivot.transform, true);
+            var latch = Cube("ExitDoorLock", door.transform.position + new Vector3(-.2f, 0, 0), new Vector3(.12f, .22f, .8f));
+            Object.DestroyImmediate(latch.GetComponent<Collider>()); latch.transform.SetParent(leaf.transform, true);
+            var marker = Cube("ExitStatusMarker", new Vector3(7.8f, .015f, 1), new Vector3(1.8f, .025f, 1.8f));
+            Object.DestroyImmediate(marker.GetComponent<Collider>());
+            door.GetComponent<MeshRenderer>().enabled = false;
+            door.ConfigureAppearance(new Renderer[] { leaf.GetComponent<Renderer>(), latch.GetComponent<Renderer>(), marker.GetComponent<Renderer>() }, pivot.transform, latch.transform);
+            EditorUtility.SetDirty(door);
+            var hud = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<LevelHudView>(true)).Single();
+            var source = new SerializedObject(hud).FindProperty("m_objectiveText").objectReferenceValue as TMP_Text;
+            Require(source != null, "HUD 기준 텍스트 필요");
+            TMP_Text prompt = Object.Instantiate(source, hud.transform); prompt.name = "InteractionPrompt";
+            var rect = prompt.rectTransform; rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0); rect.pivot = new Vector2(.5f, 0);
+            rect.anchoredPosition = new Vector2(0, 190); rect.sizeDelta = new Vector2(1500, 80);
+            prompt.fontSize = 24; prompt.enableAutoSizing = false; prompt.alignment = TextAlignmentOptions.Center;
+            prompt.color = Color.white; prompt.raycastTarget = false; prompt.text = "상호작용 대상 없음\nSpace 점프 / 햄스터: 등으로 점프해 탑승   V 시점 전환";
+            hud.ConfigureInteractionPrompt(prompt); EditorUtility.SetDirty(hud);
+            Require(EditorSceneManager.SaveScene(scene), "Level01 저장 실패");
+            return "Level01 door leaf/lock/exit colors + pivot + interaction HUD patched";
+        }
+        finally { if (opened) { EditorSceneManager.CloseScene(scene, true); } if (original.IsValid()) { SceneManager.SetActiveScene(original); } }
+    }
+
+    /// <summary>[기능]: 컨텍스트 안내를 상단 목표 영역과 분리해 Canvas 하단에 배치한다. [작성자]: 윤승종</summary>
+    public static string FixInteractionPromptPlacement()
+    {
+        Scene original = SceneManager.GetActiveScene();
+        Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+        try
+        {
+            var hud = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<LevelHudView>(true)).Single();
+            var prompt = new SerializedObject(hud).FindProperty("m_interactionText").objectReferenceValue as TMP_Text;
+            prompt.transform.SetParent(hud.transform, false);
+            var rect = prompt.rectTransform; rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0); rect.pivot = new Vector2(.5f, 0);
+            rect.anchoredPosition = new Vector2(0, 190); rect.sizeDelta = new Vector2(1500, 80); prompt.fontSize = 24;
+            if (prompt.GetComponent<Shadow>() == null) { var shadow = prompt.gameObject.AddComponent<Shadow>(); shadow.effectColor = Color.black; shadow.effectDistance = new Vector2(2, -2); }
+            EditorSceneManager.MarkSceneDirty(scene); Require(EditorSceneManager.SaveScene(scene), "HUD 저장 실패");
+            return "HUD prompt positioned above shortcuts";
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); if (original.IsValid()) SceneManager.SetActiveScene(original); }
+    }
+
+    /// <summary>[기능]: idle 자세의 세 모델 bounds와 캡슐을 읽는다. [작성자]: 윤승종</summary>
+    public static string MeasureCharacterSizes() { return CharacterSizes(false); }
+
+    /// <summary>[기능]: 사양 높이에 균일 확대하고 발바닥을 캡슐 하단에 맞춘다. [작성자]: 윤승종</summary>
+    public static string ResizeCharacterVisuals() { return CharacterSizes(true); }
+
+    /// <summary>[기능]: 메모리 프리팹의 idle mesh를 측정하여 시각 Transform만 저장한다. [작성자]: 윤승종</summary>
+    private static string CharacterSizes(bool apply)
+    {
+        Require(!EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling, "편집 준비 필요");
+        var rows = new List<object>();
+        float[] heights = { 1.10f, .77f, .33f };
+        for (int i = 0; i < Names.Length; i++)
+        {
+            string path = Root + "Prefabs/Animals/Semari_" + Names[i] + ".prefab";
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                Transform visual = root.transform.Find(Names[i] + "Visual"); Require(visual != null, "Visual 누락");
+                var animator = visual.GetComponentInChildren<Animator>();
+                string idleName = i == 2 ? "Idle_Hamster" : "Idle";
+                var clip = animator.runtimeAnimatorController.animationClips.FirstOrDefault(c => c.name == idleName);
+                Require(clip != null, "idle clip 누락 " + Names[i]); clip.SampleAnimation(animator.gameObject, 0);
+                Bounds before = VisualBounds(visual); Vector3 beforeScale = visual.localScale;
+                var capsule = root.GetComponent<CapsuleCollider>(); float radius = capsule.radius, height = capsule.height;
+                if (apply)
+                {
+                    visual.localScale *= heights[i] / before.size.y;
+                    Bounds scaled = VisualBounds(visual);
+                    visual.localPosition += Vector3.up * (root.transform.position.y - scaled.min.y);
+                    Bounds result = VisualBounds(visual);
+                    Require(Mathf.Abs(result.size.y - heights[i]) < .002f && Mathf.Abs(result.min.y - root.transform.position.y) < .002f, "높이/접지 불일치");
+                    Require(capsule.radius == radius && capsule.height == height, "캡슐 변경 금지");
+                    // SampleAnimation이 바꾼 본 자세를 저장하지 않고 깨끗한 프리팹에 Visual 값만 반영한다.
+                    GameObject saved = PrefabUtility.LoadPrefabContents(path);
+                    try
+                    {
+                        Transform savedVisual = saved.transform.Find(Names[i] + "Visual");
+                        savedVisual.localScale = visual.localScale; savedVisual.localPosition = visual.localPosition;
+                        PrefabUtility.SaveAsPrefabAsset(saved, path);
+                    }
+                    finally { PrefabUtility.UnloadPrefabContents(saved); }
+                }
+                Bounds after = VisualBounds(visual);
+                rows.Add(new { animal = Names[i], before = new[] { before.size.x, before.size.y, before.size.z }, targetHeight = heights[i], after = new[] { after.size.x, after.size.y, after.size.z }, bottom = after.min.y-root.transform.position.y,
+                    scale = visual.localScale.x, offset = visual.localPosition.y, capsuleRadius = radius, capsuleHeight = height, mount = root.GetComponent<AnimalMotor>().MountOffset.y });
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        return Newtonsoft.Json.JsonConvert.SerializeObject(rows, new Newtonsoft.Json.JsonSerializerSettings { ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore });
+    }
+
+    /// <summary>[기능]: 실제 idle 스킨 mesh 정점을 bake해 월드 bounds를 구한다. [작성자]: 윤승종</summary>
+    private static Bounds VisualBounds(Transform visual)
+    {
+        Bounds result = default; bool first = true;
+        foreach (var skin in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            var mesh = new Mesh();
+            try
+            {
+                Vector3 visualScale = visual.localScale;
+                try { visual.localScale = Vector3.one; skin.BakeMesh(mesh, false); }
+                finally { visual.localScale = visualScale; }
+                foreach (Vector3 vertex in mesh.vertices)
+                {
+                    Vector3 point = skin.transform.TransformPoint(vertex);
+                    if (first) { result = new Bounds(point, Vector3.zero); first = false; } else { result.Encapsulate(point); }
+                }
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+        Require(!first && result.size.y > .001f, "시각 bounds 미측정");
+        return result;
+    }
+
     private const string Root = "Assets/_Game/";
     private const string ScenePath = Root + "Scenes/Level01.unity";
     private const string NativePath = Root + "Plugins/macOS/libdatachannel.dylib";

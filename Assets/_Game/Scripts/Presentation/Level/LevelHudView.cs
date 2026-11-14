@@ -22,6 +22,7 @@ namespace Semari.Presentation.Level
     {
         #region UI 참조 (Inspector)
         [SerializeField] private TMP_Text m_objectiveText;
+        [SerializeField] private TMP_Text m_interactionText;
         [SerializeField] private TMP_Text m_myAnimalText;
         [SerializeField] private TMP_Text m_connectionOverlayText;
         [SerializeField] private TMP_Text m_abortedReasonText;
@@ -64,6 +65,12 @@ namespace Semari.Presentation.Level
                 m_viewModel.RequestLookCapture(true);
             }
         }
+
+        /// <summary>[기능]: 빌더가 컨텍스트 안내 텍스트를 연결한다. [작성자]: 윤승종</summary>
+        public void ConfigureInteractionPrompt(TMP_Text text) { m_interactionText = text; }
+
+        /// <summary>[기능]: ViewModel의 컨텍스트 안내를 표시한다. [작성자]: 윤승종</summary>
+        private void HandleInteraction(string text) { if (m_interactionText != null) { m_interactionText.text = text; } }
 
         /// <summary>
         /// [기능]: N6 빌더의 초기화 경계. 기존 진단 표시 인자는 호출자 호환을 위해 받되 사용하지 않는다.
@@ -161,6 +168,7 @@ namespace Semari.Presentation.Level
             m_restartButton.onClick.AddListener(func_OnRestartClicked);
             m_returnToRoomButton.onClick.AddListener(func_OnReturnToRoomClicked);
             m_leaveButton.onClick.AddListener(func_OnLeaveClicked);
+            m_viewModel.InteractionTextChanged += HandleInteraction;
             m_viewModel.ObjectiveTextChanged += HandleObjective;
             m_viewModel.MyAnimalChanged += HandleMyAnimal;
             m_viewModel.ConnectionOverlayTextChanged += HandleConnectionOverlay;
@@ -191,6 +199,7 @@ namespace Semari.Presentation.Level
             if (m_leaveButton != null) { m_leaveButton.onClick.RemoveListener(func_OnLeaveClicked); }
             if (m_viewModel != null)
             {
+                m_viewModel.InteractionTextChanged -= HandleInteraction;
                 m_viewModel.ObjectiveTextChanged -= HandleObjective;
                 m_viewModel.MyAnimalChanged -= HandleMyAnimal;
                 m_viewModel.ConnectionOverlayTextChanged -= HandleConnectionOverlay;

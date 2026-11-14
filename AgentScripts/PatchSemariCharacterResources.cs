@@ -25,8 +25,8 @@ public static class PatchSemariCharacterResources
     private static readonly string[] m_names = { "Dog", "Cat", "Hamster" };
     private static readonly string[] m_modelGuids = { "ce35a33ef505504418381b78144a1131", "0513782f90a7bc846ac954babe76c055", "83f9a3652cc2d2b49b0fce09288cc6fb" };
     private static readonly string[] m_duplicateGuids = { "a3de5f4406dcbd64e8760ffd54524c47", "8fbd4fb5ac997ef409812768480f0b75", "5a34b5a667a7e484eb11271b52d5d951" };
-    private static readonly float[] m_scales = { 0.37389572f, 0.52401060f, 0.48544553f };
-    private static readonly float[] m_offsets = { 0.00335272f, 0.00230250f, 0.00130585f };
+    private static readonly float[] m_scales = { 0.5238312f, 0.6856602f, 0.5357945f };
+    private static readonly float[] m_offsets = { -0.0157705359f, -0.0104133766f, 0.0003565119f };
 
     /// <summary>[기능]: 원본 해시·참조·기존 루트 계약을 읽고 최초 기준을 Temp에만 저장한다. [작성자]: 윤승종</summary>
     public static string Inspect()

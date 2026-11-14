@@ -18,6 +18,11 @@ namespace Semari.Adapters.Level
         private Vector3 m_spawnPosition;
         private Quaternion m_spawnRotation;
         private bool m_isRiding;
+        private double m_remountAt;
+        internal bool CanRemount => Time.fixedTimeAsDouble >= m_remountAt;
+
+        /// <summary>[기능]: 하차한 탑승자의 모든 운반자에 대한 즉시 재탑승을 억제한다. [작성자]: 윤승종</summary>
+        internal void DelayRemount() { m_remountAt = Time.fixedTimeAsDouble + InteractionRules.RemountDelaySeconds; }
         private bool m_isJumpRising;
         private bool m_isGrounded;
         private bool m_isCarrying;

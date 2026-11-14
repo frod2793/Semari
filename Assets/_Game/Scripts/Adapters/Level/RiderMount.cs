@@ -25,7 +25,7 @@ namespace Semari.Adapters.Level
         /// [수정 날짜]: 2026-11-11 [마지막 수정 작성자]: 윤승종 [수정 내용]: 근접 거리 검사를 TryAutoBoard로 이동, 운반자에 운반 상태 통지</summary>
         public bool TryBoard(AnimalMotor rider)
         {
-            if (!IsConfigured || rider == null || !m_carrier.CanAct || !rider.CanAct || rider.IsRiding || HasRider ||
+            if (!IsConfigured || rider == null || !m_carrier.CanAct || !rider.CanAct || rider.IsRiding || HasRider || !rider.CanRemount ||
                 !LevelRules.CanBoard(m_carrier.Traits, rider.Traits, false, HasRider)) { return false; }
             m_rider = rider;
             m_rider.SetRiding(true);
@@ -74,6 +74,7 @@ namespace Semari.Adapters.Level
                 if (!TryLanding(candidate, out Vector3 landing)) { continue; }
                 AnimalMotor rider = m_rider;
                 m_rider = null;
+                rider.DelayRemount();
                 m_carrier.SetCarrying(false);
                 rider.SetRiding(false);
                 rider.Entity.Teleport(landing, m_carrier.Entity.Body.rotation);

@@ -180,6 +180,7 @@ namespace Semari.Tests.PlayMode
             float speed = ((AnimalProfile)typeof(AnimalMotor).GetField("m_profile", flags).GetValue(motor)).MoveSpeed;
             float started = Time.time;
             int walkingFrames = 0;
+            float speedSum = 0; int speedSamples = 0;
             while (Time.time - started < 1.5f)
             {
                 float z = (Time.time - started) * speed;
@@ -188,9 +189,13 @@ namespace Semari.Tests.PlayMode
                 motor.Entity.Render(Time.realtimeSinceStartupAsDouble);
                 yield return null;
                 if (CurrentClip(animator) == walking) { walkingFrames++; }
+                if (Time.time - started >= 1f) { speedSum += animator.GetFloat("Speed"); speedSamples++; }
             }
             Assert.Greater(walkingFrames, 9, "보간 복제본의 Walking 실제 재생 표본 부족");
-            Assert.Greater(animator.GetFloat("Speed"), 0.5f);
+            Debug.Log($"[ReplicaSpeed] animal={animalName} mean={speedSum / System.Math.Max(1, speedSamples)} final={animator.GetFloat("Speed")} samples={speedSamples}");
+            // 보간 갱신 간격에 걸린 마지막 한 프레임 대신 정상 보행 구간을 검증한다.
+            Assert.Greater(speedSamples, 9, "정상 보행 속도 표본 부족");
+            Assert.Greater(speedSum / speedSamples, 0.5f, "마지막 0.5초 보행 속도 평균");
             float takeoff = Time.time;
             float endZ = replica.transform.position.z;
             bool sawJumping = false;
