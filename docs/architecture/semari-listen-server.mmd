@@ -1,0 +1,22 @@
+%% Semari 멀티플레이 구조: Photon Realtime 매칭·시그널링 + WebRTC 리슨 서버(호스트 권위)
+%% 기준: dev, Unity 6000.6.9f1, 활성 어댑터 PhotonP2PSessionAdapter (2026-11-14)
+flowchart LR
+    subgraph Photon["Photon Realtime (무료 범위)"]
+        M["방 생성·방 코드 참가<br/>SDP/ICE 시그널링 중계<br/>게임 패킷 0"]
+    end
+
+    subgraph Host["호스트 (방장) — 서버 겸 플레이어"]
+        HS["권위 시뮬레이션<br/>물리·퍼즐·레벨 판정"]
+    end
+
+    A["참가자 A<br/>입력 전송 · 보간 표시"]
+    B["참가자 B<br/>입력 전송 · 보간 표시"]
+
+    HS <-. "시그널링 (WebGL은 WSS)" .-> M
+    A <-. "시그널링" .-> M
+    B <-. "시그널링" .-> M
+
+    A -- "입력 30Hz" --> HS
+    B -- "입력 30Hz" --> HS
+    HS -- "스냅숏 20Hz (위치·상태)" --> A
+    HS -- "스냅숏 20Hz (위치·상태)" --> B

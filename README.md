@@ -1,8 +1,8 @@
 # GW Devpirot
 
-> **Semari P2P 현재 상태:** N3·N4·N5b/c·N6 코드 통합·검수 완료, N7은 정적 레벨·오프라인 로비 원본 PNG 3장 관측까지다. 실Photon·혼합3인·브라우저 host·relay·Windows SDK·Player Build는 미완료다. [진행 상황·검증 원본·다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md). 기존 Fusion 게임 경로·아래 문서는 보존한다.
+> **Semari 현재 상태 (2026-11-14):** Unity `6000.6.9f1`. 실Photon 매칭 + WebRTC 리슨 서버로 **Standalone(macOS) 3인과 WebGL(WebGPU·WebGL2) 3인**이 로비 → 스테이지 선택 → Level01 → 이동·점프·원격 애니메이션 동기화 → 호스트 탭 숨김 일시정지/재개까지 실제 빌드에서 확인됐다. UI 시안 1113 적용, WebGL 배포 빌드 `DiskSizeLTO` 고정. 미검증: 서로 다른 인터넷 환경(TURN relay 미활성), Windows 장비, 다른 브라우저·모바일, 퍼즐 전체 완주. 이전 기록: [진행 상황·다음 작업(2026-11-01)](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md).
 
-Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 프로젝트입니다. 플레이어는 각자 받은 단서를 공유하고, 금고 조건을 해결해 귀중품을 확보한 뒤 체포 시간 전에 탈출해야 합니다.
+**Semari(세마리)** 는 강아지·고양이·햄스터 세 동물이 각자의 능력을 합쳐 스테이지를 탈출하는 3인 협동 퍼즐 게임입니다. PC 브라우저(WebGL)를 주 대상으로 하며 macOS·Windows Standalone과 함께 플레이할 수 있습니다. 저장소에는 이전 잠입·탈출 프로젝트(Photon Fusion 기반)의 코드와 문서가 보존되어 있습니다.
 
 ## 주요 흐름
 
@@ -20,18 +20,19 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
 
 | 구분 | 구성 |
 | --- | --- |
-| Engine | Unity `6000.3.26f1` |
-| Networking | Photon Fusion 2 |
+| Engine | Unity `6000.6.9f1` |
+| Networking | Photon Realtime(매칭·시그널링) + WebRTC DataChannel 리슨 서버(호스트 권위) — [구조](#멀티플레이-구조-리슨-서버) |
+| Web Graphics | WebGPU 우선, WebGL2 폴백 / 배포 빌드 `DiskSizeLTO` + Brotli |
 | DI | VContainer |
 | Async | UniTask |
 | Animation | DOTween |
 | Input | Unity Input System |
 | Rendering | URP |
-| Target OS | Windows, macOS, WebGL (PC 브라우저) |
+| Target OS | WebGL (PC 브라우저, 주 대상), macOS, Windows — Android는 대상 아님 |
 
 ## 시작하기
 
-1. Unity Hub에서 Unity `6000.3.26f1`을 설치합니다.
+1. Unity Hub에서 Unity `6000.6.9f1`(Web·Mac Build Support 포함)을 설치합니다.
 2. 이 저장소 루트를 Unity 프로젝트로 엽니다.
 3. 패키지 임포트와 스크립트 컴파일이 끝날 때까지 기다립니다.
 4. Build Settings에 등록된 씬 순서를 확인합니다.
@@ -41,7 +42,66 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
    3. `Assets/_Game/Scenes/Level01.unity`
    4. `Assets/_Game/Scenes/LevelEntry.unity` — 기존 Fusion 어댑터 호환 경로
 
-5. Photon Fusion App ID 등 네트워크 설정이 팀 환경과 일치하는지 확인한 뒤 실행합니다.
+5. Photon Realtime App ID(`Resources/SemariPhotonConfig`, 로컬 `~/.semari` 설정)가 팀 환경과 일치하는지 확인한 뒤 실행합니다. WebGPU는 보안 컨텍스트(HTTPS 또는 `localhost`)에서만 켜지며 그 외에는 WebGL2로 실행됩니다.
+
+## 멀티플레이 구조 (리슨 서버)
+
+Semari는 **방을 만든 플레이어(호스트)가 게임 서버를 겸하는 리슨 서버 방식**입니다. 별도 게임 서버는 없고, Photon은 방 찾기와 연결 정보 중계에만 씁니다. 실제 게임 데이터는 WebRTC로 호스트와 각 참가자가 1:1로 주고받습니다(참가자끼리는 직접 연결하지 않는 star 구조).
+
+```mermaid
+flowchart LR
+    subgraph Photon["Photon Realtime (무료 범위)"]
+        M["방 생성·방 코드 참가<br/>SDP/ICE 시그널링 중계<br/>게임 패킷 0"]
+    end
+
+    subgraph Host["호스트 (방장) — 서버 겸 플레이어"]
+        HS["권위 시뮬레이션<br/>물리·퍼즐·레벨 판정"]
+    end
+
+    A["참가자 A<br/>입력 전송 · 보간 표시"]
+    B["참가자 B<br/>입력 전송 · 보간 표시"]
+
+    HS <-. "시그널링 (WebGL은 WSS)" .-> M
+    A <-. "시그널링" .-> M
+    B <-. "시그널링" .-> M
+
+    A -- "입력 30Hz" --> HS
+    B -- "입력 30Hz" --> HS
+    HS -- "스냅숏 20Hz (위치·상태)" --> A
+    HS -- "스냅숏 20Hz (위치·상태)" --> B
+```
+
+**연결 순서**
+
+```mermaid
+sequenceDiagram
+    participant H as 호스트
+    participant P as Photon Realtime
+    participant C as 참가자
+    H->>P: 방 생성 (방 코드 발급)
+    C->>P: 방 코드로 참가 (?room=코드 / --room-code)
+    P-->>H: 참가자 입장 알림
+    H->>P: WebRTC offer (SDP)
+    P->>C: offer 중계
+    C->>P: answer + ICE 후보
+    P->>H: answer·ICE 중계
+    H-)C: DataChannel 연결 (ctrl id0 · state id1)
+    Note over H,C: 이후 게임 데이터는 Photon을 거치지 않음
+    C-)H: 입력 (30Hz)
+    H-)C: 스냅숏 (20Hz), 클라이언트는 약 100ms 보간
+```
+
+| 구분 | 내용 |
+|---|---|
+| 판정 권위 | 호스트 단독 (물리·퍼즐·Ready·스테이지 투표·레벨 로드 장벽) |
+| 전송 | WebRTC DataChannel 2개 — `ctrl`(신뢰·순서, 로비·레벨 제어) / `state`(입력·스냅숏) |
+| 플랫폼별 RTC | WebGL: 브라우저 `RTCPeerConnection` + `SemariRtc.jslib` / Standalone: libdatachannel 네이티브. 같은 wire 포맷이라 혼합 방 가능 |
+| 호스트 이탈 | 게임 종료 (Host Migration 없음) |
+| 호스트 일시정지 | 호스트 탭 비가시·링크 정지 시 참가자에게 "호스트 일시정지" 표시, 복귀 시 재개. 데스크톱 창 포커스 상실만으로는 멈추지 않음 |
+| NAT | 현재 STUN만 사용. 서로 다른 인터넷 환경 대비 TURN relay는 설계만 있고 비활성 |
+| 활성 어댑터 | `PhotonP2PSessionAdapter` (`SemariRootLifetimeScope`에 등록). `FusionSessionAdapter`는 롤백용 보존 |
+
+상세: [P2P 상세 설계](docs/architecture/semari-p2p-design.md) · [P2P 흐름도](docs/architecture/semari-p2p-flow.mmd) · [리슨 서버 다이어그램 원본](docs/architecture/semari-listen-server.mmd)
 
 ## Semari 모듈 (신규 아키텍처)
 
@@ -74,6 +134,12 @@ Unity와 Photon Fusion 기반의 협동 멀티플레이 잠입·탈출 게임 �
    - 실제 증거: Unity `6000.3.26f1` C# error0·Semari warning0, N3 관련53/N4 관련49는 당시 원본 결과다. N6는219개 중218 pass·emoji 기대1 fail 후 해당1개만 별도 pass이며 단일219/219 XML이 아니다. 실제 Native2peer·물리·PlayMode DI·WebGL 스크립트55 assemblies는 관측했으나 실Photon·Player Build 증거는 아니다.
    - 다음 순서·커밋 선택 기준: [진행 상황과 다음 작업](docs/implementation/2026-11-01-semari-progress-and-next-tasks.md). Realtime 로컬 설정·무료 TURN 조건/G-RELAY·Windows 장비가 필요하며, Windows 장비는 사용자가 아직 없다고 확정했다. 실혼합3인·browser host·relay·Player Build·성능은 미검증이고 기존 전체 goal은 `blocked`다. 위 1·2단계와 과거 보고서는 각 당시 기록이다.
    - 상세 문서: 상세 설계 [`docs/architecture/semari-p2p-design.md`](docs/architecture/semari-p2p-design.md), 실행 계획 [`docs/superpowers/plans/2026-10-31-semari-p2p-implementation.md`](docs/superpowers/plans/2026-10-31-semari-p2p-implementation.md), 구현 보고서 [`docs/implementation/semari-p2p-implementation.md`](docs/implementation/semari-p2p-implementation.md).
+4. **실빌드 3인 멀티 검증 · 애니메이션 · UI · Unity 6.6 (2026-11-13~14)**
+   - 햄스터 전용 애니메이션, 걷기 루트 이동 순간이동 수정, 공용 Animator 전이 고착 수정, 비포커스 창 원격 애니메이션 동기화.
+   - 로비 Ready 무반응(캡션 Raycast 차단), 호스트 비포커스 전체 정지, 로비 복귀 0/0 표기, 3인칭 카메라 가림 수정.
+   - WebGL 참가 실패 수정(`SemariRtc.jslib` TextEncoder 런타임 초기화·로비 메시지 길이 검사), WebGL 미지원 셰이더 4종 스트리핑(WebGL2 변형 한정).
+   - UI 시안 1113(랜딩·교환 신청·스테이지 선택·로딩) 적용, Unity `6000.6.9f1` 업그레이드(WebGPU 우선 + WebGL2 폴백), WebGL 배포 `DiskSizeLTO` 고정(wasm 57.67→45.91MB).
+   - 실제 증거: EditMode 372/372, PlayMode 6/6, Standalone·WebGPU·WebGL2 각 3인 Level01 녹화. 계획·근거: `docs/superpowers/plans/2026-11-13-*.md`, `2026-11-14-semari-unity66-upgrade.md`.
 
 ## 프로젝트 구조
 
