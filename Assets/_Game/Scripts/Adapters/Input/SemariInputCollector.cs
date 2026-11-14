@@ -6,6 +6,9 @@ using Semari.Core.Ports;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using VContainer;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 
 namespace Semari.Adapters.Input
 {
@@ -59,6 +62,9 @@ namespace Semari.Adapters.Input
     /// 커서 잠금(시작 시 자동, Esc 해제, 화면 클릭 재잠금), 잠금 중에만 시점 입력, 스폰 방향 초기 yaw, 1인칭 FaceLook 비트</summary>
     public sealed class SemariInputCollector : MonoBehaviour
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern int SemariCursor_PrepareLock();
+#endif
         private readonly SemariInputStream m_stream = new SemariInputStream();
         private readonly byte[] m_packet = new byte[InputFrame.PacketTotalByteSize];
         private IGameChannel m_channel;
@@ -101,6 +107,10 @@ namespace Semari.Adapters.Input
         /// <summary>[기능]: 공유 inputactions 자산 없이 기본 키 바인딩을 만든다. [작성자]: 윤승종</summary>
         private void Awake()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            m_isCaptureRequested = false;
+            WebGLInput.stickyCursorLock = false;
+#endif
             m_move = new InputAction("이동", InputActionType.Value);
             m_move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
             m_look = new InputAction("시점", InputActionType.Value, "<Mouse>/delta");
@@ -117,6 +127,18 @@ namespace Semari.Adapters.Input
         /// <summary>[기능]: HUD의 Esc(false)·화면 클릭(true) 요청을 받는다. 같은 값 반복 요청도 브라우저 재잠금을 위해 다시 시도한다. [작성자]: 윤승종</summary>
         public void SetLookCapture(bool isRequested)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (isRequested)
+            {
+                if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame ||
+                    !LookRules.ShouldCapture(true, m_isBound && m_isPlaying, m_isSuspended, Application.isFocused)) { return; }
+                if (SemariCursor_PrepareLock() == 0) { return; }
+                m_isCaptureRequested = m_isCaptured = true;
+                m_hasObservedLock = false;
+                Cursor.lockState = CursorLockMode.Locked;
+                return;
+            }
+#endif
             m_isCaptureRequested = isRequested;
             if (isRequested && Cursor.lockState != CursorLockMode.Locked) { m_isCaptured = false; }
         }
@@ -132,6 +154,10 @@ namespace Semari.Adapters.Input
         {
             if (m_isCaptured && m_hasObservedLock && Cursor.lockState != CursorLockMode.Locked) { m_isCaptureRequested = false; }
             bool shouldCapture = LookRules.ShouldCapture(m_isCaptureRequested, m_isBound && m_isPlaying, m_isSuspended, Application.isFocused);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Web 잠금은 클릭 처리에서만 시작하며 포커스 복귀·키 입력으로 재요청하지 않는다.
+            shouldCapture &= m_isCaptured;
+#endif
             if (shouldCapture != m_isCaptured)
             {
                 m_isCaptured = shouldCapture; m_hasObservedLock = false;
